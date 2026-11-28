@@ -1781,6 +1781,33 @@ psbt-signatures => "Signatures"
 
 psbt-signatures-count => "{$count} of {$threshold}"
 
+psbt-talia-cosign-ask => "Ask 21st Capital to co-sign"
+
+psbt-talia-cosign-by-email
+=> "Our signed file comes by email. Import it here with Import, then broadcast.";;
+
+psbt-talia-cosign-client-not-signed
+=> "Sign the transaction with your own signing device first, then ask us to co-sign it.";;
+
+psbt-talia-cosign-continue => "Continue in your browser"
+
+psbt-talia-cosign-no-cosigner
+=> "This transaction does not use a 21st Capital co-signing key.";;
+
+psbt-talia-cosign-not-prepared
+=> "Talia Desktop could not prepare this transaction for co-signing. Update Talia Desktop and try again.";;
+
+psbt-talia-cosign-open-again => "Open again"
+
+psbt-talia-cosign-outside
+=> "21st Capital cannot co-sign this transaction: it is outside what we co-sign. Please contact us.";;
+
+psbt-talia-cosign-sending => "Sending the transaction to 21st Capital..."
+
+psbt-talia-cosign-title => "21st Capital co-signing"
+
+psbt-talia-cosign-too-many => "Too many requests. Try again later."
+
 psbt-transaction-broadcast => "Transaction is broadcast"
 
 psbt-transaction-saved => "Transaction is saved"

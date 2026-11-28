@@ -45,6 +45,8 @@ pub enum Message {
     ExportPsbt,
     ImportPsbt,
     OpenUrl(String),
+    /// Talia: "Ask 21st Capital to co-sign" (app/talia_cosign).
+    TaliaCosign(crate::app::talia_cosign::Action),
 }
 
 impl Close for Message {
