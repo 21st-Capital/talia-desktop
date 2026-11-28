@@ -63,6 +63,7 @@ pub fn psbt_view<'a>(
     currently_signing: bool,
     warning: Option<&'a Error>,
     fiat_converter: Option<FiatAmountConverter>,
+    talia_cosign: bool,
 ) -> Element<'a, Message> {
     let detail = TxDetail::Psbt {
         tx,
@@ -72,6 +73,7 @@ pub fn psbt_view<'a>(
         currently_signing,
         previous: false,
         warnings: Vec::new(),
+        talia_cosign,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
     dashboard(&Menu::PSBTs, cache, warning, content)

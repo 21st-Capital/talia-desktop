@@ -53,6 +53,7 @@ pub fn spend_view<'a>(
     currently_signing: bool,
     warning: Option<&'a Error>,
     fiat_converter: Option<FiatAmountConverter>,
+    talia_cosign: bool,
 ) -> Element<'a, Message> {
     let is_recovery = tx
         .psbt
@@ -78,6 +79,7 @@ pub fn spend_view<'a>(
         currently_signing,
         previous: true,
         warnings,
+        talia_cosign,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
 

@@ -156,6 +156,9 @@ pub enum TxDetail<'a> {
         currently_signing: bool,
         previous: bool,
         warnings: Vec<String>,
+        /// Talia: whether to offer "Ask 21st Capital to co-sign"
+        /// (app/talia_cosign).
+        talia_cosign: bool,
     },
 }
 
@@ -382,7 +385,23 @@ fn overview<'a>(detail: &TxDetail<'a>, txid: String) -> Element<'a, Message> {
             ))
         }
     };
-    column![ids, warnings, signatures]
+    // Talia: under the signatures, the way to our co-signature (decided
+    // 2026-11-28).
+    let talia_cosign = match detail {
+        TxDetail::Psbt {
+            talia_cosign: true, ..
+        } => Some(row![
+            Space::fill_width(),
+            button::btn_secondary(
+                None,
+                t!("psbt-talia-cosign-ask"),
+                button::BtnWidth::Auto,
+                Some(Message::TaliaCosign(crate::app::talia_cosign::Action::Ask)),
+            )
+        ]),
+        _ => None,
+    };
+    column![ids, warnings, signatures, talia_cosign]
         .spacing(VSpacing::L)
         .into()
 }

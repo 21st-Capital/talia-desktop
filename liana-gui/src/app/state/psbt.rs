@@ -24,6 +24,7 @@ use crate::{
             fiat_converter_for_wallet,
             label::{label_item_from_str, LabelsEdited},
         },
+        talia_cosign::{self, CosignModal},
         view,
         wallet::{Wallet, WalletError},
     },
@@ -62,6 +63,7 @@ pub enum PsbtModal {
     Broadcast(BroadcastModal),
     Delete(DeleteModal),
     Export(ExportModal),
+    TaliaCosign(CosignModal),
 }
 
 impl<'a> AsRef<dyn Modal + 'a> for PsbtModal {
@@ -72,6 +74,7 @@ impl<'a> AsRef<dyn Modal + 'a> for PsbtModal {
             Self::Broadcast(a) => a,
             Self::Delete(a) => a,
             Self::Export(a) => a,
+            Self::TaliaCosign(a) => a,
         }
     }
 }
@@ -84,7 +87,22 @@ impl<'a> AsMut<dyn Modal + 'a> for PsbtModal {
             Self::Broadcast(a) => a,
             Self::Delete(a) => a,
             Self::Export(a) => a,
+            Self::TaliaCosign(a) => a,
         }
+    }
+}
+
+impl Modal for CosignModal {
+    fn update(
+        &mut self,
+        _daemon: Arc<dyn Daemon + Sync + Send>,
+        message: Message,
+        _tx: &mut SpendTx,
+    ) -> Task<Message> {
+        CosignModal::update(self, message)
+    }
+    fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
+        CosignModal::view(self, content)
     }
 }
 
@@ -116,11 +134,23 @@ impl PsbtState {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        if let Some(modal) = &self.modal {
+        let modal = if let Some(modal) = &self.modal {
             modal.as_ref().subscription()
         } else {
             Subscription::none()
-        }
+        };
+        // Talia: our co-signer fingerprints, for the co-signing button.
+        Subscription::batch([modal, talia_cosign::subscription()])
+    }
+
+    /// Talia: whether the screen offers "Ask 21st Capital to co-sign"
+    /// (decided 2026-11-28).
+    pub fn talia_cosign_offered(&self) -> bool {
+        talia_cosign::offered(
+            &self.tx.psbt,
+            self.saved,
+            self.tx.status == SpendStatus::Unsigned,
+        )
     }
 
     pub fn load(&self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
@@ -225,6 +255,17 @@ impl PsbtState {
             Message::View(view::Message::Spend(view::SpendTxMessage::Save)) => {
                 self.modal = Some(PsbtModal::Save(SaveModal::default()));
             }
+            Message::View(view::Message::TaliaCosign(talia_cosign::Action::Ask)) => {
+                if self.modal.is_none() {
+                    self.modal = Some(PsbtModal::TaliaCosign(CosignModal::Sending));
+                    return talia_cosign::send_task(&self.tx.psbt);
+                }
+            }
+            Message::View(view::Message::TaliaCosign(talia_cosign::Action::Close)) => {
+                if matches!(self.modal, Some(PsbtModal::TaliaCosign(_))) {
+                    self.modal = None;
+                }
+            }
             Message::View(view::Message::Label(_, _)) | Message::LabelsUpdated(_) => {
                 match self.labels_edited.update(
                     daemon,
@@ -304,6 +345,7 @@ impl PsbtState {
             },
             self.warning.as_ref(),
             fiat_converter_for_wallet(&self.wallet, cache),
+            self.talia_cosign_offered(),
         );
         if let Some(modal) = &self.modal {
             modal.as_ref().view(content)

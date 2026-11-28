@@ -2357,6 +2357,46 @@ psbt-signatures => "Signatures" => "Signaturen"
 
 psbt-signatures-count => "{$count} of {$threshold}" => "{$count} von {$threshold}"
 
+psbt-talia-cosign-ask
+=> "Ask 21st Capital to co-sign"
+=> "21st Capital um Co-Signing bitten";;
+
+psbt-talia-cosign-by-email
+=> "Our signed file comes by email. Import it here with Import, then broadcast."
+=> "Unsere signierte Datei kommt per E-Mail. Importieren Sie sie hier mit Importieren und senden Sie dann.";;
+
+psbt-talia-cosign-client-not-signed
+=> "Sign the transaction with your own signing device first, then ask us to co-sign it."
+=> "Signieren Sie die Transaktion zuerst mit Ihrem eigenen Signiergerät und bitten Sie uns dann um das Co-Signing.";;
+
+psbt-talia-cosign-continue => "Continue in your browser" => "Weiter in Ihrem Browser"
+
+psbt-talia-cosign-no-cosigner
+=> "This transaction does not use a 21st Capital co-signing key."
+=> "Diese Transaktion verwendet keinen Co-Signing-Schlüssel von 21st Capital.";;
+
+psbt-talia-cosign-not-prepared
+=> "Talia Desktop could not prepare this transaction for co-signing. Update Talia Desktop and try again."
+=> "Talia Desktop konnte diese Transaktion nicht für das Co-Signing vorbereiten. Aktualisieren Sie Talia Desktop und versuchen Sie es erneut.";;
+
+psbt-talia-cosign-open-again => "Open again" => "Erneut öffnen"
+
+psbt-talia-cosign-outside
+=> "21st Capital cannot co-sign this transaction: it is outside what we co-sign. Please contact us."
+=> "21st Capital kann diese Transaktion nicht mitsignieren: Sie liegt außerhalb dessen, was wir mitsignieren. Bitte kontaktieren Sie uns.";;
+
+psbt-talia-cosign-sending
+=> "Sending the transaction to 21st Capital..."
+=> "Die Transaktion wird an 21st Capital gesendet...";;
+
+psbt-talia-cosign-title
+=> "21st Capital co-signing"
+=> "Co-Signing durch 21st Capital";;
+
+psbt-talia-cosign-too-many
+=> "Too many requests. Try again later."
+=> "Zu viele Anfragen. Versuchen Sie es später erneut.";;
+
 psbt-transaction-broadcast
 => "Transaction is broadcast"
 => "Transaktion ist gesendet";;

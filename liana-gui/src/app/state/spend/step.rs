@@ -1292,6 +1292,7 @@ impl Step for SaveSpend {
             },
             psbt_state.warning.as_ref(),
             fiat_converter_for_wallet(&psbt_state.wallet, cache),
+            psbt_state.talia_cosign_offered(),
         );
         if let Some(modal) = &psbt_state.modal {
             modal.as_ref().view(content)

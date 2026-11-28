@@ -1,0 +1,492 @@
+//! "Ask 21st Capital to co-sign" (decided 2026-11-28).
+//!
+//! A spend from a vault with a 21st Capital co-signer goes to our website
+//! instead of by email: the app cuts the PSBT down to the co-signing request
+//! ([`trim`], nothing else leaves the computer), sends it to our backend, which
+//! checks it (inside what we co-sign, cut down, signed by the client first)
+//! and answers a one-time token, and opens our website with the token in the
+//! address's fragment, which no server receives. On the website the client
+//! signs in, checks the transaction, pays the co-signing fee if one is due and
+//! confirms with their authenticator code. Our signed file comes back by email
+//! and is imported on this screen with Import, as any signed PSBT.
+//!
+//! Nothing of Liana's own logic changes: no descriptor, signing, spend or
+//! daemon code. The screen gains one button and one modal.
+
+pub mod trim;
+
+use std::{str::FromStr, sync::RwLock, time::Duration};
+
+use iced::{
+    widget::{column, row, Space},
+    Subscription, Task,
+};
+use liana::miniscript::bitcoin::{bip32::Fingerprint, psbt::Psbt};
+use liana_i18n::SupportedLocale;
+use liana_ui::{
+    component::{
+        button::{self, BtnWidth},
+        modal::{modal_view, ModalWidth},
+        text::new,
+    },
+    spacing::{HSpacing, VSpacing},
+    theme,
+    widget::{modal, Element, SpaceExt},
+};
+use serde::Deserialize;
+
+use crate::{
+    app::{message::Message, view},
+    installer::talia_keys::{Endpoints, HandoffError},
+    t,
+};
+
+/// The backend's address for this flow: GET our co-signer fingerprints,
+/// POST a request.
+const API_PATH: &str = "/api/vaults/desktop-cosign/";
+/// The website's page that takes over.
+const SITE_PATH: &str = "/desktop/cosign";
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Our co-signer fingerprints, once fetched in this run.
+static COSIGNERS: RwLock<Option<Vec<Fingerprint>>> = RwLock::new(None);
+
+/// What the screen's buttons ask for.
+#[derive(Debug, Clone)]
+pub enum Action {
+    Ask,
+    OpenAgain,
+    Close,
+}
+
+/// What comes back from the network.
+#[derive(Debug)]
+pub enum Event {
+    /// The fingerprint list was fetched (or not); the screen draws again.
+    Cosigners,
+    /// The request was sent: the website's address, or why not.
+    Sent(Result<String, CosignError>),
+}
+
+/// Why the request did not reach the website.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CosignError {
+    /// An override of the website or backend address is not an https address.
+    BadSetting(&'static str),
+    /// The transaction names none of our co-signer keys.
+    NoCosigner,
+    /// The request could not be cut down, or the backend found it was not.
+    NotPrepared,
+    /// The client's own signature is not on it yet.
+    ClientNotSigned,
+    /// Outside what 21st Capital co-signs.
+    Outside,
+    TooMany,
+    Unreachable,
+    /// A refusal this version does not know, in the backend's own words.
+    Server(String),
+}
+
+impl CosignError {
+    /// What the client reads.
+    pub fn message(&self) -> String {
+        match self {
+            Self::BadSetting(name) => t!("installer-talia-keys-bad-setting", name = *name),
+            Self::NoCosigner => t!("psbt-talia-cosign-no-cosigner"),
+            Self::NotPrepared => t!("psbt-talia-cosign-not-prepared"),
+            Self::ClientNotSigned => t!("psbt-talia-cosign-client-not-signed"),
+            Self::Outside => t!("psbt-talia-cosign-outside"),
+            Self::TooMany => t!("psbt-talia-cosign-too-many"),
+            Self::Unreachable => t!("installer-talia-keys-unreachable"),
+            Self::Server(message) => message.clone(),
+        }
+    }
+}
+
+fn cached() -> Option<Vec<Fingerprint>> {
+    COSIGNERS.read().ok().and_then(|c| c.clone())
+}
+
+fn endpoints() -> Result<Endpoints, CosignError> {
+    Endpoints::from_env().map_err(|e| match e {
+        HandoffError::BadSetting(name) => CosignError::BadSetting(name),
+        _ => CosignError::Unreachable,
+    })
+}
+
+fn client() -> Option<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        // Our backend's one address, never elsewhere.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()
+}
+
+#[derive(Deserialize)]
+struct FingerprintsAnswer {
+    cosigner_fingerprints: Vec<String>,
+}
+
+/// Fetch our co-signer fingerprints and keep them for this run. The request
+/// carries nothing about the wallet.
+pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
+    let api = endpoints().ok()?.api;
+    let response = client()?
+        .get(format!("{api}{API_PATH}"))
+        .send()
+        .await
+        .map_err(|e| tracing::warn!("21st Capital co-signer list: {e}"))
+        .ok()?;
+    if !response.status().is_success() {
+        tracing::warn!("21st Capital co-signer list answered {}", response.status());
+        return None;
+    }
+    let answer: FingerprintsAnswer = response.json().await.ok()?;
+    let fingerprints: Vec<Fingerprint> = answer
+        .cosigner_fingerprints
+        .iter()
+        .filter_map(|f| Fingerprint::from_str(f).ok())
+        .collect();
+    if let Ok(mut cache) = COSIGNERS.write() {
+        *cache = Some(fingerprints.clone());
+    }
+    Some(fingerprints)
+}
+
+fn fetch_once() -> impl iced::futures::Stream<Item = Event> {
+    iced::futures::stream::once(async {
+        fetch_cosigners().await;
+        Event::Cosigners
+    })
+}
+
+/// Fetches the fingerprint list while a PSBT screen is open and the list is
+/// not known yet. A failed fetch is tried again the next time a PSBT opens.
+pub fn subscription() -> Subscription<Message> {
+    if cached().is_some() {
+        return Subscription::none();
+    }
+    Subscription::run(fetch_once).map(Message::TaliaCosign)
+}
+
+/// Does this PSBT still need a signature from one of our co-signer keys?
+pub fn needs_our_signature(psbt: &Psbt, cosigners: &[Fingerprint]) -> bool {
+    psbt.inputs.iter().any(|input| {
+        if input.final_script_witness.is_some() {
+            return false;
+        }
+        let taproot = input
+            .tap_key_origins
+            .iter()
+            .any(|(key, (_leaves, (fingerprint, _path)))| {
+                cosigners.contains(fingerprint)
+                    && !input
+                        .tap_script_sigs
+                        .keys()
+                        .any(|(signer, _)| signer == key)
+            });
+        let segwit = input
+            .bip32_derivation
+            .iter()
+            .any(|(key, (fingerprint, _path))| {
+                cosigners.contains(fingerprint)
+                    && !input.partial_sigs.keys().any(|signer| signer.inner == *key)
+            });
+        taproot || segwit
+    })
+}
+
+/// Whether the screen offers "Ask 21st Capital to co-sign": the PSBT is
+/// saved, waiting for signatures, and missing one from our co-signer key.
+pub fn offered(psbt: &Psbt, saved: bool, unsigned: bool) -> bool {
+    saved && unsigned && cached().is_some_and(|cosigners| needs_our_signature(psbt, &cosigners))
+}
+
+/// Our website's page for this token: the token only in the fragment, the
+/// German page for the German app.
+pub fn website_url(site: &str, german: bool, token: &str) -> String {
+    let prefix = if german { "/de" } else { "" };
+    format!("{site}{prefix}{SITE_PATH}#{token}")
+}
+
+fn valid_token(token: &str) -> bool {
+    token.len() == 43
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+#[derive(Deserialize)]
+struct Refusal {
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+/// The client's words for a refusal: this app's own for the codes it knows,
+/// the backend's for a code it does not.
+fn refusal(status: u16, body: &str) -> CosignError {
+    if status == 429 {
+        return CosignError::TooMany;
+    }
+    if !(400..500).contains(&status) {
+        return CosignError::Unreachable;
+    }
+    let Ok(answer) = serde_json::from_str::<Refusal>(body) else {
+        return CosignError::NotPrepared;
+    };
+    match answer.error.as_deref() {
+        Some("CLIENT_NOT_SIGNED") => CosignError::ClientNotSigned,
+        Some("NOT_TRIMMED" | "XPUBS_NOT_ACCEPTED") => CosignError::NotPrepared,
+        Some("OUT_OF_POLICY") => CosignError::Outside,
+        Some(_) => match answer.message.filter(|m| !m.trim().is_empty()) {
+            Some(message) => CosignError::Server(message),
+            None => CosignError::Outside,
+        },
+        // A field the backend could not read: the file was not as it expects.
+        None => CosignError::NotPrepared,
+    }
+}
+
+#[derive(Deserialize)]
+struct Accepted {
+    token: String,
+}
+
+async fn upload(api: &str, request: &trim::Trimmed) -> Result<String, CosignError> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let response = client()
+        .ok_or(CosignError::Unreachable)?
+        .post(format!("{api}{API_PATH}"))
+        .json(&serde_json::json!({
+            "request_psbt": STANDARD.encode(&request.psbt),
+            "own_outputs": request.own_outputs,
+        }))
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::warn!("21st Capital co-signing request: {e}");
+            CosignError::Unreachable
+        })?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|_| CosignError::Unreachable)?;
+    if !status.is_success() {
+        tracing::warn!("21st Capital co-signing request answered {status}");
+        return Err(refusal(status.as_u16(), &body));
+    }
+    let accepted: Accepted = serde_json::from_str(&body).map_err(|_| CosignError::Unreachable)?;
+    if !valid_token(&accepted.token) {
+        tracing::warn!("21st Capital co-signing request: unexpected token");
+        return Err(CosignError::Unreachable);
+    }
+    Ok(accepted.token)
+}
+
+/// Cut the PSBT down, send it, and return the website's address.
+pub async fn send(psbt: Vec<u8>, german: bool) -> Result<String, CosignError> {
+    let endpoints = endpoints()?;
+    let cosigners = match cached() {
+        Some(list) => list,
+        None => fetch_cosigners().await.ok_or(CosignError::Unreachable)?,
+    };
+    let cosigners: Vec<String> = cosigners.iter().map(|f| f.to_string()).collect();
+    let request = trim::trim_for_cosign(&psbt, &cosigners).map_err(|e| match e {
+        trim::TrimError::NoCosigner => CosignError::NoCosigner,
+        trim::TrimError::Unreadable => CosignError::NotPrepared,
+    })?;
+    let token = upload(&endpoints.api, &request).await?;
+    Ok(website_url(&endpoints.site, german, &token))
+}
+
+/// The task the button starts.
+pub fn send_task(psbt: &Psbt) -> Task<Message> {
+    let german = liana_i18n::current_locale() == SupportedLocale::De;
+    Task::perform(send(psbt.serialize(), german), |res| {
+        Message::TaliaCosign(Event::Sent(res))
+    })
+}
+
+/// The modal over the PSBT screen while the request goes out and after.
+pub enum CosignModal {
+    Sending,
+    Open { url: String },
+    Failed(CosignError),
+}
+
+impl CosignModal {
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::TaliaCosign(Event::Sent(res)) if matches!(self, Self::Sending) => match res {
+                Ok(url) => {
+                    *self = Self::Open { url: url.clone() };
+                    Task::done(Message::View(view::Message::OpenUrl(url)))
+                }
+                Err(e) => {
+                    *self = Self::Failed(e);
+                    Task::none()
+                }
+            },
+            Message::View(view::Message::TaliaCosign(Action::OpenAgain)) => match self {
+                Self::Open { url } => {
+                    Task::done(Message::View(view::Message::OpenUrl(url.clone())))
+                }
+                _ => Task::none(),
+            },
+            _ => Task::none(),
+        }
+    }
+
+    pub fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
+        let close = view::Message::TaliaCosign(Action::Close);
+        // Not closed while the request is on its way: its answer is what opens
+        // the website.
+        let close_msg = (!matches!(self, Self::Sending)).then(|| close.clone());
+        let (title, body): (String, Element<'a, view::Message>) = match self {
+            Self::Sending => (
+                t!("psbt-talia-cosign-title"),
+                new::caption(t!("psbt-talia-cosign-sending"))
+                    .style(theme::text::secondary)
+                    .into(),
+            ),
+            Self::Open { .. } => (
+                t!("psbt-talia-cosign-continue"),
+                column![
+                    new::caption(t!("psbt-talia-cosign-by-email")).style(theme::text::secondary),
+                    row![
+                        Space::fill_width(),
+                        button::btn_secondary(
+                            None,
+                            t!("psbt-talia-cosign-open-again"),
+                            BtnWidth::Auto,
+                            Some(view::Message::TaliaCosign(Action::OpenAgain)),
+                        ),
+                        button::btn_ok(Some(close.clone())),
+                    ]
+                    .spacing(HSpacing::S),
+                ]
+                .spacing(VSpacing::M)
+                .into(),
+            ),
+            Self::Failed(e) => (
+                t!("psbt-talia-cosign-title"),
+                column![
+                    new::caption(e.message()).style(theme::text::warning),
+                    row![Space::fill_width(), button::btn_ok(Some(close.clone()))],
+                ]
+                .spacing(VSpacing::M)
+                .into(),
+            ),
+        };
+        modal::Modal::new(
+            content,
+            modal_view(Some(title), None, close_msg.clone(), ModalWidth::S, body),
+        )
+        .on_blur(close_msg)
+        .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    #[test]
+    fn the_website_gets_the_token_in_the_fragment_only() {
+        let token = "A".repeat(43);
+        assert_eq!(
+            website_url("https://21stcapital.com", false, &token),
+            format!("https://21stcapital.com/desktop/cosign#{token}")
+        );
+        assert_eq!(
+            website_url("https://21stcapital.com", true, &token),
+            format!("https://21stcapital.com/de/desktop/cosign#{token}")
+        );
+        let url =
+            reqwest::Url::parse(&website_url("https://21stcapital.com", true, &token)).unwrap();
+        assert_eq!(url.path(), "/de/desktop/cosign");
+        assert_eq!(url.query(), None);
+        assert_eq!(url.fragment(), Some(token.as_str()));
+    }
+
+    #[test]
+    fn only_a_token_of_the_right_shape_is_put_in_an_address() {
+        assert!(valid_token(&"aZ09_-".repeat(8)[..43]));
+        assert!(!valid_token("short"));
+        assert!(!valid_token(&format!("{}#", "a".repeat(42))));
+        assert!(!valid_token(&format!("{}/", "a".repeat(42))));
+    }
+
+    #[test]
+    fn refusals_read_in_this_apps_own_words() {
+        let body = |code: &str| format!(r#"{{"error":"{code}","message":"Server words."}}"#);
+        assert_eq!(
+            refusal(400, &body("CLIENT_NOT_SIGNED")),
+            CosignError::ClientNotSigned
+        );
+        assert_eq!(refusal(400, &body("NOT_TRIMMED")), CosignError::NotPrepared);
+        assert_eq!(
+            refusal(400, &body("XPUBS_NOT_ACCEPTED")),
+            CosignError::NotPrepared
+        );
+        assert_eq!(refusal(400, &body("OUT_OF_POLICY")), CosignError::Outside);
+        // A code this version does not know: the backend's own sentence.
+        assert_eq!(
+            refusal(400, &body("SOMETHING_NEW")),
+            CosignError::Server("Server words.".to_string())
+        );
+        assert_eq!(
+            refusal(400, r#"{"error":"SOMETHING_NEW"}"#),
+            CosignError::Outside
+        );
+        assert_eq!(
+            refusal(400, r#"{"request_psbt":["too long"]}"#),
+            CosignError::NotPrepared
+        );
+        assert_eq!(refusal(429, ""), CosignError::TooMany);
+        assert_eq!(refusal(502, "<html>"), CosignError::Unreachable);
+    }
+
+    // The staff dashboard's taproot vector (see trim.rs): the client's key and
+    // our co-signer 49578625 in one leaf, the client's signature on it.
+    const LIANA: &str = "cHNidP8BAF4CAAAAAS7oK8taDQOySidrvAw1wpEzXh+ag+ZrWAeXlptCq8usAQAAAAD9////AVDDAAAAAAAAIlEg4i++FcCvjMxXgMBzX4Tb6aeQut7oJFwGx8o3MxyzaYAAAAAATwEENYfPAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUSVeGJTAAAIABAACAYgQAgAIAAIAAAQErYOoAAAAAAAAiUSAOwIoGUvQNFHMEdYJ7lRnysN0GCbXrsLaguaDIjYy/5SIVwVy98GRuXbTqo5jzZfLqeg49QZt+AzDjnOkr3e3KxPm8RyAkZT6sQ0SIACzAa7+38Q/hiZHjX5/kMC2+ptI1PcCrHKwgjXUA3UwSaF0fVotMK1BI6FNLhzMZ86japhK0aRMux/e6UpzAARcgXL3wZG5dtOqjmPNl8up6Dj1Bm34DMOOc6Svd7crE+bxBFCRlPqxDRIgALMBrv7fxD+GJkeNfn+QwLb6m0jU9wKscYtxh4q0Cp840thg4UJ2YEb7hK617Eo9c7XMLTq3rLlxAuyYT3qCIsKMSFopANM7MmqsywYFw15V+ZBxMqrUthf4ykxfaU8SgNhF0GZ2adHhqcxvOSdKWXH1kTwDDm1OqDCEWjXUA3UwSaF0fVotMK1BI6FNLhzMZ86japhK0aRMux/c9AWLcYeKtAqfONLYYOFCdmBG+4SutexKPXO1zC06t6y5cSVeGJTAAAIABAACAYgQAgAIAAIAAAAAAAwAAACEWJGU+rENEiAAswGu/t/EP4YmR41+f5DAtvqbSNT3Aqxw9AWLcYeKtAqfONLYYOFCdmBG+4SutexKPXO1zC06t6y5cmrgv/TAAAIABAACAYgQAgAIAAIAAAAAAAwAAAEIVwSIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMoIFnb9G+MlHWbohJ3wzeE9BZF97RPbFlqWM6S5mYZGr4+rQN0zQCywCEWWdv0b4yUdZuiEnfDN4T0FkX3tE9sWWpYzpLmZhkavj49AYjSiHHL96NLxEJs+ydJGiRbQw/JSK2S0j81dsqx7VCJ/c01ezAAAIABAACAYgQAgAIAAIAAAAAAAwAAAAEYIEREREREREREREREREREREREREREREREREREREREREREAAEFIKzUhOLwx/ZTCa0Xip9Vmr3gl5aXTFfnFMNfEQ38J8y+IQes1ITi8Mf2UwmtF4qfVZq94JeWl0xX5xTDXxEN/CfMvh0ASVeGJTAAAIABAACAYgQAgAIAAIAAAAAAAwAAAAA=";
+
+    #[test]
+    fn only_a_spend_still_missing_our_signature_asks_for_it() {
+        // The request Talia Desktop cuts from it: our key and the client's in
+        // one leaf, the client's signature on it, ours missing.
+        let request =
+            trim::trim_for_cosign(&STANDARD.decode(LIANA).unwrap(), &["49578625".to_string()])
+                .unwrap();
+        let psbt = Psbt::deserialize(&request.psbt).unwrap();
+        let ours = Fingerprint::from_str("49578625").unwrap();
+        let rescue = Fingerprint::from_str("fdcd357b").unwrap();
+        assert!(needs_our_signature(&psbt, &[ours]));
+        assert!(!needs_our_signature(&psbt, &[]));
+        assert!(!needs_our_signature(
+            &psbt,
+            &[Fingerprint::from_str("00000000").unwrap()]
+        ));
+        // Once our key has signed the leaf, nothing is missing.
+        let mut signed = psbt.clone();
+        let input = &mut signed.inputs[0];
+        let our_key = input
+            .tap_key_origins
+            .iter()
+            .find(|(_, (_, (fp, _)))| *fp == ours)
+            .map(|(k, (leaves, _))| (*k, leaves[0]))
+            .unwrap();
+        let some_sig = *input.tap_script_sigs.values().next().unwrap();
+        input.tap_script_sigs.insert(our_key, some_sig);
+        assert!(!needs_our_signature(&signed, &[ours]));
+        // The rescue key's path was cut away with the rest of the vault: it
+        // is not ours to sign here.
+        assert!(!needs_our_signature(&psbt, &[rescue]));
+    }
+}
