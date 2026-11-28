@@ -2362,8 +2362,8 @@ psbt-talia-cosign-ask
 => "21st Capital um Co-Signing bitten";;
 
 psbt-talia-cosign-by-email
-=> "Our signed file comes by email. Import it here with Import, then broadcast."
-=> "Unsere signierte Datei kommt per E-Mail. Importieren Sie sie hier mit Importieren und senden Sie dann.";;
+=> "Our signed file comes by email. Open it here with Import, then press Broadcast."
+=> "Unsere signierte Datei kommt per E-Mail. Öffnen Sie sie hier mit Importieren und drücken Sie dann Senden.";;
 
 psbt-talia-cosign-client-not-signed
 => "Sign the transaction with your own signing device first, then ask us to co-sign it."
