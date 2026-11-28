@@ -1784,7 +1784,7 @@ psbt-signatures-count => "{$count} of {$threshold}"
 psbt-talia-cosign-ask => "Ask 21st Capital to co-sign"
 
 psbt-talia-cosign-by-email
-=> "Our signed file comes by email. Import it here with Import, then broadcast.";;
+=> "Our signed file comes by email. Open it here with Import, then press Broadcast.";;
 
 psbt-talia-cosign-client-not-signed
 => "Sign the transaction with your own signing device first, then ask us to co-sign it.";;
