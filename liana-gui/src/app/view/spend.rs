@@ -54,13 +54,18 @@ pub fn spend_view<'a>(
     warning: Option<&'a Error>,
     fiat_converter: Option<FiatAmountConverter>,
     talia_cosign: bool,
+    talia_layers: Option<crate::app::talia_layers::Card>,
+    // Talia: a payment from Send built again for a later layer stays under
+    // Send (decided 2026-11-29).
+    from_send_on_layer: bool,
 ) -> Element<'a, Message> {
-    let is_recovery = tx
-        .psbt
-        .unsigned_tx
-        .input
-        .iter()
-        .any(|txin| txin.sequence.is_relative_lock_time());
+    let is_recovery = !from_send_on_layer
+        && tx
+            .psbt
+            .unsigned_tx
+            .input
+            .iter()
+            .any(|txin| txin.sequence.is_relative_lock_time());
 
     let warnings = spend_warnings
         .iter()
@@ -80,6 +85,7 @@ pub fn spend_view<'a>(
         previous: true,
         warnings,
         talia_cosign,
+        talia_layers,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
 

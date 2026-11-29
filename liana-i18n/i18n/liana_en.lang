@@ -1808,6 +1808,35 @@ psbt-talia-cosign-title => "21st Capital co-signing"
 
 psbt-talia-cosign-too-many => "Too many requests. Try again later."
 
+psbt-talia-layers-alone => "Signs with {$name} alone"
+
+psbt-talia-layers-any => "Any {$k} of {$n} keys sign"
+
+psbt-talia-layers-failed => "Could not prepare the transaction for this layer"
+
+psbt-talia-layers-help
+=> "A later layer signs with its own keys once its wait has passed, counted for each coin from the day it last moved.";;
+
+psbt-talia-layers-not-enough
+=> "Coins old enough for this layer: {$amount}. Pay less, or pick only those coins on Send.";;
+
+psbt-talia-layers-not-rebuildable
+=> "This payment cannot be built for a later layer. Start it again from Send.";;
+
+psbt-talia-layers-open => "Open"
+
+psbt-talia-layers-opens-after => "Opens after {$duration}"
+
+psbt-talia-layers-opens-in => "Opens for these coins in about {$duration}"
+
+psbt-talia-layers-preparing => "Preparing..."
+
+psbt-talia-layers-rescue-only => "Only signs in a rescue"
+
+psbt-talia-layers-title => "Timelocked layers"
+
+psbt-talia-layers-use => "Use this layer"
+
 psbt-transaction-broadcast => "Transaction is broadcast"
 
 psbt-transaction-saved => "Transaction is saved"

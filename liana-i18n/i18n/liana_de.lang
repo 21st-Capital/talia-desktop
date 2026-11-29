@@ -2397,6 +2397,50 @@ psbt-talia-cosign-too-many
 => "Too many requests. Try again later."
 => "Zu viele Anfragen. Versuchen Sie es später erneut.";;
 
+psbt-talia-layers-alone
+=> "Signs with {$name} alone"
+=> "Signiert allein mit {$name}";;
+
+psbt-talia-layers-any
+=> "Any {$k} of {$n} keys sign"
+=> "{$k} beliebige von {$n} Schlüsseln signieren";;
+
+psbt-talia-layers-failed
+=> "Could not prepare the transaction for this layer"
+=> "Die Transaktion ließ sich für diese Ebene nicht vorbereiten";;
+
+psbt-talia-layers-help
+=> "A later layer signs with its own keys once its wait has passed, counted for each coin from the day it last moved."
+=> "Eine spätere Ebene signiert mit ihren eigenen Schlüsseln, sobald ihre Wartezeit vorbei ist, für jeden Coin ab dem Tag gezählt, an dem er zuletzt bewegt wurde.";;
+
+psbt-talia-layers-not-enough
+=> "Coins old enough for this layer: {$amount}. Pay less, or pick only those coins on Send."
+=> "Coins, die für diese Ebene alt genug sind: {$amount}. Senden Sie weniger oder wählen Sie unter Senden nur diese Coins.";;
+
+psbt-talia-layers-not-rebuildable
+=> "This payment cannot be built for a later layer. Start it again from Send."
+=> "Diese Zahlung lässt sich nicht für eine spätere Ebene erstellen. Beginnen Sie sie unter Senden neu.";;
+
+psbt-talia-layers-open => "Open" => "Offen"
+
+psbt-talia-layers-opens-after
+=> "Opens after {$duration}"
+=> "Wartezeit: {$duration}";;
+
+psbt-talia-layers-opens-in
+=> "Opens for these coins in about {$duration}"
+=> "Für diese Coins: noch etwa {$duration} bis zur Öffnung";;
+
+psbt-talia-layers-preparing => "Preparing..." => "Wird vorbereitet..."
+
+psbt-talia-layers-rescue-only
+=> "Only signs in a rescue"
+=> "Signiert nur bei einer Rettung";;
+
+psbt-talia-layers-title => "Timelocked layers" => "Ebenen mit Sperrfrist"
+
+psbt-talia-layers-use => "Use this layer" => "Diese Ebene nutzen"
+
 psbt-transaction-broadcast
 => "Transaction is broadcast"
 => "Transaktion ist gesendet";;

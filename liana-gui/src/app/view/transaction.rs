@@ -159,6 +159,9 @@ pub enum TxDetail<'a> {
         /// Talia: whether to offer "Ask 21st Capital to co-sign"
         /// (app/talia_cosign).
         talia_cosign: bool,
+        /// Talia: the vault's later layers, when the screen offers them
+        /// (app/talia_layers).
+        talia_layers: Option<crate::app::talia_layers::Card>,
     },
 }
 
@@ -401,7 +404,17 @@ fn overview<'a>(detail: &TxDetail<'a>, txid: String) -> Element<'a, Message> {
         ]),
         _ => None,
     };
-    column![ids, warnings, signatures, talia_cosign]
+    // Talia: the vault's later layers, under the signatures (decided
+    // 2026-11-29).
+    let talia_layers = match detail {
+        TxDetail::Psbt {
+            talia_layers: Some(card),
+            key_aliases,
+            ..
+        } => Some(crate::app::talia_layers::card_view(card, key_aliases)),
+        _ => None,
+    };
+    column![ids, warnings, signatures, talia_cosign, talia_layers]
         .spacing(VSpacing::L)
         .into()
 }

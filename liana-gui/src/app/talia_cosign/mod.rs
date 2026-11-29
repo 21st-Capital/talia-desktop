@@ -50,6 +50,12 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Our co-signer fingerprints, once fetched in this run.
 static COSIGNERS: RwLock<Option<Vec<Fingerprint>>> = RwLock::new(None);
+/// Our Rescue Key fingerprints, once known in this run (decided 2026-11-29):
+/// the backend's own list when it sends one, otherwise every key we issued
+/// (the public known-fingerprints list) that is not a co-signer.
+static RESCUE_KEYS: RwLock<Option<Vec<Fingerprint>>> = RwLock::new(None);
+/// The public list of every key 21st Capital issued, co-signer and rescue.
+const KNOWN_PATH: &str = "/api/vaults/known-fingerprints/";
 
 /// What the screen's buttons ask for.
 #[derive(Debug, Clone)]
@@ -126,6 +132,59 @@ fn client() -> Option<reqwest::Client> {
 #[derive(Deserialize)]
 struct FingerprintsAnswer {
     cosigner_fingerprints: Vec<String>,
+    #[serde(default)]
+    rescue_fingerprints: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct KnownAnswer {
+    fingerprints: Vec<String>,
+}
+
+fn parse_fingerprints(list: &[String]) -> Vec<Fingerprint> {
+    list.iter()
+        .filter_map(|f| Fingerprint::from_str(f).ok())
+        .collect()
+}
+
+/// Our Rescue Key fingerprints: the backend's list, or, from a backend that
+/// sends none, every key we issued that is not a co-signer.
+fn rescue_keys_of(
+    rescue: Option<Vec<Fingerprint>>,
+    known: Option<Vec<Fingerprint>>,
+    cosigners: &[Fingerprint],
+) -> Option<Vec<Fingerprint>> {
+    rescue.or_else(|| {
+        known.map(|known| {
+            known
+                .into_iter()
+                .filter(|fp| !cosigners.contains(fp))
+                .collect()
+        })
+    })
+}
+
+async fn fetch_known(client: &reqwest::Client, api: &str) -> Option<Vec<Fingerprint>> {
+    let response = client
+        .get(format!("{api}{KNOWN_PATH}"))
+        .send()
+        .await
+        .map_err(|e| tracing::warn!("21st Capital key list: {e}"))
+        .ok()?;
+    if !response.status().is_success() {
+        tracing::warn!("21st Capital key list answered {}", response.status());
+        return None;
+    }
+    let answer: KnownAnswer = response.json().await.ok()?;
+    Some(parse_fingerprints(&answer.fingerprints))
+}
+
+/// Our co-signer and Rescue Key fingerprints as known in this run: `None`
+/// until the co-signer list arrived; the rescue list may still be unknown.
+pub fn our_keys() -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
+    let cosigners = cached()?;
+    let rescue = RESCUE_KEYS.read().ok().and_then(|r| r.clone());
+    Some((cosigners, rescue))
 }
 
 /// Fetch our co-signer fingerprints and keep them for this run. The request
@@ -143,11 +202,24 @@ pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
         return None;
     }
     let answer: FingerprintsAnswer = response.json().await.ok()?;
-    let fingerprints: Vec<Fingerprint> = answer
-        .cosigner_fingerprints
-        .iter()
-        .filter_map(|f| Fingerprint::from_str(f).ok())
-        .collect();
+    let fingerprints = parse_fingerprints(&answer.cosigner_fingerprints);
+    let rescue = answer
+        .rescue_fingerprints
+        .as_deref()
+        .map(parse_fingerprints);
+    let known = if rescue.is_none() {
+        match client() {
+            Some(client) => fetch_known(&client, &api).await,
+            None => None,
+        }
+    } else {
+        None
+    };
+    if let Some(rescue) = rescue_keys_of(rescue, known, &fingerprints) {
+        if let Ok(mut cache) = RESCUE_KEYS.write() {
+            *cache = Some(rescue);
+        }
+    }
     if let Ok(mut cache) = COSIGNERS.write() {
         *cache = Some(fingerprints.clone());
     }
@@ -198,9 +270,21 @@ pub fn needs_our_signature(psbt: &Psbt, cosigners: &[Fingerprint]) -> bool {
 }
 
 /// Whether the screen offers "Ask 21st Capital to co-sign": the PSBT is
-/// saved, waiting for signatures, and missing one from our co-signer key.
-pub fn offered(psbt: &Psbt, saved: bool, unsigned: bool) -> bool {
-    saved && unsigned && cached().is_some_and(|cosigners| needs_our_signature(psbt, &cosigners))
+/// saved, waiting for signatures, and missing one from our co-signer key on
+/// the path it is on (`path_keys`: the everyday keys, or the keys of the
+/// later layer its inputs wait for; decided 2026-11-29). A vault whose
+/// co-signer sits only in a later layer does not ask us for an everyday
+/// payment.
+pub fn offered(psbt: &Psbt, saved: bool, unsigned: bool, path_keys: &[Fingerprint]) -> bool {
+    saved
+        && unsigned
+        && cached().is_some_and(|cosigners| {
+            let on_path: Vec<Fingerprint> = cosigners
+                .into_iter()
+                .filter(|fp| path_keys.contains(fp))
+                .collect();
+            needs_our_signature(psbt, &on_path)
+        })
 }
 
 /// Our website's page for this token: the token only in the fragment, the
@@ -396,6 +480,25 @@ impl CosignModal {
 mod tests {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
+
+    #[test]
+    fn our_rescue_keys_come_from_the_backend_or_from_every_key_we_issued() {
+        let fp = |s: &str| Fingerprint::from_str(s).unwrap();
+        let cosigner = fp("0c5bbb9a");
+        let rescue = fp("fdcd357b");
+        // The backend's own list wins.
+        assert_eq!(
+            rescue_keys_of(Some(vec![rescue]), Some(vec![cosigner]), &[cosigner]),
+            Some(vec![rescue])
+        );
+        // Without it: every key we issued that is not a co-signer.
+        assert_eq!(
+            rescue_keys_of(None, Some(vec![cosigner, rescue]), &[cosigner]),
+            Some(vec![rescue])
+        );
+        // Neither list: unknown, never a guess.
+        assert_eq!(rescue_keys_of(None, None, &[cosigner]), None);
+    }
 
     #[test]
     fn the_website_gets_the_token_in_the_fragment_only() {

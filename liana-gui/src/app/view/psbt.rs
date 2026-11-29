@@ -64,6 +64,7 @@ pub fn psbt_view<'a>(
     warning: Option<&'a Error>,
     fiat_converter: Option<FiatAmountConverter>,
     talia_cosign: bool,
+    talia_layers: Option<crate::app::talia_layers::Card>,
 ) -> Element<'a, Message> {
     let detail = TxDetail::Psbt {
         tx,
@@ -74,6 +75,7 @@ pub fn psbt_view<'a>(
         previous: false,
         warnings: Vec::new(),
         talia_cosign,
+        talia_layers,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
     dashboard(&Menu::PSBTs, cache, warning, content)

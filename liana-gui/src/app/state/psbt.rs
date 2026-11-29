@@ -25,7 +25,7 @@ use crate::{
             label::{label_item_from_str, LabelsEdited},
         },
         talia_cosign::{self, CosignModal},
-        view,
+        talia_layers, view,
         wallet::{Wallet, WalletError},
     },
     daemon::{
@@ -114,6 +114,11 @@ pub struct PsbtState {
     pub warning: Option<Error>,
     pub labels_edited: LabelsEdited,
     pub modal: Option<PsbtModal>,
+    /// Talia: the later layer a rebuild is preparing (app/talia_layers).
+    pub layer_busy: Option<u16>,
+    pub layer_error: Option<String>,
+    /// Talia: this payment from Send was built again for a later layer.
+    pub rebuilt_for_layer: bool,
 }
 
 impl PsbtState {
@@ -126,6 +131,9 @@ impl PsbtState {
             modal: None,
             tx,
             saved,
+            layer_busy: None,
+            layer_error: None,
+            rebuilt_for_layer: false,
         }
     }
 
@@ -150,7 +158,35 @@ impl PsbtState {
             &self.tx.psbt,
             self.saved,
             self.tx.status == SpendStatus::Unsigned,
+            &talia_layers::path_in_play(&self.tx, &self.desc_policy),
         )
+    }
+
+    /// Talia: the "Timelocked layers" card, when the screen offers it
+    /// (decided 2026-11-29).
+    pub fn talia_layers_card(&self, cache: &Cache) -> Option<talia_layers::Card> {
+        let keep_showing = self.layer_busy.is_some() || self.layer_error.is_some();
+        if !keep_showing && !talia_layers::offered(&self.tx, &self.desc_policy) {
+            return None;
+        }
+        let rescue = talia_cosign::our_keys().and_then(|(_, rescue)| rescue);
+        let layers = talia_layers::layers(
+            &self.tx,
+            &self.desc_policy,
+            cache.coins(),
+            cache.blockheight(),
+            rescue.as_deref(),
+        );
+        if layers.is_empty() {
+            return None;
+        }
+        let signing = matches!(&self.modal, Some(PsbtModal::Sign(m)) if m.is_signing());
+        Some(talia_layers::Card {
+            layers,
+            busy: self.layer_busy,
+            error: self.layer_error.clone(),
+            enabled: self.modal.is_none() && !signing,
+        })
     }
 
     pub fn load(&self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
@@ -261,6 +297,43 @@ impl PsbtState {
                     return talia_cosign::send_task(&self.tx.psbt);
                 }
             }
+            Message::View(view::Message::TaliaLayers(talia_layers::Action::Use(timelock))) => {
+                if self.modal.is_none()
+                    && self.layer_busy.is_none()
+                    && talia_layers::offered(&self.tx, &self.desc_policy)
+                {
+                    self.layer_busy = Some(timelock);
+                    self.layer_error = None;
+                    let tip = cache.blockheight();
+                    return talia_layers::rebuild_task(
+                        daemon,
+                        self.wallet.main_descriptor.clone(),
+                        self.tx.clone(),
+                        timelock,
+                        talia_layers::layer_coins(cache.coins(), timelock, tip),
+                        tip,
+                        self.saved,
+                    );
+                }
+            }
+            Message::TaliaLayers(talia_layers::Event::Rebuilt(res)) => {
+                self.layer_busy = None;
+                match res {
+                    Ok(psbt) => {
+                        self.tx = talia_layers::rebuilt_tx(
+                            &self.tx,
+                            *psbt,
+                            cache.coins(),
+                            &self.wallet.main_descriptor,
+                            cache.network,
+                            cache.blockheight(),
+                        );
+                        self.layer_error = None;
+                        self.rebuilt_for_layer = true;
+                    }
+                    Err(e) => self.layer_error = Some(e.message()),
+                }
+            }
             Message::View(view::Message::TaliaCosign(talia_cosign::Action::Close)) => {
                 if matches!(self.modal, Some(PsbtModal::TaliaCosign(_))) {
                     self.modal = None;
@@ -346,6 +419,7 @@ impl PsbtState {
             self.warning.as_ref(),
             fiat_converter_for_wallet(&self.wallet, cache),
             self.talia_cosign_offered(),
+            self.talia_layers_card(cache),
         );
         if let Some(modal) = &self.modal {
             modal.as_ref().view(content)
