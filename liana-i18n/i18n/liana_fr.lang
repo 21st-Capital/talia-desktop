@@ -2423,6 +2423,40 @@ psbt-talia-cosign-title => "21st Capital co-signing" => NONE
 
 psbt-talia-cosign-too-many => "Too many requests. Try again later." => NONE
 
+psbt-talia-layers-alone => "Signs with {$name} alone" => NONE
+
+psbt-talia-layers-any => "Any {$k} of {$n} keys sign" => NONE
+
+psbt-talia-layers-failed
+=> "Could not prepare the transaction for this layer"
+=> NONE;;
+
+psbt-talia-layers-help
+=> "A later layer signs with its own keys once its wait has passed, counted for each coin from the day it last moved."
+=> NONE;;
+
+psbt-talia-layers-not-enough
+=> "Coins old enough for this layer: {$amount}. Pay less, or pick only those coins on Send."
+=> NONE;;
+
+psbt-talia-layers-not-rebuildable
+=> "This payment cannot be built for a later layer. Start it again from Send."
+=> NONE;;
+
+psbt-talia-layers-open => "Open" => NONE
+
+psbt-talia-layers-opens-after => "Opens after {$duration}" => NONE
+
+psbt-talia-layers-opens-in => "Opens for these coins in about {$duration}" => NONE
+
+psbt-talia-layers-preparing => "Preparing..." => NONE
+
+psbt-talia-layers-rescue-only => "Only signs in a rescue" => NONE
+
+psbt-talia-layers-title => "Timelocked layers" => NONE
+
+psbt-talia-layers-use => "Use this layer" => NONE
+
 psbt-transaction-broadcast => "Transaction is broadcast" => "Transaction diffusée"
 
 psbt-transaction-saved => "Transaction is saved" => "Transaction enregistrée"

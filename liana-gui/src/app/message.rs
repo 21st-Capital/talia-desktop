@@ -40,6 +40,8 @@ pub enum Message {
     FeePresetsUpdated,
     /// Talia: "Ask 21st Capital to co-sign" (app/talia_cosign).
     TaliaCosign(crate::app::talia_cosign::Event),
+    /// Talia: a payment built again for a later layer (app/talia_layers).
+    TaliaLayers(crate::app::talia_layers::Event),
     UpdatePanelCache(/* is current panel */ bool),
     View(view::Message),
     LoadDaemonConfig(Box<DaemonConfig>),

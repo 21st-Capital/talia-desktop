@@ -47,6 +47,8 @@ pub enum Message {
     OpenUrl(String),
     /// Talia: "Ask 21st Capital to co-sign" (app/talia_cosign).
     TaliaCosign(crate::app::talia_cosign::Action),
+    /// Talia: "Use this layer" (app/talia_layers).
+    TaliaLayers(crate::app::talia_layers::Action),
 }
 
 impl Close for Message {
