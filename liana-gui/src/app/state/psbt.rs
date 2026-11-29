@@ -25,7 +25,9 @@ use crate::{
             label::{label_item_from_str, LabelsEdited},
         },
         talia_cosign::{self, CosignModal},
-        talia_layers, view,
+        talia_layers,
+        talia_rescue::{self, RescueModal},
+        view,
         wallet::{Wallet, WalletError},
     },
     daemon::{
@@ -64,6 +66,7 @@ pub enum PsbtModal {
     Delete(DeleteModal),
     Export(ExportModal),
     TaliaCosign(CosignModal),
+    TaliaRescue(RescueModal),
 }
 
 impl<'a> AsRef<dyn Modal + 'a> for PsbtModal {
@@ -75,6 +78,7 @@ impl<'a> AsRef<dyn Modal + 'a> for PsbtModal {
             Self::Delete(a) => a,
             Self::Export(a) => a,
             Self::TaliaCosign(a) => a,
+            Self::TaliaRescue(a) => a,
         }
     }
 }
@@ -88,7 +92,22 @@ impl<'a> AsMut<dyn Modal + 'a> for PsbtModal {
             Self::Delete(a) => a,
             Self::Export(a) => a,
             Self::TaliaCosign(a) => a,
+            Self::TaliaRescue(a) => a,
         }
+    }
+}
+
+impl Modal for RescueModal {
+    fn update(
+        &mut self,
+        _daemon: Arc<dyn Daemon + Sync + Send>,
+        message: Message,
+        _tx: &mut SpendTx,
+    ) -> Task<Message> {
+        RescueModal::update(self, message)
+    }
+    fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
+        RescueModal::view(self, content)
     }
 }
 
@@ -159,6 +178,17 @@ impl PsbtState {
             self.saved,
             self.tx.status == SpendStatus::Unsigned,
             &talia_layers::path_in_play(&self.tx, &self.desc_policy),
+        )
+    }
+
+    /// Talia: whether the screen offers "Ask 21st Capital to rescue"
+    /// (decided 2026-11-29).
+    pub fn talia_rescue_offered(&self) -> bool {
+        talia_rescue::offered(
+            &self.tx,
+            &self.desc_policy,
+            self.saved,
+            talia_rescue::rescue_keys().as_deref(),
         )
     }
 
@@ -297,6 +327,27 @@ impl PsbtState {
                     return talia_cosign::send_task(&self.tx.psbt);
                 }
             }
+            Message::View(view::Message::TaliaRescue(talia_rescue::Action::Ask)) => {
+                if self.modal.is_none() && self.talia_rescue_offered() {
+                    self.modal = Some(PsbtModal::TaliaRescue(RescueModal::Sending));
+                    let label = self
+                        .wallet
+                        .alias
+                        .clone()
+                        .unwrap_or_else(|| self.wallet.name.clone());
+                    return talia_rescue::send_task(talia_rescue::rescue_of(
+                        &self.tx.psbt,
+                        &self.wallet.main_descriptor,
+                        &label,
+                        cache.network,
+                    ));
+                }
+            }
+            Message::View(view::Message::TaliaRescue(talia_rescue::Action::Close)) => {
+                if matches!(self.modal, Some(PsbtModal::TaliaRescue(_))) {
+                    self.modal = None;
+                }
+            }
             Message::View(view::Message::TaliaLayers(talia_layers::Action::Use(timelock))) => {
                 if self.modal.is_none()
                     && self.layer_busy.is_none()
@@ -420,6 +471,7 @@ impl PsbtState {
             fiat_converter_for_wallet(&self.wallet, cache),
             self.talia_cosign_offered(),
             self.talia_layers_card(cache),
+            self.talia_rescue_offered(),
         );
         if let Some(modal) = &self.modal {
             modal.as_ref().view(content)

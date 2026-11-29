@@ -9,6 +9,7 @@ pub mod state;
 /// Talia: "Ask 21st Capital to co-sign" (decided 2026-11-28).
 pub mod talia_cosign;
 pub mod talia_layers;
+pub mod talia_rescue;
 pub mod view;
 pub mod wallet;
 

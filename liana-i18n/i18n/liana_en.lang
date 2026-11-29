@@ -1837,6 +1837,28 @@ psbt-talia-layers-title => "Timelocked layers"
 
 psbt-talia-layers-use => "Use this layer"
 
+psbt-talia-rescue-already-open => "This vault already has a rescue request with us."
+
+psbt-talia-rescue-ask => "Ask 21st Capital to rescue"
+
+psbt-talia-rescue-by-email
+=> "Finish the request on our website. Once our recovery team has signed it, the signed rescue comes by email. Open it here with Import, then press Broadcast.";;
+
+psbt-talia-rescue-continue => "Continue in your browser"
+
+psbt-talia-rescue-not-a-rescue
+=> "This transaction is not a rescue to one address. Start it again from Recovery.";;
+
+psbt-talia-rescue-not-on
+=> "Rescue mode is not switched on for this vault. Book a meeting with our recovery team: they switch it on with you.";;
+
+psbt-talia-rescue-not-ours
+=> "This vault holds no 21st Capital Rescue Key we can find.";;
+
+psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..."
+
+psbt-talia-rescue-title => "Rescue by 21st Capital"
+
 psbt-transaction-broadcast => "Transaction is broadcast"
 
 psbt-transaction-saved => "Transaction is saved"
@@ -1868,16 +1890,19 @@ receive-verify-address => "Verify address"
 recovery-coins-total
 => "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}";;
 
-recovery-info
-=> "Recover your funds by sending them to another wallet if you have lost access to your primary spending path.";;
-
-recovery-none-available => "No recovery path is currently available."
-
-recovery-paths-available
-=> "{ $count ->\n    [one] 1 recovery path is available\n   *[other] {$count} recovery paths are available\n}";;
-
 recovery-signatures-from
 => "{ $count ->\n    [one] 1 signature from\n   *[other] {$count} signatures from\n}";;
+
+recovery-talia-info => "Ask 21st Capital to rescue this vault with its Rescue Key."
+
+recovery-talia-keys-unknown
+=> "21st Capital could not be reached. Check your connection and open Recovery again.";;
+
+recovery-talia-no-rescue-key => "This vault has no 21st Capital Rescue Key."
+
+recovery-talia-rescue-not-yet => "The Rescue Key is not open yet for any coin."
+
+recovery-talia-rescue-open => "The Rescue Key is open"
 
 settings-alias => "Alias"
 

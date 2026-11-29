@@ -2431,6 +2431,34 @@ psbt-talia-layers-title => "Timelocked layers" => NONE
 
 psbt-talia-layers-use => "Use this layer" => NONE
 
+psbt-talia-rescue-already-open
+=> "This vault already has a rescue request with us."
+=> NONE;;
+
+psbt-talia-rescue-ask => "Ask 21st Capital to rescue" => NONE
+
+psbt-talia-rescue-by-email
+=> "Finish the request on our website. Once our recovery team has signed it, the signed rescue comes by email. Open it here with Import, then press Broadcast."
+=> NONE;;
+
+psbt-talia-rescue-continue => "Continue in your browser" => NONE
+
+psbt-talia-rescue-not-a-rescue
+=> "This transaction is not a rescue to one address. Start it again from Recovery."
+=> NONE;;
+
+psbt-talia-rescue-not-on
+=> "Rescue mode is not switched on for this vault. Book a meeting with our recovery team: they switch it on with you."
+=> NONE;;
+
+psbt-talia-rescue-not-ours
+=> "This vault holds no 21st Capital Rescue Key we can find."
+=> NONE;;
+
+psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..." => NONE
+
+psbt-talia-rescue-title => "Rescue by 21st Capital" => NONE
+
 psbt-transaction-broadcast => "Transaction is broadcast" => "Transação transmitida"
 
 psbt-transaction-saved => "Transaction is saved" => "Transação guardada"
@@ -2475,21 +2503,25 @@ recovery-coins-total
 => "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}"
 => "{ $count ->\n    [one] pode recuperar 1 moeda num total de\n   *[other] pode recuperar {$count} moedas num total de\n}";;
 
-recovery-info
-=> "Recover your funds by sending them to another wallet if you have lost access to your primary spending path."
-=> "Recupere os seus fundos enviando-os para outra carteira se tiver perdido o acesso ao caminho de gasto principal.";;
-
-recovery-none-available
-=> "No recovery path is currently available."
-=> "Nenhum caminho de recuperação está atualmente disponível.";;
-
-recovery-paths-available
-=> "{ $count ->\n    [one] 1 recovery path is available\n   *[other] {$count} recovery paths are available\n}"
-=> "{ $count ->\n    [one] 1 caminho de recuperação está disponível\n   *[other] {$count} caminhos de recuperação estão disponíveis\n}";;
-
 recovery-signatures-from
 => "{ $count ->\n    [one] 1 signature from\n   *[other] {$count} signatures from\n}"
 => "{ $count ->\n    [one] 1 assinatura de\n   *[other] {$count} assinaturas de\n}";;
+
+recovery-talia-info
+=> "Ask 21st Capital to rescue this vault with its Rescue Key."
+=> NONE;;
+
+recovery-talia-keys-unknown
+=> "21st Capital could not be reached. Check your connection and open Recovery again."
+=> NONE;;
+
+recovery-talia-no-rescue-key => "This vault has no 21st Capital Rescue Key." => NONE
+
+recovery-talia-rescue-not-yet
+=> "The Rescue Key is not open yet for any coin."
+=> NONE;;
+
+recovery-talia-rescue-open => "The Rescue Key is open" => NONE
 
 settings-alias => "Alias" => "Alias"
 
