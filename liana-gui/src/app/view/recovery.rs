@@ -21,6 +21,7 @@ use crate::{
     app::{
         cache::Cache,
         menu::Menu,
+        talia_rescue::{recovery_notice_text, RecoveryNotice},
         view::{
             dashboard,
             message::{CreateSpendMessage, Message},
@@ -35,18 +36,16 @@ pub fn recovery<'a>(
     recovery_paths: Vec<Element<'a, Message>>,
     selected_path: Option<usize>,
     warning: Option<&'a Error>,
+    notice: RecoveryNotice,
 ) -> Element<'a, Message> {
     let no_recovery_paths = recovery_paths.is_empty();
     let title = new::d2(Menu::Recovery.title());
-    let info = new::b2(t!("recovery-info")).style(theme::text::secondary);
+    // Talia: the 21st Capital Rescue Key's layer is the only one here
+    // (decided 2026-11-29).
+    let info = new::b2(t!("recovery-talia-info")).style(theme::text::secondary);
     let header = column![title, info].spacing(VSpacing::L);
 
-    let paths_title = new::d3(if no_recovery_paths {
-        t!("recovery-none-available")
-    } else {
-        t!("recovery-paths-available", count = recovery_paths.len())
-    })
-    .width(Length::Fill);
+    let paths_title = new::d3(recovery_notice_text(notice)).width(Length::Fill);
     let paths_spacer = (!no_recovery_paths).then_some(Space::with_height(VSpacing::M));
     let paths = Column::with_children(recovery_paths).spacing(VSpacing::M);
     let paths = column![paths_title, paths_spacer, paths];

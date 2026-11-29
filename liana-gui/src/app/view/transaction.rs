@@ -162,6 +162,9 @@ pub enum TxDetail<'a> {
         /// Talia: the vault's later layers, when the screen offers them
         /// (app/talia_layers).
         talia_layers: Option<crate::app::talia_layers::Card>,
+        /// Talia: whether to offer "Ask 21st Capital to rescue"
+        /// (app/talia_rescue).
+        talia_rescue: bool,
     },
 }
 
@@ -404,6 +407,22 @@ fn overview<'a>(detail: &TxDetail<'a>, txid: String) -> Element<'a, Message> {
         ]),
         _ => None,
     };
+    // Talia: a rescue on the Rescue Key's layer goes to our website, where
+    // our recovery team signs it (decided 2026-11-29).
+    let talia_rescue = match detail {
+        TxDetail::Psbt {
+            talia_rescue: true, ..
+        } => Some(row![
+            Space::fill_width(),
+            button::btn_secondary(
+                None,
+                t!("psbt-talia-rescue-ask"),
+                button::BtnWidth::Auto,
+                Some(Message::TaliaRescue(crate::app::talia_rescue::Action::Ask)),
+            )
+        ]),
+        _ => None,
+    };
     // Talia: the vault's later layers, under the signatures (decided
     // 2026-11-29).
     let talia_layers = match detail {
@@ -414,7 +433,14 @@ fn overview<'a>(detail: &TxDetail<'a>, txid: String) -> Element<'a, Message> {
         } => Some(crate::app::talia_layers::card_view(card, key_aliases)),
         _ => None,
     };
-    column![ids, warnings, signatures, talia_cosign, talia_layers]
-        .spacing(VSpacing::L)
-        .into()
+    column![
+        ids,
+        warnings,
+        signatures,
+        talia_cosign,
+        talia_rescue,
+        talia_layers
+    ]
+    .spacing(VSpacing::L)
+    .into()
 }

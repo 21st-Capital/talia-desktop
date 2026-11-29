@@ -58,6 +58,7 @@ pub fn spend_view<'a>(
     // Talia: a payment from Send built again for a later layer stays under
     // Send (decided 2026-11-29).
     from_send_on_layer: bool,
+    talia_rescue: bool,
 ) -> Element<'a, Message> {
     let is_recovery = !from_send_on_layer
         && tx
@@ -86,6 +87,7 @@ pub fn spend_view<'a>(
         warnings,
         talia_cosign,
         talia_layers,
+        talia_rescue,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
 

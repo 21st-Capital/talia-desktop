@@ -49,6 +49,8 @@ pub enum Message {
     TaliaCosign(crate::app::talia_cosign::Action),
     /// Talia: "Use this layer" (app/talia_layers).
     TaliaLayers(crate::app::talia_layers::Action),
+    /// Talia: "Ask 21st Capital to rescue" (app/talia_rescue).
+    TaliaRescue(crate::app::talia_rescue::Action),
 }
 
 impl Close for Message {

@@ -1295,6 +1295,7 @@ impl Step for SaveSpend {
             psbt_state.talia_cosign_offered(),
             psbt_state.talia_layers_card(cache),
             psbt_state.rebuilt_for_layer,
+            psbt_state.talia_rescue_offered(),
         );
         if let Some(modal) = &psbt_state.modal {
             modal.as_ref().view(content)
@@ -1348,14 +1349,35 @@ impl Step for SelectRecoveryPath {
         self.wallet = wallet;
     }
 
+    /// Talia: our Rescue Key fingerprints, to tell the Rescue Key's layer
+    /// apart (decided 2026-11-29).
+    fn subscription(&self) -> Subscription<Message> {
+        crate::app::talia_cosign::subscription()
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
+        // Talia: the Rescue Key's layer is the only one here; every other
+        // later layer is used from Send (decided 2026-11-29).
+        let rescue = crate::app::talia_rescue::rescue_keys();
+        let keys_of = |path: &RecoveryPath| -> Vec<Fingerprint> {
+            path.origins.iter().map(|(fp, _)| *fp).collect()
+        };
+        let notice = crate::app::talia_rescue::recovery_notice(
+            self.recovery_paths
+                .iter()
+                .map(|path| (keys_of(path), path.number_of_coins > 0)),
+            rescue.as_deref(),
+        );
         view::recovery::recovery(
             cache,
             self.recovery_paths
                 .iter()
                 .enumerate()
                 .filter_map(|(i, path)| {
-                    if path.number_of_coins > 0 {
+                    let rescue_layer = rescue.as_deref().is_some_and(|rescue| {
+                        crate::app::talia_rescue::is_rescue_layer(keys_of(path), rescue)
+                    });
+                    if path.number_of_coins > 0 && rescue_layer {
                         Some(view::recovery::recovery_path_entry(
                             i,
                             path.threshold,
@@ -1372,6 +1394,7 @@ impl Step for SelectRecoveryPath {
                 .collect(),
             self.selected_path,
             self.warning.as_ref(),
+            notice,
         )
     }
 

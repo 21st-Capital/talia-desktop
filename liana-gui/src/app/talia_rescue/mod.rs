@@ -1,0 +1,512 @@
+//! "Ask 21st Capital to rescue" (decided 2026-11-29).
+//!
+//! The Recovery page shows one layer only: the 21st Capital Rescue Key's
+//! (every other later layer is used from Send, app/talia_layers). Once its
+//! wait has passed, Liana's own recovery flow builds the rescue there: every
+//! coin whose wait has passed, to the one address the client gives. Only our
+//! Rescue Key signs that layer, so the transaction goes to our website instead
+//! of a signing device: the app sends it with the vault's descriptor (a rescue
+//! shares it, as Talia for iPhone's does; our backend keeps it only while the
+//! request is open), receives a one-time token and opens our website with the
+//! token in the address's fragment, which no server receives. The website
+//! files the rescue under every rule a rescue from Talia meets (rescue mode,
+//! the waiting period, the email and authenticator codes). The signed rescue
+//! comes back by email and on that page, and is opened on this screen with
+//! Import, then Broadcast.
+//!
+//! Nothing of Liana's own logic changes: no descriptor, signing, spend or
+//! daemon code.
+
+use std::time::Duration;
+
+use iced::{
+    widget::{column, row, Space},
+    Task,
+};
+use liana::{
+    descriptors::{LianaDescriptor, LianaPolicy},
+    miniscript::bitcoin::{bip32::Fingerprint, psbt::Psbt, Address, Network},
+};
+use liana_i18n::SupportedLocale;
+use liana_ui::{
+    component::{
+        button::{self, BtnWidth},
+        modal::{modal_view, ModalWidth},
+        text::new,
+    },
+    spacing::{HSpacing, VSpacing},
+    theme,
+    widget::{modal, Element, SpaceExt},
+};
+use serde::Deserialize;
+
+use crate::{
+    app::{message::Message, talia_cosign, view},
+    daemon::model::{SpendStatus, SpendTx},
+    installer::talia_keys::{Endpoints, HandoffError},
+    t,
+};
+
+/// The backend's address for this flow.
+const API_PATH: &str = "/api/vaults/desktop-rescue/";
+/// The website's page that takes over.
+const SITE_PATH: &str = "/desktop/rescue";
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// What the screen's buttons ask for.
+#[derive(Debug, Clone)]
+pub enum Action {
+    Ask,
+    OpenAgain,
+    Close,
+}
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    Sent(Result<String, RescueError>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RescueError {
+    BadSetting(&'static str),
+    /// Rescue mode is not switched on for this vault.
+    NotOn,
+    /// The vault holds none of our keys.
+    NotOurs,
+    /// Another rescue of this vault is open.
+    AlreadyOpen,
+    /// The transaction is not one rescue to one address.
+    NotARescue,
+    TooMany,
+    Unreachable,
+    /// The backend's own words for a refusal this app has none for.
+    Server(String),
+}
+
+impl RescueError {
+    pub fn message(&self) -> String {
+        match self {
+            Self::BadSetting(name) => t!("installer-talia-keys-bad-setting", name = *name),
+            Self::NotOn => t!("psbt-talia-rescue-not-on"),
+            Self::NotOurs => t!("psbt-talia-rescue-not-ours"),
+            Self::AlreadyOpen => t!("psbt-talia-rescue-already-open"),
+            Self::NotARescue => t!("psbt-talia-rescue-not-a-rescue"),
+            Self::TooMany => t!("psbt-talia-cosign-too-many"),
+            Self::Unreachable => t!("installer-talia-keys-unreachable"),
+            Self::Server(message) => message.clone(),
+        }
+    }
+}
+
+/// Our Rescue Key fingerprints, as known in this run (talia_cosign fetches
+/// them with the co-signers). None until known.
+pub fn rescue_keys() -> Option<Vec<Fingerprint>> {
+    talia_cosign::our_keys().and_then(|(_, rescue)| rescue)
+}
+
+/// Whether a later layer is the Rescue Key's: one of its keys is a Rescue
+/// Key of ours.
+pub fn is_rescue_layer(
+    keys: impl IntoIterator<Item = Fingerprint>,
+    rescue: &[Fingerprint],
+) -> bool {
+    keys.into_iter().any(|fp| rescue.contains(&fp))
+}
+
+/// The waits (in blocks) of the vault's Rescue Key layers.
+pub fn rescue_timelocks(policy: &LianaPolicy, rescue: &[Fingerprint]) -> Vec<u16> {
+    policy
+        .recovery_paths()
+        .iter()
+        .filter(|(_, path)| is_rescue_layer(path.thresh_origins().1.into_keys(), rescue))
+        .map(|(timelock, _)| *timelock)
+        .collect()
+}
+
+/// Whether the screen offers "Ask 21st Capital to rescue": a saved rescue
+/// waiting for signatures, on the Rescue Key's layer, to one address.
+pub fn offered(
+    tx: &SpendTx,
+    policy: &LianaPolicy,
+    saved: bool,
+    rescue: Option<&[Fingerprint]>,
+) -> bool {
+    let Some(rescue) = rescue else {
+        return false;
+    };
+    saved
+        && tx.status == SpendStatus::Unsigned
+        && tx.psbt.unsigned_tx.output.len() == 1
+        && tx
+            .recovery_timelock()
+            .is_some_and(|timelock| rescue_timelocks(policy, rescue).contains(&timelock))
+}
+
+/// Our website's page for this token: the token only in the fragment, the
+/// German page for the German app.
+pub fn website_url(site: &str, german: bool, token: &str) -> String {
+    let prefix = if german { "/de" } else { "" };
+    format!("{site}{prefix}{SITE_PATH}#{token}")
+}
+
+fn valid_token(token: &str) -> bool {
+    token.len() == 43
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+#[derive(Deserialize)]
+struct Refusal {
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+/// The client's words for a refusal: this app's own for the codes it knows,
+/// the backend's for a code it does not.
+fn refusal(status: u16, body: &str) -> RescueError {
+    if status == 429 {
+        return RescueError::TooMany;
+    }
+    if !(400..500).contains(&status) {
+        return RescueError::Unreachable;
+    }
+    let Ok(answer) = serde_json::from_str::<Refusal>(body) else {
+        return RescueError::NotARescue;
+    };
+    match answer.error.as_deref() {
+        Some("RESCUE_MODE_REQUIRED") => RescueError::NotOn,
+        Some("NOT_A_RESCUE_VAULT") => RescueError::NotOurs,
+        Some("RESCUE_ALREADY_OPEN") => RescueError::AlreadyOpen,
+        Some(_) => match answer.message.filter(|m| !m.trim().is_empty()) {
+            Some(message) => RescueError::Server(message),
+            None => RescueError::NotARescue,
+        },
+        // A field the backend could not read.
+        None => RescueError::NotARescue,
+    }
+}
+
+#[derive(Deserialize)]
+struct Accepted {
+    token: String,
+}
+
+/// What goes to our backend for one rescue.
+#[derive(Debug, Clone)]
+pub struct Rescue {
+    pub descriptor: String,
+    pub psbt: Vec<u8>,
+    pub destination: String,
+    pub amount_sats: u64,
+    pub vault_label: String,
+}
+
+/// The rescue a saved transaction asks for: its one output's address and
+/// amount, the vault's descriptor and name.
+pub fn rescue_of(
+    psbt: &Psbt,
+    descriptor: &LianaDescriptor,
+    vault_label: &str,
+    network: Network,
+) -> Result<Rescue, RescueError> {
+    let [output] = psbt.unsigned_tx.output.as_slice() else {
+        return Err(RescueError::NotARescue);
+    };
+    let destination = Address::from_script(&output.script_pubkey, network)
+        .map_err(|_| RescueError::NotARescue)?
+        .to_string();
+    Ok(Rescue {
+        descriptor: descriptor.to_string(),
+        psbt: psbt.serialize(),
+        destination,
+        amount_sats: output.value.to_sat(),
+        vault_label: vault_label.chars().take(120).collect(),
+    })
+}
+
+fn client() -> Option<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        // Our backend's one address, never elsewhere.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()
+}
+
+async fn upload(api: &str, rescue: &Rescue) -> Result<String, RescueError> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let response = client()
+        .ok_or(RescueError::Unreachable)?
+        .post(format!("{api}{API_PATH}"))
+        .json(&serde_json::json!({
+            "descriptor": rescue.descriptor,
+            "request_psbt": STANDARD.encode(&rescue.psbt),
+            "destination": rescue.destination,
+            "amount_sats": rescue.amount_sats,
+            "vault_label": rescue.vault_label,
+        }))
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::warn!("21st Capital rescue request: {e}");
+            RescueError::Unreachable
+        })?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|_| RescueError::Unreachable)?;
+    if !status.is_success() {
+        tracing::warn!("21st Capital rescue request answered {status}");
+        return Err(refusal(status.as_u16(), &body));
+    }
+    let accepted: Accepted = serde_json::from_str(&body).map_err(|_| RescueError::Unreachable)?;
+    if !valid_token(&accepted.token) {
+        tracing::warn!("21st Capital rescue request: unexpected token");
+        return Err(RescueError::Unreachable);
+    }
+    Ok(accepted.token)
+}
+
+/// Send the rescue and return the website's address.
+pub async fn send(rescue: Rescue, german: bool) -> Result<String, RescueError> {
+    let endpoints = Endpoints::from_env().map_err(|e| match e {
+        HandoffError::BadSetting(name) => RescueError::BadSetting(name),
+        _ => RescueError::Unreachable,
+    })?;
+    let token = upload(&endpoints.api, &rescue).await?;
+    Ok(website_url(&endpoints.site, german, &token))
+}
+
+/// The task the button starts.
+pub fn send_task(rescue: Result<Rescue, RescueError>) -> Task<Message> {
+    let german = liana_i18n::current_locale() == SupportedLocale::De;
+    match rescue {
+        Ok(rescue) => Task::perform(send(rescue, german), |res| {
+            Message::TaliaRescue(Event::Sent(res))
+        }),
+        Err(e) => Task::done(Message::TaliaRescue(Event::Sent(Err(e)))),
+    }
+}
+
+/// The modal over the PSBT screen while the rescue goes out and after.
+pub enum RescueModal {
+    Sending,
+    Open { url: String },
+    Failed(RescueError),
+}
+
+impl RescueModal {
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::TaliaRescue(Event::Sent(res)) if matches!(self, Self::Sending) => match res {
+                Ok(url) => {
+                    *self = Self::Open { url: url.clone() };
+                    Task::done(Message::View(view::Message::OpenUrl(url)))
+                }
+                Err(e) => {
+                    *self = Self::Failed(e);
+                    Task::none()
+                }
+            },
+            Message::View(view::Message::TaliaRescue(Action::OpenAgain)) => match self {
+                Self::Open { url } => {
+                    Task::done(Message::View(view::Message::OpenUrl(url.clone())))
+                }
+                _ => Task::none(),
+            },
+            _ => Task::none(),
+        }
+    }
+
+    pub fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
+        let close = view::Message::TaliaRescue(Action::Close);
+        // Not closed while the rescue is on its way: its answer is what opens
+        // the website.
+        let close_msg = (!matches!(self, Self::Sending)).then(|| close.clone());
+        let (title, body): (String, Element<'a, view::Message>) = match self {
+            Self::Sending => (
+                t!("psbt-talia-rescue-title"),
+                new::caption(t!("psbt-talia-rescue-sending"))
+                    .style(theme::text::secondary)
+                    .into(),
+            ),
+            Self::Open { .. } => (
+                t!("psbt-talia-rescue-continue"),
+                column![
+                    new::caption(t!("psbt-talia-rescue-by-email")).style(theme::text::secondary),
+                    row![
+                        Space::fill_width(),
+                        button::btn_secondary(
+                            None,
+                            t!("psbt-talia-cosign-open-again"),
+                            BtnWidth::Auto,
+                            Some(view::Message::TaliaRescue(Action::OpenAgain)),
+                        ),
+                        button::btn_ok(Some(close.clone())),
+                    ]
+                    .spacing(HSpacing::S),
+                ]
+                .spacing(VSpacing::M)
+                .into(),
+            ),
+            Self::Failed(e) => (
+                t!("psbt-talia-rescue-title"),
+                column![
+                    new::caption(e.message()).style(theme::text::warning),
+                    row![Space::fill_width(), button::btn_ok(Some(close.clone()))],
+                ]
+                .spacing(VSpacing::M)
+                .into(),
+            ),
+        };
+        modal::Modal::new(
+            content,
+            modal_view(Some(title), None, close_msg.clone(), ModalWidth::S, body),
+        )
+        .on_blur(close_msg)
+        .into()
+    }
+}
+
+/// What the Recovery page says above its one layer (decided 2026-11-29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryNotice {
+    /// The Rescue Key's layer is open for at least one coin.
+    Open,
+    /// The vault has a Rescue Key, open for no coin yet.
+    NotYet,
+    /// The vault holds no Rescue Key of ours.
+    NoRescueKey,
+    /// Our keys could not be fetched, so the layer cannot be told apart.
+    Unknown,
+}
+
+/// The Recovery page's notice, from the vault's layers (their keys, and
+/// whether each is open for a coin) and our Rescue Keys.
+pub fn recovery_notice<I>(layers: I, rescue: Option<&[Fingerprint]>) -> RecoveryNotice
+where
+    I: IntoIterator<Item = (Vec<Fingerprint>, bool)>,
+{
+    let Some(rescue) = rescue else {
+        return RecoveryNotice::Unknown;
+    };
+    let mut any = false;
+    for (keys, open) in layers {
+        if is_rescue_layer(keys, rescue) {
+            if open {
+                return RecoveryNotice::Open;
+            }
+            any = true;
+        }
+    }
+    if any {
+        RecoveryNotice::NotYet
+    } else {
+        RecoveryNotice::NoRescueKey
+    }
+}
+
+pub fn recovery_notice_text(notice: RecoveryNotice) -> String {
+    match notice {
+        RecoveryNotice::Open => t!("recovery-talia-rescue-open"),
+        RecoveryNotice::NotYet => t!("recovery-talia-rescue-not-yet"),
+        RecoveryNotice::NoRescueKey => t!("recovery-talia-no-rescue-key"),
+        RecoveryNotice::Unknown => t!("recovery-talia-keys-unknown"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::str::FromStr;
+
+    fn fp(s: &str) -> Fingerprint {
+        Fingerprint::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn website_url_keeps_the_token_in_the_fragment() {
+        let token = "a".repeat(43);
+        assert_eq!(
+            website_url("https://21stcapital.com", false, &token),
+            format!("https://21stcapital.com/desktop/rescue#{token}")
+        );
+        assert_eq!(
+            website_url("https://21stcapital.com", true, &token),
+            format!("https://21stcapital.com/de/desktop/rescue#{token}")
+        );
+    }
+
+    #[test]
+    fn refusals_in_the_apps_words() {
+        assert_eq!(
+            refusal(403, r#"{"error":"RESCUE_MODE_REQUIRED","message":"x"}"#),
+            RescueError::NotOn
+        );
+        assert_eq!(
+            refusal(400, r#"{"error":"NOT_A_RESCUE_VAULT"}"#),
+            RescueError::NotOurs
+        );
+        assert_eq!(
+            refusal(409, r#"{"error":"RESCUE_ALREADY_OPEN"}"#),
+            RescueError::AlreadyOpen
+        );
+        assert_eq!(
+            refusal(
+                400,
+                r#"{"error":"FEE_NOT_SANE","message":"We could not accept the fee."}"#
+            ),
+            RescueError::Server("We could not accept the fee.".into())
+        );
+        assert_eq!(refusal(429, ""), RescueError::TooMany);
+        assert_eq!(refusal(503, "{}"), RescueError::Unreachable);
+        assert_eq!(refusal(400, "not json"), RescueError::NotARescue);
+    }
+
+    #[test]
+    fn a_layer_is_the_rescue_when_it_holds_one_of_our_rescue_keys() {
+        let rescue = [fp("fdcd357b")];
+        assert!(is_rescue_layer([fp("fdcd357b")], &rescue));
+        assert!(is_rescue_layer([fp("aaaaaaaa"), fp("fdcd357b")], &rescue));
+        // Our co-signer in a later layer is not the rescue.
+        assert!(!is_rescue_layer([fp("0c5bbb9a"), fp("aaaaaaaa")], &rescue));
+    }
+
+    #[test]
+    fn the_recovery_page_says_what_it_can() {
+        let rescue = [fp("fdcd357b")];
+        let heir = (vec![fp("aaaaaaaa")], true);
+        assert_eq!(
+            recovery_notice([heir.clone(), (vec![fp("fdcd357b")], true)], Some(&rescue)),
+            RecoveryNotice::Open
+        );
+        assert_eq!(
+            recovery_notice([heir.clone(), (vec![fp("fdcd357b")], false)], Some(&rescue)),
+            RecoveryNotice::NotYet
+        );
+        // An open heir layer is not shown here: it is used from Send.
+        assert_eq!(
+            recovery_notice([heir.clone()], Some(&rescue)),
+            RecoveryNotice::NoRescueKey
+        );
+        assert_eq!(recovery_notice([heir], None), RecoveryNotice::Unknown);
+    }
+
+    #[test]
+    fn valid_tokens_only() {
+        assert!(valid_token(
+            &"A-_9"
+                .repeat(10)
+                .chars()
+                .chain("abc".chars())
+                .collect::<String>()
+        ));
+        assert!(!valid_token("short"));
+        assert!(!valid_token(&"a/".repeat(22)[..43]));
+    }
+}

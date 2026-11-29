@@ -42,6 +42,8 @@ pub enum Message {
     TaliaCosign(crate::app::talia_cosign::Event),
     /// Talia: a payment built again for a later layer (app/talia_layers).
     TaliaLayers(crate::app::talia_layers::Event),
+    /// Talia: "Ask 21st Capital to rescue" (app/talia_rescue).
+    TaliaRescue(crate::app::talia_rescue::Event),
     UpdatePanelCache(/* is current panel */ bool),
     View(view::Message),
     LoadDaemonConfig(Box<DaemonConfig>),
