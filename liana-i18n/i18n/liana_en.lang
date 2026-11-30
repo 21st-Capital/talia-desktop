@@ -2306,7 +2306,7 @@ menu-dashboard => "Vault"
 
 menu-drafts-approvals => "Drafts"
 
-menu-hide => "Hide menu"
+menu-hide => "Collapse menu"
 
 menu-receive => "Receive"
 
@@ -2314,7 +2314,7 @@ menu-send => "Send"
 
 menu-settings => "Settings"
 
-menu-show => "Show menu"
+menu-show => "Expand menu"
 
 menu-transactions => "Transactions"
 

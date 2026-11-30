@@ -448,7 +448,7 @@ pub async fn load_application(
     let coins = coins_to_cache(daemon.clone()).await.map(|res| res.coins)?;
 
     // Both last poll fields start with the same value.
-    let sidebar_hidden = crate::app::settings::global::GlobalSettings::load_sidebar_hidden(
+    let sidebar_collapsed = crate::app::settings::global::GlobalSettings::load_sidebar_collapsed(
         &crate::app::settings::global::GlobalSettings::path(&datadir_path),
     );
     let cache = Cache {
@@ -467,7 +467,7 @@ pub async fn load_application(
         fiat_price: None,
         feerate_estimate: None,
         pane_size: std::cell::Cell::new(iced::window::Settings::default().size),
-        sidebar_hidden,
+        sidebar_collapsed,
     };
 
     Ok((Arc::new(wallet), cache, daemon, internal_bitcoind, backup))

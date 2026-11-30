@@ -30,24 +30,43 @@ use iced::{
 };
 use liana_i18n::t;
 
-// Talia: the menu is navigation, not content (decided 2026-11-30): its labels
-// are body text, its icons are sized to them, and a row is as tall as a line
-// of a list. The numbers come from the type scale.
+// Talia: the menu is navigation, not content (decided 2026-11-30). Its
+// numbers come from the type scale. An entry is a tile (the icon over its
+// label, as the iPhone's tab bar sets them) or a row (the icon beside its
+// label); without a label it is the collapsed rail's icon.
 const MENU_BTN_PADDING: [u16; 2] = [8 /* Top/Bottom */, 12 /* Left/Right */];
 const MENU_TEXT_SIZE: u32 = scale::BODY;
-const MENU_ICON_SIZE: u32 = scale::ICON;
+const MENU_ICON_SIZE: u32 = 20;
 const MENU_ICON_GAP: u32 = 10;
-/// The height of a menu row: its line (the icon's box is the taller part)
-/// and its padding.
-pub const MENU_ROW_HEIGHT: f32 = 36.0;
+/// A tile's label is the small step: the icon over it carries the entry.
+const MENU_TILE_TEXT_SIZE: u32 = scale::SMALL;
+const MENU_TILE_ICON_SIZE: u32 = 22;
+const MENU_TILE_GAP: u32 = 6;
+/// The room a tile keeps at each side of its label.
+pub const MENU_TILE_PADDING: f32 = 6.0;
+/// The height of a menu row: its line and its padding.
+pub const MENU_ROW_HEIGHT: f32 = 40.0;
 /// What a menu row needs beside its label: its padding at both ends, the
 /// icon and the gap after it.
 pub const MENU_ROW_CHROME: f32 =
     2.0 * MENU_BTN_PADDING[1] as f32 + icon::FONT_ICON_WIDTH + MENU_ICON_GAP as f32;
 
-/// The width a menu label takes.
-pub fn menu_label_width(label: &str) -> f32 {
-    super::text::width(label, MEDIUM, MENU_TEXT_SIZE as f32)
+/// How one entry of the menu is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuShape {
+    /// The icon over its label, the tile as tall as the menu gives it.
+    Tile,
+    /// The icon beside its label, in a row of one height.
+    Row,
+}
+
+/// The width a menu label takes in this shape.
+pub fn menu_label_width(label: &str, shape: MenuShape) -> f32 {
+    let size = match shape {
+        MenuShape::Tile => MENU_TILE_TEXT_SIZE,
+        MenuShape::Row => MENU_TEXT_SIZE,
+    };
+    super::text::width(label, MEDIUM, size as f32)
 }
 const AUXILIARY_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
 pub(crate) const LIST_ENTRY_ACCENT_WIDTH: f32 = 4.0;
@@ -63,66 +82,67 @@ const BTN_PADDING_COMPACT: [u16; 2] = [7 /* Top/Bottom */, 12 /* Left/Right */];
 pub type ListEntryAccent = fn(&Theme) -> Color;
 pub type ButtonStyle = fn(&theme::Theme, Status) -> Style;
 
-pub fn menu<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Button<'a, T> {
-    Button::new(content_menu(icon, t))
-        .style(theme::button::menu)
+/// Talia: one entry of the menu (decided 2026-11-30). Its states are calm:
+/// one weight and the button's own off-white in every state, so a label
+/// never changes width; the pointer adds a faint ground, the selected entry
+/// has its fill, and only its icon takes the accent. `label` is None on the
+/// collapsed rail, where the icon stands alone.
+pub fn menu_item<'a, T: 'a>(
+    icon: Text<'a>,
+    label: Option<String>,
+    shape: MenuShape,
+    selected: bool,
+) -> Button<'a, T> {
+    let icon = if selected {
+        icon.style(theme::text::accent)
+    } else {
+        icon
+    };
+    let label = |size: u32| {
+        label.clone().map(|label| {
+            text(label)
+                .size(size)
+                .font(MEDIUM)
+                .wrapping(iced::widget::text::Wrapping::None)
+        })
+    };
+    let content: Container<'a, T> = match shape {
+        MenuShape::Tile => container(
+            iced::widget::column![icon.size(MENU_TILE_ICON_SIZE), label(MENU_TILE_TEXT_SIZE)]
+                .spacing(MENU_TILE_GAP)
+                .align_x(Horizontal::Center),
+        )
+        .center(Length::Fill),
+        MenuShape::Row => {
+            let row = container(
+                row![icon.size(MENU_ICON_SIZE), label(MENU_TEXT_SIZE)]
+                    .spacing(MENU_ICON_GAP)
+                    .align_y(Vertical::Center),
+            )
+            .height(MENU_ROW_HEIGHT)
+            .align_y(Vertical::Center);
+            if label(0).is_some() {
+                row.padding([0, MENU_BTN_PADDING[1]]).width(Length::Fill)
+            } else {
+                row.center_x(Length::Fill)
+            }
+        }
+    };
+    Button::new(content)
+        .style(if selected {
+            theme::button::menu_pressed
+        } else {
+            theme::button::menu
+        })
         .padding(0)
+        .width(Length::Fill)
 }
 
-pub fn menu_active<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Button<'a, T> {
-    // The selected row: its fill, and the accent on its icon alone.
-    Button::new(content_menu(icon.map(|i| i.style(theme::text::accent)), t))
-        .style(theme::button::menu_pressed)
-        .padding(0)
-}
-
-pub fn menu_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(menu_row(icon.size(MENU_ICON_SIZE)))
-        .style(theme::button::menu)
-        .padding(0)
-}
-
-pub fn menu_active_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(menu_row(
-        icon.size(MENU_ICON_SIZE).style(theme::text::accent),
-    ))
-    .style(theme::button::menu_pressed)
-    .padding(0)
-}
-
-/// One row of the menu: every row is the same height whatever it holds.
-fn menu_row<'a, T: 'a>(content: impl Into<Element<'a, T>>) -> Container<'a, T> {
-    container(content)
-        .padding([0, MENU_BTN_PADDING[1]])
-        .height(MENU_ROW_HEIGHT)
-        .align_y(Vertical::Center)
-}
-
-/// Talia: one weight in every state (decided 2026-11-30): a label never
-/// turns bold when it is chosen, so it never changes width, and it takes the
-/// button's own off-white whether the row is plain, under the pointer or
-/// selected.
-fn content_menu<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Container<'a, T> {
-    let t = text(t)
-        .size(MENU_TEXT_SIZE)
-        .font(MEDIUM)
-        .wrapping(iced::widget::text::Wrapping::None);
-
-    match icon {
-        None => menu_row(t),
-        Some(i) => menu_row(
-            row![i.size(MENU_ICON_SIZE), t]
-                .spacing(MENU_ICON_GAP)
-                .align_y(Vertical::Center),
-        ),
-    }
-}
-
-/// Talia: the small round arrow on the menu's edge that hides the menu and
-/// brings it back (decided 2026-11-30). `hidden` is the menu's state: the
-/// arrow points to where the menu will go.
-pub fn menu_toggle<'a, T: Clone + 'static>(hidden: bool, msg: T) -> Element<'a, T> {
-    let (arrow, help) = if hidden {
+/// Talia: the small round arrow on the menu's edge that collapses the menu
+/// to its icons and opens it again (decided 2026-11-30). `collapsed` is the
+/// menu's state: the arrow points to where the menu's edge will go.
+pub fn menu_toggle<'a, T: Clone + 'static>(collapsed: bool, msg: T) -> Element<'a, T> {
+    let (arrow, help) = if collapsed {
         (icon::chevron_right(), t!("menu-show"))
     } else {
         (icon::previous_icon(), t!("menu-hide"))
@@ -142,6 +162,21 @@ pub fn menu_toggle<'a, T: Clone + 'static>(hidden: bool, msg: T) -> Element<'a, 
     iced::widget::tooltip::Tooltip::new(
         button,
         container(small_caption(help)).padding([4, 8]),
+        Position::Right,
+    )
+    .gap(6)
+    .style(theme::card::simple)
+    .into()
+}
+
+/// The name of a rail's icon, shown beside it under the pointer.
+pub fn menu_item_tooltip<'a, T: 'a>(
+    item: impl Into<Element<'a, T>>,
+    label: impl Display,
+) -> Element<'a, T> {
+    iced::widget::tooltip::Tooltip::new(
+        item,
+        container(small_caption(label)).padding([4, 8]),
         Position::Right,
     )
     .gap(6)

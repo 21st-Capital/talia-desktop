@@ -198,12 +198,16 @@ wrapper that enforces its own width policy and navigation message behavior:
 - **liana-business installer**: `layout()` and `layout_with_scrollable_list()` in
   `liana-business/business-installer/src/views/mod.rs`, with the standard list-entry width.
 - **liana-gui app**: sidebar, dashboard, and menu scaffolding in `liana-gui/src/app/view/mod.rs`.
-  The menu is navigation, not content (decided 2026-11-30): `MENU_WIDTH` 176 at every window size
-  (icons only, 60, under a window of 700), labels at `BODY`, icons at `scale::ICON`, rows 36 high. One weight in every state: a label is off-white whether its row is
-  plain, under the pointer (a faint ground) or selected (the fill, and the accent on the icon alone);
-  list rows are as calm (the row lifts a little under the pointer, nothing changes colour).
-  The round arrow in the middle of its edge (`button::menu_toggle`, `Message::ToggleSidebar`) hides
-  it and brings it back; the choice is `Cache::sidebar_hidden`, kept in the global settings file.
+  The menu is navigation, not content (decided 2026-11-30), and it uses its whole height: under the
+  logo every entry gets an equal share. `menu::MENU_LAYOUT` is how the entries are drawn: `Tiles` (the
+  icon over its label, as the iPhone's tab bar; 112 wide), with `Rows` and `Groups` (the icon beside its
+  label; 178 wide) kept for the render rig alone until one is chosen. One piece draws an entry,
+  `button::menu_item(icon, label, shape, selected)`, with calm states: one weight and one off-white in
+  every state, a faint ground under the pointer, the fill and the accent on the icon alone when selected;
+  list rows are as calm. The round arrow in the middle of the menu's edge (`button::menu_toggle`,
+  `Message::ToggleSidebar`) collapses the menu to its rail of icons (60 wide, each icon naming itself in
+  a tooltip) and opens it again; it never hides the menu. The choice is `Cache::sidebar_collapsed`, kept
+  in the global settings file. A window under 700 is the rail whatever was chosen, and has no arrow.
   A page that lays out by width (Send's two columns, `TWO_COLUMNS_FROM`) asks `view::content_width(cache)`,
   so it is right with the menu shown and hidden.
 

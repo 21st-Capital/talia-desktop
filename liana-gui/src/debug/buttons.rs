@@ -197,12 +197,10 @@ fn constructors_table(entries: Vec<Entry>) -> Column<'static, DebugMessage> {
 #[rustfmt::skip]
 fn themed_1() -> Vec<Entry> {
     vec![
-        opt("menu(None, \"Item\")",                                     |m| btn::menu(None, "Item").on_press_maybe(m)),
-        opt("menu(Some(icon), \"Item\")",                               |m| btn::menu(Some(icon::wallet_icon()), "Item").on_press_maybe(m)),
-        opt("menu_active(None, \"Item\")",                              |m| btn::menu_active(None, "Item").on_press_maybe(m)),
-        opt("menu_active(Some(icon), \"Item\")",                        |m| btn::menu_active(Some(icon::wallet_icon()), "Item").on_press_maybe(m)),
-        opt("menu_small(icon)",                                         |m| btn::menu_small(icon::wallet_icon()).on_press_maybe(m)),
-        opt("menu_active_small(icon)",                                  |m| btn::menu_active_small(icon::wallet_icon()).on_press_maybe(m)),
+        opt("menu_item(icon, Some(label), Row, false)",                 |m| btn::menu_item(icon::wallet_icon(), Some("Item".to_string()), btn::MenuShape::Row, false).on_press_maybe(m)),
+        opt("menu_item(icon, Some(label), Row, true)",                  |m| btn::menu_item(icon::wallet_icon(), Some("Item".to_string()), btn::MenuShape::Row, true).on_press_maybe(m)),
+        opt("menu_item(icon, Some(label), Tile, true)",                 |m| btn::menu_item(icon::wallet_icon(), Some("Item".to_string()), btn::MenuShape::Tile, true).on_press_maybe(m)),
+        opt("menu_item(icon, None, Row, false)",                        |m| btn::menu_item(icon::wallet_icon(), None, btn::MenuShape::Row, false).on_press_maybe(m)),
         opt("button_with_theme(None, \"Sample\", primary, false)",      |m| btn::button_with_theme(None, "Sample", theme::button::primary, false).on_press_maybe(m)),
         opt("button_with_theme(Some(icon), \"Sample\", primary, true)", |m| btn::button_with_theme(Some(icon::plus_icon()), "Sample", theme::button::primary, true).on_press_maybe(m)),
         opt("button_compact(\"Sample\", secondary, msg)",               |m| btn::button_compact("Sample", theme::button::secondary, m)),

@@ -2797,7 +2797,7 @@ menu-dashboard => "Vault" => NONE # "Painel"
 
 menu-drafts-approvals => "Drafts" => NONE # "Rascunhos e aprov."
 
-menu-hide => "Hide menu" => NONE
+menu-hide => "Collapse menu" => NONE
 
 menu-receive => "Receive" => "Receber"
 
@@ -2805,7 +2805,7 @@ menu-send => "Send" => "Enviar"
 
 menu-settings => "Settings" => "Definições"
 
-menu-show => "Show menu" => NONE
+menu-show => "Expand menu" => NONE
 
 menu-transactions => "Transactions" => "Transações"
 
