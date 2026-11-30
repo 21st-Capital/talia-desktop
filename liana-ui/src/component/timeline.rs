@@ -27,10 +27,138 @@ pub enum Template {
 
 /// The spending policies of a wallet template over time.
 pub fn spending_timeline<'a, M: 'a>(template: Template) -> Element<'a, M> {
-    Canvas::<Template, M, Theme, Renderer>::new(template)
+    let graph = Graph::of_template(template);
+    let height = Rows::of(&graph).canvas_height();
+    Canvas::<Graph, M, Theme, Renderer>::new(graph)
         .width(CANVAS_WIDTH)
-        .height(Rows::of(template).canvas_height())
+        .height(height)
         .into()
+}
+
+/// Talia: one spending path of a real vault, for [`vault_graph`] (decided
+/// 2026-11-30). The caller names it and its keys as the app names them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VaultLane {
+    /// "Primary keys", "Rescue", "Later layer 1".
+    pub name: String,
+    pub threshold: usize,
+    /// The keys' names, ours last.
+    pub keys: Vec<String>,
+    /// The label over the gridline where a later path opens ("After 15
+    /// months*"); None for the path that always spends.
+    pub opens: Option<String>,
+}
+
+/// Talia: the vault graph of a real vault's policy, the same drawing as the
+/// setup screens' (decided 2026-11-30): the path that always spends first,
+/// then each later path, soonest first. It takes the width it is given, up
+/// to the setup graph's. None when the graph cannot draw the shape: no
+/// lane, a lane without a key, a first lane that waits, or more later lanes
+/// than its axis has room for.
+pub fn vault_graph<'a, M: 'a>(lanes: Vec<VaultLane>, footnote: String) -> Option<Element<'a, M>> {
+    let graph = Graph::of_vault(lanes, footnote)?;
+    let height = Rows::of(&graph).canvas_height();
+    Some(
+        crate::widget::Container::new(
+            Canvas::<Graph, M, Theme, Renderer>::new(graph)
+                .width(iced::Length::Fill)
+                .height(height),
+        )
+        .max_width(CANVAS_WIDTH)
+        .into(),
+    )
+}
+
+/// The later lanes a vault's graph has room for on its axis.
+pub const VAULT_GRAPH_LATER_LANES_MAX: usize = 4;
+
+/// What the painter draws: lanes that each open at a point of the axis.
+#[derive(Debug, Clone, PartialEq)]
+struct Graph {
+    lanes: Vec<GraphLane>,
+    footnote: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct GraphLane {
+    title: String,
+    keys: Vec<String>,
+    /// The label over the gridline the lane opens at.
+    axis: String,
+    /// Where it opens, as a fraction of the timeline; 0 is the receipt.
+    ratio: f32,
+}
+
+impl Graph {
+    fn of_template(template: Template) -> Self {
+        Self {
+            lanes: template
+                .policies()
+                .into_iter()
+                .map(|policy| GraphLane {
+                    title: policy.title(),
+                    axis: policy.opens.label(),
+                    ratio: policy.opens.ratio(),
+                    keys: policy.keys,
+                })
+                .collect(),
+            footnote: template.footnote(),
+        }
+    }
+
+    fn of_vault(lanes: Vec<VaultLane>, footnote: String) -> Option<Self> {
+        let later = lanes.len().checked_sub(1)?;
+        if later > VAULT_GRAPH_LATER_LANES_MAX
+            || lanes[0].opens.is_some()
+            || lanes[1..].iter().any(|lane| lane.opens.is_none())
+            || lanes
+                .iter()
+                .any(|lane| lane.keys.is_empty() || lane.threshold == 0)
+        {
+            return None;
+        }
+        // One later lane opens where the setup graph's does, two where its
+        // heir and Rescue Key do; more share the axis evenly.
+        let ratio = |i: usize| match later {
+            1 => OPENING_RATIO,
+            // A little earlier than the setup graph's, which is always at its
+            // full width: this one may be narrow, and the last pill needs room.
+            2 => [0.40, 0.68][i],
+            _ => 0.30 + 0.52 * i as f32 / (later - 1) as f32,
+        };
+        let lanes = lanes
+            .into_iter()
+            .enumerate()
+            .map(|(i, lane)| {
+                let policy = Policy {
+                    name: lane.name,
+                    threshold: lane.threshold,
+                    keys: lane.keys,
+                    opens: Event::Receipt,
+                };
+                GraphLane {
+                    title: policy.title(),
+                    keys: policy.keys,
+                    axis: lane.opens.unwrap_or_else(|| Event::Receipt.label()),
+                    ratio: if i == 0 { 0.0 } else { ratio(i - 1) },
+                }
+            })
+            .collect();
+        Some(Self { lanes, footnote })
+    }
+
+    /// The gridlines, in time order: the receipt, then where each later lane
+    /// opens.
+    fn events(&self) -> Vec<(String, f32)> {
+        let mut events = vec![(Event::Receipt.label(), 0.0)];
+        for lane in &self.lanes {
+            if !events.iter().any(|(_, ratio)| *ratio == lane.ratio) {
+                events.push((lane.axis.clone(), lane.ratio));
+            }
+        }
+        events.sort_by(|a, b| a.1.total_cmp(&b.1));
+        events
+    }
 }
 
 // The graph's colours are pinned: the same amber, card green and inks in every
@@ -245,14 +373,6 @@ impl Template {
         }
     }
 
-    /// The events on the axis, in time order.
-    fn events(self) -> Vec<Event> {
-        match self {
-            Template::Custom => vec![Event::Receipt, Event::Timelock],
-            _ => vec![Event::Receipt, Event::Heir, Event::Rescue],
-        }
-    }
-
     fn footnote(self) -> String {
         match self {
             Template::Custom => t!("installer-template-footnote"),
@@ -269,8 +389,8 @@ struct Rows {
 }
 
 impl Rows {
-    fn of(template: Template) -> Self {
-        let policies = template.policies();
+    fn of(graph: &Graph) -> Self {
+        let policies = &graph.lanes;
         let taken: f32 = policies.iter().map(|p| lane_height(p.keys.len())).sum();
         let gaps = LANE_GAP_MIN * (policies.len() as f32 - 1.0);
         Self {
@@ -305,7 +425,8 @@ fn lane_height(keys: usize) -> f32 {
 struct Lane {
     title: Fitted,
     names: Vec<Fitted>,
-    opens: Event,
+    /// Where the lane opens, as a fraction of the timeline.
+    opens: f32,
     height: f32,
 }
 
@@ -315,7 +436,7 @@ struct Fitted {
     bounds: Size,
 }
 
-impl<M> canvas::Program<M, Theme, Renderer> for Template {
+impl<M> canvas::Program<M, Theme, Renderer> for Graph {
     type State = ();
 
     fn draw(
@@ -327,19 +448,25 @@ impl<M> canvas::Program<M, Theme, Renderer> for Template {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
-        Painter { frame: &mut frame }.draw(*self);
+        Painter {
+            width: bounds.width,
+            frame: &mut frame,
+        }
+        .draw(self);
         vec![frame.into_geometry()]
     }
 }
 
 struct Painter<'a> {
+    /// The graph's own width: the setup graph's, or what a page gives it.
+    width: f32,
     frame: &'a mut Frame,
 }
 
 impl Painter<'_> {
-    fn draw(&mut self, template: Template) {
-        let rows = Rows::of(template);
-        let lanes = lanes(template);
+    fn draw(&mut self, graph: &Graph) {
+        let rows = Rows::of(graph);
+        let lanes = lanes(graph);
         let card_width = lanes
             .iter()
             .flat_map(|lane| std::iter::once(&lane.title).chain(&lane.names))
@@ -347,25 +474,25 @@ impl Painter<'_> {
             .fold(CARD_WIDTH_MIN, f32::max)
             .min(CARD_WIDTH_MAX);
         let x_start = PAD + TILE_WIDTH + TILE_GAP + card_width + LINE_GAP;
-        let x_end = CANVAS_WIDTH - PAD;
-        let x_of = |event: Event| x_start + ((x_end - x_start) * event.ratio()).round();
+        let x_end = self.width - PAD;
+        let x_of = |ratio: f32| x_start + ((x_end - x_start) * ratio).round();
 
         self.ground();
-        let events = template.events();
+        let events = graph.events();
         // Every label keeps to the narrowest step between two gridlines.
         let step = events
             .windows(2)
-            .map(|pair| x_of(pair[1]) - x_of(pair[0]))
+            .map(|pair| x_of(pair[1].1) - x_of(pair[0].1))
             .fold(f32::INFINITY, f32::min);
         let axis_width = (step - AXIS_STEP_INSET).min(AXIS_WIDTH_MAX);
-        for event in &events {
-            self.gridline(x_of(*event), rows.grid_bottom());
-            self.axis_label(x_of(*event), *event, axis_width);
+        for (label, ratio) in &events {
+            self.gridline(x_of(*ratio), rows.grid_bottom());
+            self.axis_label(x_of(*ratio), label.clone(), axis_width);
         }
         // A lane open from the start wears its pill before the next gridline.
         let x_next = events
             .iter()
-            .map(|event| x_of(*event))
+            .map(|(_, ratio)| x_of(*ratio))
             .filter(|x| *x > x_start)
             .fold(x_end, f32::min);
 
@@ -382,7 +509,7 @@ impl Painter<'_> {
             self.timeline(x_start, x_of(lane.opens), x_next, x_end, y);
             top += lane.height + gap;
         }
-        self.footnote(template, rows.footnote_top());
+        self.footnote(graph.footnote.clone(), rows.footnote_top());
     }
 
     /// The panel the graph sits on. It keeps its own dark ground so the green
@@ -390,7 +517,7 @@ impl Painter<'_> {
     fn ground(&mut self) {
         let ground = Path::rounded_rectangle(
             Point::new(HAIRLINE / 2.0, HAIRLINE / 2.0),
-            Size::new(CANVAS_WIDTH - HAIRLINE, self.frame.height() - HAIRLINE),
+            Size::new(self.width - HAIRLINE, self.frame.height() - HAIRLINE),
             GROUND_RADIUS.into(),
         );
         self.frame.fill(&ground, GROUND);
@@ -411,13 +538,8 @@ impl Painter<'_> {
         );
     }
 
-    fn axis_label(&mut self, x: f32, event: Event, width: f32) {
-        let header = fit(
-            label(event.label(), font::MEDIUM, AXIS_INK),
-            AXIS_SIZES,
-            width,
-            3,
-        );
+    fn axis_label(&mut self, x: f32, text: String, width: f32) {
+        let header = fit(label(text, font::MEDIUM, AXIS_INK), AXIS_SIZES, width, 3);
         self.text(
             &header.text,
             Point::new(x, AXIS_BOTTOM),
@@ -533,6 +655,11 @@ impl Painter<'_> {
             x2 - x1 - 2.0 * PILL_PAD_X,
             1,
         );
+        // A lane that opens close to the arrowhead (a narrow graph) has no
+        // room for the pill: its amber line says it alone.
+        if state.bounds.width > x2 - x1 - 2.0 * PILL_PAD_X {
+            return;
+        }
         let size = Size::new(
             (2.0 * PILL_PAD_X + state.bounds.width).round(),
             (2.0 * PILL_PAD_Y + state.bounds.height).round(),
@@ -552,11 +679,11 @@ impl Painter<'_> {
         );
     }
 
-    fn footnote(&mut self, template: Template, top: f32) {
+    fn footnote(&mut self, footnote: String, top: f32) {
         let note = fit(
-            label(template.footnote(), font::REGULAR, FOOTNOTE_INK),
+            label(footnote, font::REGULAR, FOOTNOTE_INK),
             FOOTNOTE_SIZES,
-            CANVAS_WIDTH - 2.0 * PAD,
+            self.width - 2.0 * PAD,
             2,
         );
         self.text(
@@ -584,14 +711,14 @@ impl Painter<'_> {
 }
 
 /// Each policy with its texts fitted to the widest card the graph allows.
-fn lanes(template: Template) -> Vec<Lane> {
+fn lanes(graph: &Graph) -> Vec<Lane> {
     let text_max = CARD_WIDTH_MAX - CARD_INSET_LEFT - CARD_INSET_RIGHT;
-    template
-        .policies()
-        .into_iter()
+    graph
+        .lanes
+        .iter()
         .map(|policy| {
             let title = fit(
-                label(policy.title(), font::BOLD, WHITE),
+                label(policy.title.clone(), font::BOLD, WHITE),
                 CARD_SIZES,
                 text_max,
                 1,
@@ -615,7 +742,7 @@ fn lanes(template: Template) -> Vec<Lane> {
             Lane {
                 title,
                 names,
-                opens: policy.opens,
+                opens: policy.ratio,
                 height,
             }
         })

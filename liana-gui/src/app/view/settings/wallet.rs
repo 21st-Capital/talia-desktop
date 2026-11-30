@@ -11,12 +11,12 @@ use liana::{
 };
 use liana_ui::{
     component::{
-        button::btn_update,
+        button::{btn_copy, btn_update},
         card, form,
         list::STANDARD_ENTRY_WIDTH,
         panels::setting::{descriptor_card, header, SectionKind},
         text::new,
-        tooltip_custom,
+        timeline, tooltip_custom,
     },
     icon,
     spacing::{HSpacing, VSpacing},
@@ -41,6 +41,9 @@ use crate::{
     t,
     view::hw::{device_list_entry, HwRowMode},
 };
+
+/// The room of eight mono characters at the body size.
+const FINGERPRINT_WIDTH: f32 = 76.0;
 
 #[allow(clippy::too_many_arguments)]
 pub fn wallet_settings<'a>(
@@ -72,12 +75,13 @@ pub fn wallet_settings<'a>(
     );
 
     // --------------------------- Policy card ---------------------------
-    let policy_card = card::simple(display_policy(
-        descriptor.policy(),
-        keys_aliases,
-        provider_keys,
-    ))
-    .width(Length::Fill);
+    // Talia: the vault graph of this vault's own policy, as on the setup
+    // screens; a shape the graph cannot draw keeps the sentences (decided
+    // 2026-11-30).
+    let policy = descriptor.policy();
+    let policy_body = spending_policy(cache, &policy, keys_aliases, provider_keys)
+        .unwrap_or_else(|| display_policy(policy, keys_aliases, provider_keys));
+    let policy_card = card::simple(policy_body).width(Length::Fill);
 
     // -------------------------- Aliases card ---------------------------
     let w_alias_title = new::h3_semi(t!("settings-wallet-alias")).into();
@@ -94,13 +98,16 @@ pub fn wallet_settings<'a>(
         name: &'a form::Value<String>,
     ) -> Element<'a, Message> {
         let fg = *fg;
-        let fingerprint = new::b5_bold(fg.to_string()).width(100);
+        // Talia: a fingerprint is mono and can be copied, with the copy
+        // button the Descriptor card uses (decided 2026-11-30).
+        let fingerprint = new::mono(fg.to_string()).width(FINGERPRINT_WIDTH);
+        let copy = btn_copy(Some(Message::Clipboard(fg.to_string())));
         let alias = form::Form::new(&t!("settings-alias"), name, move |msg| {
             Message::Settings(SettingsMessage::FingerprintAliasEdited(fg, msg))
         })
         .warning(t!("settings-correct-alias"));
-        row![fingerprint, alias]
-            .spacing(HSpacing::M)
+        row![fingerprint, copy, alias]
+            .spacing(HSpacing::S)
             .align_y(Alignment::Center)
             .width(Length::Fill)
             .into()
@@ -139,6 +146,191 @@ pub fn wallet_settings<'a>(
     dashboard(&Menu::Settings, cache, warning, content)
 }
 
+/// One spending path as the Spending Policy card shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PolicyLane {
+    pub name: String,
+    pub threshold: usize,
+    /// The keys by name: the vault's own first, 21st Capital's last.
+    pub keys: Vec<String>,
+    /// The wait of a later path, in blocks; None for the path that always
+    /// spends.
+    pub timelock: Option<u16>,
+}
+
+/// The vault's paths from its real policy: the keys that always spend, then
+/// each later layer, soonest first. A key is named by its name in this vault,
+/// ours as the app names them; the Rescue Key's layer is "Rescue", any other
+/// later layer keeps a neutral name.
+pub fn policy_lanes(
+    policy: &LianaPolicy,
+    aliases: &HashMap<Fingerprint, String>,
+    cosigners: &[Fingerprint],
+    rescue: &[Fingerprint],
+) -> Vec<PolicyLane> {
+    let names =
+        |keys: HashMap<Fingerprint, HashSet<liana::miniscript::bitcoin::bip32::DerivationPath>>| {
+            let mut keys: Vec<Fingerprint> = keys.into_keys().collect();
+            // Ours last; the others in a steady order.
+            let ours = |fp: &Fingerprint| rescue.contains(fp) || cosigners.contains(fp);
+            keys.sort_by_key(|fp| (ours(fp), *fp));
+            keys.iter()
+                .map(|fp| {
+                    if rescue.contains(fp) {
+                        t!("installer-talia-rescue-key")
+                    } else if cosigners.contains(fp) {
+                        t!("installer-talia-cosigner")
+                    } else {
+                        aliases
+                            .get(fp)
+                            .filter(|name| !name.is_empty())
+                            .cloned()
+                            .unwrap_or_else(|| fp.to_string())
+                    }
+                })
+                .collect::<Vec<String>>()
+        };
+    let (threshold, keys) = policy.primary_path().thresh_origins();
+    let keys = names(keys);
+    let mut lanes = vec![PolicyLane {
+        name: if keys.len() > 1 {
+            t!("installer-talia-lane-primary-keys")
+        } else {
+            t!("installer-talia-lane-primary-key")
+        },
+        threshold,
+        keys,
+        timelock: None,
+    }];
+    let is_rescue = |path: &liana::descriptors::PathInfo| {
+        crate::app::talia_rescue::is_rescue_layer(path.thresh_origins().1.into_keys(), rescue)
+    };
+    let others = policy
+        .recovery_paths()
+        .values()
+        .filter(|path| !is_rescue(path))
+        .count();
+    let mut number = 0;
+    for (timelock, path) in policy.recovery_paths() {
+        let (threshold, keys) = path.thresh_origins();
+        let name = if is_rescue(path) {
+            t!("installer-talia-lane-rescue")
+        } else if others == 1 {
+            t!("common-later-layer")
+        } else {
+            number += 1;
+            t!("policy-later-layer-number", number = number)
+        };
+        lanes.push(PolicyLane {
+            name,
+            threshold,
+            keys: names(keys),
+            timelock: Some(*timelock),
+        });
+    }
+    lanes
+}
+
+/// A wait in whole months, when it is long enough to say so.
+fn wait_months(timelock: u16) -> Option<u32> {
+    let months = (u32::from(timelock) * 10 + 43_830 / 2) / 43_830;
+    (months >= 2).then_some(months)
+}
+
+/// Talia: the Spending Policy card: the vault graph, then a line per path
+/// with what it needs, when it opens and whether it is open now for a coin
+/// (decided 2026-11-30). None when the graph cannot draw this vault.
+fn spending_policy<'a>(
+    cache: &'a Cache,
+    policy: &LianaPolicy,
+    keys_aliases: &'a [(Fingerprint, form::Value<String>)],
+    provider_keys: &'a HashMap<Fingerprint, ProviderKey>,
+) -> Option<Element<'a, Message>> {
+    let aliases: HashMap<Fingerprint, String> = keys_aliases
+        .iter()
+        .map(|(fp, name)| (*fp, name.value.clone()))
+        .collect();
+    let (cosigners, rescue) = crate::app::talia_cosign::our_keys().unwrap_or_default();
+    let mut rescue = rescue.unwrap_or_default();
+    // Known without the network too: a last layer, at the longest wait, held
+    // by a provider's keys alone is the Rescue Key's.
+    if let Some(path) = policy.recovery_paths().get(&u16::MAX) {
+        let keys: Vec<Fingerprint> = path.thresh_origins().1.into_keys().collect();
+        if keys.iter().all(|fp| provider_keys.contains_key(fp)) {
+            rescue.extend(keys);
+        }
+    }
+    let lanes = policy_lanes(policy, &aliases, &cosigners, &rescue);
+
+    let graph = timeline::vault_graph(
+        lanes
+            .iter()
+            .map(|lane| timeline::VaultLane {
+                name: lane.name.clone(),
+                threshold: lane.threshold,
+                keys: lane.keys.clone(),
+                opens: lane.timelock.map(|timelock| match wait_months(timelock) {
+                    Some(months) => t!("policy-graph-after-months", months = months),
+                    None => t!(
+                        "policy-graph-after",
+                        wait = expire_message_units(u32::from(timelock)).join(", ")
+                    ),
+                }),
+            })
+            .collect(),
+        t!("policy-graph-footnote"),
+    )?;
+
+    let tip = cache.blockheight().max(0) as u32;
+    let open_now = |timelock: u16| {
+        cache.coins().iter().any(|coin| {
+            coin.spend_info.is_none()
+                && coin.block_height.is_some()
+                && crate::daemon::model::remaining_sequence(coin, tip, timelock) == 0
+        })
+    };
+    let lines = lanes
+        .iter()
+        .fold(Column::new().spacing(VSpacing::SM), |lines, lane| {
+            let needs = if lane.keys.len() == 1 {
+                t!("psbt-talia-layers-alone", name = lane.keys[0].clone())
+            } else {
+                t!(
+                    "psbt-talia-layers-any",
+                    k = lane.threshold,
+                    n = lane.keys.len()
+                )
+            };
+            let when = match lane.timelock {
+                None => t!("policy-lane-always"),
+                Some(timelock) => match wait_months(timelock) {
+                    Some(months) => t!("policy-lane-opens-after-months", months = months),
+                    None => t!(
+                        "policy-lane-opens-after",
+                        wait = expire_message_units(u32::from(timelock)).join(", ")
+                    ),
+                },
+            };
+            let open = lane
+                .timelock
+                .filter(|timelock| open_now(*timelock))
+                .map(|_| {
+                    new::small_caption(t!("policy-lane-open-now")).style(theme::text::success)
+                });
+            lines.push(
+                column![
+                    new::b5_bold(lane.name.clone()),
+                    new::caption(format!("{needs} · {when}")).style(theme::text::secondary),
+                    open,
+                ]
+                .spacing(VSpacing::XS),
+            )
+        });
+
+    let title = new::h3_semi(t!("policy-wallet-policy"));
+    Some(column![title, graph, lines].spacing(VSpacing::SM).into())
+}
+
 fn display_policy<'a>(
     policy: LianaPolicy,
     keys_aliases: &'a [(Fingerprint, form::Value<String>)],
@@ -169,6 +361,7 @@ fn display_policy<'a>(
 
     // Each path wraps inside the card instead of running out of it at the
     // right (decided 2026-11-30).
+    let rescue = crate::app::talia_rescue::rescue_keys();
     let mut paths = column![primary_path].spacing(VSpacing::S);
     for (i, (sequence, recovery_path)) in recovery_paths.iter().enumerate() {
         let (threshold, recovery_keys) = recovery_path.thresh_origins();
@@ -189,12 +382,18 @@ fn display_policy<'a>(
             blocks = sequence,
             duration = expire_message_units(*sequence as u32).join(", ")
         ));
+        // Talia: "Rescue" for the Rescue Key's layer only; any other later
+        // layer keeps a neutral name (decided 2026-11-30).
+        let rescue_layer = rescue.as_deref().is_some_and(|rescue| {
+            crate::app::talia_rescue::is_rescue_layer(recovery_keys.iter().copied(), rescue)
+        });
         let path_name = new::caption(
             // If max timelock and all keys are from provider, then it's a safety net path.
-            if *sequence == u16::MAX
-                && recovery_keys
-                    .iter()
-                    .all(|fg| provider_keys.contains_key(fg))
+            if rescue_layer
+                || (*sequence == u16::MAX
+                    && recovery_keys
+                        .iter()
+                        .all(|fg| provider_keys.contains_key(fg)))
             {
                 t!("policy-safety-net-path")
             } else {
@@ -330,4 +529,121 @@ pub fn register_wallet_modal<'a>(
     column![warning, card::simple(devices)]
         .width(REGISTER_DEVICE_CARD_WIDTH)
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use liana::descriptors::PathInfo;
+    use liana::miniscript::{
+        bitcoin::{
+            bip32::{DerivationPath, Xpriv, Xpub},
+            secp256k1, Network,
+        },
+        descriptor::DescriptorPublicKey,
+    };
+    use std::collections::BTreeMap;
+    use std::str::FromStr;
+
+    /// A key from a fixed test seed.
+    fn key(seed: u8) -> (DescriptorPublicKey, Fingerprint) {
+        key_at(seed, "<0;1>")
+    }
+
+    /// The same key at other paths, for a later layer that uses it again.
+    fn key_at(seed: u8, paths: &str) -> (DescriptorPublicKey, Fingerprint) {
+        let secp = secp256k1::Secp256k1::new();
+        let master = Xpriv::new_master(Network::Testnet, &[seed; 32]).unwrap();
+        let fp = master.fingerprint(&secp);
+        let path = DerivationPath::from_str("m/48'/1'/0'/2'").unwrap();
+        let xpub = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
+        let s = format!("[{fp}/48'/1'/0'/2']{xpub}/{paths}/*");
+        (DescriptorPublicKey::from_str(&s).unwrap(), fp)
+    }
+
+    /// The Spending Policy card's lanes come from the vault's real policy:
+    /// its own keys by name and ours last, "Rescue" for the Rescue Key's
+    /// layer only, a neutral name for any other later layer.
+    #[test]
+    fn the_spending_policy_is_the_vaults_own() {
+        let (ledger, bitbox, cosigner, heir, rescue) = (key(1), key(2), key(4), key(5), key(3));
+        let aliases = HashMap::from([
+            (ledger.1, "Your Ledger".to_string()),
+            (bitbox.1, "Your BitBox".to_string()),
+            (heir.1, "Anna".to_string()),
+        ]);
+        let ours = ([cosigner.1], [rescue.1]);
+        let lanes = |primary: PathInfo, later: Vec<(u16, PathInfo)>| {
+            let policy =
+                LianaPolicy::new(primary, later.into_iter().collect::<BTreeMap<_, _>>()).unwrap();
+            policy_lanes(&policy, &aliases, &ours.0, &ours.1)
+        };
+        let two_of = |keys: &[&(DescriptorPublicKey, Fingerprint)]| {
+            PathInfo::Multi(2, keys.iter().map(|k| k.0.clone()).collect())
+        };
+        let single = |k: &(DescriptorPublicKey, Fingerprint)| PathInfo::Single(k.0.clone());
+        let cosigner_name = t!("installer-talia-cosigner");
+        let rescue_key = t!("installer-talia-rescue-key");
+
+        // 2 of 3 with our co-signer, and the Rescue Key.
+        let shape = lanes(
+            two_of(&[&cosigner, &ledger, &bitbox]),
+            vec![(65_535, single(&rescue))],
+        );
+        assert_eq!(shape.len(), 2);
+        assert_eq!(shape[0].threshold, 2);
+        assert_eq!(shape[0].timelock, None);
+        assert_eq!(shape[0].keys.len(), 3);
+        assert_eq!(shape[0].keys[2], cosigner_name, "ours is last");
+        assert!(shape[0].keys[..2].contains(&"Your Ledger".to_string()));
+        assert_eq!(shape[1].name, t!("installer-talia-lane-rescue"));
+        assert_eq!(shape[1].keys, vec![rescue_key.clone()]);
+        assert_eq!(shape[1].timelock, Some(65_535));
+
+        // 2 of 2 with an heir and the Rescue Key: the heir's layer is no rescue.
+        let shape = lanes(
+            two_of(&[&ledger, &cosigner]),
+            vec![(35_000, single(&heir)), (65_535, single(&rescue))],
+        );
+        assert_eq!(shape[1].name, t!("common-later-layer"));
+        assert_eq!(shape[1].keys, vec!["Anna".to_string()]);
+        assert_eq!(shape[2].name, t!("installer-talia-lane-rescue"));
+
+        // One key and the Rescue Key.
+        let shape = lanes(single(&ledger), vec![(65_535, single(&rescue))]);
+        assert_eq!(shape[0].name, t!("installer-talia-lane-primary-key"));
+        assert_eq!(shape[0].keys, vec!["Your Ledger".to_string()]);
+
+        // A 2 of 2 that widens to 2 of 3 with our co-signer: a later layer,
+        // not a rescue, although one of our keys is in it.
+        let shape = lanes(
+            two_of(&[&ledger, &bitbox]),
+            vec![(
+                26_000,
+                two_of(&[&key_at(1, "<2;3>"), &key_at(2, "<2;3>"), &cosigner]),
+            )],
+        );
+        assert_eq!(shape[1].name, t!("common-later-layer"));
+        assert_eq!(shape[1].threshold, 2);
+        assert_eq!(shape[1].keys[2], cosigner_name);
+
+        // Two later layers that are no rescue are told apart by number; a
+        // key without a name shows its fingerprint.
+        let unnamed = key(9);
+        let shape = lanes(
+            two_of(&[&ledger, &bitbox]),
+            vec![(26_000, single(&heir)), (39_000, single(&unnamed))],
+        );
+        assert_eq!(shape[1].name, t!("policy-later-layer-number", number = 1));
+        assert_eq!(shape[2].name, t!("policy-later-layer-number", number = 2));
+        assert_eq!(shape[2].keys, vec![unnamed.1.to_string()]);
+    }
+
+    #[test]
+    fn a_long_wait_is_said_in_months() {
+        assert_eq!(wait_months(65_535), Some(15));
+        assert_eq!(wait_months(35_064), Some(8));
+        // Days, not months: said in the short units.
+        assert_eq!(wait_months(432), None);
+    }
 }
