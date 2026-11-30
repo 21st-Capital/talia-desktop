@@ -1,0 +1,513 @@
+//! Talia: the keys a transaction needs, as the iPhone app's "Sign with the
+//! next key" list (decided 2026-11-30).
+//!
+//! The transaction's page shows the list as it stands (who signed, who is
+//! still waiting); the signing window shows the same list with each key's
+//! device: a connected one is the next step, a key whose device is not
+//! plugged in waits. A key of 21st Capital is always the last row, with the
+//! co-signing or rescue request as its own step.
+//!
+//! Nothing here signs: the rows send Liana's own messages (a device, the key
+//! on this computer) and Talia's two requests.
+
+use std::collections::{HashMap, HashSet};
+
+use liana::{descriptors::PathInfo, miniscript::bitcoin::bip32::Fingerprint};
+use liana_ui::{
+    component::{
+        badge::Tile,
+        keys::{self, Key, Progress, State},
+        status::{Status, Tone},
+    },
+    widget::Element,
+};
+
+use crate::{
+    app::{
+        talia_cosign, talia_rescue,
+        view::message::{Message, SpendTxMessage},
+    },
+    hw::{HardwareWallet, HardwareWalletConfig, UnsupportedReason},
+    t,
+};
+
+/// Whose key a row is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    /// The client's own: a signing device, or a key on this computer.
+    Client,
+    /// 21st Capital's co-signer.
+    Cosigner,
+    /// 21st Capital's Rescue Key.
+    Rescue,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signer {
+    pub fingerprint: Fingerprint,
+    pub owner: Owner,
+    pub signed: bool,
+}
+
+/// The keys of the path a transaction is on, the client's in the vault's own
+/// order and 21st Capital's last, and how many of them must sign.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signers {
+    pub needed: usize,
+    pub keys: Vec<Signer>,
+}
+
+/// 21st Capital's keys as known in this run: co-signers, then Rescue Keys.
+pub type OurKeys = (Vec<Fingerprint>, Option<Vec<Fingerprint>>);
+
+/// A path's keys in the order the vault lists them.
+fn ordered(path: &PathInfo) -> (usize, Vec<Fingerprint>) {
+    let (needed, keys) = match path {
+        PathInfo::Single(key) => (1, vec![key.master_fingerprint()]),
+        PathInfo::Multi(needed, keys) => (
+            *needed,
+            keys.iter().map(|key| key.master_fingerprint()).collect(),
+        ),
+    };
+    let mut seen = HashSet::new();
+    let keys = keys.into_iter().filter(|fp| seen.insert(*fp)).collect();
+    (needed, keys)
+}
+
+impl Signers {
+    pub fn new(path: &PathInfo, signed: &HashSet<Fingerprint>, ours: Option<&OurKeys>) -> Self {
+        let (needed, fingerprints) = ordered(path);
+        let owner = |fp: &Fingerprint| match ours {
+            Some((cosigners, _)) if cosigners.contains(fp) => Owner::Cosigner,
+            Some((_, Some(rescue))) if rescue.contains(fp) => Owner::Rescue,
+            _ => Owner::Client,
+        };
+        let mut keys: Vec<Signer> = fingerprints
+            .into_iter()
+            .map(|fingerprint| Signer {
+                owner: owner(&fingerprint),
+                signed: signed.contains(&fingerprint),
+                fingerprint,
+            })
+            .collect();
+        // Stable: the client's keys keep the vault's order, ours go last.
+        keys.sort_by_key(|key| key.owner != Owner::Client);
+        Self { needed, keys }
+    }
+
+    pub fn signed(&self) -> usize {
+        self.keys.iter().filter(|key| key.signed).count()
+    }
+
+    /// Whether a key of the client's own has signed, or the path has none:
+    /// 21st Capital signs only after the client (decided 2026-11-30, as on
+    /// the iPhone).
+    pub fn client_signed(&self) -> bool {
+        let mut own = self
+            .keys
+            .iter()
+            .filter(|key| key.owner == Owner::Client)
+            .peekable();
+        own.peek().is_none() || own.any(|key| key.signed)
+    }
+
+    pub fn progress(&self) -> Progress {
+        let mut waiting = self.keys.iter().filter(|key| !key.signed).peekable();
+        Progress {
+            signed: self.signed(),
+            needed: self.needed,
+            ours_next: waiting.peek().is_some() && waiting.all(|key| key.owner != Owner::Client),
+        }
+    }
+
+    pub fn contains(&self, fingerprint: &Fingerprint) -> bool {
+        self.keys.iter().any(|key| key.fingerprint == *fingerprint)
+    }
+}
+
+/// Which of Talia's two requests the screen offers right now
+/// (app/talia_cosign, app/talia_rescue).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Requests {
+    pub cosign: bool,
+    pub rescue: bool,
+}
+
+/// The devices of the signing window. Without them (the transaction's page)
+/// a key that has not signed simply waits.
+pub struct Devices<'a> {
+    pub connected: &'a [HardwareWallet],
+    /// The devices this vault was registered on, for the model of a key
+    /// whose device is not plugged in.
+    pub registered: &'a [HardwareWalletConfig],
+    /// The key kept on this computer, if the vault has one.
+    pub hot_signer: Option<Fingerprint>,
+    pub signing: &'a HashSet<Fingerprint>,
+}
+
+/// A device's model as a row writes it: "Ledger", not the "ledger" the
+/// device library and the vault's settings spell.
+pub fn model_name(kind: &str) -> String {
+    match kind {
+        "ledger" => "Ledger".to_string(),
+        "ledger-simulator" => "Ledger simulator".to_string(),
+        "bitbox02" => "BitBox02".to_string(),
+        "jade" => "Jade".to_string(),
+        "specter" => "Specter".to_string(),
+        "specter-simulator" => "Specter simulator".to_string(),
+        "coldcard" => "Coldcard".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn name(fingerprint: &Fingerprint, aliases: &HashMap<Fingerprint, String>, ours: bool) -> String {
+    match aliases.get(fingerprint).map(|alias| alias.trim()) {
+        Some(alias) if !alias.is_empty() => alias.to_string(),
+        _ if ours => t!("keys-ours-name"),
+        _ => t!("keys-vault-key"),
+    }
+}
+
+/// The row of one of 21st Capital's keys.
+fn our_row(
+    signer: &Signer,
+    aliases: &HashMap<Fingerprint, String>,
+    client_signed: bool,
+    requests: Requests,
+    enabled: bool,
+) -> Key<Message> {
+    let key = Key::new(Tile::KeyService, name(&signer.fingerprint, aliases, true));
+    if signer.signed {
+        return key.text(t!("keys-ours-name")).state(State::Signed);
+    }
+    let (line, request) = match signer.owner {
+        Owner::Rescue => (
+            t!("keys-ours-rescue-online"),
+            requests
+                .rescue
+                .then_some(Message::TaliaRescue(talia_rescue::Action::Ask)),
+        ),
+        _ if !client_signed => (t!("keys-ours-sign-first"), None),
+        _ => (
+            t!("keys-ours-request-online"),
+            requests
+                .cosign
+                .then_some(Message::TaliaCosign(talia_cosign::Action::Ask)),
+        ),
+    };
+    let state = match request {
+        Some(msg) if enabled => State::Ready(msg),
+        _ => State::Waiting,
+    };
+    key.text(line).state(state)
+}
+
+/// The row of one of the client's keys.
+fn client_row(
+    signer: &Signer,
+    aliases: &HashMap<Fingerprint, String>,
+    devices: Option<&Devices<'_>>,
+) -> Key<Message> {
+    let fp = signer.fingerprint;
+    let key = |tile| Key::new(tile, name(&fp, aliases, false));
+    let print = keys::fingerprint(fp);
+    let Some(devices) = devices else {
+        return key(Tile::Device).mono(print).state(if signer.signed {
+            State::Signed
+        } else {
+            State::Waiting
+        });
+    };
+    if devices.hot_signer == Some(fp) {
+        return key(Tile::KeyHot)
+            .text(t!("keys-this-computer"))
+            .mono(print)
+            .state(if signer.signed {
+                State::Signed
+            } else {
+                State::Ready(Message::Spend(SpendTxMessage::SelectHotSigner))
+            });
+    }
+    let connected = devices
+        .connected
+        .iter()
+        .enumerate()
+        .find_map(|(i, hw)| match hw {
+            HardwareWallet::Supported {
+                fingerprint,
+                kind,
+                registered,
+                ..
+            } if *fingerprint == fp => Some((i, model_name(&kind.to_string()), *registered)),
+            _ => None,
+        });
+    let Some((index, kind, registered)) = connected else {
+        let model = devices
+            .registered
+            .iter()
+            .find(|device| device.fingerprint == fp)
+            .map(|device| model_name(&device.kind));
+        let key = match model {
+            Some(model) => key(Tile::DeviceMuted).text(model),
+            None => key(Tile::DeviceMuted),
+        };
+        return key.mono(print).state(if signer.signed {
+            State::Signed
+        } else {
+            State::Waiting
+        });
+    };
+    let key = key(Tile::Device).text(kind).mono(print);
+    if signer.signed {
+        return key.state(State::Signed);
+    }
+    let key = key.text(t!("keys-connected"));
+    if devices.signing.contains(&fp) {
+        key.state(State::Busy(t!("keys-check-device")))
+    } else if registered == Some(false) {
+        key.note(Status::new(t!("keys-not-registered"), Tone::Caution))
+    } else {
+        key.state(State::Ready(Message::SelectHardwareWallet(index)))
+    }
+}
+
+/// One row per key, 21st Capital's last.
+pub fn key_rows<'a>(
+    signers: &Signers,
+    aliases: &HashMap<Fingerprint, String>,
+    devices: Option<&Devices<'_>>,
+    requests: Requests,
+) -> Vec<Element<'a, Message>> {
+    let client_signed = signers.client_signed();
+    // Nothing else is started while a device is signing.
+    let enabled = devices.is_none_or(|devices| devices.signing.is_empty());
+    signers
+        .keys
+        .iter()
+        .map(|signer| {
+            keys::row(match signer.owner {
+                Owner::Client => client_row(signer, aliases, devices),
+                _ => our_row(signer, aliases, client_signed, requests, enabled),
+            })
+        })
+        .collect()
+}
+
+/// What Liana says about a connected device that cannot sign here, as one
+/// line.
+fn other_device_note(hw: &HardwareWallet) -> String {
+    let note = match hw {
+        HardwareWallet::Supported { .. } => t!("hw-not-in-spending-path"),
+        HardwareWallet::Locked {
+            pairing_code: Some(code),
+            ..
+        } => t!("device-locked-check-code", code = code.clone()),
+        HardwareWallet::Locked { .. } => t!("device-locked"),
+        HardwareWallet::Unsupported { reason, .. } => match reason {
+            UnsupportedReason::NotPartOfWallet(_) => t!("device-unrelated-wallet"),
+            UnsupportedReason::WrongNetwork => t!("business-wrong-network-device"),
+            UnsupportedReason::Version {
+                minimal_supported_version,
+            } => t!(
+                "device-install-firmware-version-or-later",
+                version = minimal_supported_version.clone()
+            ),
+            _ => t!("business-connection-error"),
+        },
+    };
+    // The catalogue breaks some of these lines for Liana's narrow column.
+    note.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The connected devices that hold no key of this transaction's path, each
+/// with what Liana says about it (locked, another vault's, old firmware).
+pub fn other_devices<'a>(
+    signers: &Signers,
+    connected: &[HardwareWallet],
+) -> Vec<Element<'a, Message>> {
+    connected
+        .iter()
+        .filter_map(|hw| {
+            let (kind, fingerprint) = match hw {
+                HardwareWallet::Supported {
+                    fingerprint, kind, ..
+                } => {
+                    if signers.contains(fingerprint) {
+                        return None;
+                    }
+                    (kind, Some(*fingerprint))
+                }
+                HardwareWallet::Unsupported {
+                    kind,
+                    reason: UnsupportedReason::NotPartOfWallet(fingerprint),
+                    ..
+                } => (kind, Some(*fingerprint)),
+                HardwareWallet::Unsupported { kind, .. } | HardwareWallet::Locked { kind, .. } => {
+                    (kind, None)
+                }
+            };
+            let key = Key::new(Tile::DeviceMuted, model_name(&kind.to_string()));
+            let key = match fingerprint {
+                Some(fingerprint) => key.mono(keys::fingerprint(fingerprint)),
+                None => key,
+            };
+            Some(keys::row(key.note(Status::quiet(other_device_note(hw)))))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use liana::miniscript::descriptor::DescriptorPublicKey;
+    use std::str::FromStr;
+
+    const XPUB: &str = "tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j";
+
+    fn fp(hex: &str) -> Fingerprint {
+        Fingerprint::from_str(hex).unwrap()
+    }
+
+    fn key(hex: &str) -> DescriptorPublicKey {
+        DescriptorPublicKey::from_str(&format!("[{hex}/48'/1'/0'/2']{XPUB}/<0;1>/*")).unwrap()
+    }
+
+    fn path() -> PathInfo {
+        // Our co-signer is listed between the client's two keys.
+        PathInfo::Multi(2, vec![key("aaaaaaaa"), key("c0c0c0c0"), key("bbbbbbbb")])
+    }
+
+    fn ours() -> OurKeys {
+        (vec![fp("c0c0c0c0")], Some(vec![fp("d0d0d0d0")]))
+    }
+
+    fn signed(list: &[&str]) -> HashSet<Fingerprint> {
+        list.iter().map(|hex| fp(hex)).collect()
+    }
+
+    #[test]
+    fn our_key_is_always_the_last_row() {
+        let signers = Signers::new(&path(), &signed(&[]), Some(&ours()));
+        let order: Vec<(String, Owner)> = signers
+            .keys
+            .iter()
+            .map(|key| (key.fingerprint.to_string(), key.owner))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("aaaaaaaa".to_string(), Owner::Client),
+                ("bbbbbbbb".to_string(), Owner::Client),
+                ("c0c0c0c0".to_string(), Owner::Cosigner),
+            ]
+        );
+        assert_eq!(signers.needed, 2);
+    }
+
+    #[test]
+    fn without_our_list_every_key_is_the_clients() {
+        let signers = Signers::new(&path(), &signed(&[]), None);
+        assert!(signers.keys.iter().all(|key| key.owner == Owner::Client));
+        // The vault's own order is kept.
+        assert_eq!(signers.keys[1].fingerprint, fp("c0c0c0c0"));
+    }
+
+    #[test]
+    fn progress_counts_signatures_and_knows_when_only_ours_is_left() {
+        let ours = ours();
+        let none = Signers::new(&path(), &signed(&[]), Some(&ours));
+        assert_eq!(
+            none.progress(),
+            Progress {
+                signed: 0,
+                needed: 2,
+                ours_next: false
+            }
+        );
+        assert!(!none.client_signed());
+
+        // One of two own keys signed: the other own key may still sign.
+        let one = Signers::new(&path(), &signed(&["aaaaaaaa"]), Some(&ours));
+        assert_eq!(one.progress().signed, 1);
+        assert!(!one.progress().ours_next);
+        assert!(one.client_signed());
+
+        // Both signed: enough, nothing is next.
+        let both = Signers::new(&path(), &signed(&["aaaaaaaa", "bbbbbbbb"]), Some(&ours));
+        assert!(both.progress().enough());
+
+        // A 2-of-2 of one own key and ours: after the client, ours is next.
+        let two = PathInfo::Multi(2, vec![key("c0c0c0c0"), key("aaaaaaaa")]);
+        let waiting = Signers::new(&two, &signed(&["aaaaaaaa"]), Some(&ours));
+        assert!(waiting.progress().ours_next);
+        assert_eq!(waiting.keys[1].owner, Owner::Cosigner);
+    }
+
+    #[test]
+    fn a_rescue_layer_is_ours_alone() {
+        let layer = PathInfo::Single(key("d0d0d0d0"));
+        let signers = Signers::new(&layer, &signed(&[]), Some(&ours()));
+        assert_eq!(signers.needed, 1);
+        assert_eq!(signers.keys[0].owner, Owner::Rescue);
+        assert!(signers.progress().ours_next);
+        // No key of the client's on this path, so nothing to sign first.
+        assert!(signers.client_signed());
+    }
+
+    #[test]
+    fn our_row_asks_only_after_the_clients_signature() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        let ours = ours();
+        let aliases = HashMap::new();
+        let both = Requests {
+            cosign: true,
+            rescue: true,
+        };
+        let row = |signers: &Signers, requests, enabled| {
+            let signer = signers.keys.last().unwrap();
+            format!(
+                "{:?}",
+                our_row(signer, &aliases, signers.client_signed(), requests, enabled)
+            )
+        };
+        let unsigned = Signers::new(&path(), &signed(&[]), Some(&ours));
+        let line = row(&unsigned, both, true);
+        assert!(line.contains("sign your own key first"), "{}", line);
+        assert!(line.contains("Waiting"), "{}", line);
+
+        let signed_once = Signers::new(&path(), &signed(&["aaaaaaaa"]), Some(&ours));
+        let line = row(&signed_once, both, true);
+        assert!(line.contains("request online"), "{}", line);
+        assert!(line.contains("Ready(TaliaCosign(Ask))"), "{}", line);
+        // Not offered (not saved yet, or a device is signing): it waits.
+        assert!(row(&signed_once, Requests::default(), true).contains("Waiting"));
+        assert!(row(&signed_once, both, false).contains("Waiting"));
+
+        let rescue = Signers::new(
+            &PathInfo::Single(key("d0d0d0d0")),
+            &signed(&[]),
+            Some(&ours),
+        );
+        assert!(row(&rescue, both, true).contains("Ready(TaliaRescue(Ask))"));
+
+        let done = Signers::new(&path(), &signed(&["aaaaaaaa", "c0c0c0c0"]), Some(&ours));
+        assert!(row(&done, both, true).contains("Signed"));
+    }
+
+    #[test]
+    fn a_device_model_is_written_as_a_name() {
+        assert_eq!(model_name("ledger"), "Ledger");
+        assert_eq!(model_name("bitbox02"), "BitBox02");
+        assert_eq!(model_name(&async_hwi::DeviceKind::Jade.to_string()), "Jade");
+        // A model this version does not know is shown as it comes.
+        assert_eq!(model_name("Passport"), "Passport");
+    }
+
+    #[test]
+    fn a_key_without_a_name_is_never_a_blank_row() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        let aliases = HashMap::from([(fp("aaaaaaaa"), "  ".to_string())]);
+        assert_eq!(name(&fp("aaaaaaaa"), &aliases, false), "Vault key");
+        assert_eq!(name(&fp("c0c0c0c0"), &aliases, true), "21st Capital");
+    }
+}

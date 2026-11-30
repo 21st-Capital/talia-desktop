@@ -1,15 +1,9 @@
-use std::collections::HashMap;
-
-use bitcoin::{bip32::Fingerprint, Amount};
+use bitcoin::Amount;
 use iced::{
     widget::{column, row, Space},
     Alignment, Length,
 };
-use liana::{
-    descriptors::{PathInfo, PathSpendInfo},
-    label::Label,
-    spend::SpendStatus,
-};
+use liana::{label::Label, spend::SpendStatus};
 use liana_i18n::t;
 
 use crate::{
@@ -23,8 +17,6 @@ use crate::{
             self,
             home::payment::{FiatPrice, FiatSource},
         },
-        pill::{self, PillWidth},
-        scrollable,
         status::{Status, Tone},
         text::new,
     },
@@ -37,18 +29,6 @@ use crate::{
 pub struct PsbtSigs {
     pub count: usize,
     pub threshold: usize,
-}
-
-pub fn status_pill<'a, M: 'a>(status: SpendStatus) -> Option<Container<'a, M>> {
-    match status {
-        SpendStatus::Unsigned => Some(pill::unsigned().width(PillWidth::M)),
-        SpendStatus::Timelocked => Some(pill::timelocked().width(PillWidth::SM)),
-        SpendStatus::Broadcastable => Some(pill::signed().width(PillWidth::M)),
-        SpendStatus::Broadcast => Some(pill::unconfirmed().width(PillWidth::SM)),
-        SpendStatus::Confirmed => Some(pill::confirmed().width(PillWidth::SM)),
-        SpendStatus::Deprecated => Some(pill::deprecated().width(PillWidth::SM)),
-        SpendStatus::Unknown => None,
-    }
 }
 
 pub fn hide_confirmed_row<'a, M: Clone + 'static>(hidden: bool, toggle: M) -> Element<'a, M> {
@@ -156,88 +136,6 @@ pub fn collapsible_section<'a, M: Clone + 'static>(
         .width(Length::Fill);
     card::foldable::FoldableCard::new(None, header, Some(rows.into()))
         .padding(panels::FOLDABLE_ENTRY_PADDING)
-        .into()
-}
-
-pub enum Signatures<'a> {
-    Ready(&'a PathSpendInfo),
-    Missing(&'a PathInfo, &'a PathSpendInfo),
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn signatures_card<'a, M: Clone + 'static>(
-    signatures: Signatures<'a>,
-    key_aliases: &'a HashMap<Fingerprint, String>,
-    saved: bool,
-    export: Option<M>,
-    import: Option<M>,
-    sign: Option<M>,
-    broadcast: Option<M>,
-) -> Element<'a, M> {
-    let pills = |fingerprints: Vec<Fingerprint>| {
-        fingerprints
-            .into_iter()
-            .fold(Row::new().spacing(HSpacing::S), |row, fg| {
-                row.push(pill::fingerprint(
-                    fg.to_string(),
-                    key_aliases.get(&fg).map(String::as_str),
-                ))
-            })
-    };
-    let caption = |text: String| new::caption(text).style(theme::text::secondary);
-
-    let sigs = match signatures {
-        Signatures::Ready(sigs) | Signatures::Missing(_, sigs) => sigs,
-    };
-    let mut signed: Vec<Fingerprint> = sigs.signed_pubkeys.keys().copied().collect();
-    signed.sort();
-    let required = match signatures {
-        Signatures::Ready(_) => row![caption(t!("psbt-fully-signed-by")), pills(signed)],
-        Signatures::Missing(path, sigs) => {
-            let mut unsigned: Vec<Fingerprint> = path
-                .thresh_origins()
-                .1
-                .into_keys()
-                .filter(|fg| !sigs.signed_pubkeys.contains_key(fg))
-                .collect();
-            unsigned.sort();
-            let missing = sigs.threshold.saturating_sub(sigs.sigs_count);
-            let already_signed = (!signed.is_empty()).then(|| {
-                row![caption(t!("psbt-already-signed-by")), pills(signed)]
-                    .spacing(HSpacing::S)
-                    .align_y(Alignment::Center)
-            });
-            row![
-                caption(t!("psbt-requires-signatures", count = missing)),
-                pills(unsigned),
-                already_signed
-            ]
-        }
-    }
-    .spacing(HSpacing::S)
-    .align_y(Alignment::Center);
-
-    let count = t!(
-        "psbt-signatures-count",
-        count = sigs.sigs_count.min(sigs.threshold),
-        threshold = sigs.threshold
-    );
-    let header = row![
-        new::b2_medium(t!("psbt-signatures")).style(theme::text::primary),
-        new::b2(count).style(theme::text::secondary),
-        Space::fill_width(),
-        button::btn_export_psbt(saved, export),
-        button::btn_import(import),
-        sign.map(|msg| button::btn_sign(Some(msg))),
-        broadcast.map(|msg| button::btn_broadcast(Some(msg))),
-    ]
-    .spacing(HSpacing::S)
-    .align_y(Alignment::Center);
-
-    let content = column![header, scrollable::horizontal_thin(required)].spacing(VSpacing::S);
-    Container::new(content)
-        .padding(card::CardPadding::Soft)
-        .style(theme::card::button_simple)
         .into()
 }
 

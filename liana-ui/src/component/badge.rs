@@ -41,6 +41,10 @@ pub enum Tile {
     Network,
     Block,
     Backup,
+    /// Talia: a timelocked layer that is open.
+    Layer,
+    /// Talia: a timelocked layer still waiting.
+    LayerLocked,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -198,6 +202,8 @@ tile_specs! {
     (Network, network_icon, Neutral, DEFAULT),
     (Block, block_icon, Neutral, DEFAULT),
     (Backup, backup_icon, Neutral, DEFAULT),
+    (Layer, clock_icon, Neutral, DEFAULT),
+    (LayerLocked, lock_icon, Muted, DEFAULT),
 }
 
 fn tile_tone(theme: &theme::Theme, tone: TileStyle) -> theme::palette::Tile {

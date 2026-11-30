@@ -1,62 +1,60 @@
-use bitcoin::Amount;
-use chrono::{DateTime, Utc};
-
-use iced::{
-    widget::{column, row},
-    Alignment,
-};
-use liana::transaction::PaymentKind;
-use liana_i18n::t;
+use iced::{alignment::Horizontal, widget::column, Alignment, Length};
 
 use crate::{
     component::{
-        amount::{amount_with_fiat_tooltip, AmountSize, FiatAmount},
-        panels::{home::payment::kind_icon, txid_row},
-        text::{format_datetime, new},
+        status::{status_text, Status},
+        text::new,
     },
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::Element,
+    widget::{Element, Row},
 };
 
-pub fn amount_row<'a, M: 'a>(kind: PaymentKind, amount: Amount) -> Element<'a, M> {
-    let amount: Element<'a, M> = if kind == PaymentKind::SendToSelf {
-        new::d2(t!("common-self-transfer")).into()
-    } else {
-        amount_with_fiat_tooltip(
-            &amount,
-            None::<fn(Amount) -> FiatAmount>,
-            AmountSize::L,
-            true,
-            None,
-        )
-    };
-    row![kind_icon(kind), amount]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center)
-        .into()
-}
-
-pub fn date_row<'a, M: 'a>(time: Option<DateTime<Utc>>) -> Element<'a, M> {
-    let date = time
-        .map(format_datetime)
-        .unwrap_or_else(|| t!("transactions-date-unconfirmed"));
-    row![
-        new::b2_medium(t!("transactions-date")).style(theme::text::primary),
-        new::b2(date).style(theme::text::secondary)
-    ]
-    .spacing(HSpacing::S)
-    .align_y(Alignment::Center)
-    .into()
-}
-
-/// Date and txid rows.
-pub fn overview<'a, M: Clone + 'static>(
-    time: Option<DateTime<Utc>>,
-    txid: String,
-    copy_txid: M,
+/// Talia: the top of a transaction's page, as on the iPhone (decided
+/// 2026-11-30): a quiet line saying what it is ("Sent · Rent Nov"), the
+/// amount centred in the largest type on the page, its value in money, then
+/// where it stands as lines of coloured text. A self-transfer has no amount
+/// to show: its name is the figure and its note the quiet line.
+pub fn hero<'a, M: 'a>(
+    kicker: Option<String>,
+    figure: String,
+    fiat: Option<String>,
+    statuses: Vec<Status>,
 ) -> Element<'a, M> {
-    column![date_row(time), txid_row(txid, copy_txid)]
-        .spacing(VSpacing::SM)
+    let kicker = kicker.map(|kicker| new::caption_semi(kicker).style(theme::text::secondary));
+    let figure = new::d0(figure)
+        .style(theme::text::hero)
+        .align_x(Horizontal::Center);
+    let fiat = fiat.map(|fiat| new::b3(fiat).style(theme::text::secondary));
+    let statuses = (!statuses.is_empty()).then(|| {
+        statuses.into_iter().fold(
+            Row::new().spacing(HSpacing::L).align_y(Alignment::Center),
+            |row, status| row.push(status_text(status.text, status.tone)),
+        )
+    });
+    column![kicker, figure, fiat, statuses]
+        .spacing(VSpacing::XS)
+        .align_x(Horizontal::Center)
+        .width(Length::Fill)
         .into()
+}
+
+/// The kicker of [`hero`]: what the transaction is, then its note.
+pub fn hero_kicker(kind: impl std::fmt::Display, note: Option<&str>) -> String {
+    match note.map(str::trim).filter(|note| !note.is_empty()) {
+        Some(note) => format!("{kind} · {note}"),
+        None => kind.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kicker_never_reads_no_label() {
+        assert_eq!(hero_kicker("Sent", Some("Rent Nov")), "Sent · Rent Nov");
+        assert_eq!(hero_kicker("Sent", None), "Sent");
+        assert_eq!(hero_kicker("Received", Some("  ")), "Received");
+    }
 }

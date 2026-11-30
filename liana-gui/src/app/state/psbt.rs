@@ -27,7 +27,10 @@ use crate::{
         talia_cosign::{self, CosignModal},
         talia_layers,
         talia_rescue::{self, RescueModal},
-        view,
+        view::{
+            self,
+            signers::{Devices, Requests, Signers},
+        },
         wallet::{Wallet, WalletError},
     },
     daemon::{
@@ -232,6 +235,35 @@ impl PsbtState {
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
+        let task = self.update_inner(daemon, cache, message);
+        // Talia: the signing window's last row offers what the screen offers.
+        let requests = Requests {
+            cosign: self.talia_cosign_offered(),
+            rescue: self.talia_rescue_offered(),
+        };
+        if let Some(PsbtModal::Sign(modal)) = &mut self.modal {
+            modal.requests = requests;
+        }
+        task
+    }
+
+    /// Talia: whether one of our requests may start: nothing else is open,
+    /// or only the signing window with no device at work (its last row is
+    /// where the request is asked for; decided 2026-11-30).
+    fn free_for_request(&self) -> bool {
+        match &self.modal {
+            None => true,
+            Some(PsbtModal::Sign(modal)) => !modal.is_signing(),
+            Some(_) => false,
+        }
+    }
+
+    fn update_inner(
+        &mut self,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        cache: &Cache,
+        message: Message,
+    ) -> Task<Message> {
         // Talia: a rescue saved on its way to our website (decided 2026-11-30).
         if let Message::TaliaRescue(talia_rescue::Event::Sent { saved: true, .. }) = &message {
             self.saved = true;
@@ -325,13 +357,13 @@ impl PsbtState {
                 self.modal = Some(PsbtModal::Save(SaveModal::default()));
             }
             Message::View(view::Message::TaliaCosign(talia_cosign::Action::Ask)) => {
-                if self.modal.is_none() {
+                if self.free_for_request() && self.talia_cosign_offered() {
                     self.modal = Some(PsbtModal::TaliaCosign(CosignModal::Sending));
                     return talia_cosign::send_task(&self.tx.psbt);
                 }
             }
             Message::View(view::Message::TaliaRescue(talia_rescue::Action::Ask)) => {
-                if self.modal.is_none() && self.talia_rescue_offered() {
+                if self.free_for_request() && self.talia_rescue_offered() {
                     self.modal = Some(PsbtModal::TaliaRescue(RescueModal::Sending));
                     let label = self
                         .wallet
@@ -652,6 +684,8 @@ impl Modal for DeleteModal {
 
 pub struct SignModal {
     wallet: Arc<Wallet>,
+    /// Talia: the vault's policy, for the keys of the path being signed.
+    policy: LianaPolicy,
     hws: HardwareWallets,
     error: Option<Error>,
     signing: HashSet<Fingerprint>,
@@ -659,6 +693,9 @@ pub struct SignModal {
     is_saved: bool,
     display_modal: bool,
     recovery_timelock: Option<u16>,
+    /// Talia: which of our two requests the window's last row offers; the
+    /// screen keeps it current (decided 2026-11-30).
+    requests: Requests,
 }
 
 impl SignModal {
@@ -673,13 +710,25 @@ impl SignModal {
         Self {
             signing: HashSet::new(),
             hws: HardwareWallets::new(datadir_path, network).with_wallet(wallet.clone()),
+            policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
             signed,
             is_saved,
             display_modal: true,
             recovery_timelock,
+            requests: Requests::default(),
         }
+    }
+
+    /// Talia: the keys of the path this window signs, ours last.
+    fn signers(&self) -> Signers {
+        let ours = talia_cosign::our_keys();
+        let path = self
+            .recovery_timelock
+            .and_then(|timelock| self.policy.recovery_paths().get(&timelock))
+            .unwrap_or_else(|| self.policy.primary_path());
+        Signers::new(path, &self.signed, ours.as_ref())
     }
 
     pub fn is_signing(&self) -> bool {
@@ -792,16 +841,15 @@ impl Modal for SignModal {
                 content,
                 view::psbt::sign_action(
                     self.error.as_ref(),
-                    &self.hws.list,
-                    &self.wallet.main_descriptor,
-                    self.wallet.signer.as_ref().map(|s| s.fingerprint()),
-                    self.wallet
-                        .signer
-                        .as_ref()
-                        .and_then(|signer| self.wallet.keys_aliases.get(&signer.fingerprint)),
-                    &self.signed,
-                    &self.signing,
-                    self.recovery_timelock,
+                    &self.signers(),
+                    &self.wallet.keys_aliases,
+                    Devices {
+                        connected: &self.hws.list,
+                        registered: &self.wallet.hardware_wallets,
+                        hot_signer: self.wallet.signer.as_ref().map(|s| s.fingerprint()),
+                        signing: &self.signing,
+                    },
+                    self.requests,
                 ),
             )
             .on_blur(Some(view::Message::Spend(view::SpendTxMessage::Cancel)))

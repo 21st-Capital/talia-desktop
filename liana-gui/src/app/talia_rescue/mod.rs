@@ -19,24 +19,16 @@
 
 use std::time::Duration;
 
-use iced::{
-    widget::{column, row, Space},
-    Task,
-};
+use iced::Task;
 use liana::{
     descriptors::{LianaDescriptor, LianaPolicy},
     miniscript::bitcoin::{bip32::Fingerprint, psbt::Psbt, Address, Network},
 };
 use liana_i18n::SupportedLocale;
 use liana_ui::{
-    component::{
-        button::{self, BtnWidth},
-        modal::{modal_view, ModalWidth},
-        text::new,
-    },
-    spacing::{HSpacing, VSpacing},
+    component::{dialog, text::new},
     theme,
-    widget::{modal, Element, SpaceExt},
+    widget::{modal, Element},
 };
 use serde::Deserialize;
 
@@ -368,48 +360,31 @@ impl RescueModal {
         // Not closed while the rescue is on its way: its answer is what opens
         // the website.
         let close_msg = (!matches!(self, Self::Sending)).then(|| close.clone());
-        let (title, body): (String, Element<'a, view::Message>) = match self {
-            Self::Sending => (
-                t!("psbt-talia-rescue-title"),
-                new::caption(t!("psbt-talia-rescue-sending"))
-                    .style(theme::text::secondary)
-                    .into(),
-            ),
-            Self::Open { .. } => (
+        // Talia: the iPhone app's dialog (decided 2026-11-30): the title says
+        // where things stand, the buttons are stacked, and while the request
+        // is on its way there is nothing to press.
+        let panel = match self {
+            Self::Sending => {
+                dialog::dialog(t!("psbt-talia-rescue-sending"), None::<String>, Vec::new())
+            }
+            Self::Open { .. } => dialog::dialog(
                 t!("psbt-talia-rescue-continue"),
-                column![
-                    new::caption(t!("psbt-talia-rescue-by-email")).style(theme::text::secondary),
-                    row![
-                        Space::fill_width(),
-                        button::btn_secondary(
-                            None,
-                            t!("psbt-talia-cosign-open-again"),
-                            BtnWidth::Auto,
-                            Some(view::Message::TaliaRescue(Action::OpenAgain)),
-                        ),
-                        button::btn_ok(Some(close.clone())),
-                    ]
-                    .spacing(HSpacing::S),
-                ]
-                .spacing(VSpacing::M)
-                .into(),
+                Some(t!("psbt-talia-rescue-by-email")),
+                vec![
+                    dialog::primary(t!("btn-ok"), Some(close.clone())),
+                    dialog::neutral(
+                        t!("psbt-talia-cosign-open-again"),
+                        Some(view::Message::TaliaRescue(Action::OpenAgain)),
+                    ),
+                ],
             ),
-            Self::Failed(e) => (
+            Self::Failed(e) => dialog::dialog_with_body(
                 t!("psbt-talia-rescue-title"),
-                column![
-                    new::caption(e.message()).style(theme::text::warning),
-                    row![Space::fill_width(), button::btn_ok(Some(close.clone()))],
-                ]
-                .spacing(VSpacing::M)
-                .into(),
+                Some(new::caption(e.message()).style(theme::text::warning).into()),
+                vec![dialog::primary(t!("btn-ok"), Some(close.clone()))],
             ),
         };
-        modal::Modal::new(
-            content,
-            modal_view(Some(title), None, close_msg.clone(), ModalWidth::S, body),
-        )
-        .on_blur(close_msg)
-        .into()
+        modal::Modal::new(content, panel).on_blur(close_msg).into()
     }
 }
 

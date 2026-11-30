@@ -1,21 +1,18 @@
-use std::{collections::HashMap, vec};
+use std::collections::HashMap;
 
-use iced::{
-    widget::{column, row, Space},
-    Alignment,
-};
+use iced::{widget::column, Length};
 
-use liana::miniscript::bitcoin::{self, Amount};
+use liana::{miniscript::bitcoin, transaction::PaymentKind};
 use liana_ui::{
     component::{
-        amount::{amount_with_fiat_tooltip, AmountSize, FiatAmount},
-        button::btn_see_more_details,
-        form,
-        panels::{fees_row, home::payment::kind_icon, transactions},
-        pill, section,
+        amount::btc_plain,
+        dialog, facts, form, ledger,
+        panels::{transactions, READING_WIDTH},
+        status::{Status, Tone},
+        text::format_datetime,
     },
-    spacing::{HSpacing, VSpacing},
-    widget::{Element, SpaceExt},
+    spacing::VSpacing,
+    widget::{Container, Element},
 };
 
 use crate::{
@@ -25,8 +22,8 @@ use crate::{
         menu::Menu,
         view::{
             dashboard,
-            label::{self, LabelSize},
             message::Message,
+            transaction::{fee_fact, note_fact},
             FiatAmountConverter,
         },
     },
@@ -34,6 +31,10 @@ use crate::{
     t,
 };
 
+/// One payment of a transaction, opened from Home. Talia: the iPhone app's
+/// layout (decided 2026-11-30): the amount is the hero with what it is and
+/// its note over it and where it stands under it, the facts sit in a
+/// "Details" card, and one neutral button leads to the whole transaction.
 pub fn payment_details_view<'a>(
     cache: &'a Cache,
     tx: &'a HistoryTransaction,
@@ -45,54 +46,61 @@ pub fn payment_details_view<'a>(
     let txid = tx.txid.to_string();
     let outpoint = bitcoin::OutPoint::new(tx.txid, output_index as u32).to_string();
 
-    let confirmed = if tx.time.is_some() {
-        pill::confirmed()
-    } else {
-        pill::unconfirmed()
-    };
     let payment = Payment::from_tx_output(tx, output_index);
     let label = payment
         .as_ref()
         .map(|payment| payment.label())
         .unwrap_or_default();
-    let payment_label = label::label_field(
-        vec![outpoint.clone()],
-        labels_editing.get(&outpoint),
-        &label,
-        LabelSize::Display,
-    );
-    let label_row = row![payment_label, confirmed]
-        .spacing(VSpacing::L)
-        .align_y(Alignment::Center);
+    let kind = match payment.as_ref().map(|payment| payment.kind) {
+        Some(PaymentKind::Incoming) => t!("ledger-received"),
+        Some(PaymentKind::SendToSelf) => t!("common-self-transfer"),
+        Some(PaymentKind::Outgoing) | None => t!("ledger-sent"),
+    };
+    let status = if tx.time.is_some() {
+        Status::new(t!("pill-confirmed"), Tone::Positive)
+    } else {
+        Status::quiet(t!("ledger-waiting"))
+    };
     let amount = tx.tx.output[output_index].value;
-    let amount = amount_with_fiat_tooltip(
-        &amount,
-        None::<fn(Amount) -> FiatAmount>,
-        AmountSize::L,
-        true,
-        None,
+    let hero = transactions::hero(
+        Some(transactions::hero_kicker(
+            kind,
+            ledger::note(&label).as_deref(),
+        )),
+        btc_plain(&amount),
+        fiat_converter.map(|converter| converter.convert(amount).to_display_string()),
+        vec![status],
     );
-    let kind = payment.map(|payment| kind_icon(payment.kind));
-    let amount_row = row![kind, amount]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center);
-    let payment = column![label_row, amount_row].spacing(VSpacing::L);
 
-    let tx_section = section(t!("transactions-transaction"));
-    let overview = transactions::overview(tx.datetime(), txid.clone(), Message::Clipboard(txid));
-    let transaction = column![tx_section, overview].spacing(VSpacing::SM);
+    let rate = tx.feerate().map(|rate| t!("tx-fee-rate", rate = rate));
+    let (note_row, note_field) = note_fact(&outpoint, &label, labels_editing.get(&outpoint));
+    let rows: Vec<facts::Fact<'a, Message>> = vec![
+        payment.and_then(|payment| payment.address).map(|address| {
+            facts::mono(t!("tx-to"), facts::short_address(&address))
+                .copy(Message::Clipboard(address))
+        }),
+        fee_fact(tx.wallet_tx.fee(), rate, fiat_converter),
+        tx.datetime()
+            .map(|time| facts::text(t!("tx-date"), format_datetime(time))),
+        Some(facts::mono(t!("tx-id"), facts::short_txid(&txid)).copy(Message::Clipboard(txid))),
+        Some(note_row),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let details = facts::card_with_footer(Some(t!("tx-details")), rows, note_field);
 
-    let feerate = tx
-        .feerate()
-        .map(|rate| t!("common-feerate-value", rate = rate));
-    let to_fiat = fiat_converter.map(|c| move |a| c.convert(a));
-    let miner_fee = fees_row(tx.wallet_tx.fee(), feerate, to_fiat);
+    let see_details = dialog::action_button(dialog::neutral(
+        t!("btn-see-more-details"),
+        Some(Message::Menu(Menu::TransactionPreSelected(tx.txid))),
+    ));
+    let content = Container::new(column![hero, details, see_details].spacing(VSpacing::XL))
+        .max_width(READING_WIDTH);
 
-    let see_details = btn_see_more_details(Message::Menu(Menu::TransactionPreSelected(tx.txid)));
-    let btn_row = row![Space::fill_width(), see_details];
-    let transaction = column![transaction, miner_fee, btn_row].spacing(VSpacing::XL);
-
-    let content = column![payment, transaction].spacing(80);
-
-    dashboard(&Menu::Home, cache, warning, content)
+    dashboard(
+        &Menu::Home,
+        cache,
+        warning,
+        Container::new(content).center_x(Length::Fill),
+    )
 }

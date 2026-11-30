@@ -26,7 +26,7 @@ use std::convert::TryFrom;
 use std::sync::Arc;
 
 use iced::{
-    widget::{column, row, Column, Space},
+    widget::{column, row, Column},
     Alignment, Task,
 };
 use liana::{
@@ -37,10 +37,17 @@ use liana::{
     },
 };
 use liana_ui::{
-    component::{amount::DisplayAmount, button, card, pill, text::new, tooltip::tooltip},
+    component::{
+        amount::DisplayAmount,
+        badge::Tile,
+        keys::{self, Key},
+        status::{Status, Tone},
+        text::new,
+        tooltip::tooltip,
+    },
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Container, Element, SpaceExt},
+    widget::Element,
 };
 
 use crate::{
@@ -568,8 +575,12 @@ fn duration(blocks: u32) -> String {
     expire_message_units(blocks).join(" ")
 }
 
-/// The card under the signatures. Everything in it is owned, so it borrows
-/// nothing from the screen but the key names.
+/// The vault's later layers under the keys, as the iPhone app lists them
+/// (decided 2026-11-30): a small heading, then one row per layer in the shape
+/// of a key's row. An open layer has the clock and is pressed to use it; one
+/// still waiting has the lock and says when it opens; the Rescue Key's layer
+/// leads to Recovery. Everything in it is owned, so it borrows nothing from
+/// the screen but the key names.
 pub fn card_view<'a>(
     card: &Card,
     key_aliases: &'a HashMap<Fingerprint, String>,
@@ -578,104 +589,103 @@ pub fn card_view<'a>(
         key_aliases
             .get(fp)
             .cloned()
-            .unwrap_or_else(|| fp.to_string())
+            .unwrap_or_else(|| keys::fingerprint(fp))
     };
     let header = row![
-        new::b2_medium(t!("psbt-talia-layers-title")).style(theme::text::primary),
+        keys::kicker(t!("psbt-talia-layers-title")),
         tooltip(t!("psbt-talia-layers-help")),
     ]
     .spacing(HSpacing::S)
     .align_y(Alignment::Center);
 
-    let mut rows = Column::new().spacing(VSpacing::M);
+    let mut rows = Column::new().spacing(VSpacing::S);
     for layer in &card.layers {
-        let (title, line, button): (String, String, Option<Element<'a, view::Message>>) =
-            match layer.kind {
-                Kind::Rescue => (
-                    t!("installer-talia-rescue-key"),
-                    t!("psbt-talia-layers-rescue-only"),
-                    Some(
-                        button::btn_secondary(
-                            None,
-                            t!("common-recovery"),
-                            button::BtnWidth::Auto,
-                            card.enabled.then_some(view::Message::Menu(Menu::Recovery)),
-                        )
-                        .into(),
-                    ),
-                ),
-                Kind::Usable => {
-                    let title = if layer.keys.len() == 1 {
-                        t!("psbt-talia-layers-alone", name = name(&layer.keys[0]))
-                    } else {
-                        t!(
-                            "psbt-talia-layers-any",
-                            k = layer.threshold,
-                            n = layer.keys.len()
-                        )
-                    };
-                    let (line, button) = if card.busy == Some(layer.timelock) {
-                        (t!("psbt-talia-layers-preparing"), None)
-                    } else {
-                        match layer.state {
-                            State::Open => (
-                                t!("psbt-talia-layers-open"),
-                                Some(
-                                    button::btn_secondary(
-                                        None,
-                                        t!("psbt-talia-layers-use"),
-                                        button::BtnWidth::Auto,
-                                        (card.enabled && card.busy.is_none()).then_some(
-                                            view::Message::TaliaLayers(Action::Use(layer.timelock)),
-                                        ),
-                                    )
-                                    .into(),
-                                ),
-                            ),
-                            State::OpensIn(blocks) => (
-                                t!("psbt-talia-layers-opens-in", duration = duration(blocks)),
-                                None,
-                            ),
-                            State::OpensAfter(blocks) => (
-                                t!(
-                                    "psbt-talia-layers-opens-after",
-                                    duration = duration(u32::from(blocks))
-                                ),
-                                None,
-                            ),
-                        }
-                    };
-                    (title, line, button)
-                }
-            };
-        let pills = (layer.keys.len() > 1).then(|| {
-            layer
-                .keys
-                .iter()
-                .fold(iced::widget::Row::new().spacing(HSpacing::S), |row, fp| {
-                    row.push(pill::fingerprint(fp.to_string(), Some(name(fp))))
-                })
-        });
-        let text = column![
-            new::b4_medium(title),
-            pills,
-            new::caption(line).style(theme::text::secondary),
-        ]
-        .spacing(VSpacing::XS);
-        rows = rows.push(
-            row![Container::new(text), Space::fill_width(), button]
-                .spacing(HSpacing::M)
-                .align_y(Alignment::Center),
-        );
+        rows = rows.push(keys::row(layer_row(card, layer, &name)));
     }
     let error = card
         .error
         .clone()
         .map(|e| new::caption(e).style(theme::text::warning));
-    Container::new(column![header, rows, error].spacing(VSpacing::S))
-        .padding(card::CardPadding::Soft)
-        .style(theme::card::button_simple)
-        .into()
+    column![header, rows, error].spacing(VSpacing::S).into()
+}
+
+/// One layer as a row: who signs it, when it opens, and what pressing it
+/// does.
+fn layer_row(
+    card: &Card,
+    layer: &Layer,
+    name: &dyn Fn(&Fingerprint) -> String,
+) -> Key<view::Message> {
+    if layer.kind == Kind::Rescue {
+        let state = if card.enabled {
+            keys::State::Ready(view::Message::Menu(Menu::Recovery))
+        } else {
+            keys::State::Idle
+        };
+        return Key::new(Tile::KeyService, t!("installer-talia-rescue-key"))
+            .text(t!("psbt-talia-layers-rescue-only"))
+            .state(state);
+    }
+    let title = if layer.keys.len() == 1 {
+        t!("psbt-talia-layers-alone", name = name(&layer.keys[0]))
+    } else {
+        t!(
+            "psbt-talia-layers-any",
+            k = layer.threshold,
+            n = layer.keys.len()
+        )
+    };
+    let names = (layer.keys.len() > 1).then(|| {
+        layer
+            .keys
+            .iter()
+            .map(name)
+            .collect::<Vec<String>>()
+            .join(", ")
+    });
+    let (tile, note, state) = if card.busy == Some(layer.timelock) {
+        (
+            Tile::Layer,
+            None,
+            keys::State::Busy(t!("psbt-talia-layers-preparing")),
+        )
+    } else {
+        match layer.state {
+            State::Open => (
+                Tile::Layer,
+                Some(Status::new(t!("psbt-talia-layers-open"), Tone::Positive)),
+                if card.enabled && card.busy.is_none() {
+                    keys::State::Ready(view::Message::TaliaLayers(Action::Use(layer.timelock)))
+                } else {
+                    keys::State::Idle
+                },
+            ),
+            State::OpensIn(blocks) => (
+                Tile::LayerLocked,
+                Some(Status::quiet(t!(
+                    "psbt-talia-layers-opens-in",
+                    duration = duration(blocks)
+                ))),
+                keys::State::Idle,
+            ),
+            State::OpensAfter(blocks) => (
+                Tile::LayerLocked,
+                Some(Status::quiet(t!(
+                    "psbt-talia-layers-opens-after",
+                    duration = duration(u32::from(blocks))
+                ))),
+                keys::State::Idle,
+            ),
+        }
+    };
+    let mut key = Key::new(tile, title).state(state);
+    if let Some(names) = names {
+        key = key.text(names);
+    }
+    if let Some(note) = note {
+        key = key.note(note);
+    }
+    key
 }
 
 #[cfg(test)]

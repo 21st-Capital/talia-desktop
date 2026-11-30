@@ -27,6 +27,20 @@ pub fn btc_plain(a: &Amount) -> String {
     format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
 }
 
+/// Talia: a small amount in sats, as the iPhone app writes a network fee:
+/// "1,830 sats" (decided 2026-11-30).
+pub fn sats_plain(a: &Amount) -> String {
+    let digits = a.to_sat().to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    format!("{grouped} sats")
+}
+
 /// Amount with default size and colors.
 pub fn amount<'a, T: 'a>(a: &Amount) -> Row<'a, T> {
     amount_with_font(a, crate::component::text::legacy::P1_REGULAR_SPEC)
@@ -411,6 +425,15 @@ mod plain_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fee_in_sats_groups_its_thousands() {
+        assert_eq!(sats_plain(&Amount::from_sat(0)), "0 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(120)), "120 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(1_830)), "1,830 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(123_456)), "123,456 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(1_234_567)), "1,234,567 sats");
+    }
 
     #[test]
     fn test_new_fiat_amount() {

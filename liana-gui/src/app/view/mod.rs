@@ -14,6 +14,7 @@ pub mod psbts;
 pub mod receive;
 pub mod recovery;
 pub mod settings;
+pub mod signers;
 pub mod spend;
 pub mod transaction;
 pub mod transactions;
