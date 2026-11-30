@@ -112,10 +112,14 @@ impl<'a, M: 'static> From<DeviceStatus> for Option<Element<'a, M>> {
         match status {
             DeviceStatus::None => None,
             DeviceStatus::AlreadyUsed => Some(secondary(t!("device-already-used"))),
-            DeviceStatus::Fingerprint(fp) => Some(secondary(format!("#{fp}"))),
+            DeviceStatus::Fingerprint(fp) => Some(
+                text::new::mono_small(format!("#{fp}"))
+                    .style(theme::text::secondary)
+                    .into(),
+            ),
             DeviceStatus::Selectable(fp) => Some(
                 row![
-                    text::new::small_caption(format!("#{fp}")).style(theme::text::secondary),
+                    text::new::mono_small(format!("#{fp}")).style(theme::text::secondary),
                     icon::chevron_right().size(16).style(theme::text::secondary)
                 ]
                 .spacing(6)
@@ -408,6 +412,24 @@ fn with_delete_button<'a, M: Clone + 'a>(
     .align_y(Alignment::Center)
     .width(Length::Shrink)
     .into()
+}
+
+/// Talia: the iPhone app's menu row (decided 2026-11-30): an icon tile, a
+/// title, one grey line under it and a chevron, on a card. The launcher's
+/// vault rows and its "Set up a new vault" rows are this; use it wherever a
+/// row leads somewhere.
+pub fn entry_titled<'a, M: Clone + 'a>(
+    tile: Tile,
+    title: impl Display,
+    line: Option<String>,
+    width: EntryWidth,
+    msg: Option<M>,
+) -> Element<'a, M> {
+    let line = line.map(|line| caption(line).style(theme::text::secondary));
+    let body = column![text::new::h3_semi(title).style(theme::text::hero), line]
+        .spacing(2)
+        .width(Length::Fill);
+    list_entry_chevron(Some(badge::tile(tile).into()), body, None, None, width, msg)
 }
 
 pub fn entry_wallet<'a, M: Clone + 'a>(

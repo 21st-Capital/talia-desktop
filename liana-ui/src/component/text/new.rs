@@ -37,6 +37,10 @@ text_roles! {
     caption,                CAPTION_SPEC,               font::REGULAR,          16;
     caption_semi,           CAPTION_SEMI_SPEC,          font::MANROPE_SEMIBOLD, 16;
     small_caption,          SMALL_CAPTION_SPEC,         font::REGULAR,          13;
+    // Talia: addresses, transaction IDs and fingerprints (decided 2026-11-30).
+    mono_large,             MONO_LARGE_SPEC,            font::MONO,             20;
+    mono,                   MONO_SPEC,                  font::MONO,             16;
+    mono_small,             MONO_SMALL_SPEC,            font::MONO,             13;
     button_text,            BUTTON_TEXT_SPEC,           font::MEDIUM,           17;
     button_text_compact,    BUTTON_TEXT_COMPACT_SPEC,   font::MEDIUM,           14;
 }

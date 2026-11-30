@@ -665,8 +665,11 @@ impl Palette {
             },
             tile_tones: Tiles {
                 background: color::GREY_5,
+                // Talia: icon tiles are gold, as on the iPhone's vault and
+                // menu rows (decided 2026-11-30). One token, so every tile
+                // in the app changes together.
                 accent: Tile {
-                    fg: color::GREEN,
+                    fg: color::ORANGE,
                     bg: None,
                 },
                 neutral: Tile {

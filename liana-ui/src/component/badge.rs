@@ -16,6 +16,8 @@ const ICON_SIZE: u32 = BADGE_SIZE / 2;
 pub enum Tile {
     Org,
     Wallet,
+    /// Talia: a vault, the safe of the iPhone app's Vault tab.
+    Vault,
     Setting,
     About,
     KeyInternal,
@@ -173,6 +175,7 @@ macro_rules! tile_specs {
 tile_specs! {
     (Org, org_icon, Accent, DEFAULT),
     (Wallet, wallet_icon, Accent, DEFAULT),
+    (Vault, home_icon, Accent, DEFAULT),
     (Setting, wrench_icon, Accent, DEFAULT),
     (About, tooltip_icon, Accent, DEFAULT),
     (KeyInternal, round_key_icon, Neutral, DEFAULT),

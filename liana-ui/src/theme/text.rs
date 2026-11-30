@@ -80,6 +80,18 @@ pub fn field_placeholder(theme: &Theme) -> Style {
     }
 }
 
+/// Talia: the warm off-white of every balance and headline on the iPhone
+/// (decided 2026-11-30). Liana's other themes keep their primary colour.
+pub fn hero(theme: &Theme) -> Style {
+    Style {
+        color: Some(if theme.is_business() {
+            theme.colors.text.primary
+        } else {
+            crate::color::OFF_WHITE
+        }),
+    }
+}
+
 pub fn accent(theme: &Theme) -> Style {
     Style {
         color: Some(theme.colors.text.accent),

@@ -56,7 +56,7 @@ pub fn big_cross_icon<'a>() -> Text<'a> {
 }
 
 /// Tabler: arrow-down.
-pub fn arrow_down() -> Text<'static> {
+pub fn arrow_down<'a>() -> Text<'a> {
     talia_icon('\u{EA16}')
 }
 
@@ -279,7 +279,7 @@ pub fn receive_icon() -> Text<'static> {
 }
 
 /// Tabler: arrow-up, the app's sent arrow.
-pub fn send_icon() -> Text<'static> {
+pub fn send_icon<'a>() -> Text<'a> {
     talia_icon('\u{EA25}')
 }
 
@@ -289,7 +289,7 @@ pub fn settings_icon() -> Text<'static> {
 }
 
 /// Tabler: clock.
-pub fn clock_icon() -> Text<'static> {
+pub fn clock_icon<'a>() -> Text<'a> {
     talia_icon('\u{EA70}')
 }
 
@@ -328,7 +328,7 @@ pub fn arrow_repeat() -> Text<'static> {
     talia_icon('\u{EB72}')
 }
 
-pub fn home_icon() -> Text<'static> {
+pub fn home_icon<'a>() -> Text<'a> {
     talia_icon(VAULT)
 }
 

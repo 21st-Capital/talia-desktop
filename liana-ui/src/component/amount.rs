@@ -19,6 +19,14 @@ impl DisplayAmount for Amount {
     }
 }
 
+/// Talia: an amount as the iPhone app writes it where it is the thing to
+/// read, the balance and the history: every digit in one weight and colour,
+/// eight decimals, no grouping (decided 2026-11-30). "0.43999604 BTC".
+pub fn btc_plain(a: &Amount) -> String {
+    let sats = a.to_sat();
+    format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
+}
+
 /// Amount with default size and colors.
 pub fn amount<'a, T: 'a>(a: &Amount) -> Row<'a, T> {
     amount_with_font(a, crate::component::text::legacy::P1_REGULAR_SPEC)
@@ -383,6 +391,21 @@ pub fn amount_with_fiat<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
     size: AmountSize,
 ) -> Element<'a, M> {
     amount_with_fiat_tooltip(a, to_fiat, size, true, None)
+}
+
+#[cfg(test)]
+mod plain_tests {
+    use super::*;
+
+    #[test]
+    fn plain_amounts_keep_eight_decimals_and_no_grouping() {
+        assert_eq!(btc_plain(&Amount::from_sat(43_999_604)), "0.43999604 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(0)), "0.00000000 BTC");
+        assert_eq!(
+            btc_plain(&Amount::from_sat(2_100_000_000_000_000)),
+            "21000000.00000000 BTC"
+        );
+    }
 }
 
 #[cfg(test)]

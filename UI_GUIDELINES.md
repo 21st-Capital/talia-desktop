@@ -75,6 +75,22 @@ Use these; do not build equivalents.
 - **amount**: `amount(..)`, `amount_with_font(..)`, `amount_with_fiat(..)`.
 - **tab**: `tab_header(items, active, on_select)`; `Dot`.
 - **timeline**: `spending_timeline(Template::..)`, the installer's wallet-template diagram.
+- **Talia shared pieces** (decided 2026-11-30, the iPhone app's shapes; each module's header says how
+  to use it):
+  - **text::new::mono / mono_small / mono_large**: the monospace face (`font::MONO`, Fira Mono) for
+    every address, transaction ID, outpoint and key fingerprint. Never draw those in the text face.
+  - **ledger**: the one history row. `ledger::row(ledger::Entry::new(direction).note(..).amount(..), msg)`,
+    grouped by day with `ledger::grouped(ledger::group_by_day(items, time), row)`. Home, Transactions and
+    Drafts use it; a row never reads "(No label)".
+  - **notice**: `notice::banner(icon, sentence, trailing_buttons, on_press)`, the gold notice.
+  - **dialog**: `dialog::dialog(title, short_line, vec![dialog::destructive(..), dialog::neutral(..)])`
+    (or `dialog_with_body`). Title is the question, buttons stacked at full width, white forward button on
+    top, red only on the one that deletes. Use it inside `Modal::new(page, dialog)`.
+  - **status**: `status::status_text(label, Tone::..)`, a status as coloured text instead of a pill.
+  - **empty**: `empty::empty_state(line)`, the one grey line of a page with nothing on it.
+  - **list::entry_titled**: `entry_titled(Tile::.., title, Some(line), width, msg)`, the phone's menu row.
+  - **panels::home::balance_hero** and `amount::btc_plain`: the centred balance, one weight, 8 decimals.
+  - `panels::READING_WIDTH`: the width a page of rows is centred at.
 - **widget traits** (`widget/mod.rs`): `RowExt` / `ColumnExt::push_maybe` (dynamic building only), `SpaceExt`.
 
 ## Installer Layout

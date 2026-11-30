@@ -3,6 +3,8 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
+addresses-empty => "No addresses to show yet." => NONE
+
 bitcoind-upgrade-hint
 => "Updating your Talia Desktop managed Bitcoin node."
 => "Aggiornamento del nodo Bitcoin gestito da Talia Desktop.";;
@@ -73,7 +75,7 @@ btn-customize => "Customize" => "Personalizza"
 
 btn-delete => "Delete" => "Elimina"
 
-btn-delete-wallet => "Delete wallet" => "Elimina portafoglio"
+btn-delete-wallet => "Delete vault" => NONE # "Elimina portafoglio"
 
 btn-dismiss => "Dismiss" => "Ignora"
 
@@ -97,7 +99,7 @@ btn-generate-address => "Generate address" => "Genera indirizzo"
 
 btn-go-back => "Go back" => "Torna indietro"
 
-btn-go-back-to-psbts => "Go back to PSBTs" => "Torna ai PSBT"
+btn-go-back-to-psbts => "Back to drafts" => NONE # "Torna ai PSBT"
 
 btn-go-to-replacement => "Go to replacement" => "Vai alla sostituzione"
 
@@ -163,7 +165,7 @@ btn-set => "Set" => "Scegli"
 
 btn-set-keys => "Set keys" => "Scegli chiavi"
 
-btn-share-xpubs => "Share xpubs" => "Condividi xpub"
+btn-share-xpubs => "Share my public keys" => NONE # "Condividi xpub"
 
 btn-show-qr => "Show QR code" => "Mostra codice QR"
 
@@ -811,6 +813,30 @@ connect-remote-servers-unresponsive
 => "Remote servers are unresponsive"
 => "I server remoti non rispondono";;
 
+date-month-1 => "January" => NONE
+
+date-month-10 => "October" => NONE
+
+date-month-11 => "November" => NONE
+
+date-month-12 => "December" => NONE
+
+date-month-2 => "February" => NONE
+
+date-month-3 => "March" => NONE
+
+date-month-4 => "April" => NONE
+
+date-month-5 => "May" => NONE
+
+date-month-6 => "June" => NONE
+
+date-month-7 => "July" => NONE
+
+date-month-8 => "August" => NONE
+
+date-month-9 => "September" => NONE
+
 decrypt-airgap-help
 => "Using an air-gapped device? Export the extended public key from your device, then use the upload or paste option. If you don’t know the correct derivation path, try with the following:"
 => "Usi un dispositivo air-gapped? Esporta la chiave pubblica estesa dal dispositivo, poi usa l'opzione di caricamento o incolla. Se non conosci il percorso di derivazione corretto, prova con il seguente:";;
@@ -1091,29 +1117,33 @@ home-checking-transactions
 => "Checking for new transactions"
 => "Controllo nuove transazioni";;
 
+home-no-transactions => "No transactions yet. Receive some coins to start." => NONE
+
 home-payment-history => "Payment history" => "Storico pagamenti"
 
 home-recovery-left
-=> "≈ {$units} left before first recovery path becomes available."
-=> "≈ {$units} rimanenti prima che il primo percorso di recupero diventi disponibile.";;
+=> "A recovery path opens in about {$units}. Nothing to do now."
+=> NONE;; # "≈ {$units} rimanenti prima che il primo percorso di recupero diventi disponibile."
 
 home-recovery-warning
-=> "Recovery path is or will soon be available for {$count} coin(s)."
-=> "Il percorso di recupero è o sarà presto disponibile per {$count} moneta/e.";;
+=> "A recovery path is open, or opens soon, for {$count} coin(s)."
+=> NONE;; # "Il percorso di recupero è o sarà presto disponibile per {$count} moneta/e."
 
 home-rescan-warning-backup
-=> "As this wallet was restored from a backup, you may need to rescan the blockchain to see past transactions."
-=> "Poiché questo portafoglio è stato ripristinato da un backup, potrebbe essere necessario eseguire una nuova scansione della blockchain per vedere le transazioni passate.";;
+=> "This vault was restored from a backup. To see its past transactions, you may need to rescan the blockchain."
+=> NONE;; # "Poiché questo portafoglio è stato ripristinato da un backup, potrebbe essere necessario eseguire una nuova scansione della blockchain per vedere le transazioni passate."
 
 home-rescan-warning-descriptor
-=> "As this wallet was imported from a descriptor, you may need to rescan the blockchain to see past transactions."
-=> "Poiché questo portafoglio è stato importato da un descriptor, potrebbe essere necessario eseguire una nuova scansione della blockchain per vedere le transazioni passate.";;
+=> "This vault was imported from a descriptor. To see its past transactions, you may need to rescan the blockchain."
+=> NONE;; # "Poiché questo portafoglio è stato importato da un descriptor, potrebbe essere necessario eseguire una nuova scansione della blockchain per vedere le transazioni passate."
 
 home-syncing => "Syncing" => "Sincronizzazione"
 
 home-syncing-blockchain
 => "Syncing blockchain ({$progress}%)"
 => "Sincronizzazione blockchain ({$progress}%)";;
+
+home-unconfirmed-amount => "{$amount} waiting for confirmation" => NONE
 
 hw-descriptor-not-registered
 => "The wallet descriptor is not registered on the device.\n You can register it in the settings."
@@ -2021,25 +2051,29 @@ label-invalid-length
 
 label-label => "Label" => "Etichetta"
 
-launcher-add-existing-wallet
-=> "Add an existing Talia Desktop wallet"
-=> "Aggiungi un portafoglio Talia Desktop esistente";;
+launcher-add-a-vault => "Add a vault" => NONE
+
+launcher-add-existing-wallet => "Add an existing vault" => NONE # "Aggiungi un portafoglio Talia Desktop esistente"
+
+launcher-add-existing-wallet-line
+=> "From a backup file, or from Talia on your iPhone."
+=> NONE;;
 
 launcher-config-descriptor-origin-error
 => "There is an issue with the configuration for this network. You most likely use a descriptor containing one or more extended public key(s) without origin. Liana v0.2 and later only support extended public keys with origins. Please migrate your funds using Liana v0.1."
 => "C'è un problema con la configurazione di questa rete. Probabilmente usi un descriptor che contiene una o più chiavi pubbliche estese senza origine. Liana v0.2 e successive supportano solo chiavi pubbliche estese con origine. Migra i fondi usando Liana v0.1.";;
 
-launcher-create-new-wallet
-=> "Create a new Talia Desktop wallet"
-=> "Crea un nuovo portafoglio Talia Desktop";;
+launcher-create-new-wallet => "Set up a new vault" => NONE # "Crea un nuovo portafoglio Talia Desktop"
 
-launcher-default-wallet-name
-=> "My Talia Desktop {$network} wallet"
-=> "Il mio portafoglio Talia Desktop {$network}";;
+launcher-create-new-wallet-line
+=> "Choose how many keys protect it, then connect your signing device."
+=> NONE;;
+
+launcher-default-wallet-name => "My {$network} vault" => NONE # "Il mio portafoglio Talia Desktop {$network}"
 
 launcher-delete-all-data-confirmation
-=> "Are you sure you want to delete the configuration and all associated data for the wallet {$wallet}?"
-=> "Vuoi davvero eliminare la configurazione e tutti i dati associati del portafoglio {$wallet}?";;
+=> "This deletes the vault's configuration and all its data on this computer."
+=> NONE;; # "Vuoi davvero eliminare la configurazione e tutti i dati associati del portafoglio {$wallet}?"
 
 launcher-delete-connect-all-members
 => "Also permanently delete this wallet from Liana Connect (for all members)."
@@ -2050,28 +2084,28 @@ launcher-delete-connect-disassociate
 => "Dissocia anche {$email} da questo portafoglio Liana Connect.";;
 
 launcher-delete-local-config-confirmation
-=> "Are you sure you want to delete locally the configuration for the wallet {$wallet}?"
-=> "Vuoi davvero eliminare localmente la configurazione del portafoglio {$wallet}?";;
+=> "This deletes the vault's configuration on this computer."
+=> NONE;; # "Vuoi davvero eliminare localmente la configurazione del portafoglio {$wallet}?"
 
 launcher-delete-node-not-affected
-=> "(If you are using a Talia Desktop managed Bitcoin node, it will not be affected by this action.)"
-=> "(Se usi un nodo Bitcoin gestito da Talia Desktop, non sarà interessato da questa azione.)";;
+=> "A Bitcoin node managed by Talia Desktop is not affected."
+=> NONE;; # "(Se usi un nodo Bitcoin gestito da Talia Desktop, non sarà interessato da questa azione.)"
 
 launcher-delete-node-not-affected-this-network
-=> "(The Talia Desktop managed Bitcoin node for this network will not be affected by this action.)"
-=> "(Il nodo Bitcoin gestito da Talia Desktop per questa rete non sarà interessato da questa azione.)";;
+=> "The Bitcoin node Talia Desktop manages for this network is not affected."
+=> NONE;; # "(Il nodo Bitcoin gestito da Talia Desktop per questa rete non sarà interessato da questa azione.)"
 
 launcher-delete-title
 => "Delete configuration for Liana-{$checksum}"
 => "Elimina configurazione per Liana-{$checksum}";;
 
-launcher-delete-title-alias
-=> "Delete configuration for {$alias} (Liana-{$checksum})"
-=> "Elimina configurazione per {$alias} (Liana-{$checksum})";;
+launcher-delete-title-alias => "Delete {$alias} from this computer?" => NONE # "Elimina configurazione per {$alias} (Liana-{$checksum})"
 
-launcher-delete-warning-irreversible
-=> "WARNING: This cannot be undone."
-=> "ATTENZIONE: questa azione non può essere annullata.";;
+launcher-delete-warning-irreversible => "This cannot be undone." => NONE # "ATTENZIONE: questa azione non può essere annullata."
+
+launcher-footer
+=> "Talia never holds your keys. Signing happens on your signing device."
+=> NONE;;
 
 launcher-read-daemon-config-failed
 => "Failed to read daemon configuration file in the directory: {$path}"
@@ -2083,9 +2117,11 @@ launcher-read-gui-config-failed
 
 launcher-unexpected-error => "Unexpected {$error}" => "Errore inatteso {$error}"
 
-launcher-wallet-deleted
-=> "Wallet successfully deleted"
-=> "Portafoglio eliminato correttamente";;
+launcher-vault-keys
+=> "{ $count ->\n    [one] 1 key\n   *[other] {$count} keys\n}"
+=> NONE;;
+
+launcher-wallet-deleted => "Vault deleted" => NONE # "Portafoglio eliminato correttamente"
 
 launcher-wallet-id-not-found
 => "Wallet {$wallet_id} not found"
@@ -2096,6 +2132,20 @@ launcher-wallet-not-found => "Wallet not found" => "Portafoglio non trovato"
 launcher-welcome => "Welcome" => "Benvenuto"
 
 launcher-welcome-back => "Welcome back" => "Bentornato"
+
+launcher-your-vaults => "Your vaults" => NONE
+
+ledger-day => "{$day} {$month} {$year}" => NONE
+
+ledger-draft => "Draft" => NONE
+
+ledger-pending => "Pending" => NONE
+
+ledger-received => "Received" => NONE
+
+ledger-sent => "Sent" => NONE
+
+ledger-waiting => "Waiting for confirmation" => NONE
 
 lianalite-auth-sent
 => "An authentication was sent to your email:"
@@ -2145,9 +2195,11 @@ loader-sync-progress-3
 => "Bitcoin Core is synchronising the blockchain. This may take a few minutes, depending on the last time it was done, your internet connection, and your computer performance."
 => "Bitcoin Core sta sincronizzando la blockchain. Potrebbero volerci alcuni minuti, a seconda dell'ultima volta in cui è stata eseguita, della connessione internet e delle prestazioni del computer.";;
 
-menu-coins-utxos => "Coins/UTXOs" => "Monete/UTXO"
+menu-addresses => "Addresses" => NONE
 
-menu-dashboard => "Dashboard" => "Dashboard"
+menu-coins-utxos => "Coins" => NONE # "Monete/UTXO"
+
+menu-dashboard => "Vault" => NONE # "Dashboard"
 
 menu-drafts-approvals => "Drafts & approvals" => "Bozze e approvazioni"
 
@@ -2253,7 +2305,7 @@ pill-recovery-tooltip
 
 pill-rescan-progress => "Rescan... {$progress}%" => "Rescan... {$progress}%"
 
-pill-signed => "To broadcast" => "Da inviare"
+pill-signed => "Ready to send" => NONE # "Da inviare"
 
 pill-signed-tooltip
 => "This transaction is signed & ready to broadcast"
@@ -2351,11 +2403,9 @@ psbt-coins-spent
 => "{ $count ->\n    [one] 1 coin spent\n   *[other] {$count} coins spent\n}"
 => "{ $count ->\n    [one] 1 moneta spesa\n   *[other] {$count} monete spese\n}";;
 
-psbt-delete-success
-=> "Successfully deleted this transaction."
-=> "Transazione eliminata correttamente.";;
+psbt-delete-success => "Draft deleted" => NONE # "Transazione eliminata correttamente."
 
-psbt-delete-this => "Delete this PSBT" => "Elimina questo PSBT"
+psbt-delete-this => "Delete this draft?" => NONE # "Elimina questo PSBT"
 
 psbt-device-sign-failed => "Device failed to sign" => "Il dispositivo non ha firmato"
 
@@ -2485,13 +2535,17 @@ psbt-transaction-broadcast => "Transaction is broadcast" => "Transazione inviata
 
 psbt-transaction-saved => "Transaction is saved" => "Transazione salvata"
 
+psbts-empty
+=> "No drafts. A transaction you create waits here until it is signed and sent."
+=> NONE;;
+
 psbts-hide-confirmed
 => "Hide confirmed transactions"
 => "Nascondi transazioni confermate";;
 
 psbts-signatures-collected
-=> "{ $threshold ->\n    [one] {$count}/{$threshold} signature collected\n   *[other] {$count}/{$threshold} signatures collected\n}"
-=> "{ $threshold ->\n    [one] {$count}/{$threshold} firma raccolta\n   *[other] {$count}/{$threshold} firme raccolte\n}";;
+=> "{ $threshold ->\n    [one] {$count} of {$threshold} signature\n   *[other] {$count} of {$threshold} signatures\n}"
+=> NONE;; # "{ $threshold ->\n    [one] {$count}/{$threshold} firma raccolta\n   *[other] {$count}/{$threshold} firme raccolte\n}"
 
 receive-address-label-placeholder
 => "Enter an address label"
@@ -2916,6 +2970,8 @@ transactions-date => "Date:" => "Data:"
 transactions-date-unconfirmed
 => "not included in a block yet"
 => "non ancora inclusa in un blocco";;
+
+transactions-empty => "No transactions yet." => NONE
 
 transactions-miner-fee => "Miner fee:" => "Commissione miner:"
 

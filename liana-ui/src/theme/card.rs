@@ -112,6 +112,45 @@ pub fn success(theme: &Theme) -> Style {
     }
 }
 
+/// Talia: the gold-framed notice (component::notice), the iPhone app's
+/// NoticeBanner: gold at a tenth over the page, a darker gold frame
+/// (decided 2026-11-30).
+pub fn notice(_theme: &Theme) -> Style {
+    Style {
+        background: Some(Background::Color(crate::color::NOTICE_FILL)),
+        border: Border {
+            radius: BUTTON_RADIUS.into(),
+            width: 1.0,
+            color: crate::color::NOTICE_EDGE,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Talia: the panel of a dialog (component::dialog): the card's finish on a
+/// solid ground, the phone's larger corner and its light edge (decided
+/// 2026-11-30).
+pub const DIALOG_RADIUS: f32 = 20.0;
+
+pub fn dialog(theme: &Theme) -> Style {
+    if theme.is_business() {
+        return modal(theme);
+    }
+    let base = crate::color::DIALOG_PANEL;
+    Style {
+        background: Some(gloss::fill(base, gloss::CARD)),
+        border: Border {
+            radius: DIALOG_RADIUS.into(),
+            width: 1.0,
+            color: gloss::edge(base),
+            ..Default::default()
+        },
+        shadow: CARD_SHADOW_HOVER,
+        ..Default::default()
+    }
+}
+
 #[rustfmt::skip]
 styles!(
     card,

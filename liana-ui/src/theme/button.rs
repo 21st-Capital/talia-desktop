@@ -84,6 +84,32 @@ pub fn list_entry(theme: &Theme, status: Status) -> Style {
     style
 }
 
+/// Talia: a button that draws nothing of its own, for a card or a notice
+/// that is itself the thing to click (decided 2026-11-30).
+pub fn bare(_theme: &Theme, _status: Status) -> Style {
+    Style::default()
+}
+
+/// Talia: a row of the history (component::ledger). Flat on the page as on
+/// the iPhone; the glass surface lifts it under the pointer (decided
+/// 2026-11-30).
+pub fn ledger_row(theme: &Theme, status: Status) -> Style {
+    let background = match status {
+        Status::Hovered => Some(Background::Color(crate::color::GLASS_SURFACE)),
+        Status::Pressed => Some(Background::Color(crate::color::GLASS_SURFACE_RAISED)),
+        Status::Active | Status::Disabled => None,
+    };
+    Style {
+        background,
+        text_color: theme.colors.text.primary,
+        border: Border {
+            radius: BUTTON_RADIUS.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 pub fn list_entry_unfolded(theme: &Theme, status: Status) -> Style {
     let status = match status {
         Status::Hovered => Status::Active,

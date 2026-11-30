@@ -94,7 +94,7 @@ fn plain_address<'a, Message: 'a>(
     addr: &str,
     size: Option<u32>,
 ) -> Element<'a, Message, theme::Theme, iced::Renderer> {
-    let mut text = new::caption(addr.to_owned()).style(theme::text::address);
+    let mut text = new::mono(addr.to_owned()).style(theme::text::address);
     if let Some(size) = size {
         text = text.size(size);
     }
@@ -120,7 +120,7 @@ fn chunked_address<'a, Message: 'a>(
                     theme::text::address_dimmed
                 };
 
-                let mut text = new::caption(text).style(style);
+                let mut text = new::mono(text).style(style);
                 if let Some(size) = size {
                     text = text.size(size);
                 }
