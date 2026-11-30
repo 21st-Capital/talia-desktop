@@ -590,7 +590,8 @@ pub fn priority_card<'a, M: Clone + 'static>(
         .padding([4, 0])
         .width(Length::Fill)
         .style(theme::card::simple);
-    column![eyebrow(t!("spend-priority")), card]
+    // Talia: the fee's own name over its choices (decided 2026-11-30).
+    column![eyebrow(t!("spend-network-fee")), card]
         .spacing(EYEBROW_GAP)
         .into()
 }

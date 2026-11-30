@@ -865,7 +865,7 @@ btn-email-wizardsardine => "Email WS" => "E-Mail an WS"
 
 btn-export => "Export" => "Exportieren"
 
-btn-fee-level-high => "High" => "Hoch"
+btn-fee-level-high => "Fast" => "Schnell"
 
 btn-fee-level-low => "Slow" => "Langsam"
 
@@ -4313,13 +4313,11 @@ spend-payment-description-invalid
 
 spend-payment-n => "Payment {$n}" => "Zahlung {$n}"
 
-spend-priority => "Priority" => "Priorität"
-
 spend-priority-custom => "Custom" => "Eigene"
 
 spend-priority-line
-=> "{$priority} priority · {$rate} sat/vB"
-=> "Priorität {$priority} · {$rate} sat/vB";;
+=> "{$priority} · {$rate} sat/vB"
+=> "{$priority} · {$rate} sat/vB";;
 
 spend-priority-own-line
 => "Your own rate · {$rate} sat/vB"

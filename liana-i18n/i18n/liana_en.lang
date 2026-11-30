@@ -645,7 +645,7 @@ btn-email-wizardsardine => "Email WS"
 
 btn-export => "Export"
 
-btn-fee-level-high => "High"
+btn-fee-level-high => "Fast"
 
 btn-fee-level-low => "Slow"
 
@@ -3219,11 +3219,9 @@ spend-payment-description-invalid => "A payment's note is too long"
 
 spend-payment-n => "Payment {$n}"
 
-spend-priority => "Priority"
-
 spend-priority-custom => "Custom"
 
-spend-priority-line => "{$priority} priority · {$rate} sat/vB"
+spend-priority-line => "{$priority} · {$rate} sat/vB"
 
 spend-priority-own-line => "Your own rate · {$rate} sat/vB"
 

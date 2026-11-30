@@ -701,7 +701,7 @@ btn-email-wizardsardine => "Email WS" => "Envoyer un e-mail à WS"
 
 btn-export => "Export" => "Exporter"
 
-btn-fee-level-high => "High" => "Élevé"
+btn-fee-level-high => "Fast" => NONE # "Élevé"
 
 btn-fee-level-low => "Slow" => "Faible"
 
@@ -3895,11 +3895,9 @@ spend-payment-description-invalid => "A payment's note is too long" => NONE # "L
 
 spend-payment-n => "Payment {$n}" => NONE
 
-spend-priority => "Priority" => NONE
-
 spend-priority-custom => "Custom" => NONE
 
-spend-priority-line => "{$priority} priority · {$rate} sat/vB" => NONE
+spend-priority-line => "{$priority} · {$rate} sat/vB" => NONE
 
 spend-priority-own-line => "Your own rate · {$rate} sat/vB" => NONE
 
