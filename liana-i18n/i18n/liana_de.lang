@@ -164,8 +164,8 @@ account-error-check-plan
 => "Ihr Plan konnte nicht geprüft werden ({$status}).";;
 
 account-error-invalid-code
-=> "Invalid or expired code."
-=> "Ungültiger oder abgelaufener Code.";;
+=> "That code is wrong or has expired."
+=> "Dieser Code ist falsch oder abgelaufen.";;
 
 account-error-load-days
 => "Could not load available days."
@@ -196,16 +196,16 @@ account-error-login
 => "Anmeldung fehlgeschlagen ({$status})";;
 
 account-error-mfa-no-token
-=> "Two-factor is required but the server sent no token."
-=> "Zwei-Faktor ist erforderlich, aber der Server hat kein Token gesendet.";;
+=> "The two-factor step could not start. Try again."
+=> "Der Zwei-Faktor-Schritt konnte nicht starten. Versuchen Sie es erneut.";;
 
 account-error-no-access-token
-=> "Login succeeded but no access token was returned."
-=> "Die Anmeldung war erfolgreich, aber es kam kein Zugangstoken zurück.";;
+=> "The login could not finish. Try again."
+=> "Die Anmeldung konnte nicht abgeschlossen werden. Versuchen Sie es erneut.";;
 
 account-error-recover
-=> "Recovery failed ({$status})."
-=> "Wiederherstellung fehlgeschlagen ({$status}).";;
+=> "The recovery code could not be checked ({$status})."
+=> "Der Wiederherstellungscode konnte nicht geprüft werden ({$status}).";;
 
 account-error-renewal
 => "Could not open the renewal ({$status})."
@@ -256,8 +256,8 @@ account-error-upgrade-offer
 => "Das Upgrade konnte nicht geladen werden ({$status}).";;
 
 account-error-verify
-=> "Verification failed ({$status})."
-=> "Prüfung fehlgeschlagen ({$status}).";;
+=> "The authenticator code could not be checked ({$status})."
+=> "Der Code der Authenticator-App konnte nicht geprüft werden ({$status}).";;
 
 account-error-wrong-authenticator
 => "That code is not right. Check your authenticator and try again."
@@ -1392,8 +1392,8 @@ business-wallet-count-label
 business-wallets => "Wallets" => NONE
 
 business-wrong-network-device
-=> "Wrong network in device settings"
-=> "Falsches Netzwerk in den Geräteeinstellungen";;
+=> "This device is set to another network"
+=> "Dieses Gerät ist auf ein anderes Netzwerk eingestellt";;
 
 business-xpub-empty => "Extended public key cannot be empty." => NONE
 
@@ -1550,8 +1550,8 @@ decrypt-device-description
 => "Schliessen Sie ein Signiergerät dieses Vaults an und entsperren Sie es, um das Backup zu öffnen";;
 
 decrypt-device-failed
-=> "Failed to decrypt file with this device"
-=> "Die Datei konnte mit diesem Gerät nicht entschlüsselt werden";;
+=> "This device could not open this backup"
+=> "Dieses Gerät konnte dieses Backup nicht öffnen";;
 
 decrypt-enter-mnemonic-unsafe
 => "UNSAFE: Enter the seed words of one of the keys"
@@ -1562,8 +1562,8 @@ decrypt-enter-mnemonic-warning
 => "Diese Option ist nicht sicher. Mir ist bewusst, dass die Eingabe von Seed-Wörtern auf einem Computer zum Diebstahl meiner Coins führen kann.";;
 
 decrypt-invalid-descriptor
-=> "The file was decrypted, but it holds no descriptor Talia Desktop can use."
-=> "Die Datei wurde entschlüsselt, enthält aber keinen Descriptor, den Talia Desktop verwenden kann.";;
+=> "The file opened, but it holds no vault Talia Desktop can use."
+=> "Die Datei liess sich öffnen, enthält aber keinen Vault, den Talia Desktop verwenden kann.";;
 
 decrypt-invalid-encoding
 => "The file cannot be read. It does not seem to be an encrypted backup."
@@ -1574,16 +1574,14 @@ decrypt-invalid-mnemonic
 => "Diese Seed-Wörter sind ungültig";;
 
 decrypt-invalid-type
-=> "The file was decrypted, but this kind of content is not supported."
-=> "Die Datei wurde entschlüsselt, aber dieser Inhaltstyp wird nicht unterstützt.";;
+=> "The file opened, but Talia Desktop cannot use what it holds."
+=> "Die Datei liess sich öffnen, aber Talia Desktop kann ihren Inhalt nicht verwenden.";;
 
-decrypt-invalid-xpub
-=> "Invalid extended public key"
-=> "Ungültiger erweiterter öffentlicher Schlüssel";;
+decrypt-invalid-xpub => "This key is not valid" => "Dieser Schlüssel ist ungültig"
 
 decrypt-mnemonic-cannot-decrypt
-=> "The seed words are valid but cannot decrypt the file"
-=> "Die Seed-Wörter sind gültig, können die Datei aber nicht entschlüsseln";;
+=> "These seed words are valid but do not open this file"
+=> "Diese Seed-Wörter sind gültig, öffnen diese Datei aber nicht";;
 
 decrypt-mnemonic-source => "Seed words" => "Seed-Wörter"
 
@@ -1592,8 +1590,8 @@ decrypt-other-paths-confirm-on-device
 => "Sie müssen einige dieser Ableitungspfade auf dem Gerät bestätigen.";;
 
 decrypt-other-paths-hint
-=> "{$device} could not decrypt the backup with the derivation paths Talia Desktop uses. Other common derivation paths can be tried with it, but it is very unlikely to work as Talia Desktop does not use them."
-=> "{$device} konnte das Backup mit den Ableitungspfaden von Talia Desktop nicht entschlüsseln. Andere gängige Ableitungspfade lassen sich versuchen, aber das klappt sehr wahrscheinlich nicht, da Talia Desktop sie nicht verwendet.";;
+=> "{$device} could not open the backup with the derivation paths Talia Desktop uses. Other common ones can be tried, but that very rarely works."
+=> "{$device} konnte das Backup mit den Ableitungspfaden von Talia Desktop nicht öffnen. Andere gängige lassen sich versuchen, aber das klappt sehr selten.";;
 
 decrypt-other-paths-title
 => "Try other derivation paths?"
@@ -1614,12 +1612,12 @@ decrypt-try-device
 => "Mit diesem Gerät entschlüsseln...";;
 
 decrypt-unlock-device
-=> "Please unlock or open app on the device"
-=> "Bitte entsperren Sie das Gerät oder öffnen Sie die App darauf";;
+=> "Unlock the device, and open its Bitcoin app if it has one"
+=> "Entsperren Sie das Gerät und öffnen Sie seine Bitcoin-App, falls es eine hat";;
 
 decrypt-xpub-cannot-decrypt
-=> "Extended public key is valid but cannot decrypt this file"
-=> "Der erweiterte öffentliche Schlüssel ist gültig, kann diese Datei aber nicht entschlüsseln";;
+=> "This key is valid but does not open this file"
+=> "Dieser Schlüssel ist gültig, öffnet diese Datei aber nicht";;
 
 device-already-used => "Already used" => "Bereits verwendet"
 
@@ -1640,18 +1638,18 @@ device-hot-key-test-only
 => "Wir empfehlen diese Option nur für Tests";;
 
 device-install-firmware-version-or-later
-=> "Install firmware version {$version} \nor later"
-=> "Installieren Sie Firmware {$version} \noder neuer";;
+=> "Update the device to version {$version} \nor later"
+=> "Aktualisieren Sie das Gerät auf Version {$version} \noder neuer";;
 
 device-locked => "Locked" => "Gesperrt"
 
 device-locked-check-code
-=> "Locked, check code: {$code}"
-=> "Gesperrt, Code prüfen: {$code}";;
+=> "Confirm code {$code} on the device"
+=> "Bestätigen Sie den Code {$code} auf dem Gerät";;
 
 device-open-app
-=> "Please open the app on device"
-=> "Bitte öffnen Sie die App auf dem Gerät";;
+=> "Open the Bitcoin app on the device"
+=> "Öffnen Sie die Bitcoin-App auf dem Gerät";;
 
 device-processing-check-device
 => "Processing, please check your device"
@@ -1668,8 +1666,8 @@ device-unrelated-wallet
 => "Dieses Signiergerät gehört nicht zu diesem Vault.";;
 
 device-version-unsupported
-=> "Device version not supported, upgrade to version > {$version}"
-=> "Geräteversion nicht unterstützt, aktualisieren Sie auf eine Version > {$version}";;
+=> "Update this device to version {$version} or later"
+=> "Aktualisieren Sie dieses Gerät auf Version {$version} oder neuer";;
 
 devices-address-info
 => "Check the address on the {$device} against the one above and confirm it there."
@@ -1784,8 +1782,8 @@ devices-which-using
 => "Welches Gerät verwenden Sie?";;
 
 download-stalled
-=> "Download failed, check your internet connection"
-=> "Download fehlgeschlagen, prüfen Sie Ihre Internetverbindung";;
+=> "The download stopped. Check your internet connection."
+=> "Der Download ist stehen geblieben. Prüfen Sie Ihre Internetverbindung.";;
 
 duration-days
 => "{ $count ->\n    [one] 1 day\n   *[other] {$count} days\n}"
@@ -1860,8 +1858,8 @@ export-starting => "Starting export..." => "Export startet..."
 export-success => "Export successful!" => "Export erfolgreich!"
 
 export-timeout
-=> "Export failed: timeout"
-=> "Export fehlgeschlagen: Zeitüberschreitung";;
+=> "This took too long and was stopped. Try again."
+=> "Das hat zu lange gedauert und wurde abgebrochen. Versuchen Sie es erneut.";;
 
 export-title-export-backup => "Export backup" => "Backup exportieren"
 
@@ -1972,20 +1970,20 @@ hw-descriptor-not-registered
 => "Dieser Vault ist nicht auf dem Gerät registriert.\n Sie können ihn in den Einstellungen registrieren.";;
 
 hw-display-address-unavailable
-=> "Talia Desktop cannot request the device to display the address. \n Verify it with the QR code in the options below."
-=> "Talia Desktop kann das Gerät nicht bitten, die Adresse anzuzeigen. \n Prüfen Sie sie mit dem QR-Code in den Optionen unten.";;
+=> "This device cannot show the address. \n Check it with the QR code in the options below."
+=> "Dieses Gerät kann die Adresse nicht anzeigen. \n Prüfen Sie sie mit dem QR-Code in den Optionen unten.";;
 
 hw-no-taproot-miniscript
-=> "This device doesn't support Taproot. Switch to Segwit or use another device."
-=> "Dieses Gerät unterstützt kein Taproot. Wechseln Sie zu Segwit oder nutzen Sie ein anderes Gerät.";;
+=> "This device cannot sign Taproot vaults. Use another device, or a Segwit vault."
+=> "Dieses Gerät kann keine Taproot-Vaults signieren. Nutzen Sie ein anderes Gerät oder einen Segwit-Vault.";;
 
 hw-not-in-spending-path
-=> "This signing device is not part of this spending path."
-=> "Dieses Signiergerät gehört nicht zu diesem Ausgabepfad.";;
+=> "This device's key cannot sign this transaction."
+=> "Der Schlüssel dieses Geräts kann diese Transaktion nicht signieren.";;
 
 hw-taproot-firmware-outdated
-=> "Update firmware to {$version} or later to use Taproot."
-=> "Aktualisieren Sie die Firmware auf {$version} oder neuer, um Taproot zu nutzen.";;
+=> "Update this device to version {$version} or later to use Taproot."
+=> "Aktualisieren Sie dieses Gerät auf Version {$version} oder neuer, um Taproot zu nutzen.";;
 
 import-success => "Import successful" => "Import erfolgreich"
 
@@ -2028,12 +2026,12 @@ installer-available-after-inactivity
 => "Verfügbar nach einer Inaktivität von ~";;
 
 installer-available-port-failed
-=> "Could not get available port: {$error}."
-=> "Kein freier Port gefunden: {$error}.";;
+=> "Bitcoin Core could not get a free network port: {$error}"
+=> "Bitcoin Core hat keinen freien Netzwerkport erhalten: {$error}";;
 
 installer-available-ports-failed
-=> "Could not get available ports: {$error1}; {$error2}."
-=> "Keine freien Ports gefunden: {$error1}; {$error2}.";;
+=> "Bitcoin Core could not get free network ports: {$error1}; {$error2}"
+=> "Bitcoin Core hat keine freien Netzwerkports erhalten: {$error1}; {$error2}";;
 
 installer-backed-up-descriptor-checkbox
 => "I have backed up my descriptor"
@@ -2056,8 +2054,8 @@ installer-backup-descriptor-message
 => "Dieses Backup brauchen Sie, um Ihre Coins wiederherzustellen.\nKlicken Sie auf „Descriptor sichern“, um eine verschlüsselte Datei Ihrer Vault-Konfiguration zu speichern, und bewahren Sie sie an sicheren, erreichbaren Orten auf.\nSie können den Descriptor auch als Klartext kopieren, das ist aber weniger privat.\nACHTUNG: Diese Datei enthält Ihre Seed-Wörter nicht. Sichern Sie diese separat.";;
 
 installer-backup-descriptor-missing
-=> "Backup imported but descriptor missing!"
-=> "Backup importiert, aber der Descriptor fehlt!";;
+=> "This backup holds no vault."
+=> "Dieses Backup enthält keinen Vault.";;
 
 installer-backup-descriptor-title
 => "Back up your vault configuration (descriptor)"
@@ -2076,8 +2074,8 @@ installer-backup-mnemonic-warning
 => "Sichern Sie die Seed-Wörter unbedingt: Sie werden NICHT auf dem Computer gespeichert.";;
 
 installer-backup-network-mismatch
-=> "The backup network does not match the selected network."
-=> "Das Netzwerk des Backups passt nicht zum gewählten Netzwerk.";;
+=> "This backup is for another network."
+=> "Dieses Backup ist für ein anderes Netzwerk.";;
 
 installer-bitcoin-node-management
 => "Bitcoin node management"
@@ -2092,24 +2090,24 @@ installer-bitcoind-canonicalize-datadir-error
 => "Der Datenordner konnte nicht gefunden werden: {$error}";;
 
 installer-bitcoind-command-error
-=> "The command to start Bitcoin Core returned an error: {$error}"
-=> "Der Befehl zum Starten von Bitcoin Core meldete einen Fehler: {$error}";;
+=> "Bitcoin Core could not be started: {$error}"
+=> "Bitcoin Core konnte nicht gestartet werden: {$error}";;
 
 installer-bitcoind-connection-error
-=> "The connection check to Bitcoin Core failed: {$error}"
-=> "Verbindungsprüfung zu Bitcoin Core fehlgeschlagen: {$error}";;
+=> "Talia Desktop could not connect to Bitcoin Core: {$error}"
+=> "Talia Desktop konnte sich nicht mit Bitcoin Core verbinden: {$error}";;
 
 installer-bitcoind-executable-not-found
 => "The Bitcoin Core program was not found."
 => "Das Programm Bitcoin Core wurde nicht gefunden.";;
 
 installer-bitcoind-lock-error
-=> "Lock file error: {$error}"
-=> "Fehler bei der Sperrdatei: {$error}";;
+=> "Talia Desktop could not write to the Bitcoin Core folder: {$error}"
+=> "Talia Desktop konnte nicht in den Ordner von Bitcoin Core schreiben: {$error}";;
 
 installer-bitcoind-process-exited
-=> "Bitcoin Core stopped with status '{$status}'."
-=> "Bitcoin Core wurde mit Status „{$status}“ beendet.";;
+=> "Bitcoin Core stopped unexpectedly ({$status})."
+=> "Bitcoin Core wurde unerwartet beendet ({$status}).";;
 
 installer-build-your-own => "Build your own" => "Selbst zusammenstellen"
 
@@ -2206,18 +2204,18 @@ installer-device-method-unsupported
 => "Gerät nicht unterstützt, Methode: {$method}";;
 
 installer-device-wrong-network
-=> "The device is configured on the wrong network"
-=> "Das Gerät ist auf das falsche Netzwerk eingestellt";;
+=> "This device is set to another network"
+=> "Dieses Gerät ist auf ein anderes Netzwerk eingestellt";;
 
 installer-distinct-ports-unavailable
-=> "Could not get distinct ports. Please try again."
-=> "Keine getrennten Ports verfügbar. Bitte versuchen Sie es erneut.";;
+=> "Bitcoin Core could not get two free network ports. Try again."
+=> "Bitcoin Core hat keine zwei freien Netzwerkports erhalten. Versuchen Sie es erneut.";;
 
 installer-download-complete => "Download complete" => "Download abgeschlossen"
 
 installer-download-failed
-=> "Download failed: '{$error}'."
-=> "Download fehlgeschlagen: „{$error}“.";;
+=> "Bitcoin Core could not be downloaded: {$error}"
+=> "Bitcoin Core konnte nicht heruntergeladen werden: {$error}";;
 
 installer-downloading-bitcoin-core-progress
 => "Downloading Bitcoin Core {$version}... {$progress}%"
@@ -2288,16 +2286,16 @@ installer-import-xpub-device
 => "Erweiterten öffentlichen Schlüssel von einem Signiergerät importieren:";;
 
 installer-imported-key-already-used
-=> "Imported key already used"
-=> "Importierter Schlüssel wird bereits verwendet";;
+=> "This key is already in this vault"
+=> "Dieser Schlüssel ist bereits in diesem Vault";;
 
 installer-installation-complete
 => "Installation complete"
 => "Installation abgeschlossen";;
 
 installer-installation-failed
-=> "Installation failed: '{$error}'."
-=> "Installation fehlgeschlagen: „{$error}“.";;
+=> "Bitcoin Core could not be installed: {$error}"
+=> "Bitcoin Core konnte nicht installiert werden: {$error}";;
 
 installer-installed => "Installed" => "Installiert"
 
@@ -2309,7 +2307,9 @@ installer-installing-bitcoind
 
 installer-introduction => "Introduction" => "Einführung"
 
-installer-invalid-descriptor => "Invalid descriptor" => "Ungültiger Descriptor"
+installer-invalid-descriptor
+=> "The vault could not be imported"
+=> "Der Vault konnte nicht importiert werden";;
 
 installer-invalid-token => "Invalid code" => "Ungültiger Code"
 
@@ -2336,16 +2336,16 @@ installer-key-already-in-wallet
 => "Dieser Schlüssel ist bereits im Vault.";;
 
 installer-key-already-used
-=> "Key already used"
-=> "Schlüssel wird bereits verwendet";;
+=> "This key is already in this vault"
+=> "Dieser Schlüssel ist bereits in diesem Vault";;
 
 installer-key-already-used-in-path
 => "Key already used in this path"
 => "Schlüssel wird in diesem Pfad bereits verwendet";;
 
 installer-key-fetch-wrong-network
-=> "Failed to fetch key. Switch network on device and retry"
-=> "Schlüssel konnte nicht abgerufen werden. Stellen Sie das Netzwerk am Gerät um und versuchen Sie es erneut";;
+=> "This device is set to another network. Change that on the device, then try again."
+=> "Dieses Gerät ist auf ein anderes Netzwerk eingestellt. Ändern Sie das am Gerät und versuchen Sie es erneut.";;
 
 installer-key-index => "Key @{$index}:" => "Schlüssel @{$index}:"
 
@@ -2358,8 +2358,8 @@ installer-key-name-help
 installer-key-path-account => "Key path account" => "Konto im Schlüsselpfad"
 
 installer-key-wrong-network
-=> "Fetched key does not have the correct network"
-=> "Der abgerufene Schlüssel gehört zum falschen Netzwerk";;
+=> "This key is for another network"
+=> "Dieser Schlüssel ist für ein anderes Netzwerk";;
 
 installer-keys-inactivity
 => "Keys can move the coins after inactivity of:"
@@ -2478,8 +2478,8 @@ installer-remote-backend-description
 => "Nutzen Sie unseren Dienst und sind Sie sofort bereit für Transaktionen. Wizardsardine betreibt die Infrastruktur, sodass sich mehrere Computer oder Beteiligte verbinden und synchron bleiben können.\n\nDas ist eine einfachere und sicherere Option für alle, die möchten, dass Wizardsardine ein Backup ihres Descriptors aufbewahrt. Sie behalten die Kontrolle über Ihre Schlüssel, und Wizardsardine hat keine Kontrolle über Ihre Coins, kann aber die Informationen Ihres Vaults sehen, verknüpft mit einer E-Mail-Adresse. Wer viel Wert auf Privatsphäre legt, sollte eine eigene Infrastruktur betreiben.";;
 
 installer-remote-bitcoin-node-warning
-=> "Connection to a remote Bitcoin node is not supported. Insert an IP address bound to the same machine running Talia Desktop (ignore this warning if that's already the case)"
-=> "Eine Verbindung zu einem entfernten Bitcoin-Node wird nicht unterstützt. Geben Sie eine IP-Adresse des Rechners ein, auf dem Talia Desktop läuft (ignorieren Sie diesen Hinweis, wenn das bereits der Fall ist)";;
+=> "Talia Desktop supports only a Bitcoin node on this computer. Enter an address of this computer, or ignore this if it already is one."
+=> "Talia Desktop unterstützt nur einen Bitcoin-Node auf diesem Computer. Geben Sie eine Adresse dieses Computers ein, oder ignorieren Sie diesen Hinweis, wenn sie es bereits ist.";;
 
 installer-rpc-auth => "RPC authentication" => "RPC-Anmeldung"
 
@@ -2500,8 +2500,8 @@ installer-safety-net-token-disallowed
 => "Sicherheitsnetz-Codes sind für diesen Pfad nicht erlaubt";;
 
 installer-seed-key-not-in-descriptor
-=> "The descriptor uses no key from these seed words"
-=> "Der Descriptor nutzt keinen Schlüssel aus diesen Seed-Wörtern";;
+=> "These seed words hold no key of this vault"
+=> "Diese Seed-Wörter enthalten keinen Schlüssel dieses Vaults";;
 
 installer-select-device-register
 => "Pick the signing device to register the vault on:"
@@ -2514,8 +2514,8 @@ installer-select-device-register-if-needed
 installer-select-key-source => "Select key source" => "Schlüsselquelle wählen"
 
 installer-sequence-value-warning
-=> "Value must be greater than 0 and lower than 65535"
-=> "Der Wert muss grösser als 0 und kleiner als 65535 sein";;
+=> "Enter a whole number of blocks from 1 to 65535"
+=> "Geben Sie eine ganze Zahl von Blöcken zwischen 1 und 65535 ein";;
 
 installer-serialize-daemon-config-failed
 => "The vault's settings could not be saved: {$error}"
@@ -2889,21 +2889,23 @@ installer-wallet-alias-too-long
 => "The vault name is too long."
 => "Der Name des Vaults ist zu lang.";;
 
-installer-xpub-invalid
-=> "Invalid extended public key"
-=> "Ungültiger erweiterter öffentlicher Schlüssel";;
+installer-xpub-invalid => "This key is not valid" => "Dieser Schlüssel ist ungültig"
 
-installer-xpub-origin-missing => "Origin missing" => "Herkunft fehlt"
+installer-xpub-origin-missing
+=> "The key must start with its device fingerprint and path, like [a1b2c3d4/48'/0'/0'/2']"
+=> "Der Schlüssel muss mit Fingerprint und Pfad des Geräts beginnen, z. B. [a1b2c3d4/48'/0'/0'/2']";;
 
 installer-xpub-taproot-note
-=> "Taproot selected. Use an xpub from a compatible device."
-=> "Taproot ist gewählt. Nutzen Sie eine xpub von einem kompatiblen Gerät.";;
+=> "Taproot selected. Use a key from a device that supports Taproot."
+=> "Taproot ist gewählt. Nutzen Sie einen Schlüssel von einem Gerät, das Taproot unterstützt.";;
 
 installer-xpub-wrong-derivation-path
-=> "Wrong derivation path"
-=> "Falscher Ableitungspfad";;
+=> "Remove the path after the key, such as /0/*"
+=> "Entfernen Sie den Pfad nach dem Schlüssel, z. B. /0/*";;
 
-installer-xpub-wrong-network => "Wrong network" => "Falsches Netzwerk"
+installer-xpub-wrong-network
+=> "This key is for another network"
+=> "Dieser Schlüssel ist für ein anderes Netzwerk";;
 
 keys-check-device => "Check your signing device" => "Prüfen Sie Ihr Signiergerät"
 
@@ -3068,8 +3070,8 @@ label-inherited-transaction
 => "Diese Notiz stammt von der Transaktion, die dieses Wechselgeld erzeugt hat. Sie können sie jederzeit ändern.";;
 
 label-invalid-length
-=> "The note is too long: 80 bytes at most"
-=> "Die Notiz ist zu lang: höchstens 80 Bytes";;
+=> "The note is too long. Shorten it."
+=> "Die Notiz ist zu lang. Kürzen Sie sie.";;
 
 label-label => "Note" => "Notiz"
 
@@ -3084,8 +3086,8 @@ launcher-add-existing-wallet-line
 => "Aus einer Backup-Datei oder aus Talia auf Ihrem iPhone.";;
 
 launcher-config-descriptor-origin-error
-=> "Something is wrong with the configuration for this network. Most likely the descriptor holds one or more extended public keys without an origin. Liana v0.2 and later only support extended public keys with origins. Please move your coins using Liana v0.1."
-=> "Mit der Konfiguration für dieses Netzwerk stimmt etwas nicht. Wahrscheinlich enthält der Descriptor erweiterte öffentliche Schlüssel ohne Herkunft. Liana ab v0.2 unterstützt nur erweiterte öffentliche Schlüssel mit Herkunft. Bitte übertragen Sie Ihre Coins mit Liana v0.1.";;
+=> "This vault cannot be opened: some of its keys lack details Talia Desktop needs. It was most likely made with Liana v0.1. Move its coins to a new vault with that version."
+=> "Dieser Vault lässt sich nicht öffnen: Einigen seiner Schlüssel fehlen Angaben, die Talia Desktop braucht. Er wurde wahrscheinlich mit Liana v0.1 erstellt. Übertragen Sie seine Coins mit dieser Version in einen neuen Vault.";;
 
 launcher-create-new-wallet => "Set up a new vault" => "Neuen Vault einrichten"
 
@@ -3140,8 +3142,8 @@ launcher-read-gui-config-failed
 => "Die Einstellungsdatei der App in diesem Ordner konnte nicht gelesen werden: {$path}";;
 
 launcher-unexpected-error
-=> "Unexpected error: {$error}"
-=> "Unerwarteter Fehler: {$error}";;
+=> "Something went wrong: {$error}"
+=> "Etwas ist schiefgelaufen: {$error}";;
 
 launcher-vault-keys
 => "{ $count ->\n    [one] 1 key\n   *[other] {$count} keys\n}"
@@ -3194,12 +3196,12 @@ loader-connecting-daemon
 => "Verbindung zu Ihrem Vault...";;
 
 loader-failed
-=> "Talia Desktop failed to start"
-=> "Talia Desktop konnte nicht starten";;
+=> "This vault could not be opened"
+=> "Dieser Vault konnte nicht geöffnet werden";;
 
 loader-failed-bitcoind
-=> "Talia Desktop failed to start. Please check that Bitcoin Core is running"
-=> "Talia Desktop konnte nicht starten. Bitte prüfen Sie, ob Bitcoin Core läuft";;
+=> "This vault could not be opened. Check that Bitcoin Core is running."
+=> "Dieser Vault konnte nicht geöffnet werden. Prüfen Sie, ob Bitcoin Core läuft.";;
 
 loader-internal-daemon-error
 => "Talia Desktop could not open the vault"
@@ -4079,7 +4081,7 @@ settings-date-future
 => "Provided date is in the future"
 => "Das Datum liegt in der Zukunft";;
 
-settings-date-invalid => "Provided date is invalid" => "Das Datum ist ungültig"
+settings-date-invalid => "This date is not valid" => "Das Datum ist ungültig"
 
 settings-day => "Day" => "Tag"
 
@@ -4216,7 +4218,7 @@ settings-valid-address
 => "Bitte geben Sie eine gültige Adresse ein";;
 
 settings-valid-filesystem-path
-=> "Please enter a valid filesystem path"
+=> "Please enter a valid file path"
 => "Bitte geben Sie einen gültigen Dateipfad ein";;
 
 settings-valid-password
@@ -4292,8 +4294,8 @@ spend-feerate-missing-invalid
 spend-from-vault => "From: {$name}" => "Von: {$name}"
 
 spend-invalid-address
-=> "Invalid address (maybe it is for another network?)"
-=> "Ungültige Adresse (vielleicht für ein anderes Netzwerk?)";;
+=> "This address is not valid, or it is for another network"
+=> "Diese Adresse ist ungültig oder für ein anderes Netzwerk";;
 
 spend-invalid-amount
 => "Not a valid amount. The smallest is 0.000005 BTC."
@@ -4370,8 +4372,8 @@ spend-using-all => "Using all" => "Alles wird versendet"
 spend-verify-address => "Verify address" => "Adresse prüfen"
 
 spend-warning-recovery-own-address
-=> "The recovery address belongs to this same vault. If you can no longer spend with the primary path, use an address of another wallet instead."
-=> "Die Wiederherstellungsadresse gehört zu demselben Vault. Wenn Sie mit dem Hauptpfad nicht mehr ausgeben können, nutzen Sie stattdessen eine Adresse einer anderen Wallet.";;
+=> "This address is in this same vault. If you have lost the keys that can always spend, send the coins to another vault instead."
+=> "Diese Adresse gehört zu demselben Vault. Wenn Sie die Schlüssel verloren haben, die immer ausgeben können, senden Sie die Coins stattdessen an einen anderen Vault.";;
 
 tab-installer => "New vault" => "Neuer Vault"
 
@@ -4416,7 +4418,7 @@ talia-scan-asking
 => "Erlauben Sie die Kamera, wenn Ihr Mac fragt.";;
 
 talia-scan-denied
-=> "Talia Desktop may not use the camera."
+=> "Talia Desktop is not allowed to use the camera."
 => "Talia Desktop darf die Kamera nicht verwenden.";;
 
 talia-scan-no-camera => "No camera found." => "Keine Kamera gefunden."
@@ -4562,8 +4564,8 @@ warning-coin-selection
 => "Die Coins für diese Transaktion konnten nicht ausgewählt werden";;
 
 warning-daemon-communication
-=> "Talia Desktop lost the connection to the vault"
-=> "Talia Desktop hat die Verbindung zum Vault verloren";;
+=> "This vault stopped responding. Restart Talia Desktop."
+=> "Dieser Vault antwortet nicht mehr. Starten Sie Talia Desktop neu.";;
 
 warning-daemon-start
 => "The vault could not be opened"
@@ -4576,22 +4578,28 @@ warning-daemon-unsupported
 => "Diese Art von Verbindung wird nicht unterstützt";;
 
 warning-descriptor-analysis
-=> "The descriptor could not be read: '{$error}'."
-=> "Der Descriptor konnte nicht gelesen werden: „{$error}“.";;
+=> "The transaction could not be prepared for signing: {$error}"
+=> "Die Transaktion konnte nicht zum Signieren vorbereitet werden: {$error}";;
 
 warning-fiat-price
-=> "Fiat price error: {$error}"
-=> "Fehler beim Fiat-Preis: {$error}";;
+=> "The price in your currency could not be loaded: {$error}"
+=> "Der Preis in Ihrer Währung konnte nicht geladen werden: {$error}";;
 
-warning-hardware-wallet-error => "Signing device error" => "Fehler am Signiergerät"
+warning-hardware-wallet-error
+=> "The signing device could not finish"
+=> "Das Signiergerät konnte den Schritt nicht abschliessen";;
 
-warning-http-error => "HTTP error: {$error}" => "HTTP-Fehler: {$error}"
+warning-http-error
+=> "The server connection failed: {$error}"
+=> "Die Verbindung zum Server ist fehlgeschlagen: {$error}";;
 
 warning-http-error-code
-=> "HTTP error {$code}: {$error}"
-=> "HTTP-Fehler {$code}: {$error}";;
+=> "The server answered with an error ({$code}): {$error}"
+=> "Der Server hat mit einem Fehler geantwortet ({$code}): {$error}";;
 
-warning-internal-error => "Internal error" => "Interner Fehler"
+warning-internal-error
+=> "Something went wrong in Talia Desktop. Try again."
+=> "In Talia Desktop ist etwas schiefgelaufen. Versuchen Sie es erneut.";;
 
 warning-invalid-fields => "Some fields are invalid" => "Einige Felder sind ungültig"
 
@@ -4604,13 +4612,15 @@ warning-not-implemented
 => "Diese Funktion gibt es mit dieser Verbindung nicht";;
 
 warning-restore-backup
-=> "Failed to restore backup: {$error}"
-=> "Backup konnte nicht wiederhergestellt werden: {$error}";;
+=> "The backup could not be restored: {$error}"
+=> "Das Backup konnte nicht wiederhergestellt werden: {$error}";;
 
 warning-spend-creation
 => "The transaction could not be created: '{$error}'."
 => "Die Transaktion konnte nicht erstellt werden: „{$error}“.";;
 
-warning-unknown-error => "Unknown error" => "Unbekannter Fehler"
+warning-unknown-error => "Something went wrong" => "Etwas ist schiefgelaufen"
 
-warning-wallet-error => "Vault error" => "Vault-Fehler"
+warning-wallet-error
+=> "Something went wrong with this vault"
+=> "Bei diesem Vault ist etwas schiefgelaufen";;
