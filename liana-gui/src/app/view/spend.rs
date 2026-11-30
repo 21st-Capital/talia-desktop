@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use iced::{
-    widget::{column, row, Column, Space},
+    widget::{column, row, Space},
     Alignment, Length,
 };
 
@@ -232,7 +232,9 @@ pub fn create_spend_tx<'a>(
             )
             .map(Message::CreateSpend)
     });
-    let recipients_cards = Column::with_children(recipient_views).spacing(VSpacing::XL);
+    // Talia: from two payments on, each sits in its own container (decided
+    // 2026-11-30).
+    let recipients_cards = spend::payments(recipient_views.collect());
 
     let duplicates_warning = duplicate
         .then_some(new::caption(t!("spend-duplicate-addresses")).style(theme::text::warning));
@@ -630,6 +632,9 @@ pub fn recipient_view<'a>(
         from,
         use_all_amount,
         under_address,
+        // Talia: a payment that can be removed is one of several, and sits
+        // in its own container (decided 2026-11-30).
+        can_delete,
     )
 }
 

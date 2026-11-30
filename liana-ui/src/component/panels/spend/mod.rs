@@ -6,6 +6,7 @@ use iced::{
 use liana::label::Label;
 use liana_i18n::t;
 use std::fmt::{self, Display};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use bitcoin::{Amount, Denomination};
 
@@ -20,6 +21,7 @@ use crate::{
         label::display_label,
         pill, scrollable,
         text::{caption, new},
+        timeline,
     },
     font, icon, theme,
     widget::{Button, Column, ColumnExt, Container, Element, SpaceExt},
@@ -127,6 +129,7 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     from: Option<String>,
     use_all_amount: Option<Amount>,
     under_address: UnderAddress<'a, M>,
+    contained: bool,
 ) -> Element<'a, M> {
     let btc_amt = if dust_warning.is_some() {
         max_estimated_amount
@@ -279,10 +282,6 @@ pub fn recipient_card<'a, M: Clone + 'static>(
             .align_y(Alignment::Center)
     });
     let source_row = row![from, Space::fill_width(), use_all].align_y(Alignment::Center);
-    let amount_card = Container::new(column![figure_row, source_row].spacing(14))
-        .padding(AMOUNT_CARD_PADDING)
-        .width(Length::Fill)
-        .style(theme::card::simple);
 
     // Show dust warning, if any, or otherwise any amount warning.
     let warning = dust_warning
@@ -304,21 +303,148 @@ pub fn recipient_card<'a, M: Clone + 'static>(
         remove
     ]
     .align_y(Alignment::Center);
+    let amount_title = new::caption(t!("spend-amount-title")).style(theme::text::secondary);
 
-    column![
-        head,
-        address_form,
-        note_form,
-        under_address,
-        Space::with_height(4),
-        new::caption(t!("spend-amount-title")).style(theme::text::secondary),
-        amount_card,
-        fiat_row,
+    // Talia: from two payments on, each payment sits in one container
+    // (decided 2026-11-30). The container is the payment's only box: the
+    // amount loses its own card inside it and becomes the container's lower
+    // part, under a hairline, so no card sits inside a card.
+    let boxed = match (contained, payment_container()) {
+        (true, PaymentContainer::Card) => Some(false),
+        (true, PaymentContainer::Ground) => Some(true),
+        (true, PaymentContainer::Divided) | (false, _) => None,
+    };
+    let Some(ground) = boxed else {
+        let amount_card = Container::new(column![figure_row, source_row].spacing(14))
+            .padding(AMOUNT_CARD_PADDING)
+            .width(Length::Fill)
+            .style(theme::card::simple);
+        return column![
+            head,
+            address_form,
+            note_form,
+            under_address,
+            Space::with_height(4),
+            amount_title,
+            amount_card,
+            fiat_row,
+            warning,
+        ]
+        .spacing(12)
+        .into();
+    };
+
+    let hairline = Container::new(Space::with_height(1))
+        .width(Length::Fill)
+        .style(if ground {
+            timeline::ground_hairline
+        } else {
+            theme::card::hairline
+        });
+    let to = column![head, address_form, note_form, under_address].spacing(12);
+    let amount_part = column![
+        amount_title,
+        figure_row,
+        source_row,
+        fiat_row.map(|equivalent| equivalent.padding(0)),
         warning,
     ]
-    .spacing(12)
-    .into()
+    .spacing(12);
+    let content = column![to, hairline, amount_part].spacing(PAYMENT_PART_GAP);
+    if ground {
+        timeline::ground_card(content)
+            .padding(PAYMENT_CONTAINER_PADDING)
+            .into()
+    } else {
+        Container::new(content)
+            .padding(PAYMENT_CONTAINER_PADDING)
+            .width(Length::Fill)
+            .style(theme::card::simple)
+            .into()
+    }
 }
+
+/// Talia: what holds one payment once Send has two or more (decided
+/// 2026-11-30). With one payment the page has no container.
+///
+/// `PAYMENT_CONTAINER` is the one the app draws. The others are kept for
+/// the render rig alone (`render_payment_container`) until one is chosen:
+/// to drop them, delete their variants and arms in this file, and
+/// `render_payment_container` with its static.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaymentContainer {
+    /// One card per payment, the Confirm card's own style. The amount is
+    /// the card's lower part, under a hairline.
+    Card,
+    /// One dark container per payment, the vault graph's ground
+    /// (`timeline::ground_card`). The amount is its lower part, under a
+    /// hairline.
+    Ground,
+    /// No box: a hairline across the page between payments, more room
+    /// around it, and each payment as it is drawn alone.
+    Divided,
+}
+
+/// The container the app draws.
+pub const PAYMENT_CONTAINER: PaymentContainer = PaymentContainer::Card;
+
+/// 0: none, the app's own container.
+static RENDER_CONTAINER: AtomicU8 = AtomicU8::new(0);
+
+/// The render rig's hook: draw another container, to compare. Never called
+/// by the app.
+pub fn render_payment_container(container: Option<PaymentContainer>) {
+    let code = match container {
+        None => 0,
+        Some(PaymentContainer::Card) => 1,
+        Some(PaymentContainer::Ground) => 2,
+        Some(PaymentContainer::Divided) => 3,
+    };
+    RENDER_CONTAINER.store(code, Ordering::Relaxed);
+}
+
+pub fn payment_container() -> PaymentContainer {
+    match RENDER_CONTAINER.load(Ordering::Relaxed) {
+        1 => PaymentContainer::Card,
+        2 => PaymentContainer::Ground,
+        3 => PaymentContainer::Divided,
+        _ => PAYMENT_CONTAINER,
+    }
+}
+
+/// Talia: Send's payments, one under the other (decided 2026-11-30). In
+/// their containers they sit closer; without a box a hairline across the
+/// page parts them.
+pub fn payments<'a, M: 'a>(cards: Vec<Element<'a, M>>) -> Element<'a, M> {
+    let divided = payment_container() == PaymentContainer::Divided;
+    let mut column = Column::new().spacing(if divided {
+        PAYMENT_DIVIDED_GAP
+    } else {
+        PAYMENT_GAP
+    });
+    for (i, card) in cards.into_iter().enumerate() {
+        if divided && i > 0 {
+            column = column.push(
+                Container::new(Space::with_height(1))
+                    .width(Length::Fill)
+                    .style(theme::card::hairline),
+            );
+        }
+        column = column.push(card);
+    }
+    column.into()
+}
+
+/// Between two payment containers.
+const PAYMENT_GAP: f32 = 16.0;
+/// Between a payment and the hairline that parts it from the next.
+const PAYMENT_DIVIDED_GAP: f32 = 28.0;
+/// Inside a payment's container: the Confirm card's sides, a little more
+/// above and below for the title.
+const PAYMENT_CONTAINER_PADDING: [u16; 2] = [20 /* Top/Bottom */, 20 /* Left/Right */];
+/// Between a payment's two parts (who it goes to; how much) and the
+/// hairline between them.
+const PAYMENT_PART_GAP: f32 = 18.0;
 
 /// An amount as the amount card's figure: every digit, no unit (the card
 /// names the coin beside it).
