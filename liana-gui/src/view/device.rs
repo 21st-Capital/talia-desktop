@@ -69,6 +69,10 @@ pub struct Picked {
     pub brand: Option<Brand>,
     /// The list was asked for again, although the key's device is known.
     pub asked: bool,
+    /// Talia: the list belongs to one of the vault's keys (decided
+    /// 2026-11-30): its link reads "Replace device", and what is picked
+    /// becomes that key's device.
+    pub replace: bool,
 }
 
 impl Picked {
@@ -87,11 +91,74 @@ impl Picked {
             Message::Another => {
                 *self = Self {
                     asked: true,
+                    replace: self.replace,
                     ..Self::default()
                 }
             }
         }
     }
+}
+
+/// The link back to every device: "Replace device" for one of the vault's
+/// keys (decided 2026-11-30), "Another device" otherwise.
+fn another_label(picked: Picked) -> String {
+    if picked.replace {
+        t!("devices-replace")
+    } else {
+        t!("devices-another")
+    }
+}
+
+/// Talia: one of the client's keys a window can use, with the device the
+/// vault keeps for it (decided 2026-11-30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyChoice {
+    pub fingerprint: Fingerprint,
+    pub name: String,
+    pub model: Option<Model>,
+}
+
+/// Talia: what a window that starts from the client's keys draws (decided
+/// 2026-11-30): the keys to pick from, or the picked key's device. `back`
+/// leads to the keys, when there was a choice of key.
+pub enum KeyStep<'a> {
+    Keys(&'a [KeyChoice]),
+    Device { back: bool },
+}
+
+/// Talia: "Check with which key?", "Register on which key?": every key of
+/// the client's own, its device's outline and model when known (decided
+/// 2026-11-30, as on the iPhone).
+pub fn key_list<'a, M: Clone + 'a>(
+    question: String,
+    choices: &[KeyChoice],
+    on_key: impl Fn(Fingerprint) -> M,
+) -> Element<'a, M> {
+    use liana_ui::component::{
+        badge::Tile,
+        keys::{self, Key, State as KeyState},
+        text::new,
+    };
+    choices
+        .iter()
+        .fold(
+            Column::new()
+                .push(new::h3_semi(question).style(liana_ui::theme::text::hero))
+                .spacing(10),
+            |list, choice| {
+                let key = match choice.model {
+                    Some(model) => Key::new(Tile::DeviceMuted, choice.name.clone())
+                        .device(Some(model), true)
+                        .text(model.name()),
+                    None => Key::new(Tile::Device, choice.name.clone()),
+                };
+                list.push(keys::row(
+                    key.mono(keys::fingerprint(choice.fingerprint))
+                        .state(KeyState::Ready(on_key(choice.fingerprint))),
+                ))
+            },
+        )
+        .into()
 }
 
 /// Whether a connected device is the one the client picked. A BitBox is
@@ -146,7 +213,7 @@ pub fn ask<'a, M: Clone + 'a>(
     by_qr: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
     let another = |on: &dyn Fn(Message) -> M| {
-        button::btn_text_link(t!("devices-another"), Some(on(Message::Another)))
+        button::btn_text_link(another_label(picked), Some(on(Message::Another)))
     };
     match picked.model {
         None => device::picker(question, models, picked.brand, |choice| on(choice.into())),
@@ -276,7 +343,7 @@ pub fn station<'a, M: Clone + 'a>(
     if !any_picked(hws, picked) {
         return ask(picked, &device::MODELS, question, job, facts, on, by_qr);
     }
-    let list = button::btn_text_link(t!("devices-another"), Some(on(Message::Another)));
+    let list = button::btn_text_link(another_label(picked), Some(on(Message::Another)));
     hws.iter()
         .enumerate()
         .filter(|(_, hw)| is_picked(hw, picked.model))

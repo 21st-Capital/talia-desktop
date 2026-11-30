@@ -80,6 +80,9 @@ pub enum Message {
     RbfPsbt(Result<Txid, Error>),
     Recovery(Result<SpendTx, Error>),
     Signed(Fingerprint, Result<Psbt, Error>),
+    /// Talia: a device registered the vault on its way to signing or to
+    /// showing an address (decided 2026-11-30).
+    RegisteredFirst(Fingerprint, Result<Arc<Wallet>, Error>),
     WalletUpdated(Result<Arc<Wallet>, Error>),
     Updated(Result<(), Error>),
     Saved(Result<(), Error>),

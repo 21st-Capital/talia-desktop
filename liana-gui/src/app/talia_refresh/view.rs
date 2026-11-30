@@ -460,6 +460,7 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
             facts: &step.facts,
             // The pass goes on to the next transaction by itself.
             ended: None,
+            registering: None,
         },
         Requests::default(),
     );

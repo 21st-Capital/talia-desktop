@@ -18,7 +18,7 @@ use liana_ui::{
         badge::Tile,
         device::{Facts, Job, Model},
         keys::{self, Key, Progress, State},
-        status::{Status, Tone},
+        status::Status,
     },
     widget::Element,
 };
@@ -190,6 +190,9 @@ pub struct Devices<'a> {
     pub facts: &'a Facts,
     /// The key whose device just signed, or refused: its last word shows.
     pub ended: device::Ended,
+    /// Talia: the key whose device is registering the vault on its way to
+    /// signing (decided 2026-11-30).
+    pub registering: Option<Fingerprint>,
 }
 
 impl Devices<'_> {
@@ -368,10 +371,13 @@ fn client_row(
         return key.state(State::Signed);
     }
     let key = key.text(t!("keys-connected"));
-    if devices.signing.contains(&fp) {
+    if devices.signing.contains(&fp) || devices.registering == Some(fp) {
         key.state(State::Busy(t!("keys-check-device")))
     } else if *registered == Some(false) {
-        key.note(Status::new(t!("keys-not-registered"), Tone::Caution))
+        // Talia: the vault is registered on the device here, then signed
+        // (decided 2026-11-30): no detour through Settings.
+        key.note(Status::quiet(t!("keys-registers-first")))
+            .state(State::Ready(Message::SelectHardwareWallet(index)))
     } else {
         key.state(State::Ready(Message::SelectHardwareWallet(index)))
     }
@@ -387,8 +393,15 @@ pub fn signing_guide<'a>(
     let (fp, hw) = devices.connected.iter().find_map(|hw| {
         let fp = hw.fingerprint()?;
         let ended = devices.ended.is_some_and(|(key, _)| key == fp);
-        (devices.signing.contains(&fp) || ended).then_some((fp, hw))
+        let registering = devices.registering == Some(fp);
+        (devices.signing.contains(&fp) || ended || registering).then_some((fp, hw))
     })?;
+    // Registering the vault first: the device's registration pages.
+    if devices.registering == Some(fp) {
+        let phase = device::phase(hw, true, None);
+        let guide = device::card(hw, Job::Register, devices.facts.clone(), phase)?;
+        return Some((name(&fp, aliases, false), guide));
+    }
     let phase = device::phase(hw, devices.signing.contains(&fp), devices.ended);
     let guide = device::card(hw, Job::Sign, devices.facts.clone(), phase)?;
     Some((name(&fp, aliases, false), guide))
@@ -462,8 +475,11 @@ pub fn start_guide<'a>(
         return krux.map(|camera| (name(&fp, aliases, false), camera));
     }
     let guide = device::ask(
+        // Talia: the list is this key's: its link is "Replace device", and
+        // what is picked becomes the key's device (decided 2026-11-30).
         device::Picked {
             model: devices.guided(fp),
+            replace: true,
             ..devices.picking
         },
         &among,
@@ -772,6 +788,7 @@ mod tests {
             krux: None,
             facts: &facts,
             ended: None,
+            registering: None,
         };
         let of = |model| device::Picked {
             model: Some(model),

@@ -1627,6 +1627,8 @@ devices-register-info-touch
 => "Check the vault page by page on the {$device}, then tap Approve."
 => NONE;;
 
+devices-replace => "Replace device" => NONE
+
 devices-sign-info
 => "Move through the pages on the {$device}. Approve on the last page."
 => NONE;;
@@ -2669,10 +2671,6 @@ keys-line-so-far-pick
 => "{ $count ->\n    [one] 1 signature so far. Pick which key signs next.\n   *[other] {$count} signatures so far. Pick which key signs next.\n}"
 => NONE;;
 
-keys-not-registered
-=> "This vault is not registered on the device. Register it in Settings."
-=> NONE;;
-
 keys-other-devices => "Other connected devices" => NONE
 
 keys-ours-name => "21st Capital" => NONE
@@ -2682,6 +2680,8 @@ keys-ours-request-online => "21st Capital · request online" => NONE
 keys-ours-rescue-online => "21st Capital · rescue request online" => NONE
 
 keys-ours-sign-first => "21st Capital · sign your own key first" => NONE
+
+keys-registers-first => "Registers this vault first" => NONE
 
 keys-sign-qr => "Sign with QR" => NONE
 
@@ -3630,6 +3630,8 @@ refresh-with-us-line
 => NONE;;
 
 refresh-with-us-title => "The session is with 21st Capital" => NONE
+
+register-which-key => "Register on which key?" => NONE
 
 settings-alias => "Name" => NONE # "Apelido"
 

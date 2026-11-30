@@ -1,6 +1,7 @@
 pub mod addresses;
 mod coins;
 pub mod export;
+pub mod key_pick;
 mod label;
 mod psbt;
 mod psbts;

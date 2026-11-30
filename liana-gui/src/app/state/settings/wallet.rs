@@ -328,11 +328,18 @@ pub struct RegisterWalletModal {
     hws: HardwareWallets,
     registered: HashSet<Fingerprint>,
     processing: bool,
-    /// Talia: the device the client picked while none is plugged in, and
-    /// what a device's registration of this vault prints (decided
-    /// 2026-11-30).
-    picked: crate::view::device::Picked,
+    /// Talia: the client's keys first, then the picked key's device
+    /// (decided 2026-11-30, app/state/key_pick), and what a device's
+    /// registration of this vault prints.
+    pick: crate::app::state::key_pick::KeyPick,
     facts: liana_ui::component::device::Facts,
+    /// A key's device is being written down: its `WalletUpdated` is not a
+    /// registration's, and nothing registers until it is in.
+    saving: bool,
+    /// The key's device was asked to register by itself: once per pick,
+    /// so a refusal is not asked again.
+    started: bool,
+    network: Network,
     /// The vault as a moving code, for a Krux.
     krux: crate::talia_krux::Krux,
     /// The key whose device just registered the vault or refused, while
@@ -350,8 +357,11 @@ impl RegisterWalletModal {
             data_dir: data_dir.clone(),
             warning: None,
             chosen_hw: None,
-            hws: HardwareWallets::new(data_dir, network).with_wallet(wallet.clone()),
-            picked: Default::default(),
+            hws: HardwareWallets::new(data_dir.clone(), network).with_wallet(wallet.clone()),
+            pick: crate::app::state::key_pick::KeyPick::new(wallet.clone(), data_dir, network),
+            saving: false,
+            started: false,
+            network,
             ended: None,
             facts: crate::view::device::register_facts(&wallet.main_descriptor, network),
             krux: crate::talia_krux::Krux::showing(
@@ -376,17 +386,69 @@ impl RegisterWalletModal {
             self.processing,
             self.chosen_hw,
             &self.registered,
-            self.picked,
+            self.pick.picked,
             &self.facts,
             &self.krux,
             self.ended,
+            self.pick.step(),
         )
+    }
+
+    /// Talia: the picked key's device, plugged in, ready and not holding
+    /// this vault yet, is asked to register it at once (decided 2026-11-30).
+    fn start(&mut self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
+        if self.started || self.saving || self.processing {
+            return Task::none();
+        }
+        let registered = &self.registered;
+        let found = self.pick.ready_device(&self.hws.list, |hw| {
+            !matches!(
+                hw,
+                HardwareWallet::Supported {
+                    registered: Some(true),
+                    ..
+                }
+            ) && hw.fingerprint().is_none_or(|fp| !registered.contains(&fp))
+        });
+        match found {
+            Some(i) => {
+                self.started = true;
+                self.register(i, daemon)
+            }
+            None => Task::none(),
+        }
+    }
+
+    fn register(&mut self, i: usize, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
+        if let Some(HardwareWallet::Supported {
+            fingerprint,
+            device,
+            ..
+        }) = self.hws.list.get(i)
+        {
+            self.chosen_hw = Some(i);
+            self.processing = true;
+            self.ended = None;
+            Task::perform(
+                register_wallet(
+                    self.data_dir.clone(),
+                    self.network,
+                    device.clone(),
+                    *fingerprint,
+                    self.wallet.clone(),
+                    daemon,
+                ),
+                Message::WalletUpdated,
+            )
+        } else {
+            Task::none()
+        }
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
         let devices = self.hws.refresh().map(Message::HardwareWallets);
         // The code's clock, only while the Krux's step shows it.
-        if self.picked.model.is_some_and(|model| model.by_qr()) {
+        if self.pick.picked.model.is_some_and(|model| model.by_qr()) {
             Subscription::batch([
                 devices,
                 self.krux
@@ -401,13 +463,37 @@ impl RegisterWalletModal {
     pub fn update(
         &mut self,
         daemon: Arc<dyn Daemon + Sync + Send>,
-        cache: &Cache,
+        _cache: &Cache,
         message: Message,
     ) -> Task<Message> {
         match message {
-            Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
-                self.picked.update(answer);
+            Message::View(view::Message::Device(view::DeviceMessage::Key(fingerprint))) => {
+                self.pick.choose(fingerprint);
+                self.started = false;
+                self.start(daemon)
+            }
+            Message::View(view::Message::Device(view::DeviceMessage::Back)) => {
+                self.pick.back();
                 Task::none()
+            }
+            Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
+                self.started = false;
+                match self.pick.answer(answer, &daemon) {
+                    Some(keep) => {
+                        self.saving = true;
+                        keep
+                    }
+                    None => self.start(daemon),
+                }
+            }
+            // The key's device written down: on to its registration.
+            Message::WalletUpdated(res) if self.saving => {
+                self.saving = false;
+                if let Ok(wallet) = res {
+                    self.pick.set_wallet(wallet.clone());
+                    self.wallet = wallet;
+                }
+                self.start(daemon)
             }
             Message::View(view::Message::Krux(message)) => self
                 .krux
@@ -420,7 +506,7 @@ impl RegisterWalletModal {
                 Task::none()
             }
             Message::HardwareWallets(msg) => match self.hws.update(msg) {
-                Ok(cmd) => cmd.map(Message::HardwareWallets),
+                Ok(cmd) => Task::batch([cmd.map(Message::HardwareWallets), self.start(daemon)]),
                 Err(e) => {
                     self.warning = Some(e.into());
                     Task::none()
@@ -458,6 +544,7 @@ impl RegisterWalletModal {
                         for hw in &wallet.hardware_wallets {
                             self.registered.insert(hw.fingerprint);
                         }
+                        self.pick.set_wallet(wallet.clone());
                         self.wallet = wallet;
                     }
                     Err(e) => {
@@ -468,31 +555,7 @@ impl RegisterWalletModal {
                 }
                 shown
             }
-            Message::View(view::Message::SelectHardwareWallet(i)) => {
-                if let Some(HardwareWallet::Supported {
-                    fingerprint,
-                    device,
-                    ..
-                }) = self.hws.list.get(i)
-                {
-                    self.chosen_hw = Some(i);
-                    self.processing = true;
-                    self.ended = None;
-                    Task::perform(
-                        register_wallet(
-                            self.data_dir.clone(),
-                            cache.network,
-                            device.clone(),
-                            *fingerprint,
-                            self.wallet.clone(),
-                            daemon,
-                        ),
-                        Message::WalletUpdated,
-                    )
-                } else {
-                    Task::none()
-                }
-            }
+            Message::View(view::Message::SelectHardwareWallet(i)) => self.register(i, daemon),
             _ => Task::none(),
         }
     }

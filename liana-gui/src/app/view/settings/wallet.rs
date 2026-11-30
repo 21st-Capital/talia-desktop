@@ -526,7 +526,21 @@ pub fn register_wallet_modal<'a>(
     facts: &liana_ui::component::device::Facts,
     krux: &'a crate::talia_krux::Krux,
     ended: crate::view::device::Ended,
+    step: crate::view::device::KeyStep<'a>,
 ) -> Element<'a, Message> {
+    let warning = warning.map(|w| warn(Some(w)));
+    let back = match step {
+        // Talia: the client's keys first (decided 2026-11-30).
+        crate::view::device::KeyStep::Keys(choices) => {
+            let list = crate::view::device::key_list(t!("register-which-key"), choices, |fp| {
+                Message::Device(crate::app::view::DeviceMessage::Key(fp))
+            });
+            return column![warning, card::simple(list)]
+                .width(REGISTER_DEVICE_CARD_WIDTH)
+                .into();
+        }
+        crate::view::device::KeyStep::Device { back } => back,
+    };
     // Talia: the model is asked first. Then its own device registering
     // shows its own step (decided 2026-11-30).
     let signers = crate::view::device::station(
@@ -572,10 +586,16 @@ pub fn register_wallet_modal<'a>(
 
     let title = crate::view::device::any_picked(hws, picked)
         .then(|| new::h3_semi(t!("settings-select-device")).width(Length::Fill));
-    let devices = column![title, signers]
+    // Back to the keys, when there was a choice of key.
+    let back = back.then(|| {
+        liana_ui::component::button::btn_text_link(
+            t!("btn-back"),
+            Some(Message::Device(crate::app::view::DeviceMessage::Back)),
+        )
+    });
+    let devices = column![title, signers, back]
         .spacing(VSpacing::S)
         .width(Length::Fill);
-    let warning = warning.map(|w| warn(Some(w)));
 
     column![warning, card::simple(devices)]
         .width(REGISTER_DEVICE_CARD_WIDTH)

@@ -1741,6 +1741,8 @@ devices-register-info-touch
 => "Check the vault page by page on the {$device}, then tap Approve."
 => "Prüfen Sie den Vault Seite für Seite auf dem {$device} und tippen Sie dann auf „Approve“.";;
 
+devices-replace => "Replace device" => "Gerät ersetzen"
+
 devices-sign-info
 => "Move through the pages on the {$device}. Approve on the last page."
 => "Gehen Sie auf dem {$device} durch die Seiten. Bestätigen Sie auf der letzten Seite.";;
@@ -2931,10 +2933,6 @@ keys-line-so-far-pick
 => "{ $count ->\n    [one] 1 signature so far. Pick which key signs next.\n   *[other] {$count} signatures so far. Pick which key signs next.\n}"
 => "{ $count ->\n    [one] Bisher 1 Signatur. Wählen Sie, welcher Schlüssel als Nächstes signiert.\n   *[other] Bisher {$count} Signaturen. Wählen Sie, welcher Schlüssel als Nächstes signiert.\n}";;
 
-keys-not-registered
-=> "This vault is not registered on the device. Register it in Settings."
-=> "Dieser Vault ist auf dem Gerät nicht registriert. Registrieren Sie ihn in den Einstellungen.";;
-
 keys-other-devices => "Other connected devices" => "Weitere verbundene Geräte"
 
 keys-ours-name => "21st Capital" => "21st Capital"
@@ -2950,6 +2948,10 @@ keys-ours-rescue-online
 keys-ours-sign-first
 => "21st Capital · sign your own key first"
 => "21st Capital · zuerst den eigenen Schlüssel signieren";;
+
+keys-registers-first
+=> "Registers this vault first"
+=> "Registriert zuerst diesen Vault";;
 
 keys-sign-qr => "Sign with QR" => "Mit QR signieren"
 
@@ -4042,6 +4044,10 @@ refresh-with-us-line
 refresh-with-us-title
 => "The session is with 21st Capital"
 => "Die Auffrischung liegt bei 21st Capital";;
+
+register-which-key
+=> "Register on which key?"
+=> "Mit welchem Schlüssel registrieren?";;
 
 settings-alias => "Name" => "Name"
 

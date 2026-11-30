@@ -799,6 +799,11 @@ pub struct SignModal {
     /// The device each key is on in this computer's other vaults, read when
     /// the window opens.
     elsewhere: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    /// Talia: the key whose device is registering the vault on its way to
+    /// signing, and the keys already asked to, so a refusal is not asked
+    /// again by itself (decided 2026-11-30).
+    registering: Option<Fingerprint>,
+    asked_to_register: HashSet<Fingerprint>,
     datadir: LianaDirectory,
     network: Network,
     /// The key whose device just signed or refused, while its last word
@@ -823,6 +828,8 @@ impl SignModal {
             krux: None,
             known: wallet.key_devices.clone(),
             elsewhere: crate::app::settings::key_devices_everywhere(&datadir_path),
+            registering: None,
+            asked_to_register: HashSet::new(),
             datadir: datadir_path,
             network,
             ended: None,
@@ -869,6 +876,7 @@ impl SignModal {
             krux: self.krux.as_ref(),
             facts: &self.facts,
             ended: self.ended,
+            registering: self.registering,
         }
     }
 
@@ -905,10 +913,64 @@ impl SignModal {
         )
     }
 
+    /// Talia: the device of the key asked about has started but does not
+    /// hold this vault yet: it is asked to register it, and signs right
+    /// after (decided 2026-11-30). Once per key, so a refusal stays one.
+    fn unregistered(&self) -> Option<usize> {
+        let fp = self.guide?;
+        if !self.signing.is_empty()
+            || self.registering.is_some()
+            || self.ended.is_some()
+            || self.signed.contains(&fp)
+            || self.asked_to_register.contains(&fp)
+        {
+            return None;
+        }
+        self.devices().guided(fp)?;
+        self.hws.list.iter().position(|hw| {
+            matches!(hw, HardwareWallet::Supported { fingerprint, registered: Some(false), .. }
+                if *fingerprint == fp)
+        })
+    }
+
+    /// Registers the vault on the device at `i`, on the way to signing.
+    fn register_first(
+        &mut self,
+        i: usize,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+    ) -> Task<Message> {
+        let Some(HardwareWallet::Supported {
+            fingerprint,
+            device,
+            ..
+        }) = self.hws.list.get(i)
+        else {
+            return Task::none();
+        };
+        let fingerprint = *fingerprint;
+        self.registering = Some(fingerprint);
+        self.asked_to_register.insert(fingerprint);
+        self.error = None;
+        Task::perform(
+            crate::app::state::settings::wallet::register_wallet(
+                self.datadir.clone(),
+                self.network,
+                device.clone(),
+                fingerprint,
+                self.wallet.clone(),
+                daemon.clone(),
+            ),
+            move |res| Message::RegisteredFirst(fingerprint, res),
+        )
+    }
+
     /// The device of the key asked about has started: nothing is left to
     /// do on it but the signature the client asked for, so it is asked at
     /// once (decided 2026-11-30, as the iPhone goes on by itself).
     fn started(&self) -> Option<usize> {
+        if self.registering.is_some() {
+            return None;
+        }
         let fp = self.guide?;
         if !self.signing.is_empty() || self.ended.is_some() || self.signed.contains(&fp) {
             return None;
@@ -1038,7 +1100,38 @@ impl Modal for SignModal {
                 ]);
             }
             Message::View(view::Message::SelectHardwareWallet(i)) => {
+                // A device that does not hold the vault yet registers it
+                // first, then signs.
+                if matches!(
+                    self.hws.list.get(i),
+                    Some(HardwareWallet::Supported {
+                        registered: Some(false),
+                        ..
+                    })
+                ) {
+                    return self.register_first(i, &daemon);
+                }
                 return self.sign_with(i, tx);
+            }
+            Message::RegisteredFirst(fingerprint, res) => {
+                self.registering = None;
+                match res {
+                    Ok(wallet) => {
+                        // The devices are read again with the vault they now
+                        // hold (a Ledger's token): the device answers as
+                        // registered, and signs by itself.
+                        self.wallet = wallet.clone();
+                        self.hws = HardwareWallets::new(self.datadir.clone(), self.network)
+                            .with_wallet(wallet.clone());
+                        self.guide = Some(fingerprint);
+                        return Task::done(Message::WalletUpdated(Ok(wallet)));
+                    }
+                    Err(e) => {
+                        if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
+                            self.error = Some(e);
+                        }
+                    }
+                }
             }
             Message::View(view::Message::Device(message)) => {
                 match message {
@@ -1162,9 +1255,10 @@ impl Modal for SignModal {
                         .filter(|hw| hw.is_supported())
                         .filter_map(|hw| Some((hw.fingerprint()?, hw.model()?)))
                         .collect();
-                    let sign = match self.started() {
-                        Some(i) => self.sign_with(i, tx),
-                        None => Task::none(),
+                    let sign = match (self.started(), self.unregistered()) {
+                        (Some(i), _) => self.sign_with(i, tx),
+                        (None, Some(i)) => self.register_first(i, &daemon),
+                        (None, None) => Task::none(),
                     };
                     return Task::batch([
                         cmd.map(Message::HardwareWallets),
