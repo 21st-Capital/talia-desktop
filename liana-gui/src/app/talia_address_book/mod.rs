@@ -19,11 +19,12 @@
 //! entry's network is its address's own (`Family`); Send lists only the
 //! entries the sending vault's network can pay (`entries_for_network`).
 //!
-//! This desktop app does not look an address up on a server (the engine has
-//! no call for it): `spent_seen_at` is read and kept, so a book that already
-//! knows an address as spent shows the mark, but nothing here sets it yet.
-//! An address without the mark is never called safe.
+//! The mark: `spent_seen_at`, set by the spent-coins check (`check`) when the
+//! vault's own Electrum server shows a saved Private Address has spent
+//! coins, and kept once known. An address without the mark is never called
+//! safe.
 
+pub mod check;
 pub mod pages;
 
 use std::{
@@ -423,6 +424,26 @@ pub fn mark_used(path: &Path, address: &str, now: u64) -> Result<Option<Entry>, 
         entry.last_used_at = Some(now);
         let used = entry.clone();
         (Some(list), Some(used))
+    })
+}
+
+/// The check found this address has spent coins: kept as `spent_seen_at`,
+/// the first time only. None when the address is not saved (nothing written
+/// then).
+pub fn mark_spent(path: &Path, address: &str, now: u64) -> Result<Option<Entry>, BookError> {
+    let Some(wanted) = normalise(address) else {
+        return Ok(None);
+    };
+    change(path, |mut list| {
+        let Some(entry) = list.iter_mut().find(|e| e.address == wanted) else {
+            return (None, None);
+        };
+        if entry.spent_seen_at.is_some() {
+            return (None, Some(entry.clone()));
+        }
+        entry.spent_seen_at = Some(now);
+        let marked = entry.clone();
+        (Some(list), Some(marked))
     })
 }
 

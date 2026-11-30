@@ -3,6 +3,10 @@
 //! the page an address is added or edited on. The pages open from Send and
 //! go back to it, as on the iPhone; the drawing is in
 //! app/view/address_book.rs, the storage in the parent module.
+//!
+//! The spent-coins check (`super::check`) runs for a Private Address when it
+//! is saved and when it is on a recipient of Send; its answer lands in the
+//! book, so the pages only ever draw the stored mark.
 
 use std::path::PathBuf;
 
@@ -10,7 +14,7 @@ use iced::Task;
 use liana::miniscript::bitcoin::Network;
 use liana_ui::{component::form, widget::Element};
 
-use super::{BookError, Category, Entry, Saved};
+use super::{check, BookError, Category, Entry, Saved};
 use crate::app::{cache::Cache, error::Error, menu::Menu, message::Message, view};
 
 /// The recipient index the scanner is opened with for the Add address page.
@@ -41,6 +45,8 @@ pub enum Action {
     CategoryPicked(Category),
     Save,
     DismissNotice,
+    /// A spent-coins check ended: read the book again.
+    Checked,
 }
 
 /// What Send has to do after an action.
@@ -122,6 +128,18 @@ impl BookOnSend {
             },
             None => OnRecipient::Unsaved,
         }
+    }
+
+    /// The saved entries of these recipients' addresses.
+    fn saved_on<'a, 'b>(
+        &'a self,
+        addresses: impl IntoIterator<Item = &'b form::Value<String>>,
+    ) -> Vec<&'a Entry> {
+        addresses
+            .into_iter()
+            .filter(|a| a.valid && !a.value.is_empty())
+            .filter_map(|a| super::find(&self.payable, &a.value))
+            .collect()
     }
 }
 
@@ -208,6 +226,9 @@ enum Page {
 pub struct Book {
     network: Network,
     path: Option<PathBuf>,
+    /// The vault's own Electrum server: None on Bitcoin Core and Liana
+    /// Connect, where nothing is checked.
+    server: Option<check::Server>,
     entries: Result<Vec<Entry>, BookError>,
     on_send: BookOnSend,
     /// The recipient a pick from the book's page fills.
@@ -222,6 +243,7 @@ impl Book {
         Self {
             network,
             path: None,
+            server: None,
             entries: Ok(Vec::new()),
             on_send: BookOnSend::default(),
             recipient: 0,
@@ -247,9 +269,21 @@ impl Book {
         }
     }
 
+    /// The vault's own Electrum server, from the daemon's settings.
+    pub fn set_server(&mut self, server: Option<check::Server>) {
+        self.server = server;
+    }
+
     fn read(&mut self) {
         let Some(path) = &self.path else { return };
         self.entries = super::load(path);
+        // Found spent this session though the book could not be written.
+        if let Ok(entries) = &mut self.entries {
+            let session = check::session();
+            for entry in entries.iter_mut().filter(|e| e.spent_seen_at.is_none()) {
+                entry.spent_seen_at = session.spent_at(&entry.address);
+            }
+        }
         self.on_send = match &self.entries {
             Ok(entries) => BookOnSend::new(entries, self.network),
             Err(_) => BookOnSend::unreadable(),
@@ -262,6 +296,32 @@ impl Book {
 
     pub fn is_open(&self) -> bool {
         self.page.is_some()
+    }
+
+    /// The spent-coins check for the saved Private Addresses on Send's
+    /// recipients, the first time each is shown this session.
+    pub fn check_shown<'a>(
+        &mut self,
+        addresses: impl IntoIterator<Item = &'a form::Value<String>>,
+    ) -> Task<Message> {
+        let due = check::due(
+            self.server.as_ref(),
+            &mut check::session(),
+            self.on_send.saved_on(addresses),
+        );
+        self.start_checks(due)
+    }
+
+    fn start_checks(&self, due: Vec<String>) -> Task<Message> {
+        let (Some(server), Some(path)) = (&self.server, &self.path) else {
+            return Task::none();
+        };
+        Task::batch(due.into_iter().map(|address| {
+            Task::perform(
+                check::run(server.clone(), path.clone(), address, self.network),
+                |_| Message::View(view::Message::TaliaAddressBook(Action::Checked)),
+            )
+        }))
     }
 
     /// The scanner read an address for the Add address page.
@@ -373,24 +433,45 @@ impl Book {
                     form.category = category;
                 }
             }
-            Action::Save => self.save(&path),
+            Action::Save => {
+                if let Some(saved) = self.save(&path) {
+                    let due = check::due(self.server.as_ref(), &mut check::session(), [&saved]);
+                    if !due.is_empty() {
+                        return Outcome::Task(self.start_checks(due));
+                    }
+                }
+            }
             Action::DismissNotice => self.notice = None,
+            Action::Checked => {
+                self.read();
+                // The page of an entry that was just found spent says so.
+                let fresh = match &self.page {
+                    Some(Page::Form(form)) => form.editing.as_ref().and_then(|e| self.entry(&e.id)),
+                    _ => None,
+                };
+                if let (Some(Page::Form(form)), Some(fresh)) = (&mut self.page, fresh) {
+                    if let Some(editing) = &mut form.editing {
+                        editing.spent_seen_at = fresh.spent_seen_at;
+                    }
+                }
+            }
         }
         Outcome::Nothing
     }
 
-    fn save(&mut self, path: &std::path::Path) {
+    /// Save the open page's address; the entry as saved, when it was.
+    fn save(&mut self, path: &std::path::Path) -> Option<Entry> {
         let Some(Page::Form(form)) = &self.page else {
-            return;
+            return None;
         };
         if !form.can_save() {
-            return;
+            return None;
         }
         let from_send = form.from_send;
+        let editing = form.editing.is_some();
         let result = match &form.editing {
-            Some(entry) => {
-                super::update_entry(path, &entry.id, &form.name.value, form.category).map(|_| true)
-            }
+            Some(entry) => super::update_entry(path, &entry.id, &form.name.value, form.category)
+                .map(|edited| edited.ok_or(())),
             None => super::save_address(
                 path,
                 &form.address.value,
@@ -398,16 +479,32 @@ impl Book {
                 form.category,
                 super::now_ms(),
             )
-            .map(|saved| matches!(saved, Saved::New(_))),
+            .map(|saved| match saved {
+                Saved::New(entry) => Ok(entry),
+                Saved::AlreadySaved(_) => Err(()),
+            }),
         };
-        match result {
-            Ok(true) => {
+        let saved = match result {
+            Ok(Ok(entry)) => {
                 self.page = if from_send { None } else { Some(Page::List) };
+                Some(entry)
             }
-            Ok(false) => self.notice = Some(Notice::AlreadySaved),
-            Err(_) => self.notice = Some(Notice::NotSaved),
-        }
+            Ok(Err(())) if !editing => {
+                self.notice = Some(Notice::AlreadySaved);
+                None
+            }
+            // The entry was removed meanwhile: back as before.
+            Ok(Err(())) => {
+                self.page = Some(Page::List);
+                None
+            }
+            Err(_) => {
+                self.notice = Some(Notice::NotSaved);
+                None
+            }
+        };
         self.read();
+        saved
     }
 
     /// The open page of the book, if one is open, in the app's frame with
@@ -524,6 +621,83 @@ mod tests {
             BookOnSend::unreadable().on_recipient(&value("", true), true),
             OnRecipient::Nothing
         ));
+    }
+
+    #[test]
+    fn a_private_address_is_checked_when_saved_and_on_send_with_electrum_only() {
+        let dir = std::env::temp_dir().join(format!(
+            "talia-book-pages-test-{}-{}",
+            std::process::id(),
+            super::super::now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Bytes no other test uses: the app's one session is shared.
+        let mum = made_up(Network::Testnet, 0xa1);
+        let shop = made_up(Network::Testnet, 0xa2);
+        let server = check::Server {
+            addr: "tcp://127.0.0.1:1".to_string(),
+            validate_domain: true,
+        };
+        let mut book = Book::new(Network::Testnet4);
+        book.path = Some(super::super::path_in(&dir));
+        book.read();
+        let save = |book: &mut Book, address: &str, name: &str, category| {
+            book.update(Action::SaveFromSend(address.to_string()));
+            book.update(Action::NameEdited(name.to_string()));
+            book.update(Action::CategoryPicked(category));
+            book.update(Action::Save)
+        };
+
+        // Bitcoin Core or Liana Connect: saved, nothing asked.
+        assert!(matches!(
+            save(&mut book, &mum, "Mum", Category::Private),
+            Outcome::Nothing
+        ));
+        assert!(!book.is_open());
+        // Electrum: an Exchange Address is never asked about.
+        book.set_server(Some(server.clone()));
+        assert!(matches!(
+            save(&mut book, &shop, "Shop", Category::Exchange),
+            Outcome::Nothing
+        ));
+        // A Private Address is, once saved (here: saved again from its page).
+        let id = super::super::find(book.entries.as_ref().unwrap(), &mum)
+            .unwrap()
+            .id
+            .clone();
+        book.update(Action::Edit(id));
+        assert!(matches!(book.update(Action::Save), Outcome::Task(_)));
+        assert!(!check::session().begin(&server, &mum), "in flight");
+
+        // On Send: the saved Private Address of a recipient, never the
+        // Exchange one, and never without the vault's Electrum server.
+        let shown = [value(&mum, true), value(&shop, true), value("", true)];
+        let saved: Vec<&str> = book
+            .on_send()
+            .saved_on(&shown)
+            .iter()
+            .map(|e| e.address.as_str())
+            .collect();
+        assert_eq!(saved, [mum.as_str(), shop.as_str()]);
+        let mut fresh = check::Session::default();
+        assert_eq!(
+            check::due(Some(&server), &mut fresh, book.on_send().saved_on(&shown)),
+            [mum.clone()]
+        );
+        assert!(check::due(None, &mut fresh, book.on_send().saved_on(&shown)).is_empty());
+
+        // Found spent: once the book is read again, Send shows the mark.
+        assert!(matches!(
+            book.on_send().on_recipient(&value(&mum, true), false),
+            OnRecipient::Saved { spent: false, .. }
+        ));
+        super::super::mark_spent(book.path.as_ref().unwrap(), &mum, 5).unwrap();
+        book.update(Action::Checked);
+        assert!(matches!(
+            book.on_send().on_recipient(&value(&mum, true), false),
+            OnRecipient::Saved { spent: true, .. }
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

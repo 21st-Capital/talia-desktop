@@ -68,6 +68,11 @@ open = { workspace = true }
 
 bip138 = { workspace = true }
 
+# Talia: the address book asks the vault's own Electrum server whether a
+# saved address has spent coins (decided 2026-11-30). The same crate and
+# features the daemon already builds through bdk_electrum: no new crate.
+electrum-client = { version = "0.24", default-features = false, features = ["proxy", "use-rustls-ring"] }
+
 [target.'cfg(windows)'.dependencies]
 zip = { workspace = true, default-features = false, features = ["bzip2", "deflate"] }
 
