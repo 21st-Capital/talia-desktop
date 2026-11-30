@@ -54,9 +54,7 @@ pub fn bitcoind_settings<'a>(
         Some(SectionKind::Node.title()),
         Some(SettingsMessage::EditBitcoindSettings.into()),
     );
-    let settings = Column::with_children(settings).spacing(VSpacing::L);
-
-    let content = column![header, settings].spacing(VSpacing::L);
+    let content = liana_ui::component::panels::setting::page(header, settings);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }

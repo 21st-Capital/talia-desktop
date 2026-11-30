@@ -15,8 +15,7 @@ use crate::{
         list, scrollable, separation,
         text::new,
     },
-    icon,
-    spacing::{HSpacing, VSpacing},
+    spacing::{HSpacing, VSpacing, PAGE_CARD_GAP, PAGE_TITLE_GAP},
     theme,
     widget::{Button, Column, Container, Element, Row, SpaceExt},
 };
@@ -34,7 +33,7 @@ pub fn header<M: Clone + 'static>(
     let section_btn = section_title.map(|t| breadcrumb_btn(t.into(), msg));
 
     if let Some(s_btn) = section_btn {
-        row![setting_btn, icon::chevron_right().size(30), s_btn]
+        row![setting_btn, button::breadcrumb_chevron(), s_btn]
     } else {
         row![setting_btn]
     }
@@ -161,15 +160,24 @@ pub fn export_section_with_footer<M: Clone + 'static>(
     )
 }
 
-pub fn section_list<M: 'static + Clone>(children: Vec<Element<'static, M>>) -> Element<'static, M> {
-    let header = header(None, None::<String>, None);
-    let mut header = vec![header];
-    header.extend(children);
+/// Talia: a page under a title or a breadcrumb: the title, then its cards
+/// or rows, each gap the same on every such page (decided 2026-11-30).
+pub fn page<'a, M: 'a>(
+    header: impl Into<Element<'a, M>>,
+    children: Vec<Element<'a, M>>,
+) -> Column<'a, M> {
+    column![
+        header.into(),
+        Column::from_vec(children)
+            .spacing(PAGE_CARD_GAP)
+            .width(Length::Fill)
+    ]
+    .spacing(PAGE_TITLE_GAP)
+    .width(Length::Fill)
+}
 
-    Column::from_vec(header)
-        .spacing(VSpacing::L)
-        .width(Length::Fill)
-        .into()
+pub fn section_list<M: 'static + Clone>(children: Vec<Element<'static, M>>) -> Element<'static, M> {
+    page(header(None, None::<String>, None), children).into()
 }
 
 pub fn setting_row<'a, M: 'a>(
@@ -255,10 +263,12 @@ pub fn version_card<'a, M: 'a>(versions: Vec<String>) -> Container<'a, M> {
             .into_iter()
             .map(|version| new::caption(version).style(theme::text::secondary).into()),
     );
-    card::simple(column![
-        title,
-        separation().width(Length::Fill),
-        Space::with_height(VSpacing::S),
-        row![Space::fill_width(), versions]
-    ])
+    // Talia: the lines start at the card's left edge, as every card's text
+    // does (decided 2026-11-30).
+    card::simple(
+        column![title, separation().width(Length::Fill), versions]
+            .spacing(VSpacing::M)
+            .width(Length::Fill),
+    )
+    .width(Length::Fill)
 }

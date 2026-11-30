@@ -59,7 +59,7 @@ pub fn remote_backend_section<'a>(
     let actions = row![invitation_sent, Space::fill_width(), send];
     let invitation_card =
         card::simple(column![description, email, actions].spacing(VSpacing::L)).width(Length::Fill);
-    let content = column![header, invitation_card].spacing(VSpacing::L);
+    let content = liana_ui::component::panels::setting::page(header, vec![invitation_card.into()]);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }

@@ -20,7 +20,7 @@ use liana_ui::{
         tooltip::{help_text, tooltip_custom},
     },
     icon, image,
-    spacing::{HSpacing, VSpacing},
+    spacing::{HSpacing, VSpacing, PAGE_CARD_GAP},
     theme,
     widget::{modal::Modal, Column, Container, Element, SpaceExt},
 };
@@ -163,7 +163,7 @@ pub(super) fn crumbs<'a>(trail: &[PageKind]) -> Element<'a, Message> {
             .align_y(Alignment::Center);
     for kind in trail {
         head = head
-            .push(icon::chevron_right().size(30))
+            .push(button::breadcrumb_chevron())
             .push(button::breadcrumb(kind.title()).on_press(act(Action::Open(*kind))));
     }
     head.into()
@@ -174,11 +174,7 @@ pub(super) fn crumbs<'a>(trail: &[PageKind]) -> Element<'a, Message> {
 /// heading and rows signed in, with the sign-in or "Log out?" dialog over it.
 pub fn services<'a>(cache: &'a Cache, account: &'a Account) -> Element<'a, Message> {
     let title = row![button::breadcrumb(t!("menu-services"))];
-    let content = section(account)
-        .into_iter()
-        .fold(Column::new().push(title), |col, row| col.push(row))
-        .spacing(VSpacing::L)
-        .width(Length::Fill);
+    let content = liana_ui::component::panels::setting::page(title, section(account));
     over_list(account, dashboard(&Menu::Services, cache, None, content))
 }
 
@@ -344,7 +340,8 @@ fn framed<'a>(
 ) -> Element<'a, Message> {
     let head = crumbs(&[kind]);
     // Fills the page column, as Settings does (decided 2026-11-30).
-    let content = column![head, Container::new(body).width(Length::Fill)].spacing(VSpacing::L);
+    let content = column![head, Container::new(body).width(Length::Fill)]
+        .spacing(liana_ui::spacing::PAGE_TITLE_GAP);
     dashboard(&Menu::Services, cache, None, content)
 }
 
@@ -443,7 +440,11 @@ pub fn profile<'a>(load: &'a Load<ProfileForm>) -> Element<'a, Message> {
                         Some(profile_msg(ProfileAction::PickCountry(name))),
                     ))
                 });
-        card::simple(list).width(Length::Fill)
+        // Talia: a list under its field, not a card inside the card
+        // (decided 2026-11-30).
+        Container::new(list)
+            .padding([0, HSpacing::M.pixels() as u16])
+            .width(Length::Fill)
     });
     let fields = card::simple(
         column![
@@ -595,7 +596,7 @@ pub fn membership<'a>(page: &'a MembershipPage) -> Element<'a, Message> {
     let forward = page.buttons() == 1;
     let cards = plans
         .iter()
-        .fold(Column::new().spacing(VSpacing::M), |col, plan| {
+        .fold(Column::new().spacing(PAGE_CARD_GAP), |col, plan| {
             col.push(plan_card(plan, now, page, forward))
         });
     let opened = page.opened.as_ref().map(|o| {
@@ -816,7 +817,7 @@ pub fn estate<'a>(page: &'a EstatePage) -> Element<'a, Message> {
         empty::empty_state(t!("account-estate-empty")).into()
     } else {
         rows.into_iter()
-            .fold(Column::new().spacing(VSpacing::M), |col, r| col.push(r))
+            .fold(Column::new().spacing(PAGE_CARD_GAP), |col, r| col.push(r))
             .into()
     };
     let filed_here = page.this_vault.is_some_and(|account| {

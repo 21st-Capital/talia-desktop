@@ -59,7 +59,7 @@ pub fn coins_view<'a>(
 
     column![title, list, empty]
         .align_x(Alignment::Center)
-        .spacing(VSpacing::XL)
+        .spacing(liana_ui::spacing::PAGE_TITLE_GAP)
         .into()
 }
 

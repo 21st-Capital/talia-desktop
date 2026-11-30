@@ -1,7 +1,6 @@
 use iced::{
     alignment::Vertical,
-    widget::{column, row, rule},
-    Length,
+    widget::{row, rule},
 };
 
 use liana_ui::{
@@ -12,7 +11,7 @@ use liana_ui::{
         },
         text::new,
     },
-    spacing::{HSpacing, VSpacing},
+    spacing::HSpacing,
     theme,
     widget::Element,
 };
@@ -86,20 +85,20 @@ pub fn import_export<'a>(
     .spacing(HSpacing::L)
     .align_y(Vertical::Center);
 
-    let content = column![
+    let content = liana_ui::component::panels::setting::page(
         header,
-        description,
-        export_encrypted_descriptor,
-        export_wallet,
-        talia_backup_qr::entry(),
-        import_wallet,
-        separator,
-        export_labels,
-        export_transactions,
-        export_descriptor
-    ]
-    .spacing(VSpacing::L)
-    .width(Length::Fill);
+        vec![
+            description.into(),
+            export_encrypted_descriptor,
+            export_wallet,
+            talia_backup_qr::entry(),
+            import_wallet,
+            separator.into(),
+            export_labels,
+            export_transactions,
+            export_descriptor,
+        ],
+    );
 
     dashboard(&Menu::Settings, cache, warning, content)
 }
