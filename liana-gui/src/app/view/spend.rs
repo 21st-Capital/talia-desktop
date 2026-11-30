@@ -203,11 +203,29 @@ pub fn create_spend_tx<'a>(
     let subtitle = is_self_send
         .then_some(new::caption(t!("spend-self-transfer-info")).style(theme::text::secondary));
 
-    let tx_label_input = tx_label.map(|tx_label| {
-        form::Form::new(t!("spend-tx-description"), tx_label, |s| {
+    // Talia: with several payments the field names the whole batch, so it
+    // has a title and an example in it (decided 2026-11-30). It is not a
+    // note: it is the name the transaction is listed under.
+    let tx_label_input = tx_label.map(|tx_label| -> Element<'a, Message> {
+        let placeholder = if is_self_send {
+            t!("spend-tx-description")
+        } else {
+            t!("spend-batch-label-placeholder")
+        };
+        let field = form::Form::new(placeholder, tx_label, |s| {
             Message::CreateSpend(CreateSpendMessage::TxLabelEdited(s))
         })
-        .warning(t!("label-invalid-length"))
+        .warning(t!("label-invalid-length"));
+        if is_self_send {
+            field.into()
+        } else {
+            column![
+                new::d4(t!("spend-batch-label-title")).style(theme::text::hero),
+                field,
+            ]
+            .spacing(12)
+            .into()
+        }
     });
 
     let first_empty = recipients.iter().position(|r| r.address.value.is_empty());

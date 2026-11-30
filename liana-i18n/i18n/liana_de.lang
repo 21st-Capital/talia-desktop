@@ -4237,6 +4237,10 @@ spend-amount-truncated
 => "Amount has been truncated to 8 decimal places"
 => "Der Betrag wurde auf 8 Nachkommastellen gekürzt";;
 
+spend-batch-label-placeholder => "e.g. November salaries" => "z. B. Löhne November"
+
+spend-batch-label-title => "Batch label" => "Name der Sammelzahlung"
+
 spend-coin-control => "Coin Control" => "Coin Control"
 
 spend-confirm => "Confirm" => "Bestätigen"

@@ -3161,6 +3161,10 @@ spend-amount-title => "Amount you would like to send"
 
 spend-amount-truncated => "Amount has been truncated to 8 decimal places"
 
+spend-batch-label-placeholder => "e.g. November salaries"
+
+spend-batch-label-title => "Batch label"
+
 spend-coin-control => "Coin Control"
 
 spend-confirm => "Confirm"

@@ -1,8 +1,5 @@
 pub use iced::widget::overlay::menu::Catalog;
-use iced::{
-    widget::overlay::menu::{Style, StyleFn},
-    Border, Shadow,
-};
+use iced::widget::overlay::menu::{Style, StyleFn};
 
 use super::Theme;
 
@@ -18,24 +15,9 @@ impl Catalog for Theme {
     }
 }
 
+/// Talia: a menu that opens over the page (the right-click Copy / Paste
+/// menu) looks like the app's dropdown menus: their fill, edge, corners and
+/// shadow (decided 2026-11-30). It was a pill with the field's padding.
 pub fn primary(theme: &Theme) -> Style {
-    Style {
-        text_color: theme.colors.text.primary,
-        background: theme.colors.cards.simple.background.into(),
-        selected_text_color: theme.colors.buttons.menu.hovered.text,
-        selected_background: theme.colors.buttons.menu.hovered.background.into(),
-        border: if let Some(color) = theme.colors.cards.simple.border {
-            Border {
-                radius: 25.0.into(),
-                width: 1.0,
-                color,
-                ..Default::default()
-            }
-        } else {
-            Border {
-                ..Default::default()
-            }
-        },
-        shadow: Shadow::default(),
-    }
+    super::combobox::menu(theme)
 }

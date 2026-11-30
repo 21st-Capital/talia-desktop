@@ -3829,6 +3829,10 @@ spend-amount-truncated
 => "Amount has been truncated to 8 decimal places"
 => "Le montant a été tronqué à 8 décimales";;
 
+spend-batch-label-placeholder => "e.g. November salaries" => NONE
+
+spend-batch-label-title => "Batch label" => NONE
+
 spend-coin-control => "Coin Control" => NONE
 
 spend-confirm => "Confirm" => NONE

@@ -568,8 +568,9 @@ where
                     // Event wasn't processed by overlay, so cursor was clicked either outside its
                     // bounds or on the drop-down, either way we close the overlay.
                     state.menu.is_open = false;
-                } else if cursor.is_over(layout.bounds()) {
+                } else if let Some(at) = cursor.position_in(layout.bounds()) {
                     state.menu.is_open = true;
+                    state.menu.anchor = Vector::new(at.x, at.y);
                     return;
                 } else {
                     return;
@@ -1055,29 +1056,7 @@ where
         let text_size = self.size.unwrap_or_else(|| renderer.default_size());
 
         if state.menu.is_open {
-            let bounds = layout.bounds();
-            let cursor_state = state.cursor.state(&self.value);
-            let grapheme_position = state
-                .value
-                .raw()
-                .grapheme_position(
-                    0,
-                    match cursor_state {
-                        cursor::State::Index(i) => i,
-                        cursor::State::Selection { end, .. } => end,
-                    },
-                )
-                .unwrap_or(Point::ORIGIN);
-
-            let overlay_translate = Vector {
-                x: if grapheme_position.x > bounds.width {
-                    bounds.width
-                } else {
-                    grapheme_position.x
-                },
-                y: 0.0,
-            };
-
+            let anchor = state.menu.anchor;
             let text_bounds = text_bounds(&layout);
             let selected_text = if let Some((start, end)) = state.cursor.selection(&self.value) {
                 self.value.select(start, end).to_string()
@@ -1130,15 +1109,15 @@ where
                 },
                 &self.menu_class,
             )
-            .width(100.0)
-            .padding(self.padding)
+            // Talia: the menu is the app's dropdown menu, with its own room
+            // around each word, not the field's (decided 2026-11-30).
+            .width(super::menu::MENU_WIDTH)
+            .padding(super::menu::ROW_PADDING)
+            .text_size(text_size)
             .font(font)
             .text_shaping(self.text_shaping);
 
-            Some(menu.overlay(
-                layout.position() + translation + overlay_translate,
-                bounds.height,
-            ))
+            Some(menu.overlay(layout.position() + translation + anchor, 0.0))
         } else {
             None
         }
@@ -1271,6 +1250,9 @@ pub struct MenuState {
     menu: super::menu::State,
     is_open: bool,
     hovered_option: Option<usize>,
+    /// Talia: where the right click was, from the field's top left: the menu
+    /// opens there, as a Mac's menus do (decided 2026-11-30).
+    anchor: Vector,
 }
 
 fn state<Renderer: text::Renderer>(tree: &mut Tree) -> &mut State<Renderer::Paragraph> {
