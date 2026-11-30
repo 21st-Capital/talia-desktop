@@ -737,8 +737,6 @@ common-and => "and" => "et"
 
 common-approx-feerate-value => "(~{$rate} sats/vbyte)" => "(~{$rate} sats/vbyte)"
 
-common-are-you-sure => "Are you sure?" => "Êtes-vous sûr ?"
-
 common-blocks => "blocks" => "blocs"
 
 common-connecting-ellipsis => "Connecting..." => "Connexion..."
@@ -1115,15 +1113,11 @@ fiat-source-wizardsardine
 => "Price automatically processed by WS when you crafted the transaction"
 => "Prix fourni automatiquement par WS lorsque vous avez créé la transaction";;
 
-home-balance => "Balance" => "Solde"
-
 home-checking-transactions
 => "Checking for new transactions"
 => "Recherche de nouvelles transactions";;
 
 home-no-transactions => "No transactions yet. Receive some coins to start." => NONE
-
-home-payment-history => "Payment history" => "Historique des paiements"
 
 home-recovery-left
 => "A recovery path opens in about {$units}. Nothing to do now."
@@ -2101,10 +2095,6 @@ launcher-delete-node-not-affected-this-network
 => "The Bitcoin node Talia Desktop manages for this network is not affected."
 => NONE;; # "(Le nœud Bitcoin géré par Talia Desktop pour ce réseau ne sera pas affecté par cette action.)"
 
-launcher-delete-title
-=> "Delete configuration for Liana-{$checksum}"
-=> "Supprimer la configuration de Liana-{$checksum}";;
-
 launcher-delete-title-alias => "Delete {$alias} from this computer?" => NONE # "Supprimer la configuration de {$alias} (Liana-{$checksum})"
 
 launcher-delete-warning-irreversible => "This cannot be undone." => NONE # "AVERTISSEMENT : cette action est irréversible."
@@ -2136,8 +2126,6 @@ launcher-wallet-id-not-found
 launcher-wallet-not-found => "Wallet not found" => "Portefeuille introuvable"
 
 launcher-welcome => "Welcome" => "Bienvenue"
-
-launcher-welcome-back => "Welcome back" => "Content de vous revoir"
 
 launcher-your-vaults => "Your vaults" => NONE
 

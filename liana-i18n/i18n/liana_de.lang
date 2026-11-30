@@ -659,8 +659,6 @@ common-and => "and" => "und"
 
 common-approx-feerate-value => "(~{$rate} sats/vbyte)" => "(~{$rate} sats/vbyte)"
 
-common-are-you-sure => "Are you sure?" => "Sind Sie sicher?"
-
 common-blocks => "blocks" => "Blöcke"
 
 common-connecting-ellipsis => "Connecting..." => "Verbindung wird hergestellt..."
@@ -1039,8 +1037,6 @@ fiat-source-wizardsardine
 => "Price automatically processed by WS when you crafted the transaction"
 => "Automatisch von WS ermittelter Preis zum Zeitpunkt der Erstellung der Transaktion";;
 
-home-balance => "Balance" => "Guthaben"
-
 home-checking-transactions
 => "Checking for new transactions"
 => "Neue Transaktionen werden gesucht";;
@@ -1048,8 +1044,6 @@ home-checking-transactions
 home-no-transactions
 => "No transactions yet. Receive some coins to start."
 => "Noch keine Transaktionen. Empfangen Sie Coins, um zu beginnen.";;
-
-home-payment-history => "Payment history" => "Zahlungsverlauf"
 
 home-recovery-left
 => "A recovery path opens in about {$units}. Nothing to do now."
@@ -2075,10 +2069,6 @@ launcher-delete-node-not-affected-this-network
 => "The Bitcoin node Talia Desktop manages for this network is not affected."
 => "Der von Talia Desktop verwaltete Bitcoin-Node für dieses Netzwerk ist davon nicht betroffen.";;
 
-launcher-delete-title
-=> "Delete configuration for Liana-{$checksum}"
-=> "Konfiguration für Liana-{$checksum} löschen";;
-
 launcher-delete-title-alias
 => "Delete {$alias} from this computer?"
 => "{$alias} von diesem Computer löschen?";;
@@ -2114,8 +2104,6 @@ launcher-wallet-id-not-found
 launcher-wallet-not-found => "Wallet not found" => "Wallet nicht gefunden"
 
 launcher-welcome => "Welcome" => "Willkommen"
-
-launcher-welcome-back => "Welcome back" => "Willkommen zurück"
 
 launcher-your-vaults => "Your vaults" => "Ihre Vaults"
 
