@@ -6,7 +6,10 @@ use liana::miniscript::{
 
 use crate::{
     app::settings::ProviderKey,
-    hw::{is_compatible_with_tapminiscript, min_taproot_version},
+    hw::{
+        is_compatible_with_tapminiscript, is_known_incompatible_with_tapminiscript,
+        min_taproot_version,
+    },
     t,
 };
 use liana_connect::keys::api::KeyKind;
@@ -58,7 +61,8 @@ impl KeySource {
         let KeySource::Device(device_kind, version) = self else {
             return None;
         };
-        if is_compatible_with_tapminiscript(device_kind, version.as_ref()) {
+        // Talia: said only of a device known not to (decided 2026-11-30).
+        if !is_known_incompatible_with_tapminiscript(device_kind, version.as_ref()) {
             return None;
         }
         Some(match min_taproot_version(device_kind) {

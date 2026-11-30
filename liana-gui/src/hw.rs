@@ -1341,6 +1341,27 @@ pub fn min_taproot_version(kind: &DeviceKind) -> Option<Version> {
     map.get(kind).cloned().flatten()
 }
 
+/// Talia: whether a device is KNOWN not to sign a taproot vault (decided
+/// 2026-11-30): its kind never does, or its firmware is older than the
+/// first that does. A device whose version could not be read yet (locked,
+/// or its app not open) is not known to be either, and is not said to be:
+/// Liana told such a device "doesn't support Taproot" while it was only
+/// waiting to be unlocked. (`is_compatible_with_tapminiscript` stays the
+/// careful test that decides a new vault's type.)
+pub fn is_known_incompatible_with_tapminiscript(
+    device_kind: &DeviceKind,
+    version: Option<&Version>,
+) -> bool {
+    match DEVICES_COMPATIBLE_WITH_TAPMINISCRIPT
+        .iter()
+        .find(|(kind, _)| kind == device_kind)
+    {
+        None => true,
+        Some((_, None)) => false,
+        Some((_, Some(minimal))) => version.is_some_and(|version| version < minimal),
+    }
+}
+
 pub fn is_compatible_with_tapminiscript(
     device_kind: &DeviceKind,
     version: Option<&Version>,
@@ -1409,6 +1430,39 @@ mod open_ask_tests {
     /// Talia: a Ledger on its dashboard is asked, asked again after a
     /// refusal a few times, and left alone once it showed "Open app?"
     /// (decided 2026-11-30).
+    /// Talia: a device is said not to sign a taproot vault only when that
+    /// is known (decided 2026-11-30): not while its version is unread.
+    #[test]
+    fn an_unread_version_is_not_an_old_one() {
+        let v = |major, minor| Version {
+            major,
+            minor,
+            patch: 0,
+            prerelease: None,
+        };
+        assert!(!is_known_incompatible_with_tapminiscript(
+            &DeviceKind::Ledger,
+            None
+        ));
+        assert!(is_known_incompatible_with_tapminiscript(
+            &DeviceKind::Ledger,
+            Some(&v(2, 1))
+        ));
+        assert!(!is_known_incompatible_with_tapminiscript(
+            &DeviceKind::Ledger,
+            Some(&v(2, 4))
+        ));
+        assert!(!is_known_incompatible_with_tapminiscript(
+            &DeviceKind::Specter,
+            None
+        ));
+        // A kind that never signs one is known not to, version or not.
+        assert!(is_known_incompatible_with_tapminiscript(
+            &DeviceKind::Jade,
+            None
+        ));
+    }
+
     /// Talia: what a Ledger's answer to "get app and version" says
     /// (decided 2026-11-30).
     #[test]

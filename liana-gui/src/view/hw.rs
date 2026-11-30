@@ -11,7 +11,7 @@ use liana_ui::{
 };
 
 use crate::{
-    hw::{is_compatible_with_tapminiscript, HardwareWallet, UnsupportedReason},
+    hw::{is_known_incompatible_with_tapminiscript, HardwareWallet, UnsupportedReason},
     t,
 };
 
@@ -203,7 +203,7 @@ fn registration_entry<'a, M: Clone + 'static>(
     select_msg: Option<M>,
 ) -> Element<'a, M> {
     let not_tapminiscript =
-        device_must_support_taproot && !is_compatible_with_tapminiscript(kind, version);
+        device_must_support_taproot && is_known_incompatible_with_tapminiscript(kind, version);
     let (alias, status, on_press) = if unrelated {
         (None, DeviceStatus::Unrelated, None)
     } else if chosen && processing {
