@@ -46,8 +46,9 @@ pub fn general_section<'a>(
 
     let language = language();
     let fiat_price = fiat_price(new_price_setting, currencies_list);
+    let update_notice = update_notice();
 
-    let content = column![header, language, fiat_price].spacing(VSpacing::L);
+    let content = column![header, language, fiat_price, update_notice].spacing(VSpacing::L);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }
@@ -66,6 +67,22 @@ pub fn language<'a>() -> Element<'a, Message> {
     card::simple(column![language, description].spacing(VSpacing::S))
         .width(Length::Fill)
         .into()
+}
+
+/// The signed "new version" notice, on unless switched off (decided 2026-11-30).
+pub fn update_notice<'a>() -> Element<'a, Message> {
+    let help = tooltip_custom(
+        help_text(t!("settings-update-notice-tooltip")),
+        icon::tooltip_icon().style(theme::text::secondary),
+        tooltip::Position::Bottom,
+    );
+    let toggler = toggler_button(
+        crate::update_notice::is_enabled(),
+        TogglerSize::Normal,
+        |enabled| SettingsMessage::UpdateNoticeEdited(enabled).into(),
+    );
+    let row = setting_row(t!("settings-update-notice"), Some(help.into()), toggler);
+    card::simple(row).width(Length::Fill).into()
 }
 
 pub fn fiat_price<'a>(

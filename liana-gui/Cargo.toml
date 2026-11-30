@@ -57,6 +57,9 @@ chrono = { workspace = true }
 libc = { workspace = true }
 base64 = { workspace = true }
 bitcoin_hashes = { workspace = true }
+# Checking the signed "new version" notice (decided 2026-11-30): a Bitcoin
+# signed message, whose public key is recovered from the signature.
+bitcoin = { workspace = true, features = ["secp-recovery", "base64"] }
 reqwest = { workspace = true, default-features = false, features = ["json", "rustls-no-provider", "stream"] }
 rustls = { workspace = true, features = ["ring"] }
 rust-ini = { workspace = true }

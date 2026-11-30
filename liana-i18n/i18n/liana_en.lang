@@ -2014,6 +2014,11 @@ settings-select-device => "Select device:"
 
 settings-socket-address => "Socket address:"
 
+settings-update-notice => "Tell me about new versions"
+
+settings-update-notice-tooltip
+=> "Once a day, Talia Desktop checks whether 21st Capital has signed a new version. It only shows a link to the download page and never downloads anything itself.";;
+
 settings-updated => "Updated"
 
 settings-user-email => "User email"
@@ -2223,6 +2228,8 @@ transactions-replacement => "Transaction replacement"
 transactions-transaction => "Transaction"
 
 transactions-txid => "Tx ID:"
+
+update-notice-available => "Talia Desktop {$version} available"
 
 warning-coin-selection => "Error when selecting coins for spend"
 

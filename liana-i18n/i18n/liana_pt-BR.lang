@@ -2673,6 +2673,12 @@ settings-select-device => "Select device:" => "Selecionar dispositivo:"
 
 settings-socket-address => "Socket address:" => "Endereço do socket:"
 
+settings-update-notice => "Tell me about new versions" => NONE
+
+settings-update-notice-tooltip
+=> "Once a day, Talia Desktop checks whether 21st Capital has signed a new version. It only shows a link to the download page and never downloads anything itself."
+=> NONE;;
+
 settings-updated => "Updated" => "Atualizado"
 
 settings-user-email => "User email" => "E-mail do usuário"
@@ -2942,6 +2948,8 @@ transactions-replacement => "Transaction replacement" => "Substituição de tran
 transactions-transaction => "Transaction" => "Transação"
 
 transactions-txid => "Tx ID:" => "ID da transação:"
+
+update-notice-available => "Talia Desktop {$version} available" => NONE
 
 warning-coin-selection => "Error when selecting coins for spend" => NONE
 

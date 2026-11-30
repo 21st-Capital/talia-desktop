@@ -148,6 +148,8 @@ pub enum SettingsMessage {
     GeneralSection,
     Fiat(FiatMessage),
     LanguageEdited(SupportedLocale),
+    /// The signed "new version" notice switched on or off (decided 2026-11-30).
+    UpdateNoticeEdited(bool),
     /// Talia Desktop: the wallet backup as a QR code for Talia on the iPhone.
     TaliaBackupQr(crate::app::view::settings::talia_backup_qr::TaliaBackupQrMessage),
 }
