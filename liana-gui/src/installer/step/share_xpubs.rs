@@ -107,6 +107,10 @@ impl Step for ShareXpubs {
                     hw_xpubs.processing = false;
                     match res {
                         Err(e) => {
+                            // Talia: the device's own words go to the log;
+                            // the screen says it plainly (decided
+                            // 2026-11-30).
+                            tracing::warn!("Reading a key from the signing device: {e}");
                             hw_xpubs.error = e.into();
                         }
                         Ok(xpub) => {

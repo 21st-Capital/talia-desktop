@@ -40,7 +40,9 @@ pub fn export_modal<'a, Message: From<ImportExportMessage> + Clone + 'static>(
     };
 
     let msg = if let Some(error) = error {
-        format!("{error}")
+        // Talia: in plain words (decided 2026-11-30); the error's own are
+        // logged where it arrives.
+        error.message()
     } else {
         match state {
             ImportExportState::Init => "".to_string(),

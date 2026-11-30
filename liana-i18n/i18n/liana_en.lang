@@ -1321,6 +1321,8 @@ device-unlock => "Please unlock the device"
 
 device-unrelated-wallet => "This signing device is not part of this vault."
 
+device-update-ledger-app => "Update the Ledger's Bitcoin app to {$version} or later"
+
 device-version-unsupported
 => "Device version not supported, upgrade to version > {$version}";;
 
@@ -1449,6 +1451,39 @@ export-encrypted-descriptor-include-paths => "Include derivation paths"
 export-encrypted-descriptor-include-paths-tooltip
 => "Including them makes recovery faster. Leaving them out is more private, but recovering from this file can take several minutes on some signing devices.";;
 
+export-error-backup-network => "This backup is for another network."
+
+export-error-backup-not-imported
+=> "The backup could not be imported completely. Please try again.";;
+
+export-error-backup-other-vault => "This backup is of another vault."
+
+export-error-backup-several
+=> "This backup holds several vaults. Only a backup of one vault can be imported.";;
+
+export-error-backup-unreadable => "This backup file could not be read."
+
+export-error-encryption => "The backup could not be encrypted."
+
+export-error-file => "The file could not be read or saved."
+
+export-error-format => "Talia Desktop does not know the format of this file."
+
+export-error-key-network => "This key is for another network."
+
+export-error-key-unreadable => "The key in this file could not be read."
+
+export-error-not-this-vault
+=> "This transaction is not of this vault, or its coins are already spent.";;
+
+export-error-other => "This did not finish. Please try again."
+
+export-error-other-transaction => "This file holds another transaction."
+
+export-error-psbt => "This file is not a transaction Talia Desktop can read."
+
+export-error-vault-unreadable => "The vault in this file could not be read."
+
 export-labels-conflict => "The labels differ. What do you want to do?"
 
 export-progress => "Progress: {$progress}%"
@@ -1534,6 +1569,22 @@ hw-descriptor-not-registered
 
 hw-display-address-unavailable
 => "Talia Desktop cannot request the device to display the address. \n Verify it with the QR code in the options below.";;
+
+hw-error-did-not-sign => "The signing device did not sign."
+
+hw-error-disconnected
+=> "The signing device was disconnected. Connect it and try again.";;
+
+hw-error-not-available => "This signing device cannot do this."
+
+hw-error-other
+=> "The signing device could not finish. Check that it is connected and unlocked, then try again.";;
+
+hw-error-refused => "You declined on the signing device."
+
+hw-error-update => "The signing device needs an update. Update it and try again."
+
+hw-error-wrong-network => "The signing device is set up for another network."
 
 hw-no-taproot-miniscript
 => "This device doesn't support Taproot. Switch to Segwit or use another device.";;
@@ -1715,6 +1766,9 @@ installer-enter-correct-password => "Please enter a valid password"
 installer-enter-correct-path => "Please enter a valid path"
 
 installer-enter-correct-user => "Please enter a valid user"
+
+installer-error-files
+=> "Talia Desktop could not save the vault's files on this computer.";;
 
 installer-existing-node-description
 => "Select this option if you already have a Bitcoin node running locally or remotely. Talia Desktop will connect to it.";;
@@ -2451,6 +2505,29 @@ node-electrum-skip-certificate-check
 
 node-offline-notice
 => "Connection to your node is lost. Coins and history may be out of date.";;
+
+node-reason-address => "The node's address could not be found. Check the address."
+
+node-reason-certificate => "The node's security certificate could not be verified."
+
+node-reason-closing
+=> "The last connection to the node is still closing. Try again in a moment.";;
+
+node-reason-cookie
+=> "The node's sign-in file could not be read. Check that the node is running.";;
+
+node-reason-login => "The node refused the sign-in. Check its user and password."
+
+node-reason-network => "The node is on another Bitcoin network."
+
+node-reason-offline
+=> "The node cannot be reached from this computer. Check the internet connection.";;
+
+node-reason-other => "The node did not answer."
+
+node-reason-refused => "The node refused the connection. Check that it is running."
+
+node-reason-timeout => "The node did not answer in time."
 
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions.";;
@@ -3405,7 +3482,15 @@ update-notice-available => "Talia Desktop {$version} available"
 
 verify-which-key => "Check with which key?"
 
+warning-already-sent => "This transaction was already sent."
+
+warning-amount-too-small => "An amount is too small to send."
+
+warning-broadcast-failed => "The transaction could not be sent to the network."
+
 warning-coin-selection => "The coins for this transaction could not be selected"
+
+warning-coins-already-spent => "Some of these coins are already spent."
 
 warning-daemon-communication => "Talia Desktop lost the connection to the vault"
 
@@ -3417,7 +3502,13 @@ warning-daemon-unsupported => "This kind of connection is not supported"
 
 warning-descriptor-analysis => "The descriptor could not be read: '{$error}'."
 
-warning-fiat-price => "Fiat price error: {$error}"
+warning-fee-rate-at-least => "Choose a fee rate of at least {$feerate} sat/vB."
+
+warning-fee-rate-invalid => "This fee rate cannot be used. Choose at least 1 sat/vB."
+
+warning-fee-too-high => "The fee is unusually high. Lower it and try again."
+
+warning-fee-too-low => "The fee is too low for the network. Raise it and try again."
 
 warning-hardware-wallet-error => "Signing device error"
 
@@ -3429,15 +3520,29 @@ warning-internal-error => "Internal error"
 
 warning-invalid-fields => "Some fields are invalid"
 
+warning-layer-not-open => "No coins can use this later layer yet."
+
 warning-node-unreachable
 => "Talia Desktop cannot reach the node. Check that it is running and that its address is right.";;
 
+warning-not-enough-coins => "Not enough coins to pay this amount and its fee."
+
+warning-not-fully-signed => "This transaction is not fully signed yet."
+
 warning-not-implemented => "This is not available with this connection"
+
+warning-not-replaceable => "This transaction cannot be replaced."
+
+warning-prices-unavailable => "Prices could not be loaded. Please try again later."
+
+warning-rescan-running => "A rescan is already running. Wait for it to finish."
 
 warning-restore-backup => "Failed to restore backup: {$error}"
 
-warning-spend-creation => "The transaction could not be created: '{$error}'."
+warning-spend-failed => "The transaction could not be created."
 
 warning-unknown-error => "Unknown error"
+
+warning-wait-not-over => "This transaction cannot be sent yet: its wait is not over."
 
 warning-wallet-error => "Vault error"

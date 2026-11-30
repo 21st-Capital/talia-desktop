@@ -1070,6 +1070,26 @@ impl From<SettingsError> for Error {
     }
 }
 
+impl Error {
+    /// Talia: what the client reads (decided 2026-11-30): a signing
+    /// device's error in plain words, every other one as before.
+    pub fn message(&self) -> String {
+        match self {
+            Self::HardwareWallet(e) => crate::hw::error_message(e),
+            // Already the client's sentence; "Unexpected: " was put before it.
+            Self::Unexpected(e) => e.clone(),
+            Self::Bitcoind(_) | Self::Electrum(_) => crate::t!("warning-node-unreachable"),
+            Self::CannotCreateDatadir(_)
+            | Self::CannotCreateFile(_)
+            | Self::CannotWriteToFile(_)
+            | Self::Settings(_) => crate::t!("installer-error-files"),
+            // Only the encrypted backup of the new vault makes one.
+            Self::Backup(_) => crate::t!("export-error-encryption"),
+            _ => self.to_string(),
+        }
+    }
+}
+
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {

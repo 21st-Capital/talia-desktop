@@ -170,7 +170,8 @@ impl Step for Final {
                 Err(e) => {
                     self.generating = false;
                     self.wallet_settings = None;
-                    self.warning = Some(e.to_string());
+                    tracing::warn!("The vault could not be installed: {e}");
+                    self.warning = Some(e.message());
                 }
                 Ok(wallet_settings) => {
                     self.wallet_settings = Some(wallet_settings);

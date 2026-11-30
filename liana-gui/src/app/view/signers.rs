@@ -525,18 +525,21 @@ fn other_device_note(hw: &HardwareWallet) -> String {
             ..
         } => t!("device-locked-check-code", code = code.clone()),
         HardwareWallet::Locked { .. } => t!("device-locked"),
-        HardwareWallet::Unsupported { reason, .. } => match reason {
+        HardwareWallet::Unsupported { kind, reason, .. } => match reason {
             UnsupportedReason::NotPartOfWallet(_) => t!("device-unrelated-wallet"),
             UnsupportedReason::WrongNetwork => t!("business-wrong-network-device"),
             UnsupportedReason::DeviceLocked => t!("device-locked"),
             UnsupportedReason::AppIsNotOpen => t!("device-open-app"),
+            // Talia: a Ledger's version is its Bitcoin app's (decided
+            // 2026-11-30).
             UnsupportedReason::Version {
                 minimal_supported_version,
-            } => t!(
-                "device-install-firmware-version-or-later",
-                version = minimal_supported_version.clone()
-            ),
-            _ => t!("business-connection-error"),
+            } => crate::hw::outdated_message(kind, minimal_supported_version),
+            // Talia: what the device lacks, never "Connection error"
+            // (decided 2026-11-30).
+            UnsupportedReason::Method(method) => {
+                t!("installer-device-method-unsupported", method = *method)
+            }
         },
     };
     // The catalogue breaks some of these lines for Liana's narrow column.

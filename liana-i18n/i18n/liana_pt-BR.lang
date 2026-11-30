@@ -1557,6 +1557,10 @@ device-unlock => "Please unlock the device" => "Desbloqueie o dispositivo"
 
 device-unrelated-wallet => "This signing device is not part of this vault." => NONE # "Este dispositivo de assinatura não está relacionado a esta carteira Talia Desktop."
 
+device-update-ledger-app
+=> "Update the Ledger's Bitcoin app to {$version} or later"
+=> NONE;;
+
 device-version-unsupported
 => "Device version not supported, upgrade to version > {$version}"
 => "Versão do dispositivo não suportada, atualize para uma versão > {$version}";;
@@ -1715,6 +1719,42 @@ export-encrypted-descriptor-include-paths-tooltip
 => "Including them makes recovery faster. Leaving them out is more private, but recovering from this file can take several minutes on some signing devices."
 => "Incluí-los torna a recuperação mais rápida. Deixá-los de fora é mais privado, mas recuperar a partir deste arquivo pode levar vários minutos em alguns dispositivos de assinatura.";;
 
+export-error-backup-network => "This backup is for another network." => NONE
+
+export-error-backup-not-imported
+=> "The backup could not be imported completely. Please try again."
+=> NONE;;
+
+export-error-backup-other-vault => "This backup is of another vault." => NONE
+
+export-error-backup-several
+=> "This backup holds several vaults. Only a backup of one vault can be imported."
+=> NONE;;
+
+export-error-backup-unreadable => "This backup file could not be read." => NONE
+
+export-error-encryption => "The backup could not be encrypted." => NONE
+
+export-error-file => "The file could not be read or saved." => NONE
+
+export-error-format => "Talia Desktop does not know the format of this file." => NONE
+
+export-error-key-network => "This key is for another network." => NONE
+
+export-error-key-unreadable => "The key in this file could not be read." => NONE
+
+export-error-not-this-vault
+=> "This transaction is not of this vault, or its coins are already spent."
+=> NONE;;
+
+export-error-other => "This did not finish. Please try again." => NONE
+
+export-error-other-transaction => "This file holds another transaction." => NONE
+
+export-error-psbt => "This file is not a transaction Talia Desktop can read." => NONE
+
+export-error-vault-unreadable => "The vault in this file could not be read." => NONE
+
 export-labels-conflict => "The labels differ. What do you want to do?" => NONE # "Conflito de rótulos, o que você quer fazer?"
 
 export-progress => "Progress: {$progress}%" => "Progresso: {$progress}%"
@@ -1830,6 +1870,26 @@ hw-descriptor-not-registered
 hw-display-address-unavailable
 => "Talia Desktop cannot request the device to display the address. \n Verify it with the QR code in the options below."
 => "A Talia Desktop não consegue pedir ao dispositivo para mostrar o endereço. \n Verifique-o com o código QR nas opções abaixo.";;
+
+hw-error-did-not-sign => "The signing device did not sign." => NONE
+
+hw-error-disconnected
+=> "The signing device was disconnected. Connect it and try again."
+=> NONE;;
+
+hw-error-not-available => "This signing device cannot do this." => NONE
+
+hw-error-other
+=> "The signing device could not finish. Check that it is connected and unlocked, then try again."
+=> NONE;;
+
+hw-error-refused => "You declined on the signing device." => NONE
+
+hw-error-update
+=> "The signing device needs an update. Update it and try again."
+=> NONE;;
+
+hw-error-wrong-network => "The signing device is set up for another network." => NONE
 
 hw-no-taproot-miniscript
 => "This device doesn't support Taproot. Switch to Segwit or use another device."
@@ -2072,6 +2132,10 @@ installer-enter-correct-password => "Please enter a valid password" => NONE # "D
 installer-enter-correct-path => "Please enter a valid path" => NONE # "Digite o caminho correto"
 
 installer-enter-correct-user => "Please enter a valid user" => NONE # "Digite o usuário correto"
+
+installer-error-files
+=> "Talia Desktop could not save the vault's files on this computer."
+=> NONE;;
 
 installer-existing-node-description
 => "Select this option if you already have a Bitcoin node running locally or remotely. Talia Desktop will connect to it."
@@ -2966,6 +3030,40 @@ node-electrum-skip-certificate-check
 node-offline-notice
 => "Connection to your node is lost. Coins and history may be out of date."
 => NONE;;
+
+node-reason-address
+=> "The node's address could not be found. Check the address."
+=> NONE;;
+
+node-reason-certificate
+=> "The node's security certificate could not be verified."
+=> NONE;;
+
+node-reason-closing
+=> "The last connection to the node is still closing. Try again in a moment."
+=> NONE;;
+
+node-reason-cookie
+=> "The node's sign-in file could not be read. Check that the node is running."
+=> NONE;;
+
+node-reason-login
+=> "The node refused the sign-in. Check its user and password."
+=> NONE;;
+
+node-reason-network => "The node is on another Bitcoin network." => NONE
+
+node-reason-offline
+=> "The node cannot be reached from this computer. Check the internet connection."
+=> NONE;;
+
+node-reason-other => "The node did not answer." => NONE
+
+node-reason-refused
+=> "The node refused the connection. Check that it is running."
+=> NONE;;
+
+node-reason-timeout => "The node did not answer in time." => NONE
 
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions."
@@ -4089,9 +4187,19 @@ update-notice-available => "Talia Desktop {$version} available" => NONE
 
 verify-which-key => "Check with which key?" => NONE
 
+warning-already-sent => "This transaction was already sent." => NONE
+
+warning-amount-too-small => "An amount is too small to send." => NONE
+
+warning-broadcast-failed
+=> "The transaction could not be sent to the network."
+=> NONE;;
+
 warning-coin-selection
 => "The coins for this transaction could not be selected"
 => NONE;;
+
+warning-coins-already-spent => "Some of these coins are already spent." => NONE
 
 warning-daemon-communication
 => "Talia Desktop lost the connection to the vault"
@@ -4107,7 +4215,19 @@ warning-descriptor-analysis
 => "The descriptor could not be read: '{$error}'."
 => NONE;;
 
-warning-fiat-price => "Fiat price error: {$error}" => NONE
+warning-fee-rate-at-least
+=> "Choose a fee rate of at least {$feerate} sat/vB."
+=> NONE;;
+
+warning-fee-rate-invalid
+=> "This fee rate cannot be used. Choose at least 1 sat/vB."
+=> NONE;;
+
+warning-fee-too-high => "The fee is unusually high. Lower it and try again." => NONE
+
+warning-fee-too-low
+=> "The fee is too low for the network. Raise it and try again."
+=> NONE;;
 
 warning-hardware-wallet-error
 => "Signing device error"
@@ -4121,16 +4241,38 @@ warning-internal-error => "Internal error" => NONE
 
 warning-invalid-fields => "Some fields are invalid" => NONE
 
+warning-layer-not-open => "No coins can use this later layer yet." => NONE
+
 warning-node-unreachable
 => "Talia Desktop cannot reach the node. Check that it is running and that its address is right."
 => NONE;;
 
+warning-not-enough-coins
+=> "Not enough coins to pay this amount and its fee."
+=> NONE;;
+
+warning-not-fully-signed => "This transaction is not fully signed yet." => NONE
+
 warning-not-implemented => "This is not available with this connection" => NONE
+
+warning-not-replaceable => "This transaction cannot be replaced." => NONE
+
+warning-prices-unavailable
+=> "Prices could not be loaded. Please try again later."
+=> NONE;;
+
+warning-rescan-running
+=> "A rescan is already running. Wait for it to finish."
+=> NONE;;
 
 warning-restore-backup => "Failed to restore backup: {$error}" => NONE
 
-warning-spend-creation => "The transaction could not be created: '{$error}'." => NONE
+warning-spend-failed => "The transaction could not be created." => NONE
 
 warning-unknown-error => "Unknown error" => NONE
+
+warning-wait-not-over
+=> "This transaction cannot be sent yet: its wait is not over."
+=> NONE;;
 
 warning-wallet-error => "Vault error" => NONE

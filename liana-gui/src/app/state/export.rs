@@ -172,6 +172,7 @@ impl ExportModal {
                     }
                 }
                 Progress::Error(e) => {
+                    tracing::warn!("Import or export: {e}");
                     self.error = Some(e.clone());
                 }
                 Progress::None => {}

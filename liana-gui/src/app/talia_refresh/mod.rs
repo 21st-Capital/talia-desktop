@@ -66,12 +66,13 @@ use crate::{
             self,
             client::{AccountError, Stored},
         },
-        talia_autosave, talia_cosign, view as app_view,
+        talia_autosave, talia_cosign,
+        view::{self as app_view, plain_daemon_error},
         wallet::Wallet,
     },
     daemon::{
         model::{Coin, CreateSpendResult, LabelItem},
-        Daemon,
+        Daemon, DaemonError,
     },
     hw::{HardwareWallet, HardwareWallets},
     t,
@@ -837,7 +838,7 @@ impl RefreshPanel {
         }
         if self.signed_fps.contains(&fingerprint) {
             if let Some(step) = self.sign.as_mut() {
-                step.error = Some(Error::Unexpected(t!("refresh-key-already-signed")));
+                step.error = Some(Error::Message(t!("refresh-key-already-signed")));
             }
             return Task::none();
         }
@@ -1463,7 +1464,7 @@ impl RefreshPanel {
                             Ok(device) => self.sign_next(daemon, fingerprint, device),
                             Err(()) => {
                                 if let Some(step) = self.sign.as_mut() {
-                                    step.error = Some(Error::Unexpected(t!("refresh-device-gone")));
+                                    step.error = Some(Error::Message(t!("refresh-device-gone")));
                                 }
                                 Task::none()
                             }
@@ -1484,7 +1485,7 @@ impl RefreshPanel {
                     // The copies stay with the pass: pressing the key again
                     // checks them again, with nothing to sign.
                     step.checking = false;
-                    step.error = Some(Error::Unexpected(e));
+                    step.error = Some(Error::Message(e));
                 }
             }
             Event::OurKeys => {}
@@ -1722,7 +1723,7 @@ async fn drafts(
     let txs = daemon
         .list_spend_transactions(Some(&txids))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(plain_daemon_error)?;
     Ok(txs
         .into_iter()
         .map(|tx| (tx.psbt.unsigned_tx.compute_txid(), tx.psbt))
@@ -1744,7 +1745,7 @@ async fn absorb(
         daemon
             .update_spend_tx(psbt)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(plain_daemon_error)?;
     }
     let read = drafts(daemon, txids.clone()).await?;
     if txids.iter().any(|txid| !read.contains_key(txid)) {
@@ -1753,16 +1754,19 @@ async fn absorb(
     Ok(read)
 }
 
-/// The same wording as on the iPhone for a refused fee.
-fn plain_send_error(raw: String) -> String {
-    let lower = raw.to_lowercase();
+/// The same wording as on the iPhone for a refused fee. Talia: any other
+/// refusal in plain words too, the engine's own in the log (decided
+/// 2026-11-30): it showed word for word.
+fn plain_send_error(error: DaemonError) -> String {
+    let lower = error.to_string().to_lowercase();
     if lower.contains("min relay fee not met")
         || lower.contains("mempool min fee not met")
         || (lower.contains("fee") && lower.contains("too low"))
     {
+        tracing::warn!("{error}");
         return t!("refresh-fee-too-low");
     }
-    raw
+    plain_daemon_error(error)
 }
 
 /// Broadcast one leg after its pause. `cosigned` is `Some` for a leg of the
@@ -1783,7 +1787,7 @@ async fn send_one(
         daemon
             .update_spend_tx(&signed)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(plain_daemon_error)?;
     }
     let read = drafts(daemon.clone(), vec![txid]).await?;
     let complete = read
@@ -1795,7 +1799,7 @@ async fn send_one(
     daemon
         .broadcast_spend_tx(&txid)
         .await
-        .map_err(|e| plain_send_error(e.to_string()))
+        .map_err(plain_send_error)
 }
 
 /// Withdraw the requests at 21st Capital, one by one. A request leaves this
