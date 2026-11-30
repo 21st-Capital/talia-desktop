@@ -72,6 +72,14 @@ pub fn error(theme: &Theme) -> Style {
     }
 }
 
+/// Talia: a field's placeholder, for a field that is drawn and not typed in
+/// (decided 2026-11-30).
+pub fn field_placeholder(theme: &Theme) -> Style {
+    Style {
+        color: Some(theme.colors.text_inputs.primary.active.placeholder),
+    }
+}
+
 pub fn accent(theme: &Theme) -> Style {
     Style {
         color: Some(theme.colors.text.accent),

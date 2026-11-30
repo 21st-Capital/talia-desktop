@@ -72,7 +72,8 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     is_max_selected: bool,
     dust_warning: Option<DustWarning>,
     max_estimated_amount: Option<Amount>,
-    on_address_edit: impl Fn(String) -> M + 'static,
+    on_paste: M,
+    on_replace: M,
     on_label_edit: impl Fn(String) -> M + 'static,
     on_amount_edit: impl Fn(String) -> M + 'static + Clone,
     on_max: Option<M>,
@@ -85,22 +86,22 @@ pub fn recipient_card<'a, M: Clone + 'static>(
         Amount::from_str_in(&amount.value, Denomination::Bitcoin).ok()
     };
 
-    let address_form = form::Form::new(t!("common-address"), address, on_address_edit)
-        .label(t!("common-address"))
-        .warning(t!("spend-invalid-address"))
-        .size(P1_SIZE)
-        .padding(10);
-    // Talia: the camera reads the address (decided 2026-11-30).
-    let address_form: Element<'a, M> = match on_scan {
-        Some(on_scan) => address_form
-            .trailing(crate::component::button::icon_btn(
-                // Full-strength and a size up, so it reads at a glance.
-                icon::scan_icon().size(22).style(theme::text::primary),
-                Some(on_scan),
-            ))
-            .into(),
-        None => address_form.into(),
-    };
+    // Talia: the iPhone app's address field. The address is pasted or
+    // scanned, never typed (decided 2026-11-30).
+    let address_form: Element<'a, M> = form::AddressField::new(
+        if on_scan.is_some() {
+            t!("talia-address-placeholder")
+        } else {
+            t!("talia-address-placeholder-paste")
+        },
+        address,
+        (t!("talia-address-paste"), on_paste),
+        (t!("talia-address-replace"), on_replace),
+    )
+    .label(t!("common-address"))
+    .warning(t!("spend-invalid-address"))
+    .scan(on_scan.map(|on_scan| (t!("talia-address-scan"), on_scan)))
+    .into();
 
     let description_form: Element<'a, M> =
         form::Form::new(t!("spend-payment-description"), label, on_label_edit)

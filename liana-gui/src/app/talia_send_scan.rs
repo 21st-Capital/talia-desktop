@@ -11,7 +11,7 @@
 use std::str::FromStr;
 
 use iced::{
-    widget::{column, image, Space},
+    widget::{column, image, row, Space},
     Alignment, Length, Subscription, Task,
 };
 use liana::miniscript::bitcoin::{address::NetworkUnchecked, Address, Amount, Denomination};
@@ -142,15 +142,13 @@ impl SendScan {
             Phase::NoCamera => caption(t!("talia-scan-no-camera")),
             Phase::Denied => column![
                 caption(t!("talia-scan-denied")),
-                button::secondary(None, t!("talia-scan-open-settings"))
-                    .on_press(view::Message::TaliaSendScan(Action::OpenSettings)),
+                action(t!("talia-scan-open-settings"), Action::OpenSettings),
             ]
             .spacing(15)
             .into(),
             Phase::Failed(e) => column![
                 new::caption(e.clone()).style(theme::text::error),
-                button::secondary(None, t!("talia-scan-again"))
-                    .on_press(view::Message::TaliaSendScan(Action::Again)),
+                action(t!("talia-scan-again"), Action::Again),
             ]
             .spacing(15)
             .into(),
@@ -194,6 +192,21 @@ fn ask() -> Task<Message> {
     Task::perform(talia_camera::authorize(), |access| {
         Message::TaliaSendScan(Event::Access(access))
     })
+}
+
+/// The window's one action: the white button, at the right end as a
+/// dialog's action is (decided 2026-11-30).
+fn action<'a>(label: String, action: Action) -> Element<'a, view::Message> {
+    row![
+        Space::new().width(Length::Fill),
+        button::btn_primary(
+            None,
+            label,
+            button::BtnWidth::Auto,
+            Some(view::Message::TaliaSendScan(action)),
+        ),
+    ]
+    .into()
 }
 
 fn caption<'a>(text: String) -> Element<'a, view::Message> {
@@ -247,6 +260,46 @@ pub fn read_payment(code: &str) -> Option<Payment> {
         }
     }
     Some(payment)
+}
+
+/// The most a pasted text may hold: far more than any address or payment
+/// request, far less than a clipboard can.
+const PASTE_MAX: usize = 2_000;
+
+/// What Paste puts in the recipient: the payment the clipboard holds, as a
+/// scanned code would give it. Text that is no payment still lands as the
+/// address (its first line), so the field shows its usual warning and the
+/// client sees what was pasted. None for an empty clipboard.
+pub fn read_pasted(text: &str) -> Option<Payment> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if text.len() <= PASTE_MAX {
+        if let Some(payment) = read_payment(text) {
+            return Some(payment);
+        }
+    }
+    let line = text.lines().next().unwrap_or("").trim();
+    Some(Payment {
+        address: line.chars().take(PASTE_MAX).collect(),
+        amount_btc: None,
+        label: None,
+    })
+}
+
+/// The recipient's fields a payment fills, in order: the address, then the
+/// amount when the recipient takes one (a recipient that is sent everything
+/// does not), then the label.
+pub fn edits(payment: Payment, takes_amount: bool) -> Vec<(&'static str, String)> {
+    let mut edits = vec![("address", payment.address)];
+    if let (Some(amount), true) = (payment.amount_btc, takes_amount) {
+        edits.push(("amount", amount));
+    }
+    if let Some(label) = payment.label {
+        edits.push(("label", label));
+    }
+    edits
 }
 
 /// "%20"-style escapes undone, and "+" read as a space; bytes that do not
@@ -312,6 +365,62 @@ mod tests {
         assert_eq!(
             read_payment(&format!("bitcoin:{ADDR}?req-somethingnew=1")),
             None
+        );
+    }
+
+    #[test]
+    fn a_pasted_address_or_payment_request_is_read() {
+        assert_eq!(read_pasted(&format!("  {ADDR}\n")).unwrap().address, ADDR);
+        let p = read_pasted(&format!("bitcoin:{ADDR}?amount=0.0015&label=Rent%20Nov")).unwrap();
+        assert_eq!(p.address, ADDR);
+        assert_eq!(p.amount_btc.as_deref(), Some("0.0015"));
+        assert_eq!(p.label.as_deref(), Some("Rent Nov"));
+    }
+
+    #[test]
+    fn pasted_text_that_is_no_address_still_lands_as_the_address() {
+        let p = read_pasted("hello there\nsecond line").unwrap();
+        assert_eq!(p.address, "hello there");
+        assert_eq!((p.amount_btc, p.label), (None, None));
+        // A request this app must refuse is shown as pasted, never half read.
+        let refused = format!("bitcoin:{ADDR}?req-somethingnew=1");
+        assert_eq!(read_pasted(&refused).unwrap().address, refused);
+    }
+
+    #[test]
+    fn an_empty_clipboard_pastes_nothing() {
+        assert_eq!(read_pasted(""), None);
+        assert_eq!(read_pasted(" \n\t "), None);
+    }
+
+    #[test]
+    fn a_huge_clipboard_is_cut() {
+        let p = read_pasted(&"x".repeat(1_000_000)).unwrap();
+        assert_eq!(p.address.len(), PASTE_MAX);
+    }
+
+    #[test]
+    fn a_payment_fills_address_then_amount_then_label() {
+        let payment = || Payment {
+            address: ADDR.into(),
+            amount_btc: Some("0.0015".into()),
+            label: Some("Rent Nov".into()),
+        };
+        assert_eq!(
+            edits(payment(), true),
+            vec![
+                ("address", ADDR.to_string()),
+                ("amount", "0.0015".to_string()),
+                ("label", "Rent Nov".to_string())
+            ]
+        );
+        // A recipient that is sent everything keeps its amount.
+        assert_eq!(
+            edits(payment(), false),
+            vec![
+                ("address", ADDR.to_string()),
+                ("label", "Rent Nov".to_string())
+            ]
         );
     }
 

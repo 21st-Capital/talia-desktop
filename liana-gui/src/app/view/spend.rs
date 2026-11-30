@@ -384,7 +384,10 @@ pub fn recipient_view<'a>(
         is_max_selected,
         dust_warning,
         max_estimated_amount,
-        move |msg| CreateSpendMessage::RecipientEdited(index, "address", msg.trim().to_string()),
+        // Talia: the address is pasted or scanned, never typed (decided
+        // 2026-11-30).
+        CreateSpendMessage::PasteAddress(index),
+        CreateSpendMessage::RecipientEdited(index, "address", String::new()),
         move |msg| CreateSpendMessage::RecipientEdited(index, "label", msg),
         move |msg| CreateSpendMessage::RecipientEdited(index, "amount", msg),
         on_max,
