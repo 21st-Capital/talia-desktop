@@ -35,8 +35,11 @@ use liana_i18n::t;
 // label, as the iPhone's tab bar sets them) or a row (the icon beside its
 // label); without a label it is the collapsed rail's icon.
 const MENU_BTN_PADDING: [u16; 2] = [8 /* Top/Bottom */, 12 /* Left/Right */];
-const MENU_TEXT_SIZE: u32 = scale::BODY;
-const MENU_ICON_SIZE: u32 = 20;
+/// Talia: the menu's words one step up the scale from the pages' body,
+/// and its icons with them (decided 2026-11-30): at BODY they read small
+/// beside the pages.
+const MENU_TEXT_SIZE: u32 = scale::HEADING;
+const MENU_ICON_SIZE: u32 = 22;
 const MENU_ICON_GAP: u32 = 10;
 /// A tile's label is the small step: the icon over it carries the entry.
 const MENU_TILE_TEXT_SIZE: u32 = scale::SMALL;
@@ -45,11 +48,11 @@ const MENU_TILE_GAP: u32 = 6;
 /// The room a tile keeps at each side of its label.
 pub const MENU_TILE_PADDING: f32 = 6.0;
 /// The height of a menu row: its line and its padding.
-pub const MENU_ROW_HEIGHT: f32 = 40.0;
+pub const MENU_ROW_HEIGHT: f32 = 44.0;
 /// What a menu row needs beside its label: its padding at both ends, the
 /// icon and the gap after it.
 pub const MENU_ROW_CHROME: f32 =
-    2.0 * MENU_BTN_PADDING[1] as f32 + icon::FONT_ICON_WIDTH + MENU_ICON_GAP as f32;
+    2.0 * MENU_BTN_PADDING[1] as f32 + MENU_ICON_SIZE as f32 + MENU_ICON_GAP as f32;
 
 /// How one entry of the menu is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -52,9 +52,10 @@ const LOGO_BLOCK_HEIGHT: f32 = 76.0;
 /// the app's name and not as a headline.
 ///
 /// Talia: clearly larger than the menu's rows (decided 2026-11-30): it was
-/// 26 and read as one of them. 31 is the most the menu's width holds with
-/// the wordmark starting where the rows' icons start.
-const LOGO_HEIGHT: f32 = 31.0;
+/// 26 and read as one of them; 31, then one size up with the rows' own
+/// words: 34, the most the menu's width holds with the wordmark starting
+/// where the rows' icons start.
+const LOGO_HEIGHT: f32 = 34.0;
 /// The wordmark's drawing is 240.8 by 50.
 const LOGO_WIDTH: f32 = LOGO_HEIGHT * 240.8 / 50.0;
 /// The wordmark over the narrower menu of tiles.

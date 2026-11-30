@@ -97,7 +97,7 @@ pub const MENU_PADDING: f32 = 8.0;
 /// every label to it.
 pub const MENU_WIDTH_TILES: f32 = 112.0;
 /// The menu of rows: the same label beside its icon.
-pub const MENU_WIDTH_ROWS: f32 = 178.0;
+pub const MENU_WIDTH_ROWS: f32 = 192.0;
 /// The rail.
 pub const MENU_WIDTH_SMALL: f32 = 60.0;
 
@@ -162,7 +162,7 @@ pub enum SettingsOption {
 const RAIL_TILE_MAX_HEIGHT: f32 = ROW_SLOT_MAX_HEIGHT;
 /// The most room a row of the menu takes: its share in a small window.
 /// Talia: the rows sit close (decided 2026-11-30): 56 spread them apart.
-const ROW_SLOT_MAX_HEIGHT: f32 = 38.0;
+const ROW_SLOT_MAX_HEIGHT: f32 = 42.0;
 
 /// Talia: a row's slot in a menu of `room` points of height (decided
 /// 2026-11-30): its share of the room while that is no more than a small
