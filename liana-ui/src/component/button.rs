@@ -285,6 +285,19 @@ pub fn breadcrumb<'a, T: 'a>(t: impl Display) -> Button<'a, T> {
         .padding(0)
 }
 
+/// Talia: the arrow between two parts of a breadcrumb. It takes the title's
+/// own line, so a breadcrumb is as tall as a page's plain title and every
+/// page's content starts at the same height (decided 2026-11-30).
+pub fn breadcrumb_chevron() -> iced::widget::Text<'static, theme::Theme> {
+    icon::chevron_right()
+        .size(BREADCRUMB_CHEVRON_SIZE)
+        .line_height(iced::widget::text::LineHeight::Absolute(
+            (crate::component::text::scale::TITLE as f32 * 1.3).into(),
+        ))
+}
+
+const BREADCRUMB_CHEVRON_SIZE: u32 = 30;
+
 pub fn list_entry<'a, M: 'a + Clone, T: Into<Element<'a, M>>>(
     content: T,
     accent: Option<ListEntryAccent>,
@@ -1098,11 +1111,13 @@ pub fn btn_backup_encrypt_descriptor<'a, T: Clone + 'a>(msg: T) -> Button<'a, T>
     )
 }
 
+/// Talia: the form's forward step, so it is the white button at Save's
+/// width, and keeps that width while it works (decided 2026-11-30).
 pub fn btn_update<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     if let Some(msg) = msg {
-        btn_tertiary(None, t!("btn-update"), BtnWidth::L, Some(msg))
+        btn_primary(None, t!("btn-update"), BtnWidth::M, Some(msg))
     } else {
-        btn_tertiary(None, t!("btn-updating"), BtnWidth::M, None)
+        btn_primary(None, t!("btn-updating"), BtnWidth::M, None)
     }
 }
 

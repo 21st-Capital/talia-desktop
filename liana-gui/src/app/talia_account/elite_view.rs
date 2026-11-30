@@ -165,7 +165,8 @@ fn framed<'a>(
         super::view::crumbs(&[PageKind::Elite, kind])
     };
     // Fills the page column, as Settings does (decided 2026-11-30).
-    let content = column![head, Container::new(body).width(Length::Fill)].spacing(VSpacing::L);
+    let content = column![head, Container::new(body).width(Length::Fill)]
+        .spacing(liana_ui::spacing::PAGE_TITLE_GAP);
     dashboard(&Menu::Services, cache, None, content)
 }
 
@@ -254,7 +255,7 @@ pub fn elite_page<'a>(cache: &'a Cache, account: &'a Account) -> Element<'a, Mes
     let content = framed(
         cache,
         PageKind::Elite,
-        column![limits, owners, meeting].spacing(VSpacing::M),
+        column![limits, owners, meeting].spacing(liana_ui::spacing::PAGE_CARD_GAP),
     );
     with_booking(account, content)
 }
@@ -392,22 +393,25 @@ fn limit_card<'a>(
             let [monthly, yearly] = limit_lines(&vault.limits);
             let pending = vault.pending.as_ref().map(|p| {
                 let [m, y] = limit_lines(&p.limits);
-                card::simple(
-                    column![
-                        new::caption(t!("account-limits-from", when = when(p.effective_at)))
-                            .style(theme::text::warning),
-                        m,
-                        y,
-                        button::btn_beside_forward(
-                            t!("account-limits-cancel-change"),
-                            (!state.busy).then(|| limits_msg(LimitsAction::CancelPending(
-                                vault.account,
-                                vault.network.clone()
-                            ))),
-                        ),
-                    ]
-                    .spacing(VSpacing::XS),
-                )
+                // Talia: the waiting raise is set off by a hairline above
+                // and below, not by a card inside the card (decided
+                // 2026-11-30).
+                column![
+                    liana_ui::component::separation().width(Length::Fill),
+                    new::caption(t!("account-limits-from", when = when(p.effective_at)))
+                        .style(theme::text::warning),
+                    m,
+                    y,
+                    button::btn_beside_forward(
+                        t!("account-limits-cancel-change"),
+                        (!state.busy).then(|| limits_msg(LimitsAction::CancelPending(
+                            vault.account,
+                            vault.network.clone()
+                        ))),
+                    ),
+                    liana_ui::component::separation().width(Length::Fill),
+                ]
+                .spacing(VSpacing::S)
                 .width(Length::Fill)
             });
             let change = button::btn_beside_forward(
@@ -448,9 +452,10 @@ pub fn limits_page<'a>(
         Load::Ready(page) => page
             .vaults
             .iter()
-            .fold(Column::new().spacing(VSpacing::M), |col, v| {
-                col.push(limit_card(v, state, account))
-            })
+            .fold(
+                Column::new().spacing(liana_ui::spacing::PAGE_CARD_GAP),
+                |col, v| col.push(limit_card(v, state, account)),
+            )
             .into(),
     };
     let content = framed(

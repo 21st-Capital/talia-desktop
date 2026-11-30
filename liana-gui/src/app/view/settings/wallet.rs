@@ -108,7 +108,8 @@ pub fn wallet_settings<'a>(
         let fg = *fg;
         // Talia: a fingerprint is mono and can be copied, with the copy
         // button the Descriptor card uses (decided 2026-11-30).
-        let fingerprint = new::mono(fg.to_string()).width(FINGERPRINT_WIDTH);
+        let fingerprint =
+            new::mono(liana_ui::component::keys::fingerprint(fg)).width(FINGERPRINT_WIDTH);
         let copy = btn_copy(Some(Message::Clipboard(fg.to_string())));
         let alias = form::Form::new(&t!("settings-alias"), name, move |msg| {
             Message::Settings(SettingsMessage::FingerprintAliasEdited(fg, msg))
@@ -168,7 +169,14 @@ pub fn wallet_settings<'a>(
     )
     .width(Length::Fill);
 
-    let content = column![header, descriptor_card, policy_card, alias_card].spacing(VSpacing::L);
+    let content = liana_ui::component::panels::setting::page(
+        header,
+        vec![
+            descriptor_card.into(),
+            policy_card.into(),
+            alias_card.into(),
+        ],
+    );
 
     dashboard(&Menu::Settings, cache, warning, content)
 }

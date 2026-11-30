@@ -25,6 +25,8 @@ const NAV_LEFT_SLOT_WIDTH: u32 = 200;
 const MAX_SCROLL_HEIGHT: u32 = 500;
 const HEADER_HEIGHT: u32 = 88;
 const CONTENT_TOP_SPACING: u32 = 72;
+/// The room under a step's last line, the app pages' own.
+const CONTENT_BOTTOM_SPACING: u32 = 40;
 const SCREEN_INTRO_SUB_WIDTH: u32 = 620;
 
 pub enum LayoutContent<'a, M> {
@@ -421,6 +423,9 @@ pub fn layout_inner<'a, M: 'static + Clone + 'a>(
             let content_body = Container::new(column![
                 Space::with_height(CONTENT_TOP_SPACING as f32),
                 Container::new(inner).center_x(Length::Fill),
+                // Talia: a step ends with room under its last button or
+                // card, as an app page does (decided 2026-11-30).
+                Space::with_height(CONTENT_BOTTOM_SPACING as f32),
             ])
             .width(Length::Fill);
 

@@ -57,3 +57,10 @@ impl From<HSpacing> for iced::Length {
         iced::Length::Fixed(spacing.pixels() as f32)
     }
 }
+
+/// Talia: the room between a page's title (or its breadcrumb) and what the
+/// page holds, the same on every page (decided 2026-11-30).
+pub const PAGE_TITLE_GAP: VSpacing = VSpacing::XL;
+/// Talia: the room between two cards, or two rows that open a page, stacked
+/// on a page (decided 2026-11-30).
+pub const PAGE_CARD_GAP: VSpacing = VSpacing::L;

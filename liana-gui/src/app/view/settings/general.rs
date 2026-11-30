@@ -9,7 +9,7 @@ use liana_ui::{
     component::{
         card,
         checkbox::{toggler_button, TogglerSize},
-        panels::setting::{setting_row, SectionKind},
+        panels::setting::{page, setting_row, SectionKind},
         pick_list,
         text::new,
         tooltip::help_text,
@@ -48,7 +48,7 @@ pub fn general_section<'a>(
     let fiat_price = fiat_price(new_price_setting, currencies_list);
     let update_notice = update_notice();
 
-    let content = column![header, language, fiat_price, update_notice].spacing(VSpacing::L);
+    let content = page(header, vec![language, fiat_price, update_notice]);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }
