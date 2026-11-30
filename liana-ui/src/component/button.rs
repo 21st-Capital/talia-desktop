@@ -703,6 +703,12 @@ pub fn btn_retry<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_primary(None, t!("btn-retry"), BtnWidth::M, msg)
 }
 
+/// Talia: "Try again" on a page whose white button is another step (a draft
+/// that could not save itself): neutral (decided 2026-11-30).
+pub fn btn_try_again<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    btn_secondary(None, t!("btn-try-again"), BtnWidth::L, msg)
+}
+
 pub fn btn_try_other_paths<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_primary(None, t!("btn-try-other-paths"), BtnWidth::Auto, msg)
 }

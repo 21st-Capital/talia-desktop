@@ -64,6 +64,8 @@ pub fn spend_view<'a>(
     // Send (decided 2026-11-29).
     from_send_on_layer: bool,
     talia_rescue: bool,
+    // Talia: where the payment's draft stands (app/talia_autosave).
+    autosave: Option<crate::app::talia_autosave::Status>,
 ) -> Element<'a, Message> {
     let is_recovery = !from_send_on_layer
         && tx
@@ -93,6 +95,7 @@ pub fn spend_view<'a>(
         talia_cosign,
         talia_layers,
         talia_rescue,
+        autosave,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
 
@@ -444,10 +447,6 @@ pub fn create_spend_tx<'a>(
         t!("spend-sign-transaction"),
         next_enabled.then_some(Message::CreateSpend(CreateSpendMessage::Generate)),
     );
-    let save_draft = button::btn_beside_forward(
-        t!("spend-save-as-draft"),
-        next_enabled.then_some(Message::CreateSpend(CreateSpendMessage::GenerateAndSave)),
-    );
     let previous = (!is_first_step).then_some(button::btn_previous(Some(Message::Previous)));
     let clear = button::btn_clear(Some(Message::CreateSpend(CreateSpendMessage::Clear)));
     let quiet_row = row![previous, Space::fill_width(), clear].align_y(Alignment::Center);
@@ -471,7 +470,6 @@ pub fn create_spend_tx<'a>(
         Space::with_height(VSpacing::S.pixels() as f32),
         next_reason,
         forward,
-        save_draft,
         quiet_row,
     ]
     .spacing(VSpacing::SM);

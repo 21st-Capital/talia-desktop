@@ -13,10 +13,12 @@ use liana::{
 use liana_ui::{
     component::{
         amount::{btc_exact, btc_plain, sats_plain},
-        button::{self, btn_bump_fee, btn_cancel_transaction, btn_delete, btn_previous, btn_save},
+        button::{
+            self, btn_bump_fee, btn_cancel_transaction, btn_delete, btn_previous, btn_try_again,
+        },
         dialog, facts, form, keys, ledger, notice,
         panels::{psbts, transactions, READING_WIDTH},
-        status::{Status, Tone},
+        status::{status_text, Status, Tone},
         text::{format_datetime, new},
     },
     spacing::{HSpacing, VSpacing},
@@ -29,7 +31,7 @@ use crate::{
         cache::Cache,
         error::Error,
         menu::Menu,
-        talia_cosign,
+        talia_autosave, talia_cosign,
         view::{
             self, label,
             message::{CreateRbfMessage, LabelMessage, Message, SpendTxMessage},
@@ -163,6 +165,9 @@ pub enum TxDetail<'a> {
         /// Talia: whether to offer "Ask 21st Capital to rescue"
         /// (app/talia_rescue).
         talia_rescue: bool,
+        /// Talia: where a new payment's draft stands (app/talia_autosave);
+        /// None for a draft opened from Drafts.
+        autosave: Option<talia_autosave::Status>,
     },
 }
 
@@ -450,17 +455,23 @@ pub fn tx_view<'a>(
             saved,
             currently_signing,
             previous,
+            autosave,
             ..
         } => {
             let msg = |msg| (!currently_signing).then_some(msg);
             Some(
-                if saved {
-                    row![btn_delete(msg(Message::Spend(SpendTxMessage::Delete)))]
+                if previous {
+                    // Talia: a new payment saves itself (decided
+                    // 2026-11-30): where Save was, a quiet line says where
+                    // its draft stands. Back to Send waits for the save.
+                    let saving = autosave == Some(talia_autosave::Status::Saving);
+                    let previous = btn_previous(msg(Message::Previous).filter(|_| !saving));
+                    let line = autosave_line(autosave, msg(Message::Spend(SpendTxMessage::Save)));
+                    row![previous, Space::fill_width(), line]
                 } else {
-                    let previous = previous.then(|| btn_previous(msg(Message::Previous)));
-                    let save = btn_save(msg(Message::Spend(SpendTxMessage::Save)), false);
-                    row![previous, Space::fill_width(), save]
+                    row![saved.then(|| btn_delete(msg(Message::Spend(SpendTxMessage::Delete))))]
                 }
+                .align_y(Alignment::Center)
                 .width(Length::Fill),
             )
         }
@@ -486,6 +497,29 @@ pub fn tx_view<'a>(
             .into(),
     };
     Container::new(content).center_x(Length::Fill).into()
+}
+
+/// Talia: where a new payment's draft stands, in its screen's footer
+/// (app/talia_autosave): quiet while it saves and once it is saved, the
+/// error tone and "Try again" when the save failed.
+fn autosave_line<'a>(
+    status: Option<talia_autosave::Status>,
+    try_again: Option<Message>,
+) -> Option<Element<'a, Message>> {
+    let line = match status? {
+        talia_autosave::Status::Saving => {
+            status_text(t!("psbt-autosave-saving"), Tone::Quiet).into()
+        }
+        talia_autosave::Status::Saved => status_text(t!("psbt-autosave-saved"), Tone::Quiet).into(),
+        talia_autosave::Status::Failed => row![
+            status_text(t!("psbt-autosave-failed"), Tone::Negative),
+            btn_try_again(try_again),
+        ]
+        .spacing(HSpacing::M)
+        .align_y(Alignment::Center)
+        .into(),
+    };
+    Some(line)
 }
 
 /// Where a draft stands, as the lines under its amount: its signatures while

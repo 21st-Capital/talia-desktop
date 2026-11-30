@@ -24,6 +24,7 @@ use crate::{
             fiat_converter_for_wallet,
             label::{label_item_from_str, LabelsEdited},
         },
+        talia_autosave::{self, AutoSave},
         talia_cosign::{self, CosignModal},
         talia_layers,
         talia_rescue::{self, RescueModal},
@@ -63,7 +64,6 @@ pub trait Modal {
 
 #[allow(clippy::large_enum_variant)]
 pub enum PsbtModal {
-    Save(SaveModal),
     Sign(SignModal),
     Broadcast(BroadcastModal),
     Delete(DeleteModal),
@@ -75,7 +75,6 @@ pub enum PsbtModal {
 impl<'a> AsRef<dyn Modal + 'a> for PsbtModal {
     fn as_ref(&self) -> &(dyn Modal + 'a) {
         match &self {
-            Self::Save(a) => a,
             Self::Sign(a) => a,
             Self::Broadcast(a) => a,
             Self::Delete(a) => a,
@@ -89,7 +88,6 @@ impl<'a> AsRef<dyn Modal + 'a> for PsbtModal {
 impl<'a> AsMut<dyn Modal + 'a> for PsbtModal {
     fn as_mut(&mut self) -> &mut (dyn Modal + 'a) {
         match self {
-            Self::Save(a) => a,
             Self::Sign(a) => a,
             Self::Broadcast(a) => a,
             Self::Delete(a) => a,
@@ -141,6 +139,8 @@ pub struct PsbtState {
     pub layer_error: Option<String>,
     /// Talia: this payment from Send was built again for a later layer.
     pub rebuilt_for_layer: bool,
+    /// Talia: a new payment's draft saves itself (app/talia_autosave).
+    pub autosave: AutoSave,
 }
 
 impl PsbtState {
@@ -156,6 +156,59 @@ impl PsbtState {
             layer_busy: None,
             layer_error: None,
             rebuilt_for_layer: false,
+            autosave: AutoSave::default(),
+        }
+    }
+
+    /// Talia: save this new payment's draft by itself, with its notes, as
+    /// Liana's Save did (app/talia_autosave, decided 2026-11-30). Also "Try
+    /// again" after a save that failed.
+    pub fn autosave(&mut self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
+        self.autosave.status = Some(talia_autosave::Status::Saving);
+        talia_autosave::save_task(
+            daemon,
+            self.tx.psbt.clone(),
+            labels_to_save(&self.tx),
+            self.autosave.replaces,
+        )
+    }
+
+    /// Talia: the draft the next build of the same attempt replaces
+    /// (app/talia_autosave): this one once saved, while nothing holds it;
+    /// while it is not saved, the one this attempt saved before it.
+    pub fn draft_to_replace(&self) -> Option<Txid> {
+        if self.saved {
+            talia_autosave::replaceable(&self.tx, self.autosave.asked_us)
+        } else {
+            self.autosave.replaces
+        }
+    }
+
+    /// Talia: a rescue not saved yet is saved first, so the signed file can
+    /// be opened into it later; one already saved, as a new payment saves
+    /// itself, is not saved twice (decided 2026-11-30).
+    pub fn rescue_save_first(
+        &self,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+    ) -> Option<talia_rescue::SaveFirst> {
+        (!self.saved).then(|| talia_rescue::SaveFirst {
+            daemon,
+            psbt: self.tx.psbt.clone(),
+            labels: labels_to_save(&self.tx),
+        })
+    }
+
+    /// Talia: the draft was just saved another way (app/talia_autosave): it
+    /// reads as saved, and the draft this attempt saved before goes.
+    fn saved_now(&mut self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
+        if self.autosave.status.is_some() {
+            self.autosave.status = Some(talia_autosave::Status::Saved);
+        }
+        match self.autosave.replaces.take() {
+            Some(old) if old != self.tx.psbt.unsigned_tx.compute_txid() => {
+                talia_autosave::replace_task(daemon, old)
+            }
+            _ => Task::none(),
         }
     }
 
@@ -235,7 +288,15 @@ impl PsbtState {
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
-        let task = self.update_inner(daemon, cache, message);
+        let was_saved = self.saved;
+        let task = self.update_inner(daemon.clone(), cache, message);
+        // Talia: saved another way (signed, or a rescue saved on its way): the
+        // draft this attempt saved before is replaced now (app/talia_autosave).
+        let task = if !was_saved && self.saved {
+            Task::batch([task, self.saved_now(daemon)])
+        } else {
+            task
+        };
         // Talia: the signing window's last row offers what the screen offers.
         let requests = Requests {
             cosign: self.talia_cosign_offered(),
@@ -251,6 +312,10 @@ impl PsbtState {
     /// or only the signing window with no device at work (its last row is
     /// where the request is asked for; decided 2026-11-30).
     fn free_for_request(&self) -> bool {
+        // Not while the draft saves itself: the request would save it twice.
+        if self.autosave.saving() {
+            return false;
+        }
         match &self.modal {
             None => true,
             Some(PsbtModal::Sign(modal)) => !modal.is_signing(),
@@ -353,36 +418,48 @@ impl PsbtState {
                     Message::BroadcastModal,
                 );
             }
+            // Talia: "Try again" after a save that failed (app/talia_autosave).
             Message::View(view::Message::Spend(view::SpendTxMessage::Save)) => {
-                self.modal = Some(PsbtModal::Save(SaveModal::default()));
+                if !self.saved && !self.autosave.saving() {
+                    return self.autosave(daemon);
+                }
+            }
+            Message::TaliaAutoSave(talia_autosave::Event::Saved { txid, result }) => {
+                // Only the answer for the draft on screen, while it waits for one.
+                if self.autosave.saving() && txid == self.tx.psbt.unsigned_tx.compute_txid() {
+                    match result {
+                        Ok(()) => {
+                            self.saved = true;
+                            self.autosave.status = Some(talia_autosave::Status::Saved);
+                            // The save replaced it already.
+                            self.autosave.replaces = None;
+                        }
+                        Err(e) => {
+                            tracing::warn!("Talia: the draft {txid} could not be saved: {e}");
+                            self.autosave.status = Some(talia_autosave::Status::Failed);
+                        }
+                    }
+                }
             }
             Message::View(view::Message::TaliaCosign(talia_cosign::Action::Ask)) => {
                 if self.free_for_request() && self.talia_cosign_offered() {
+                    // Never replaced from now on (app/talia_autosave).
+                    self.autosave.asked_us = true;
                     self.modal = Some(PsbtModal::TaliaCosign(CosignModal::Sending));
                     return talia_cosign::send_task(&self.tx.psbt);
                 }
             }
             Message::View(view::Message::TaliaRescue(talia_rescue::Action::Ask)) => {
                 if self.free_for_request() && self.talia_rescue_offered() {
+                    // Never replaced from now on (app/talia_autosave).
+                    self.autosave.asked_us = true;
                     self.modal = Some(PsbtModal::TaliaRescue(RescueModal::Sending));
                     let label = self
                         .wallet
                         .alias
                         .clone()
                         .unwrap_or_else(|| self.wallet.name.clone());
-                    // Not saved yet: saved first, so the signed file can be
-                    // opened into it later (decided 2026-11-30).
-                    let save = (!self.saved).then(|| talia_rescue::SaveFirst {
-                        daemon: daemon.clone(),
-                        psbt: self.tx.psbt.clone(),
-                        labels: self
-                            .tx
-                            .labels()
-                            .iter()
-                            .filter(|(_, label)| !label.is_empty())
-                            .map(|(item, label)| (label_item_from_str(item), Some(label.clone())))
-                            .collect(),
-                    });
+                    let save = self.rescue_save_first(daemon.clone());
                     return talia_rescue::send_task(
                         talia_rescue::rescue_of(
                             &self.tx.psbt,
@@ -402,6 +479,7 @@ impl PsbtState {
             Message::View(view::Message::TaliaLayers(talia_layers::Action::Use(timelock))) => {
                 if self.modal.is_none()
                     && self.layer_busy.is_none()
+                    && !self.autosave.saving()
                     && talia_layers::offered(&self.tx, &self.desc_policy)
                 {
                     self.layer_busy = Some(timelock);
@@ -432,6 +510,12 @@ impl PsbtState {
                         );
                         self.layer_error = None;
                         self.rebuilt_for_layer = true;
+                        // A saved draft was replaced by the rebuild itself;
+                        // a new payment's draft not saved yet saves itself
+                        // now (app/talia_autosave).
+                        if !self.saved && self.autosave.status.is_some() {
+                            return self.autosave(daemon);
+                        }
                     }
                     Err(e) => self.layer_error = Some(e.message()),
                 }
@@ -529,55 +613,6 @@ impl PsbtState {
         } else {
             content
         }
-    }
-}
-
-#[derive(Default)]
-pub struct SaveModal {
-    saved: bool,
-    error: Option<Error>,
-}
-
-impl Modal for SaveModal {
-    fn update(
-        &mut self,
-        daemon: Arc<dyn Daemon + Sync + Send>,
-        message: Message,
-        tx: &mut SpendTx,
-    ) -> Task<Message> {
-        match message {
-            Message::View(view::Message::Spend(view::SpendTxMessage::Confirm)) => {
-                let daemon = daemon.clone();
-                let psbt = tx.psbt.clone();
-                let mut labels = HashMap::<LabelItem, Option<String>>::new();
-                for (item, label) in tx.labels() {
-                    if !label.is_empty() {
-                        labels.insert(label_item_from_str(item), Some(label.clone()));
-                    }
-                }
-                return Task::perform(
-                    async move {
-                        daemon.update_spend_tx(&psbt).await?;
-                        daemon.update_labels(&labels).await.map_err(|e| e.into())
-                    },
-                    Message::Updated,
-                );
-            }
-            Message::Updated(res) => match res {
-                Ok(()) => self.saved = true,
-                Err(e) => self.error = Some(e),
-            },
-            _ => {}
-        }
-        Task::none()
-    }
-    fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
-        modal::Modal::new(
-            content,
-            view::psbt::save_action(self.error.as_ref(), self.saved),
-        )
-        .on_blur(Some(view::Message::Spend(view::SpendTxMessage::Cancel)))
-        .into()
     }
 }
 
@@ -858,6 +893,16 @@ impl Modal for SignModal {
             content
         }
     }
+}
+
+/// The notes saved with a draft: every label of the transaction that is not
+/// empty, as Liana's Save wrote them.
+fn labels_to_save(tx: &SpendTx) -> HashMap<LabelItem, Option<String>> {
+    tx.labels
+        .iter()
+        .filter(|(_, label)| !label.is_empty())
+        .map(|(item, label)| (label_item_from_str(item), Some(label.clone())))
+        .collect()
 }
 
 fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) {

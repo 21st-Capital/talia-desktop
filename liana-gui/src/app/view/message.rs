@@ -135,9 +135,6 @@ pub enum CreateSpendMessage {
     Clear,
     /// Talia: fold or unfold Coin Control (decided 2026-11-30).
     ToggleCoinControl,
-    /// Talia: "Save as draft": build the transaction, then save it (decided
-    /// 2026-11-30).
-    GenerateAndSave,
     /// Talia: the address book under a recipient's address
     /// (app/talia_address_book).
     AddressBook(crate::app::talia_address_book::pages::Action),
@@ -148,6 +145,8 @@ pub enum SpendTxMessage {
     Delete,
     Sign,
     Broadcast,
+    /// Talia: "Try again" after a new payment's draft could not save itself
+    /// (app/talia_autosave).
     Save,
     Confirm,
     Cancel,

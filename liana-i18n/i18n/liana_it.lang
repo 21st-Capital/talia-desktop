@@ -247,6 +247,8 @@ btn-template-help
 => "Something’s wrong with this template?"
 => "Qualcosa non va con questo modello?";;
 
+btn-try-again => "Try again" => NONE
+
 btn-try-other-paths
 => "Try other derivation paths"
 => "Prova altri percorsi di derivazione";;
@@ -2385,6 +2387,12 @@ policy-signatures
 
 policy-wallet-policy => "Spending Policy" => NONE # "La policy del portafoglio:"
 
+psbt-autosave-failed => "Not saved to Drafts" => NONE
+
+psbt-autosave-saved => "Saved to Drafts" => NONE
+
+psbt-autosave-saving => "Saving to Drafts" => NONE
+
 psbt-broadcast-conflicts-one
 => "This transaction spends the same coins and will be dropped, with any that depend on it:"
 => NONE;; # "La seguente transazione sta spendendo uno o più input della transazione da inviare e sarà scartata, insieme a qualsiasi altra transazione che dipende da essa:"
@@ -2418,8 +2426,6 @@ psbt-device-sign-failed => "The device could not sign" => NONE # "Il dispositivo
 psbt-payments
 => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
 => "{ $count ->\n    [one] 1 pagamento\n   *[other] {$count} pagamenti\n}";;
-
-psbt-save-transaction => "Save this draft?" => NONE # "Salva questa transazione"
 
 psbt-sign-save-before-export
 => "Sign or save the transaction first to export it"
@@ -2520,8 +2526,6 @@ psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..." => NONE
 psbt-talia-rescue-title => "Rescue by 21st Capital" => NONE
 
 psbt-transaction-broadcast => "Transaction sent" => NONE # "Transazione inviata"
-
-psbt-transaction-saved => "Draft saved" => NONE # "Transazione salvata"
 
 psbts-empty
 => "No drafts. A transaction you create waits here until it is signed and sent."
@@ -2838,8 +2842,6 @@ spend-recipient-address-invalid
 spend-recipient-amount-invalid
 => "A recipient's amount is missing or not valid"
 => NONE;; # "Un importo destinatario manca o non è valido"
-
-spend-save-as-draft => "Save as draft" => NONE
 
 spend-select-coins-to-cover-amount
 => "Select coins to cover the amount"
