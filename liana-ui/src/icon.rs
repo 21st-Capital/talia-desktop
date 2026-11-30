@@ -88,6 +88,13 @@ pub fn parachute_icon<'a>() -> Text<'a> {
     talia_icon('\u{E005}')
 }
 
+/// Tabler: arrows-sort, the iPhone app's ⇅ on Send's amount chip that
+/// switches between money and BTC (drawn into our font by build_font.py;
+/// decided 2026-11-30).
+pub fn arrows_sort_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E00F}')
+}
+
 /// Tabler: crown, the iPhone app's Elite Services icon (drawn into our font
 /// by build_font.py; decided 2026-11-30).
 pub fn crown_icon<'a>() -> Text<'a> {

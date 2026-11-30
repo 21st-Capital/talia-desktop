@@ -562,6 +562,7 @@ pub fn recipient_view<'a>(
     amount: &'a form::Value<String>,
     fiat_form_value: Option<&'a form::Value<String>>,
     fiat_converter: Option<&FiatAmountConverter>,
+    unit: spend::AmountUnit,
     label: &'a form::Value<String>,
     is_max_selected: bool,
     is_recovery: bool,
@@ -583,6 +584,8 @@ pub fn recipient_view<'a>(
             on_edit: Box::new(move |msg| {
                 CreateSpendMessage::RecipientFiatAmountEdited(index, msg, conv)
             }),
+            unit,
+            on_swap: CreateSpendMessage::SwapAmountUnit(index),
         }
     });
 

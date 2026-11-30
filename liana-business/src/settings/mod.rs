@@ -174,11 +174,15 @@ impl SettingsTrait for BusinessSettings {
                     source: liana_gui::services::fiat::PriceSource::Wizardsardine,
                     currency: liana_gui::services::fiat::Currency::USD,
                     is_enabled: true,
+                    // Set by the organisation's backend.
+                    chosen: true,
                 }),
                 api::FiatCurrency::EUR => Some(fiat::PriceSetting {
                     source: liana_gui::services::fiat::PriceSource::Wizardsardine,
                     currency: liana_gui::services::fiat::Currency::EUR,
                     is_enabled: true,
+                    // Set by the organisation's backend.
+                    chosen: true,
                 }),
             };
 

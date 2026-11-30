@@ -726,7 +726,10 @@ pub fn create_app_with_remote_backend(
                         .remote_backend_auth
                         .expect("This is a liana-connect wallet"),
                 )
-                .with_fiat_price_setting(wallet_settings.fiat_price)
+                // Talia: money on unless switched off (decided 2026-11-30).
+                .with_fiat_price_setting(Some(crate::app::settings::fiat::PriceSetting::in_use(
+                    wallet_settings.fiat_price,
+                )))
                 .with_privacy_mode(wallet_settings.encrypted_backup_privacy_mode)
                 .load_hotsigners(&liana_dir, network)
                 .expect("Datadir should be conform"),

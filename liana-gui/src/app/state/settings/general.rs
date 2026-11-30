@@ -46,12 +46,9 @@ async fn update_price_setting(
 }
 
 // Returns the wallet's fiat `PriceSetting` or the default value if not set.
+// Talia: the default is money on, in US dollars (decided 2026-11-30).
 fn wallet_price_setting_or_default(wallet: &Wallet) -> PriceSetting {
-    wallet
-        .fiat_price_setting
-        .as_ref()
-        .cloned()
-        .unwrap_or_default()
+    PriceSetting::in_use(wallet.fiat_price_setting.clone())
 }
 
 pub struct GeneralSettingsState {
@@ -193,6 +190,8 @@ impl State for GeneralSettingsState {
                 match msg {
                     view::FiatMessage::Enable(is_enabled) => {
                         self.new_price_setting.is_enabled = is_enabled;
+                        // Talia: his own choice from now on (decided 2026-11-30).
+                        self.new_price_setting.chosen = true;
                         if self.new_price_setting.is_enabled {
                             let source = self.new_price_setting.source;
                             return Task::perform(async move { source }, |source| {
@@ -206,6 +205,7 @@ impl State for GeneralSettingsState {
                     }
                     view::FiatMessage::SourceEdited(source) => {
                         self.new_price_setting.source = source;
+                        self.new_price_setting.chosen = true;
                         if self.new_price_setting.is_enabled {
                             let source = self.new_price_setting.source;
                             return Task::perform(async move { source }, |source| {
@@ -215,6 +215,7 @@ impl State for GeneralSettingsState {
                     }
                     view::FiatMessage::CurrencyEdited(currency) => {
                         self.new_price_setting.currency = currency;
+                        self.new_price_setting.chosen = true;
                         return Task::perform(async move {}, |_| {
                             FiatMessage::ValidateCurrencySetting.into()
                         });

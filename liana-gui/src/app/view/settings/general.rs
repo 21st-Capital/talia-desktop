@@ -85,6 +85,9 @@ pub fn update_notice<'a>() -> Element<'a, Message> {
     card::simple(row).width(Length::Fill).into()
 }
 
+/// Talia: the currency Send uses, or Bitcoin Only, as the iPhone's "Fiat
+/// currency" offers it (decided 2026-11-30). On by default, in US dollars;
+/// off, Send and the fee lines show BTC and sats only.
 pub fn fiat_price<'a>(
     new_price_setting: &'a PriceSetting,
     currencies_list: &'a [Currency],
@@ -100,10 +103,16 @@ pub fn fiat_price<'a>(
         |enabled| FiatMessage::Enable(enabled).into(),
     );
     let fiat = setting_row(
-        t!("settings-fiat-price"),
+        t!("settings-fiat-currency"),
         Some(fiat_tooltip.into()),
         toggler,
     );
+    let line = new::caption(if new_price_setting.is_enabled {
+        t!("settings-fiat-currency-on")
+    } else {
+        t!("settings-fiat-currency-off")
+    })
+    .style(theme::text::secondary);
 
     let source_picker = pick_list::pick_list(
         &ALL_PRICE_SOURCES[..],
@@ -137,7 +146,14 @@ pub fn fiat_price<'a>(
             .align_y(Alignment::Center)
         });
 
-    let content = column![fiat, source, currency, attribution].spacing(VSpacing::L);
+    // The currency first: it is what Send shows.
+    let content = column![
+        column![fiat, line].spacing(VSpacing::S),
+        currency,
+        source,
+        attribution
+    ]
+    .spacing(VSpacing::L);
 
     card::simple(content).width(Length::Fill).into()
 }

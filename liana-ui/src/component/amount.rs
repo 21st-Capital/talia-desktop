@@ -221,6 +221,21 @@ currency_enum!(Currency {
 });
 
 impl Currency {
+    /// Talia: the sign Send's amount chip shows for the currency, the
+    /// iPhone's where it has one (decided 2026-11-30); the code otherwise.
+    pub fn sign(&self) -> String {
+        match self {
+            Currency::USD => "$",
+            Currency::EUR => "€",
+            Currency::GBP => "£",
+            Currency::JPY | Currency::CNY => "¥",
+            Currency::CAD => "C$",
+            Currency::AUD => "A$",
+            _ => return self.to_string(),
+        }
+        .to_string()
+    }
+
     /// Returns the number of decimals required for the minor unit.
     pub fn decimals(&self) -> usize {
         match self {
@@ -400,6 +415,18 @@ mod plain_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Send's chip shows the iPhone's sign for a currency it has one for,
+    /// the code for the others.
+    #[test]
+    fn a_currency_shows_the_iphones_sign_or_its_code() {
+        assert_eq!(Currency::USD.sign(), "$");
+        assert_eq!(Currency::EUR.sign(), "€");
+        assert_eq!(Currency::GBP.sign(), "£");
+        assert_eq!(Currency::CAD.sign(), "C$");
+        assert_eq!(Currency::CHF.sign(), "CHF");
+        assert_eq!(Currency::AED.sign(), "AED");
+    }
 
     #[test]
     fn a_fee_in_sats_groups_its_thousands() {

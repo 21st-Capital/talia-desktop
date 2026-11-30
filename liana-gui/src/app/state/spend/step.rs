@@ -24,7 +24,7 @@ use lianad::commands::{CreateRecoveryWarning, ListCoinsEntry};
 use liana_ui::{
     component::{
         form,
-        panels::spend::{DustWarning, FeeLevel},
+        panels::spend::{AmountUnit, DustWarning, FeeLevel},
     },
     widget::Element,
 };
@@ -204,19 +204,35 @@ impl DefineSpend {
         index: usize,
         payment: crate::app::talia_send_scan::Payment,
     ) -> Task<Message> {
+        Task::batch(
+            self.payment_edits(index, payment)
+                .into_iter()
+                .map(|msg| Task::done(Message::View(view::Message::CreateSpend(msg)))),
+        )
+    }
+
+    /// The edits a scanned or pasted payment makes to the recipient at
+    /// `index`. Talia: a payment request's amount is in BTC and shows in
+    /// BTC, as on the iPhone; ⇅ shows it in money (decided 2026-11-30).
+    fn payment_edits(
+        &self,
+        index: usize,
+        payment: crate::app::talia_send_scan::Payment,
+    ) -> Vec<view::CreateSpendMessage> {
         let Some(recipient) = self.recipients.get(index) else {
-            return Task::none();
+            return Vec::new();
         };
         let takes_amount = self.send_max_to_recipient != Some(index) && !recipient.is_recovery;
-        Task::batch(
-            crate::app::talia_send_scan::edits(payment, takes_amount)
-                .into_iter()
-                .map(|(field, value)| {
-                    Task::done(Message::View(view::Message::CreateSpend(
-                        view::CreateSpendMessage::RecipientEdited(index, field, value),
-                    )))
-                }),
-        )
+        let edits = crate::app::talia_send_scan::edits(payment, takes_amount);
+        let in_btc = edits
+            .iter()
+            .any(|(field, _)| *field == "amount")
+            .then_some(view::CreateSpendMessage::ShowAmountInBtc(index));
+        edits
+            .into_iter()
+            .map(|(field, value)| view::CreateSpendMessage::RecipientEdited(index, field, value))
+            .chain(in_btc)
+            .collect()
     }
 
     pub fn new(
@@ -920,10 +936,29 @@ impl Step for DefineSpend {
                                 recipient.estimated_max = None;
                             }
                         }
+                        // Talia: a figure stays in the unit it was typed in,
+                        // even if the price comes in later (decided
+                        // 2026-11-30).
+                        if is_amount {
+                            let has_fiat = fiat_converter_for_wallet(&self.wallet, cache).is_some();
+                            let recipient = self.recipients.get_mut(i).unwrap();
+                            recipient.unit = Some(recipient.shown_unit(has_fiat));
+                        }
                         self.recipients
                             .get_mut(i)
                             .unwrap()
                             .update(cache.network, msg);
+                    }
+                    view::CreateSpendMessage::SwapAmountUnit(i) => {
+                        let has_fiat = fiat_converter_for_wallet(&self.wallet, cache).is_some();
+                        if let Some(recipient) = self.recipients.get_mut(i) {
+                            recipient.swap_unit(has_fiat);
+                        }
+                    }
+                    view::CreateSpendMessage::ShowAmountInBtc(i) => {
+                        if let Some(recipient) = self.recipients.get_mut(i) {
+                            recipient.unit = Some(AmountUnit::Btc);
+                        }
                     }
                     view::CreateSpendMessage::FeerateEdited(s) => {
                         if let Ok(value) = s.parse::<u64>() {
@@ -1231,6 +1266,10 @@ pub struct Recipient {
     pub fiat_converter: Option<view::FiatAmountConverter>,
     pub is_recovery: bool,
     pub dust_warning: Option<DustWarning>,
+    /// Talia: the unit the amount card shows (decided 2026-11-30). None
+    /// until the client picks one or types a figure: money when the vault
+    /// shows money, BTC otherwise.
+    pub unit: Option<AmountUnit>,
 }
 
 impl Recipient {
@@ -1238,6 +1277,27 @@ impl Recipient {
         Self {
             is_recovery,
             ..Default::default()
+        }
+    }
+
+    /// Talia: the unit the amount card shows: BTC when the vault shows BTC
+    /// only (or has no price yet), else the one picked, money first
+    /// (decided 2026-11-30).
+    pub fn shown_unit(&self, has_fiat: bool) -> AmountUnit {
+        if has_fiat {
+            self.unit.unwrap_or_default()
+        } else {
+            AmountUnit::Btc
+        }
+    }
+
+    /// Talia: ⇅ on the amount chip (decided 2026-11-30). Both figures are
+    /// kept in step as they are typed, so nothing is converted here: the
+    /// BTC amount stays exactly what it was, and a figure typed in money
+    /// shows again as typed.
+    fn swap_unit(&mut self, has_fiat: bool) {
+        if has_fiat {
+            self.unit = Some(self.shown_unit(true).other());
         }
     }
 
@@ -1301,6 +1361,16 @@ impl Recipient {
                 }
             }
             view::CreateSpendMessage::RecipientFiatAmountEdited(_, fiat_amt_str, converter) => {
+                // Talia: digits and one point, a comma read as the point, as
+                // the iPhone's field takes them (decided 2026-11-30).
+                let fiat_amt_str = fiat_amt_str.replace(',', ".");
+                if fiat_amt_str
+                    .chars()
+                    .any(|c| !c.is_ascii_digit() && c != '.')
+                    || fiat_amt_str.matches('.').count() > 1
+                {
+                    return;
+                }
                 self.amount.warning = None; // Clear any warning on the BTC amount as it is no longer the last edited field.
                 self.fiat_converter = Some(converter);
                 if fiat_amt_str.is_empty() {
@@ -1420,6 +1490,7 @@ impl Recipient {
             &self.amount,
             fiat_form_value,
             fiat_converter,
+            self.shown_unit(fiat_converter.is_some()),
             &self.label,
             is_max_selected,
             self.is_recovery,
@@ -2146,5 +2217,213 @@ mod tests {
         let mut draft = TransactionDraft::new(Network::Testnet, None);
         step.apply(&mut draft);
         assert_eq!(draft.tx_label, None);
+    }
+
+    /// A vault that shows money (US dollars at 100,000 a coin) and a Send
+    /// step on it, nothing typed.
+    fn money_step() -> (DefineSpend, Cache, view::FiatAmountConverter) {
+        use crate::app::{
+            cache::{FiatPrice, FiatPriceRequest},
+            settings::fiat::PriceSetting,
+        };
+        use crate::services::fiat::{api::GetPriceResult, Currency, PriceSource};
+
+        let wallet = Arc::new(
+            Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+                .with_fiat_price_setting(Some(PriceSetting::in_use(None))),
+        );
+        let cache = Cache {
+            network: Network::Testnet,
+            fiat_price: Some(FiatPrice {
+                res: Ok(GetPriceResult {
+                    value: 100_000.0,
+                    updated_at: None,
+                }),
+                request: FiatPriceRequest::new(PriceSource::MempoolSpace, Currency::USD),
+            }),
+            ..Cache::default()
+        };
+        let converter = fiat_converter_for_wallet(&wallet, &cache).expect("the price is in");
+        let step = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            1000,
+            None,
+            true,
+        );
+        (step, cache, converter)
+    }
+
+    fn no_daemon() -> Arc<dyn Daemon + Sync + Send> {
+        // No request is mocked: any call to the daemon fails the test.
+        Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()))
+    }
+
+    /// Send opens in money, as on the iPhone; a figure typed in money keeps
+    /// the BTC amount in step, ⇅ switches without changing what is sent, and
+    /// a figure typed in BTC keeps the money in step.
+    #[test]
+    fn send_opens_in_money_and_keeps_btc_in_step() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let (mut step, cache, conv) = money_step();
+        let say = |step: &mut DefineSpend, msg| {
+            let _ = step.update(daemon.clone(), &cache, send_message(msg));
+        };
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Fiat);
+
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientFiatAmountEdited(0, "100".to_string(), conv),
+        );
+        assert_eq!(step.recipients[0].amount.value, "0.001");
+        assert_eq!(
+            step.recipients[0]
+                .fiat_amount
+                .as_ref()
+                .map(|f| f.value.as_str()),
+            Some("100")
+        );
+
+        // ⇅: BTC, the amount to the sat as it was; ⇅ again: the figure as
+        // typed.
+        say(&mut step, view::CreateSpendMessage::SwapAmountUnit(0));
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Btc);
+        assert_eq!(step.recipients[0].amount.value, "0.001");
+        say(&mut step, view::CreateSpendMessage::SwapAmountUnit(0));
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Fiat);
+        assert_eq!(
+            step.recipients[0]
+                .fiat_amount
+                .as_ref()
+                .map(|f| f.value.as_str()),
+            Some("100")
+        );
+
+        // A comma is the point; letters are refused.
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientFiatAmountEdited(0, "12,5".to_string(), conv),
+        );
+        assert_eq!(step.recipients[0].amount.value, "0.000125");
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientFiatAmountEdited(0, "12,5x".to_string(), conv),
+        );
+        assert_eq!(step.recipients[0].amount.value, "0.000125");
+
+        // Typed in BTC: money follows from the BTC amount.
+        say(&mut step, view::CreateSpendMessage::SwapAmountUnit(0));
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", "0.002".to_string()),
+        );
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Btc);
+        assert!(step.recipients[0].fiat_amount.is_none());
+        let btc =
+            Amount::from_str_in(&step.recipients[0].amount.value, Denomination::Bitcoin).unwrap();
+        assert_eq!(conv.convert(btc).to_rounded_string(), "200.00");
+    }
+
+    /// BTC only (money switched off, or no price yet): the card shows BTC
+    /// and ⇅ switches nothing. A figure typed in BTC before the price comes
+    /// in stays in BTC once it is in.
+    #[test]
+    fn btc_only_shows_btc_and_does_not_switch() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let (mut step, cache, _) = money_step();
+        let no_price = Cache {
+            fiat_price: None,
+            ..cache.clone()
+        };
+        assert!(fiat_converter_for_wallet(&step.wallet, &no_price).is_none());
+        assert_eq!(step.recipients[0].shown_unit(false), AmountUnit::Btc);
+        let _ = step.update(
+            daemon.clone(),
+            &no_price,
+            send_message(view::CreateSpendMessage::SwapAmountUnit(0)),
+        );
+        assert_eq!(step.recipients[0].unit, None);
+
+        let _ = step.update(
+            daemon.clone(),
+            &no_price,
+            send_message(view::CreateSpendMessage::RecipientEdited(
+                0,
+                "amount",
+                "0.0005".to_string(),
+            )),
+        );
+        // The price comes in: the figure stays in BTC.
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Btc);
+
+        // Money switched off in Settings: no converter, BTC only.
+        let off = crate::app::settings::fiat::PriceSetting {
+            chosen: true,
+            ..Default::default()
+        };
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_fiat_price_setting(Some(off));
+        assert!(fiat_converter_for_wallet(&wallet, &cache).is_none());
+    }
+
+    /// A payment request's amount (BIP 21, in BTC) fills the BTC figure and
+    /// shows in BTC, as on the iPhone; ⇅ shows it in money.
+    #[test]
+    fn a_payment_request_amount_shows_in_btc() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let (mut step, cache, conv) = money_step();
+        let payment = crate::app::talia_send_scan::read_payment(
+            "bitcoin:tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx?amount=0.0025&label=Rent",
+        )
+        .unwrap();
+        let edits = step.payment_edits(0, payment);
+        assert!(edits
+            .iter()
+            .any(|m| matches!(m, view::CreateSpendMessage::ShowAmountInBtc(0))));
+        // The address would draft the payment (a call to the daemon); the
+        // amount, the label and the unit are what is tested here.
+        for msg in edits {
+            if !matches!(
+                msg,
+                view::CreateSpendMessage::RecipientEdited(_, "address", _)
+            ) {
+                let _ = step.update(daemon.clone(), &cache, send_message(msg));
+            }
+        }
+        let recipient = &step.recipients[0];
+        assert_eq!(recipient.amount.value, "0.0025");
+        assert_eq!(recipient.shown_unit(true), AmountUnit::Btc);
+        let btc = Amount::from_str_in(&recipient.amount.value, Denomination::Bitcoin).unwrap();
+        assert_eq!(conv.convert(btc).to_rounded_string(), "250.00");
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            send_message(view::CreateSpendMessage::SwapAmountUnit(0)),
+        );
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Fiat);
+        assert_eq!(step.recipients[0].amount.value, "0.0025");
+
+        // A request with no amount leaves the unit alone.
+        let bare = crate::app::talia_send_scan::read_payment(
+            "tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx",
+        )
+        .unwrap();
+        assert!(!step
+            .payment_edits(0, bare)
+            .iter()
+            .any(|m| matches!(m, view::CreateSpendMessage::ShowAmountInBtc(_))));
     }
 }

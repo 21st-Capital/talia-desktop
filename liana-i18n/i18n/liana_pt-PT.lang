@@ -3693,6 +3693,14 @@ settings-export-wallet-description
 => "File (not encrypted) with the vault's details, to bring notes and data to other devices."
 => NONE;; # "Ficheiro (não encriptado) com informação da carteira, útil para sincronizar etiquetas e dados noutros dispositivos."
 
+settings-fiat-currency => "Fiat currency" => NONE
+
+settings-fiat-currency-off => "Bitcoin Only: amounts in BTC and sats only." => NONE
+
+settings-fiat-currency-on
+=> "The currency Send uses, with BTC one click away."
+=> NONE;;
+
 settings-fiat-price => "Fiat price" => NONE # "Preço em moeda fiduciária:"
 
 settings-fiat-price-tooltip
