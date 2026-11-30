@@ -12,7 +12,7 @@ use crate::{
         amount::amount,
         button, card,
         checkbox::{self, TogglerSize},
-        ledger,
+        keys, ledger,
         panels::{
             self,
             home::payment::{FiatPrice, FiatSource},
@@ -134,8 +134,10 @@ pub fn collapsible_section<'a, M: Clone + 'static>(
         .spacing(VSpacing::S)
         .padding(card::CardPadding::Soft);
 
+    // Talia: a fold is as tall as a key's row above it, not a list entry's
+    // 100: one line of words needs no more (decided 2026-11-30).
     let header = row![new::h3_semi(title)]
-        .height(panels::ListEntryHeight::Standard)
+        .height(keys::ROW_HEIGHT - 2.0 * f32::from(panels::FOLDABLE_ENTRY_PADDING[0]))
         .align_y(Alignment::Center)
         .width(Length::Fill);
     card::foldable::FoldableCard::new(None, header, Some(rows.into()))
