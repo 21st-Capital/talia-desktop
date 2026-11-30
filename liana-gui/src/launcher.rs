@@ -1,6 +1,6 @@
 use iced::{
     alignment::Horizontal,
-    widget::{checkbox, column, row, Space},
+    widget::{checkbox, column, row},
     Alignment, Length, Subscription, Task,
 };
 
@@ -8,14 +8,16 @@ use liana::miniscript::bitcoin::Network;
 use liana_i18n::{self as i18n, SupportedLocale};
 use liana_ui::{
     component::{
-        button::{btn_add_wallet, btn_delete_wallet, btn_remove, btn_select, EntryWidth},
-        card, installer as installer_layout,
-        list::{self, EntryAccent},
-        notification,
-        text::{new, short_email},
+        badge::Tile,
+        button::{btn_remove, EntryWidth, ENTRY_DELETE_GAP, ENTRY_DELETE_SLOT},
+        card, dialog,
+        installer::{self as installer_layout, network_display_name},
+        list, notification,
+        text::{new, short_email, truncate},
     },
-    icon, image, theme,
-    widget::{modal::Modal, Column, Container, Element, SpaceExt},
+    spacing::VSpacing,
+    theme,
+    widget::{modal::Modal, Column, Container, Element},
 };
 use lianad::config::ConfigError;
 use tokio::runtime::Handle;
@@ -228,49 +230,55 @@ impl Launcher {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let previous_message = match &self.state {
-            State::Wallets { add_wallet, .. } if *add_wallet => {
-                Some(Message::View(ViewMessage::AddWalletToList(false)))
-            }
-            _ => None,
-        };
-
-        let title = if matches!(self.state, State::Wallets { .. }) {
-            new::d0(t!("launcher-welcome-back"))
-        } else {
-            new::d0(t!("launcher-welcome"))
-        };
+        // Talia: the launcher as the iPhone app's rows (decided 2026-11-30).
+        // The vaults, each a row with its name, then "Add a vault" with the
+        // two ways to get one, on the same page: no second page behind an
+        // "Add" button, so there is nothing to go back from.
+        let previous_message = None;
 
         let error = self.error.as_ref().map(|e| card::simple(new::caption(e)));
 
-        let wallets: Element<'_, Message> = match &self.state {
-            State::Unchecked => column![].into(),
-            State::Wallets {
-                wallets,
-                add_wallet,
-            } => {
-                if *add_wallet {
-                    column![add_wallet_menu().map(Message::View)].into()
-                } else {
-                    let list = wallets.iter().enumerate().fold(
-                        Column::new().spacing(20),
-                        |col, (i, settings)| {
-                            col.push(entry_wallet(self.network, settings, i).map(Message::View))
-                        },
-                    );
-                    let add_wallet_msg = Message::View(ViewMessage::AddWalletToList(true));
-                    let add_wallet =
-                        column![btn_add_wallet(Some(add_wallet_msg))].width(EntryWidth::Standard);
-
-                    list.push(add_wallet).into()
-                }
-            }
-            State::NoWallet => column![add_wallet_menu().map(Message::View)].into(),
+        let add_a_vault = || {
+            section(
+                t!("launcher-add-a-vault"),
+                column![add_wallet_menu().map(Message::View)],
+            )
+        };
+        let footer = || {
+            new::caption(t!("launcher-footer"))
+                .style(theme::text::muted)
+                .align_x(Horizontal::Center)
         };
 
-        let body = column![title, error, wallets]
+        let body: Element<'_, Message> = match &self.state {
+            State::Unchecked => column![error].into(),
+            State::Wallets { wallets, .. } => {
+                let list = wallets
+                    .iter()
+                    .enumerate()
+                    .fold(Column::new(), |col, (i, settings)| {
+                        col.push(entry_wallet(self.network, settings, i).map(Message::View))
+                    });
+                column![
+                    error,
+                    section(t!("launcher-your-vaults"), list),
+                    add_a_vault(),
+                    footer()
+                ]
+                .align_x(Alignment::Center)
+                .spacing(VSpacing::XXL)
+                .into()
+            }
+            State::NoWallet => column![
+                new::d2(t!("launcher-welcome")).style(theme::text::hero),
+                error,
+                add_a_vault(),
+                footer()
+            ]
             .align_x(Alignment::Center)
-            .spacing(30);
+            .spacing(VSpacing::XXL)
+            .into(),
+        };
 
         let content = launcher_layout(
             previous_message,
@@ -319,68 +327,80 @@ fn launcher_layout<'a>(
     )
 }
 
+/// A quiet heading over a group of rows.
+fn section<'a>(title: String, rows: Column<'a, Message>) -> Column<'a, Message> {
+    column![
+        new::d4(title).style(theme::text::secondary),
+        rows.spacing(VSpacing::SM)
+    ]
+    .spacing(VSpacing::SM)
+    .width(EntryWidth::Standard)
+}
+
+/// The two ways to get a vault, as rows: set up a new one, or add one that
+/// exists already. As wide as a vault's row, whose delete cross stands
+/// outside it, so the two groups line up.
 fn add_wallet_menu<'a>() -> Element<'a, ViewMessage> {
-    const ICON_SIZE: u32 = 100;
-    let create_wallet = column![
-        image::create_new_wallet_icon().width(ICON_SIZE),
-        new::caption(t!("launcher-create-new-wallet")).style(theme::text::secondary),
-        btn_select(Some(ViewMessage::CreateWallet)),
+    column![
+        list::entry_titled(
+            Tile::Vault,
+            t!("launcher-create-new-wallet"),
+            Some(t!("launcher-create-new-wallet-line")),
+            EntryWidth::Deletable,
+            Some(ViewMessage::CreateWallet),
+        ),
+        list::entry_titled(
+            Tile::Import,
+            t!("launcher-add-existing-wallet"),
+            Some(t!("launcher-add-existing-wallet-line")),
+            EntryWidth::Deletable,
+            Some(ViewMessage::ImportWallet),
+        ),
     ]
-    .spacing(20)
-    .align_x(Alignment::Center);
-
-    let add_existing_wallet = column![
-        image::restore_wallet_icon().width(ICON_SIZE),
-        new::caption(t!("launcher-add-existing-wallet")).style(theme::text::secondary),
-        btn_select(Some(ViewMessage::ImportWallet)),
-    ]
-    .spacing(20)
-    .align_x(Alignment::Center);
-
-    row![
-        Container::new(create_wallet).padding(20),
-        Container::new(add_existing_wallet).padding(20),
-    ]
-    .align_y(Alignment::End)
-    .spacing(20)
+    .spacing(VSpacing::SM)
     .into()
 }
 
+/// The name a vault row shows: the name its owner gave it, or "My Bitcoin
+/// vault" for one never named. Never the engine's "Liana-xxxx" code.
+fn vault_title(network: Network, settings: &WalletSettings) -> String {
+    settings
+        .alias
+        .clone()
+        .filter(|alias| !alias.trim().is_empty())
+        .unwrap_or_else(|| {
+            t!(
+                "launcher-default-wallet-name",
+                network = network_display_name(network)
+            )
+        })
+}
+
+/// The grey line under a vault's name: its network, how many keys it has
+/// when the launcher knows, and the account of a remote backend. The launcher
+/// opens no vault, so it has neither a balance nor the vault's policy to show.
+fn vault_line(network: Network, key_count: usize, email: Option<&str>) -> String {
+    let keys = (key_count > 0).then(|| t!("launcher-vault-keys", count = key_count));
+    let email = email.map(|email| short_email(email, 35));
+    let parts = vec![Some(network_display_name(network).to_string()), keys, email];
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    parts.join(" \u{B7} ")
+}
+
 fn entry_wallet(network: Network, settings: &WalletSettings, i: usize) -> Element<'_, ViewMessage> {
-    let title = settings.alias.clone().unwrap_or_else(|| {
-        t!(
-            "launcher-default-wallet-name",
-            network = match network {
-                Network::Bitcoin => "Bitcoin",
-                Network::Signet => "Signet",
-                Network::Testnet => "Testnet",
-                Network::Testnet4 => "Testnet4",
-                Network::Regtest => "Regtest",
-                _ => "",
-            }
-        )
-    });
-
-    let checksum = new::caption(format!("Liana-{}", settings.descriptor_checksum))
-        .style(theme::text::secondary);
-    let email = settings.remote_backend_auth.as_ref().map(|auth| {
-        let mail = short_email(&auth.email, 35);
-        new::caption(&mail).style(theme::text::secondary)
-    });
-    let subtitle = row![checksum, Space::fill_width(), email];
-    let subtitle = Some(subtitle.into());
-
-    let accent = Some(match network {
-        Network::Bitcoin => EntryAccent::Bitcoin,
-        _ => EntryAccent::Testnet,
-    });
-
-    let entry = list::entry_wallet(
-        accent,
-        title,
-        subtitle,
-        None,
-        None,
+    let line = vault_line(
+        network,
+        settings.keys.len(),
+        settings
+            .remote_backend_auth
+            .as_ref()
+            .map(|a| a.email.as_str()),
+    );
+    let entry = list::entry_titled(
+        Tile::Vault,
+        truncate(&vault_title(network, settings), 40),
+        Some(line),
+        EntryWidth::Deletable,
         Some(ViewMessage::Run(i)),
     );
 
@@ -388,7 +408,13 @@ fn entry_wallet(network: Network, settings: &WalletSettings, i: usize) -> Elemen
         DeleteWalletMessage::ShowModal(i),
     )));
 
-    row![entry, delete_button].align_y(Alignment::Center).into()
+    row![
+        entry,
+        Container::new(delete_button).center_x(ENTRY_DELETE_SLOT)
+    ]
+    .spacing(ENTRY_DELETE_GAP)
+    .align_y(Alignment::Center)
+    .into()
 }
 
 /// Returns the list of displayed networks.
@@ -527,49 +553,31 @@ impl DeleteWalletModal {
         Task::none()
     }
 
+    /// Talia: the iPhone app's dialog (decided 2026-11-30). The title is the
+    /// question; what is deleted is said once, in plain words; Delete is the
+    /// one red button, Cancel the neutral one.
     fn view(&self) -> Element<'_, Message> {
-        let confirm_button =
-            btn_delete_wallet(self.warning.is_none().then_some(ViewMessage::DeleteWallet(
-                DeleteWalletMessage::Confirm(self.wallet_settings.wallet_id()),
-            )));
-        let wallet = if let Some(alias) = &self.wallet_settings.alias {
-            format!(
-                "{} (Liana-{})",
-                alias, self.wallet_settings.descriptor_checksum
+        let confirm = self.warning.is_none().then_some(ViewMessage::DeleteWallet(
+            DeleteWalletMessage::Confirm(self.wallet_settings.wallet_id()),
+        ));
+        let title = if self.deleted {
+            t!("launcher-wallet-deleted")
+        } else {
+            t!(
+                "launcher-delete-title-alias",
+                alias = vault_title(self.network, &self.wallet_settings)
             )
-        } else {
-            format!("Liana-{}", &self.wallet_settings.descriptor_checksum)
         };
-        let help_text_1 = if self.wallet_settings.remote_backend_auth.is_some() {
-            t!("launcher-delete-local-config-confirmation", wallet = wallet)
+        let what = if self.wallet_settings.remote_backend_auth.is_some() {
+            t!("launcher-delete-local-config-confirmation")
         } else {
-            t!("launcher-delete-all-data-confirmation", wallet = wallet)
+            t!("launcher-delete-all-data-confirmation")
         };
-        let help_text_2 = match self.internal_bitcoind {
+        let node = match self.internal_bitcoind {
             Some(true) => Some(t!("launcher-delete-node-not-affected-this-network")),
             Some(false) => None,
             None => Some(t!("launcher-delete-node-not-affected")),
         };
-        let help_text_3 = t!("launcher-delete-warning-irreversible");
-        let title = if let Some(alias) = &self.wallet_settings.alias {
-            t!(
-                "launcher-delete-title-alias",
-                alias = alias,
-                checksum = &self.wallet_settings.descriptor_checksum
-            )
-        } else {
-            t!(
-                "launcher-delete-title",
-                checksum = &self.wallet_settings.descriptor_checksum
-            )
-        };
-        let title = Container::new(
-            new::h3_semi(title)
-                .style(theme::text::destructive)
-                .width(Length::Fill),
-        );
-        let help_text_1 = row![new::caption(help_text_1)];
-        let help_text_2 = help_text_2.map(|t| row![new::caption(t).style(theme::text::secondary)]);
         let liana_connect_delete = self.wallet_settings.remote_backend_auth.as_ref().map(|a| {
             checkbox(self.delete_liana_connect)
                 .label(match self.user_role {
@@ -586,35 +594,40 @@ impl DeleteWalletModal {
                     None
                 })
         });
-        let help_text_3 = row![new::caption(help_text_3)];
         let warning = self
             .warning
             .as_ref()
             .map(|w| notification::warning(w.to_string(), w.to_string()).width(Length::Fill));
-        let footer = Container::new(if !self.deleted {
-            row![confirm_button]
-        } else {
-            row![
-                icon::circle_check_icon().style(theme::text::success),
-                new::caption(t!("launcher-wallet-deleted")).style(theme::text::success),
-            ]
-            .spacing(10)
-        })
-        .align_x(Horizontal::Center)
-        .width(Length::Fill);
-        let content = column![
-            title,
-            help_text_1,
-            help_text_2,
-            Space::with_height(0),
-            liana_connect_delete,
-            help_text_3,
-            warning,
-            footer,
-        ]
-        .spacing(10);
+        let close = ViewMessage::DeleteWallet(DeleteWalletMessage::CloseModal);
 
-        Into::<Element<ViewMessage>>::into(card::simple(content).width(700)).map(Message::View)
+        let dialog: Element<ViewMessage> = if self.deleted {
+            dialog::dialog(
+                title,
+                None::<String>,
+                vec![dialog::primary(t!("btn-ok"), Some(close))],
+            )
+        } else {
+            let body = column![
+                new::caption(format!(
+                    "{what} {}",
+                    t!("launcher-delete-warning-irreversible")
+                ))
+                .style(theme::text::secondary),
+                node.map(|line| new::caption(line).style(theme::text::muted)),
+                liana_connect_delete,
+                warning,
+            ]
+            .spacing(VSpacing::S);
+            dialog::dialog_with_body(
+                title,
+                Some(body.into()),
+                vec![
+                    dialog::destructive(t!("btn-delete-wallet"), confirm),
+                    dialog::neutral(t!("btn-cancel"), Some(close)),
+                ],
+            )
+        };
+        dialog.map(Message::View)
     }
 }
 
@@ -714,5 +727,30 @@ async fn check_network_datadir(path: NetworkDirectory) -> Result<State, String> 
         }
         Err(settings::SettingsError::NotFound) => Ok(State::NoWallet),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plain(s: String) -> String {
+        s.chars()
+            .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+            .collect()
+    }
+
+    #[test]
+    fn a_vault_row_says_its_network_and_what_else_is_known() {
+        liana_i18n::set_locale(SupportedLocale::En);
+        assert_eq!(vault_line(Network::Bitcoin, 0, None), "Bitcoin");
+        assert_eq!(
+            plain(vault_line(Network::Bitcoin, 3, None)),
+            "Bitcoin \u{B7} 3 keys"
+        );
+        assert_eq!(
+            plain(vault_line(Network::Testnet4, 1, Some("a@example.com"))),
+            "Testnet4 \u{B7} 1 key \u{B7} a@example.com"
+        );
     }
 }
