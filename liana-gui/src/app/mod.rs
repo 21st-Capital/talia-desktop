@@ -713,11 +713,11 @@ impl<S: SettingsTrait> App<S> {
                 )
             }
             Message::View(view::Message::ToggleSidebar) => {
-                self.cache.sidebar_hidden = !self.cache.sidebar_hidden;
+                self.cache.sidebar_collapsed = !self.cache.sidebar_collapsed;
                 let path = settings::global::GlobalSettings::path(&self.cache.datadir_path);
-                if let Err(e) = settings::global::GlobalSettings::update_sidebar_hidden(
+                if let Err(e) = settings::global::GlobalSettings::update_sidebar_collapsed(
                     &path,
-                    self.cache.sidebar_hidden,
+                    self.cache.sidebar_collapsed,
                 ) {
                     tracing::error!("Failed to save the menu's state: {e}");
                 }

@@ -3071,7 +3071,7 @@ menu-dashboard => "Vault" => "Vault"
 
 menu-drafts-approvals => "Drafts" => "Entwürfe"
 
-menu-hide => "Hide menu" => "Menü ausblenden"
+menu-hide => "Collapse menu" => "Menü einklappen"
 
 menu-receive => "Receive" => "Empfangen"
 
@@ -3079,7 +3079,7 @@ menu-send => "Send" => "Senden"
 
 menu-settings => "Settings" => "Einstellungen"
 
-menu-show => "Show menu" => "Menü einblenden"
+menu-show => "Expand menu" => "Menü ausklappen"
 
 menu-transactions => "Transactions" => "Transaktionen"
 

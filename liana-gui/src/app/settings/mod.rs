@@ -594,9 +594,15 @@ pub mod global {
         pub window_config: Option<WindowConfig>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub locale: Option<String>,
-        /// Talia: the menu is hidden (decided 2026-11-30).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub sidebar_hidden: Option<bool>,
+        /// Talia: the menu is collapsed to its icons (decided 2026-11-30).
+        /// It was first saved as `sidebar_hidden`, when the arrow hid the
+        /// menu; a file from then is read the same.
+        #[serde(
+            default,
+            alias = "sidebar_hidden",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub sidebar_collapsed: Option<bool>,
     }
 
     impl GlobalSettings {
@@ -637,18 +643,18 @@ pub mod global {
             Self::update(path, |s| s.locale = Some(locale.code().to_string()), true)
         }
 
-        /// Whether the user hid the menu. Shown when nothing is saved or the
-        /// file cannot be read.
-        pub fn load_sidebar_hidden(path: &PathBuf) -> bool {
+        /// Whether the user collapsed the menu to its icons. Not collapsed
+        /// when nothing is saved or the file cannot be read.
+        pub fn load_sidebar_collapsed(path: &PathBuf) -> bool {
             let mut ret = None;
-            if let Err(e) = Self::update(path, |s| ret = s.sidebar_hidden, false) {
+            if let Err(e) = Self::update(path, |s| ret = s.sidebar_collapsed, false) {
                 tracing::error!("Failed to load the menu's state: {e}");
             }
             ret.unwrap_or(false)
         }
 
-        pub fn update_sidebar_hidden(path: &PathBuf, hidden: bool) -> Result<(), String> {
-            Self::update(path, |s| s.sidebar_hidden = Some(hidden), true)
+        pub fn update_sidebar_collapsed(path: &PathBuf, collapsed: bool) -> Result<(), String> {
+            Self::update(path, |s| s.sidebar_collapsed = Some(collapsed), true)
         }
 
         pub fn load_bitbox_settings(path: &PathBuf) -> Result<Option<BitboxSettings>, String> {
@@ -704,7 +710,7 @@ pub mod global {
                 && global_settings.bitbox.is_none()
                 && global_settings.window_config.is_none()
                 && global_settings.locale.is_none()
-                && global_settings.sidebar_hidden.is_none()
+                && global_settings.sidebar_collapsed.is_none()
             {
                 write = false;
             }

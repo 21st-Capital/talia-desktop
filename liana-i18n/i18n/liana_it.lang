@@ -2811,7 +2811,7 @@ menu-dashboard => "Vault" => NONE # "Dashboard"
 
 menu-drafts-approvals => "Drafts" => NONE # "Bozze e approvazioni"
 
-menu-hide => "Hide menu" => NONE
+menu-hide => "Collapse menu" => NONE
 
 menu-receive => "Receive" => "Ricevi"
 
@@ -2819,7 +2819,7 @@ menu-send => "Send" => "Invia"
 
 menu-settings => "Settings" => "Impostazioni"
 
-menu-show => "Show menu" => NONE
+menu-show => "Expand menu" => NONE
 
 menu-transactions => "Transactions" => "Transazioni"
 

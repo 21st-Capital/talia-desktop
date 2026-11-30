@@ -2815,7 +2815,7 @@ menu-dashboard => "Vault" => NONE # "Tableau de bord"
 
 menu-drafts-approvals => "Drafts" => NONE # "Brouillons & approb."
 
-menu-hide => "Hide menu" => NONE
+menu-hide => "Collapse menu" => NONE
 
 menu-receive => "Receive" => "Recevoir"
 
@@ -2823,7 +2823,7 @@ menu-send => "Send" => "Envoyer"
 
 menu-settings => "Settings" => "Paramètres"
 
-menu-show => "Show menu" => NONE
+menu-show => "Expand menu" => NONE
 
 menu-transactions => "Transactions" => "Transactions"
 
