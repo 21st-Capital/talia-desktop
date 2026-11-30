@@ -290,36 +290,14 @@ impl State for ReceivePanel {
                     } else {
                         None
                     };
-                    if let Some(label) = label {
-                        let daemon = daemon.clone();
-                        let wallet = self.wallet.clone();
-                        let network = cache.network;
-                        Task::perform(
-                            async move {
-                                let res = daemon.get_new_address().await?;
-                                check_receive_address(
-                                    &wallet,
-                                    &res.address,
-                                    res.derivation_index,
-                                    network,
-                                )?;
-                                let updates = HashMap::from([(
-                                    LabelItem::Address(res.address.clone()),
-                                    Some(label),
-                                )]);
-                                if let Err(e) = daemon.update_labels(&updates).await {
-                                    // FIXME: should we add a retry or error mechanism here?
-                                    tracing::warn!(
-                                        "failed to store label for {}: {e}",
-                                        res.address
-                                    );
-                                }
-                                Ok((res.address, res.derivation_index))
-                            },
-                            Message::ReceiveAddress,
-                        )
-                    } else {
-                        Task::none()
+                    match label {
+                        Some(label) => reveal_new_address(
+                            daemon.clone(),
+                            self.wallet.clone(),
+                            cache.network,
+                            label,
+                        ),
+                        None => Task::none(),
                     }
                 }
                 view::NewAddressMessage::Close => {
@@ -765,7 +743,7 @@ enum Step {
 }
 
 impl NewAddressModal {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             step: Step::Label {
                 label: form::Value {
@@ -777,7 +755,7 @@ impl NewAddressModal {
         }
     }
 
-    fn edit_label(&mut self, value: String) {
+    pub(super) fn edit_label(&mut self, value: String) {
         if let Step::Label { label, .. } = &mut self.step {
             // Empty is valid (no warning); the Generate button is gated on non-empty
             // by the modal itself.
@@ -788,7 +766,7 @@ impl NewAddressModal {
 
     /// Move to the reveal step, returning the label to persist. None if not at the
     /// label step or the label is empty.
-    fn start_reveal(&mut self) -> Option<String> {
+    pub(super) fn start_reveal(&mut self) -> Option<String> {
         let Step::Label { label } = &self.step else {
             return None;
         };
@@ -803,7 +781,7 @@ impl NewAddressModal {
     }
 
     /// Complete the reveal, returning the stored label. None if not awaiting a reveal.
-    fn revealed(&mut self) -> Option<String> {
+    pub(super) fn revealed(&mut self) -> Option<String> {
         if let Step::Processing { label } = &mut self.step {
             Some(std::mem::take(label))
         } else {
@@ -811,16 +789,40 @@ impl NewAddressModal {
         }
     }
 
-    fn is_processing(&self) -> bool {
+    pub(super) fn is_processing(&self) -> bool {
         matches!(self.step, Step::Processing { .. })
     }
 
-    fn view(&self) -> Element<'_, view::Message> {
+    pub(super) fn view(&self) -> Element<'_, view::Message> {
         match &self.step {
             Step::Label { label, .. } => view::receive::new_address_label_modal(label),
             Step::Processing { .. } => view::receive::new_address_processing_modal(),
         }
     }
+}
+
+/// Reveals the vault's next receive address and stores its label on it,
+/// ending in `Message::ReceiveAddress`. Receive and, since 2026-11-30,
+/// Addresses use it.
+pub(super) fn reveal_new_address(
+    daemon: Arc<dyn Daemon + Sync + Send>,
+    wallet: Arc<Wallet>,
+    network: Network,
+    label: String,
+) -> Task<Message> {
+    Task::perform(
+        async move {
+            let res = daemon.get_new_address().await?;
+            check_receive_address(&wallet, &res.address, res.derivation_index, network)?;
+            let updates = HashMap::from([(LabelItem::Address(res.address.clone()), Some(label))]);
+            if let Err(e) = daemon.update_labels(&updates).await {
+                // FIXME: should we add a retry or error mechanism here?
+                tracing::warn!("failed to store label for {}: {e}", res.address);
+            }
+            Ok((res.address, res.derivation_index))
+        },
+        Message::ReceiveAddress,
+    )
 }
 
 pub(super) fn check_receive_address(

@@ -26,7 +26,10 @@ use crate::{
         message::Message,
         state::{
             label::LabelsEdited,
-            receive::{check_receive_address, ShowQrCodeModal, VerifyAddressModal},
+            receive::{
+                check_receive_address, reveal_new_address, NewAddressModal, ShowQrCodeModal,
+                VerifyAddressModal,
+            },
             State,
         },
         view::{self, AddressTab, AddressesMessage},
@@ -205,6 +208,8 @@ enum Modal {
     Verify(VerifyAddressModal),
     ShowQrCode(ShowQrCodeModal),
     EditLabel(String),
+    /// Talia: a new address, as Receive makes it (decided 2026-11-30).
+    NewAddress(NewAddressModal),
 }
 
 pub struct AddressesPanel {
@@ -307,6 +312,13 @@ impl State for AddressesPanel {
                     )))
                     .into()
             }
+            Modal::NewAddress(m) => {
+                // No blur-to-close while the label is saving and the address
+                // is revealing.
+                let on_blur = (!m.is_processing())
+                    .then_some(view::Message::NewAddress(view::NewAddressMessage::Close));
+                modal::Modal::new(content, m.view()).on_blur(on_blur).into()
+            }
         }
     }
 
@@ -324,6 +336,68 @@ impl State for AddressesPanel {
         message: Message,
     ) -> Task<Message> {
         match message {
+            // Talia: a new address from Addresses too (decided 2026-11-30):
+            // the note first, then the address, opened on its own page.
+            Message::View(view::Message::NextReceiveAddress) => {
+                self.modal = Modal::NewAddress(NewAddressModal::new());
+                Task::none()
+            }
+            Message::View(view::Message::NewAddress(msg)) => match msg {
+                view::NewAddressMessage::LabelEdited(s) => {
+                    if let Modal::NewAddress(m) = &mut self.modal {
+                        m.edit_label(s);
+                    }
+                    Task::none()
+                }
+                view::NewAddressMessage::Confirm => {
+                    let label = match &mut self.modal {
+                        Modal::NewAddress(m) => m.start_reveal(),
+                        _ => None,
+                    };
+                    match label {
+                        Some(label) => reveal_new_address(
+                            daemon.clone(),
+                            self.wallet.clone(),
+                            cache.network,
+                            label,
+                        ),
+                        None => Task::none(),
+                    }
+                }
+                view::NewAddressMessage::Close => {
+                    self.modal = Modal::None;
+                    Task::none()
+                }
+            },
+            Message::ReceiveAddress(res) => {
+                match res {
+                    Ok((address, index)) => {
+                        self.warning = None;
+                        if let Modal::NewAddress(m) = &mut self.modal {
+                            if let Some(label) = m.revealed() {
+                                self.list
+                                    .labels
+                                    .insert(LabelItem::Address(address.clone()).to_string(), label);
+                                if self.list.get(index).is_none() {
+                                    self.list.entries.insert(
+                                        0,
+                                        AddressEntry {
+                                            address: address.clone(),
+                                            index,
+                                            used_count: 0,
+                                        },
+                                    );
+                                }
+                                self.tab = AddressTab::Unused;
+                                self.opened = address_qr(&address).map(|qr| (index, qr));
+                            }
+                        }
+                    }
+                    Err(e) => self.warning = Some(e),
+                }
+                self.modal = Modal::None;
+                Task::none()
+            }
             Message::AddressList(res) => {
                 self.loading = false;
                 match res {

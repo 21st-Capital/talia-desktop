@@ -97,8 +97,22 @@ pub fn addresses_view<'a>(
             .into()
     };
 
-    let page = column![
+    // Talia: a new address from here too, as from Receive (decided
+    // 2026-11-30).
+    let header = iced::widget::row![
         new::d2(Menu::Addresses.title()),
+        iced::widget::Space::new().width(Length::Fill),
+        // The page's header button, as Drafts' "New".
+        liana_ui::component::button::btn_tertiary(
+            Some(liana_ui::icon::plus_icon()),
+            t!("btn-new-address"),
+            liana_ui::component::button::BtnWidth::L,
+            Some(Message::NextReceiveAddress),
+        ),
+    ]
+    .align_y(iced::Alignment::Center);
+    let page = column![
+        header,
         column![tabs, search_field].spacing(VSpacing::SM),
         rows,
     ]

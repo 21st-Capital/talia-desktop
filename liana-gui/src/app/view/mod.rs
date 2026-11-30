@@ -65,6 +65,8 @@ const PAGE_TOP_STRIP: f32 = 12.0;
 /// The room between the top of the page and its first line: every page
 /// starts here.
 pub const PAGE_TOP: f32 = 40.0;
+/// The room under a page's last line.
+pub const PAGE_BOTTOM: f32 = 40.0;
 
 /// The page takes 14 parts of 16 of the room right of the menu, a margin one
 /// part at each side (it was 8 of 10: a fifth of a small window stood empty).
@@ -215,6 +217,84 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
     warning: Option<&'a Error>,
     content: T,
 ) -> Element<'a, Message> {
+    let page = Container::new(
+        scrollable::vertical(row![
+            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
+            // Talia: every page ends with the room it starts with, so its
+            // last button never sits on the window's edge (decided
+            // 2026-11-30).
+            column![
+                Space::with_height(PAGE_TOP),
+                content.into(),
+                Space::with_height(PAGE_BOTTOM)
+            ]
+            .width(Length::FillPortion(PAGE_PARTS))
+            .max_width(PAGE_MAX_WIDTH),
+            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
+        ])
+        .id(DASHBOARD_SCROLLABLE)
+        .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),
+    )
+    .center_x(Length::Fill)
+    .style(theme::container::panel_background)
+    .height(Length::Fill);
+    frame(menu, cache, warning, page)
+}
+
+/// Talia: a page of two columns whose right one stays in view while the
+/// left one scrolls (decided 2026-11-30): Send's Confirm stays beside the
+/// payments as they are filled in. Each column scrolls on its own; the
+/// left one is the page's scroll.
+pub fn dashboard_split<'a>(
+    menu: &'a Menu,
+    cache: &'a Cache,
+    warning: Option<&'a Error>,
+    left: impl Into<Element<'a, Message>>,
+    right: impl Into<Element<'a, Message>>,
+    right_width: f32,
+    gap: f32,
+) -> Element<'a, Message> {
+    let left = scrollable::vertical(column![
+        Space::with_height(PAGE_TOP),
+        left.into(),
+        Space::with_height(PAGE_BOTTOM),
+    ])
+    .id(DASHBOARD_SCROLLABLE)
+    .on_scroll(|w| Message::Scroll(w.absolute_offset().y))
+    .width(Length::Fill)
+    .height(Length::Fill);
+    let right = scrollable::vertical(column![
+        Space::with_height(PAGE_TOP),
+        right.into(),
+        Space::with_height(PAGE_BOTTOM),
+    ])
+    .width(right_width)
+    .height(Length::Fill);
+    let columns = Container::new(row![left, right].spacing(gap).height(Length::Fill))
+        .width(Length::FillPortion(PAGE_PARTS))
+        .max_width(PAGE_MAX_WIDTH)
+        .height(Length::Fill);
+    let page = Container::new(
+        row![
+            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
+            columns,
+            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
+        ]
+        .height(Length::Fill),
+    )
+    .center_x(Length::Fill)
+    .style(theme::container::panel_background)
+    .height(Length::Fill);
+    frame(menu, cache, warning, page)
+}
+
+/// The menu, the warning and the page around a page's own content.
+fn frame<'a>(
+    menu: &'a Menu,
+    cache: &'a Cache,
+    warning: Option<&'a Error>,
+    page: Container<'a, Message>,
+) -> Element<'a, Message> {
     // The probe's closure fires during iced's layout pass, not synchronously
     // here, so `sidebar_width` below always reads the size cached by the
     // *previous* frame's layout. One-frame lag on resize is expected.
@@ -230,21 +310,6 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
     let sidebar = sidebar(menu, cache, menu_width)
         .height(Length::Fill)
         .width(sidebar_width);
-
-    let page = Container::new(
-        scrollable::vertical(row![
-            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
-            column![Space::with_height(PAGE_TOP), content.into()]
-                .width(Length::FillPortion(PAGE_PARTS))
-                .max_width(PAGE_MAX_WIDTH),
-            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
-        ])
-        .id(DASHBOARD_SCROLLABLE)
-        .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),
-    )
-    .center_x(Length::Fill)
-    .style(theme::container::panel_background)
-    .height(Length::Fill);
 
     let view: Element<'a, Message> = row![
         sidebar,

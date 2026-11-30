@@ -499,32 +499,28 @@ pub fn create_spend_tx<'a>(
     ]
     .spacing(VSpacing::SM);
 
-    let content_width = crate::app::view::content_width(cache);
-    let content: Element<'a, Message> = if content_width >= TWO_COLUMNS_FROM {
-        let confirm_width = ((content_width - COLUMN_GAP) * 0.4).max(CONFIRM_MIN_WIDTH);
-        row![
-            form_column.width(Length::Fill),
-            confirm_column.width(confirm_width),
-        ]
-        .spacing(COLUMN_GAP)
-        .into()
+    let menu = if is_recovery {
+        &Menu::Recovery
     } else {
-        column![form_column, confirm_column]
-            .spacing(VSpacing::XXL)
-            .into()
+        &Menu::CreateSpendTx
     };
-    let content = column![content, Space::with_height(20)];
-
-    dashboard(
-        if is_recovery {
-            &Menu::Recovery
-        } else {
-            &Menu::CreateSpendTx
-        },
-        cache,
-        error,
-        content,
-    )
+    let content_width = crate::app::view::content_width(cache);
+    if content_width >= TWO_COLUMNS_FROM {
+        // Talia: Confirm stays in view beside the payments while they are
+        // filled in and the page scrolls (decided 2026-11-30).
+        let confirm_width = ((content_width - COLUMN_GAP) * 0.4).max(CONFIRM_MIN_WIDTH);
+        return crate::app::view::dashboard_split(
+            menu,
+            cache,
+            error,
+            form_column.width(Length::Fill),
+            confirm_column.width(Length::Fill),
+            confirm_width,
+            COLUMN_GAP,
+        );
+    }
+    let content = column![form_column, confirm_column].spacing(VSpacing::XXL);
+    dashboard(menu, cache, error, content)
 }
 
 enum NextBlocker {
