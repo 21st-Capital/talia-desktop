@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use iced::time::Instant;
+
 use iced::{
     futures::{SinkExt, Stream},
     stream::channel,
@@ -57,8 +59,23 @@ type StartedResult = Result<
     Error,
 >;
 
-/// Progress bar value while connecting to or starting the daemon, the last step before the app.
+/// Progress bar value of the node upgrade screen while its daemon starts.
 pub const DAEMON_START_PROGRESS: f32 = 0.95;
+
+/// Talia: the bar while the vault opens (decided 2026-11-30). The daemon
+/// says nothing while it starts, so the bar runs on the clock, paced on how
+/// long this vault took last time: it eases towards `OPENING_CAP` and is
+/// full only once the vault is open. It stood at 95% and then jumped.
+const OPENING_CAP: f32 = 0.97;
+/// The pace of a vault never opened here.
+const OPENING_FIRST_MS: u64 = 8_000;
+
+/// The bar `elapsed` into an opening expected to take `expected`: about
+/// 86% at the expected time, never past the cap.
+pub fn opening_progress(elapsed: Duration, expected_ms: u64) -> f32 {
+    let tau = (expected_ms.max(500) as f32 / 1000.0) / 2.2;
+    OPENING_CAP * (1.0 - (-elapsed.as_secs_f32() / tau).exp())
+}
 
 #[derive(Debug)]
 pub struct Loader {
@@ -71,6 +88,11 @@ pub struct Loader {
     pub backup: Option<Backup>,
     pub wallet_settings: WalletSettings,
     step: Step,
+    /// Talia: when the opening began, the clock's last tick, and how long
+    /// this vault took to open last time.
+    opened_at: Instant,
+    now: Instant,
+    expected_ms: u64,
 }
 
 #[derive(Debug)]
@@ -120,6 +142,8 @@ pub enum Message {
     Loaded(Result<(Arc<dyn Daemon + Sync + Send>, GetInfoResult), Error>),
     BitcoindLog(Option<String>),
     Failure(DaemonError),
+    /// Talia: the opening bar's clock.
+    Tick(Instant),
     None,
 }
 
@@ -136,8 +160,16 @@ impl Loader {
             .network_directory(network)
             .lianad_data_directory(&wallet_settings.wallet_id())
             .lianad_rpc_socket_path();
+        let expected_ms = crate::app::settings::global::GlobalSettings::load_open_ms(
+            &crate::app::settings::global::GlobalSettings::path(&datadir_path),
+            &wallet_settings.descriptor_checksum,
+        )
+        .unwrap_or(OPENING_FIRST_MS);
         (
             Loader {
+                opened_at: Instant::now(),
+                now: Instant::now(),
+                expected_ms,
                 network,
                 datadir_path,
                 gui_config,
@@ -167,6 +199,16 @@ impl Loader {
         daemon: Arc<dyn Daemon + Sync + Send>,
         info: GetInfoResult,
     ) -> Task<Message> {
+        // Talia: the vault's daemon answers: how long it took is the pace of
+        // the next opening (decided 2026-11-30).
+        let took = self.opened_at.elapsed().as_millis() as u64;
+        if let Err(e) = crate::app::settings::global::GlobalSettings::update_open_ms(
+            &crate::app::settings::global::GlobalSettings::path(&self.datadir_path),
+            &self.wallet_settings.descriptor_checksum,
+            took,
+        ) {
+            tracing::error!("Failed to save the opening time: {e}");
+        }
         // If the node is not Bitcoin Core or otherwise the wallet was previously synced (blockheight > 0),
         // load the application directly. Talia: so is a vault open without its node,
         // which has no sync to wait for (decided 2026-11-30).
@@ -343,23 +385,38 @@ impl Loader {
                 self.daemon_started = false;
                 Task::none()
             }
+            Message::Tick(now) => {
+                self.now = now;
+                Task::none()
+            }
             Message::None => Task::none(),
             _ => Task::none(),
         }
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        if self.internal_bitcoind.is_some() {
+        // Talia: the opening bar's clock, while the vault opens.
+        let clock = if matches!(self.step, Step::Connecting | Step::StartingDaemon) {
+            iced::time::every(Duration::from_millis(100)).map(Message::Tick)
+        } else {
+            Subscription::none()
+        };
+        let logs = if self.internal_bitcoind.is_some() {
             let log_path = internal_bitcoind_debug_log_path(&self.datadir_path, self.network);
             crate::utils::subscription::run_with_id("bitcoind_log", get_bitcoind_log(log_path))
                 .map(Message::BitcoindLog)
         } else {
             Subscription::none()
-        }
+        };
+        Subscription::batch([clock, logs])
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        view(&self.step).map(Message::View)
+        let opening = opening_progress(
+            self.now.saturating_duration_since(self.opened_at),
+            self.expected_ms,
+        );
+        view(&self.step, opening).map(Message::View)
     }
 }
 
@@ -479,14 +536,10 @@ pub enum ViewMessage {
     SwitchNetwork,
 }
 
-pub fn view(step: &Step) -> Element<'_, ViewMessage> {
+pub fn view(step: &Step, opening: f32) -> Element<'_, ViewMessage> {
     match &step {
-        Step::StartingDaemon => {
-            loading::progress(t!("loader-starting-daemon"), DAEMON_START_PROGRESS, None)
-        }
-        Step::Connecting => {
-            loading::progress(t!("loader-connecting-daemon"), DAEMON_START_PROGRESS, None)
-        }
+        Step::StartingDaemon => loading::progress(t!("loader-starting-daemon"), opening, None),
+        Step::Connecting => loading::progress(t!("loader-connecting-daemon"), opening, None),
         Step::Syncing {
             progress,
             bitcoind_logs,
@@ -780,5 +833,45 @@ mod tests {
                 StartInternalBitcoindError::ExecutableNotFound
             ))
         ));
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use super::*;
+
+    /// Talia: the opening bar runs on the clock, paced on the last opening
+    /// (decided 2026-11-30): it starts empty, is about 86% at the time the
+    /// vault took last time, keeps moving, and is never full on its own.
+    #[test]
+    fn the_opening_bar_runs_on_the_clock() {
+        let at = |ms: u64| opening_progress(Duration::from_millis(ms), 6_000);
+        assert_eq!(at(0), 0.0);
+        assert!((at(6_000) - 0.86).abs() < 0.01, "{}", at(6_000));
+        let mut last = 0.0;
+        for ms in (0..60_000).step_by(500) {
+            let p = at(ms);
+            assert!(p >= last && p <= OPENING_CAP, "{}: {}", ms, p);
+            last = p;
+        }
+        // A vault that opens fast fills fast.
+        assert!(opening_progress(Duration::from_millis(1_000), 1_000) > 0.8);
+    }
+
+    #[test]
+    fn the_opening_time_is_kept_by_vault() {
+        use crate::app::settings::global::GlobalSettings;
+        let path = std::env::temp_dir().join(format!(
+            "talia-opening-{}/global_settings.json",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(path.parent().unwrap());
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(GlobalSettings::load_open_ms(&path, "abc"), None);
+        GlobalSettings::update_open_ms(&path, "abc", 4_200).unwrap();
+        GlobalSettings::update_open_ms(&path, "def", 9_000).unwrap();
+        assert_eq!(GlobalSettings::load_open_ms(&path, "abc"), Some(4_200));
+        assert_eq!(GlobalSettings::load_open_ms(&path, "def"), Some(9_000));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 }

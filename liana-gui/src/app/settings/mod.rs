@@ -725,6 +725,11 @@ pub mod global {
         /// unless switched off in Settings.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub update_notice: Option<bool>,
+        /// Talia: how long each vault took to open last time, in
+        /// milliseconds, by its descriptor's checksum (decided 2026-11-30):
+        /// the "Opening your vault" bar is paced on it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub open_ms: Option<std::collections::HashMap<String, u64>>,
     }
 
     impl GlobalSettings {
@@ -791,6 +796,31 @@ pub mod global {
             Self::update(path, |s| s.update_notice = Some(enabled), true)
         }
 
+        /// Talia: how long this vault took to open last time.
+        pub fn load_open_ms(path: &PathBuf, vault: &str) -> Option<u64> {
+            let mut ret = None;
+            if let Err(e) = Self::update(
+                path,
+                |s| ret = s.open_ms.as_ref().and_then(|m| m.get(vault).copied()),
+                false,
+            ) {
+                tracing::error!("Failed to load the opening time: {e}");
+            }
+            ret
+        }
+
+        pub fn update_open_ms(path: &PathBuf, vault: &str, ms: u64) -> Result<(), String> {
+            Self::update(
+                path,
+                |s| {
+                    s.open_ms
+                        .get_or_insert_with(Default::default)
+                        .insert(vault.to_string(), ms);
+                },
+                true,
+            )
+        }
+
         pub fn load_bitbox_settings(path: &PathBuf) -> Result<Option<BitboxSettings>, String> {
             let mut ret = None;
             Self::update(path, |s| ret = s.bitbox.clone(), false)?;
@@ -846,6 +876,7 @@ pub mod global {
                 && global_settings.locale.is_none()
                 && global_settings.sidebar_collapsed.is_none()
                 && global_settings.update_notice.is_none()
+                && global_settings.open_ms.is_none()
             {
                 write = false;
             }
