@@ -228,6 +228,10 @@ pub struct SelectKeySource {
     picked_device: crate::view::device::Picked,
     /// The camera reading a Krux's key.
     krux: crate::talia_krux::Krux,
+    /// Talia: the devices already taken by themselves while this window is
+    /// open, so a device the client went back from is not taken again until
+    /// it is plugged in anew (decided 2026-11-30).
+    auto_picked: std::collections::HashSet<Fingerprint>,
 }
 
 impl SelectKeySource {
@@ -262,7 +266,35 @@ impl SelectKeySource {
             options_collapsed: false,
             picked_device: Default::default(),
             krux: Default::default(),
+            auto_picked: Default::default(),
         }
+    }
+
+    /// Talia: one signing device found and ready is taken at once, as if
+    /// its row was pressed; the list shows only when there are several
+    /// (decided 2026-11-30). Never while the client is busy elsewhere in the
+    /// window, and once per plugging in.
+    fn auto_pick(&mut self, hws: &HardwareWallets) -> Task<Message> {
+        self.auto_picked
+            .retain(|fg| hws.list.iter().any(|hw| hw.fingerprint() == Some(*fg)));
+        let idle = self.step == Step::Select
+            && !self.actual_path.manual_only
+            && matches!(self.focus, Focus::None)
+            && !self.processing
+            && self.modal.is_none()
+            && !self.picked_device.model.is_some_and(|model| model.by_qr());
+        if !idle {
+            return Task::none();
+        }
+        let detected = self.detected_hws(hws);
+        let [(_, Some(fingerprint), HwState::Supported, ..)] = detected.as_slice() else {
+            return Task::none();
+        };
+        let fingerprint = *fingerprint;
+        if !self.auto_picked.insert(fingerprint) {
+            return Task::none();
+        }
+        self.on_select_device(fingerprint)
     }
     fn already_used_keys(
         &self,
@@ -1366,6 +1398,7 @@ impl super::DescriptorEditModal for SelectKeySource {
                 self.picked_device.update(answer);
                 Task::none()
             }
+            Message::HardwareWalletUpdate => self.auto_pick(hws),
             Message::Krux(message) => {
                 let (task, read) = self.krux.update(message);
                 let task = task.map(Message::Krux);
@@ -1700,4 +1733,127 @@ pub async fn get_extended_pubkey(
         wildcard: Wildcard::None,
         xkey,
     }))
+}
+
+#[cfg(test)]
+mod auto_pick_tests {
+    use super::*;
+    use async_hwi::{AddressScript, Error as HWIError, HWI};
+    use liana::miniscript::bitcoin::Psbt;
+
+    #[derive(Debug)]
+    struct Device;
+
+    #[async_trait::async_trait]
+    impl HWI for Device {
+        fn device_kind(&self) -> DeviceKind {
+            DeviceKind::BitBox02
+        }
+        async fn get_version(&self) -> Result<Version, HWIError> {
+            unimplemented!()
+        }
+        async fn get_master_fingerprint(&self) -> Result<Fingerprint, HWIError> {
+            unimplemented!()
+        }
+        async fn get_extended_pubkey(&self, _path: &DerivationPath) -> Result<Xpub, HWIError> {
+            unimplemented!()
+        }
+        async fn register_wallet(
+            &self,
+            _name: &str,
+            _policy: &str,
+        ) -> Result<Option<[u8; 32]>, HWIError> {
+            unimplemented!()
+        }
+        async fn is_wallet_registered(&self, _name: &str, _policy: &str) -> Result<bool, HWIError> {
+            unimplemented!()
+        }
+        async fn display_address(&self, _script: &AddressScript) -> Result<(), HWIError> {
+            unimplemented!()
+        }
+        async fn sign_tx(&self, _tx: &mut Psbt) -> Result<(), HWIError> {
+            unimplemented!()
+        }
+    }
+
+    fn ready(fp: &str) -> HardwareWallet {
+        HardwareWallet::Supported {
+            id: fp.to_string(),
+            device: Arc::new(Device),
+            kind: DeviceKind::BitBox02,
+            fingerprint: Fingerprint::from_str(fp).unwrap(),
+            version: None,
+            registered: None,
+            alias: None,
+        }
+    }
+
+    fn window(manual_only: bool) -> SelectKeySource {
+        SelectKeySource::new(
+            Network::Testnet4,
+            PathData {
+                coordinates: vec![(0, 0)],
+                keys: vec![],
+                token_kind: vec![],
+                ours: None,
+                manual_only,
+            },
+            HashMap::new(),
+            HashMap::new(),
+            Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
+            true,
+        )
+    }
+
+    fn hws(list: Vec<HardwareWallet>) -> HardwareWallets {
+        let mut hws = HardwareWallets::new(
+            crate::dir::LianaDirectory::new(std::path::PathBuf::from("/")),
+            Network::Testnet4,
+        );
+        hws.list = list;
+        hws
+    }
+
+    /// One signing device found and ready is taken at once (decided
+    /// 2026-11-30), and only once while it stays plugged in.
+    #[test]
+    fn one_ready_device_is_taken_at_once() {
+        let mut window = window(false);
+        let mut hws = hws(vec![ready("4a290600")]);
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Details);
+        assert!(matches!(window.focus, Focus::Device(fp) if fp.to_string() == "4a290600"));
+
+        // Back to the list: the same device is not taken again...
+        window.step = Step::Select;
+        window.focus = Focus::None;
+        window.processing = false;
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        // ...until it is plugged in anew.
+        hws.list.clear();
+        let _ = window.auto_pick(&hws);
+        hws.list.push(ready("4a290600"));
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Details);
+    }
+
+    /// Two devices: the list, and the client picks.
+    #[test]
+    fn two_devices_are_listed() {
+        let mut window = window(false);
+        let hws = hws(vec![ready("4a290600"), ready("8dfc9b34")]);
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        assert!(matches!(window.focus, Focus::None));
+    }
+
+    /// The Rescue Key's slot takes a pasted key only: no device is taken.
+    #[test]
+    fn a_pasted_key_only_slot_takes_no_device() {
+        let mut window = window(true);
+        let hws = hws(vec![ready("4a290600")]);
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+    }
 }
