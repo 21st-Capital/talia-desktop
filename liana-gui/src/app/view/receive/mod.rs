@@ -126,6 +126,8 @@ pub fn receive<'a>(
         Some(receive::all_addresses_link(Message::Menu(Menu::Addresses))),
     );
 
-    let page = column![title, hero, list].spacing(VSpacing::XXXL);
+    // Talia: the title stands over the page as on every list page; the
+    // list keeps its distance from the address (decided 2026-11-30).
+    let page = column![column![title, hero].spacing(VSpacing::XL), list].spacing(VSpacing::XXXL);
     Container::new(page).center_x(Length::Fill).into()
 }

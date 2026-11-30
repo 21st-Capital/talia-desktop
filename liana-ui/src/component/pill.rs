@@ -569,6 +569,10 @@ fn coin_sequence_pill<'a, T: 'a>(sequence: u32, compact: bool) -> Container<'a, 
         }
     };
 
+    // Talia: every small pill of a list is one width, wide enough for the
+    // longest wait in German ("~1 J.,2 Mon.,29 T.") on one line (decided
+    // 2026-11-30): it used to break inside the pill.
+    let width = if compact { PillWidth::ML } else { width };
     let icon_size = if compact { 14 } else { 18 };
     pill_with_icon(
         Some(eta.clock().size(icon_size)),

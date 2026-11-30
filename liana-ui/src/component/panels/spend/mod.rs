@@ -21,7 +21,9 @@ use crate::{
         pill, scrollable,
         text::{caption, new},
     },
-    font, icon, theme,
+    font, icon,
+    spacing::VSpacing,
+    theme,
     widget::{Button, Column, ColumnExt, Container, Element, SpaceExt},
 };
 
@@ -251,8 +253,9 @@ pub fn recipient_card<'a, M: Clone + 'static>(
                 Space::fill_width(),
                 new::caption_semi(equivalent).style(theme::text::hero)
             ]
-            .align_y(Alignment::Center)
-            .padding([0, 4]);
+            // Talia: the line starts and ends at the column's edges, as the
+            // amount's title above it does (decided 2026-11-30).
+            .align_y(Alignment::Center);
             (chip, figure, Some(fiat_row))
         }
     };
@@ -332,14 +335,7 @@ pub fn recipient_card<'a, M: Clone + 'static>(
         .width(Length::Fill)
         .style(theme::card::hairline);
     let to = column![head, address_form, note_form, under_address].spacing(12);
-    let amount_part = column![
-        amount_title,
-        figure_row,
-        source_row,
-        fiat_row.map(|equivalent| equivalent.padding(0)),
-        warning,
-    ]
-    .spacing(12);
+    let amount_part = column![amount_title, figure_row, source_row, fiat_row, warning].spacing(12);
     let content = column![to, hairline, amount_part].spacing(PAYMENT_PART_GAP);
     Container::new(content)
         .padding(PAYMENT_CONTAINER_PADDING)
@@ -350,11 +346,16 @@ pub fn recipient_card<'a, M: Clone + 'static>(
 
 /// Talia: Send's payments, one under the other (decided 2026-11-30).
 pub fn payments<'a, M: 'a>(cards: Vec<Element<'a, M>>) -> Element<'a, M> {
-    Column::with_children(cards).spacing(PAYMENT_GAP).into()
+    Column::with_children(cards).spacing(FORM_GAP).into()
 }
 
-/// Between two payment containers.
-const PAYMENT_GAP: f32 = 16.0;
+/// Talia: between two of Send's cards, whatever they are: two payments,
+/// Priority, Coin Control, the rows under them (decided 2026-11-30). One
+/// number, so the gaps down the form are equal.
+pub const FORM_GAP: VSpacing = VSpacing::L;
+/// Talia: between small capitals and what they head: Priority, Verify
+/// address, Recent contacts (decided 2026-11-30).
+pub const EYEBROW_GAP: f32 = 10.0;
 /// Inside a payment's container: the Confirm card's sides, a little more
 /// above and below for the title.
 const PAYMENT_CONTAINER_PADDING: [u16; 2] = [20 /* Top/Bottom */, 20 /* Left/Right */];
@@ -590,7 +591,7 @@ pub fn priority_card<'a, M: Clone + 'static>(
         .width(Length::Fill)
         .style(theme::card::simple);
     column![eyebrow(t!("spend-priority")), card]
-        .spacing(10)
+        .spacing(EYEBROW_GAP)
         .into()
 }
 
@@ -764,7 +765,7 @@ pub fn verify_address<'a, M: 'a>(address: &str) -> Element<'a, M> {
         eyebrow(t!("spend-verify-address")),
         address::address_chunks(address),
     ]
-    .spacing(10)
+    .spacing(EYEBROW_GAP)
     .into()
 }
 
