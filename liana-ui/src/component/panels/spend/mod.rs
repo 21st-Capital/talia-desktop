@@ -94,7 +94,8 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     let address_form: Element<'a, M> = match on_scan {
         Some(on_scan) => address_form
             .trailing(crate::component::button::icon_btn(
-                icon::scan_icon(),
+                // Full-strength and a size up, so it reads at a glance.
+                icon::scan_icon().size(22).style(theme::text::primary),
                 Some(on_scan),
             ))
             .into(),
