@@ -317,6 +317,9 @@ pub struct RegisterDescriptor {
     picked: crate::view::device::Picked,
     /// The vault as a moving code, for a Krux.
     krux: crate::talia_krux::Krux,
+    /// The key whose device just registered the vault or refused, while
+    /// its last word shows.
+    ended: crate::view::device::Ended,
 }
 
 impl RegisterDescriptor {
@@ -332,6 +335,7 @@ impl RegisterDescriptor {
             done: Default::default(),
             picked: Default::default(),
             krux: Default::default(),
+            ended: None,
         }
     }
 
@@ -392,8 +396,26 @@ impl Step for RegisterDescriptor {
                     }
                 }
             }
+            Message::DeviceEnded => self.ended = None,
             Message::WalletRegistered(res) => {
                 self.processing = false;
+                // The device's last word shows a moment: registered, or
+                // refused.
+                let chosen = self
+                    .chosen_hw
+                    .and_then(|i| hws.list.get(i))
+                    .and_then(|hw| hw.fingerprint());
+                let refused = matches!(
+                    res,
+                    Err(Error::HardwareWallet(async_hwi::Error::UserRefused))
+                );
+                self.ended = chosen
+                    .filter(|_| res.is_ok() || refused)
+                    .map(|fingerprint| (fingerprint, res.is_ok()));
+                let shown = match self.ended {
+                    Some(_) => crate::view::device::end_shown(|| Message::DeviceEnded),
+                    None => Task::none(),
+                };
                 self.chosen_hw = None;
                 match res {
                     Ok((fingerprint, hmac)) => {
@@ -412,6 +434,7 @@ impl Step for RegisterDescriptor {
                         }
                     }
                 }
+                return shown;
             }
             Message::Reload => {
                 return self.load();
@@ -469,6 +492,7 @@ impl Step for RegisterDescriptor {
             self.created_desc,
             self.picked,
             &self.krux,
+            self.ended,
         )
     }
 }

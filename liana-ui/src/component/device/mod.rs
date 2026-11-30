@@ -9,8 +9,10 @@
 //!   A list, two levels deep as on the iPhone: one row per brand, and a
 //!   brand with several products opens its models.
 //! - [`guide`]: once it is known, that device's steps (what starts it, then
-//!   the job) with the iPhone app's drawing of it playing its own pages. A
-//!   model without a drawing gets the same steps in words.
+//!   the job) with the iPhone app's drawing of it. Both follow what the
+//!   device is doing ([`State`]): the drawing shows the page the device is
+//!   on and the steps tick with it. A model without a drawing gets the same
+//!   steps in words.
 //! - [`steps`]: the steps of a device that has menus of its own to walk (a
 //!   Krux), in its own words.
 //! - [`mark`]: the device's own outline in a row's tile.
@@ -19,7 +21,7 @@
 //! // Not known yet: ask.
 //! device::picker(t!("devices-which-add"), &device::MODELS, open, Message::Choice)
 //! // Known: guide.
-//! device::guide(device::Guide::new(Model::LedgerFlex, Job::Sign, Stage::Job))
+//! device::guide(device::Guide::new(Model::LedgerFlex, Job::Sign, State::Working))
 //! ```
 //!
 //! The registry is [`model`] (names, drawings, steps and their words), the
@@ -41,7 +43,9 @@ use iced::{
 pub use art::Clock;
 pub use art::Facts;
 pub use glyph::Glyph;
-pub use model::{plan, words, Ask, Brand, Drawing, Job, Model, Stage, BRANDS, MODELS};
+pub use model::{
+    plan, standing, words, Ask, Brand, Drawing, Job, Model, Standing, State, BRANDS, MODELS,
+};
 
 use crate::{
     component::{
@@ -230,7 +234,7 @@ pub fn steps<'a, M: 'a>(
 pub struct Guide {
     pub model: Model,
     pub job: Job,
-    pub stage: Stage,
+    pub state: State,
     /// What the drawn screen may print (the address, the total).
     pub facts: Facts,
     /// A line for the current step that is not a reason: the code a BitBox
@@ -241,11 +245,11 @@ pub struct Guide {
 }
 
 impl Guide {
-    pub fn new(model: Model, job: Job, stage: Stage) -> Self {
+    pub fn new(model: Model, job: Job, state: State) -> Self {
         Self {
             model,
             job,
-            stage,
+            state,
             facts: Facts::default(),
             note: None,
             clock: Clock::Live,
@@ -268,23 +272,34 @@ impl Guide {
         self
     }
 
-    /// What the drawn screen shows at the guide's step.
+    /// What the drawn screen shows in the guide's state: the page the
+    /// device itself is on.
     pub fn screen(&self) -> art::Screen {
         let plan = plan(self.model, self.job);
-        match plan.get(self.stage.current(&plan)) {
-            Some(Ask::Pin) => art::Screen::Pin,
-            Some(Ask::App) => art::Screen::OpenApp,
-            Some(Ask::Side) => art::Screen::Side,
-            Some(Ask::Password) => art::Screen::Password,
-            Some(Ask::Job(Job::Sign)) => art::Screen::Sign,
-            Some(Ask::Job(Job::Register)) => art::Screen::Register,
-            Some(Ask::Job(Job::Address)) => art::Screen::Address,
-            // Started, and the job asks nothing on the device.
-            Some(Ask::Job(Job::Key)) | None => match self.model.brand() {
-                Brand::Ledger => art::Screen::AppHome,
-                Brand::BitBox => art::Screen::Splash,
-                _ => art::Screen::Off,
+        let standing = standing(self.model, self.job, self.state);
+        // A started device that is asked nothing shows what it shows at rest.
+        let home = match self.model.brand() {
+            Brand::Ledger => art::Screen::AppHome,
+            Brand::BitBox => art::Screen::Splash,
+            _ => art::Screen::Off,
+        };
+        match (standing.current.and_then(|step| plan.get(step)), self.state) {
+            (Some(Ask::Pin), _) => art::Screen::Pin,
+            (Some(Ask::App), _) => art::Screen::OpenApp,
+            (Some(Ask::Side), _) => art::Screen::Side,
+            (Some(Ask::Password), State::Pairing) => art::Screen::Pairing,
+            (Some(Ask::Password), _) => art::Screen::Password,
+            (Some(Ask::Job(Job::Sign)), State::Working) => art::Screen::Sign,
+            (Some(Ask::Job(Job::Register)), State::Working) => art::Screen::Register,
+            (Some(Ask::Job(Job::Address)), State::Working) => art::Screen::Address,
+            (Some(Ask::Job(Job::Sign)), State::Refused) => art::Screen::Rejected,
+            (None, State::Done) => match self.job {
+                Job::Sign => art::Screen::Signed,
+                Job::Register => art::Screen::Registered,
+                Job::Address => art::Screen::Verified,
+                Job::Key => home,
             },
+            _ => home,
         }
     }
 }
@@ -295,12 +310,12 @@ impl Guide {
 /// without a drawing is the same card without one.
 pub fn guide<'a, M: 'a>(guide: Guide) -> Element<'a, M> {
     let plan = plan(guide.model, guide.job);
-    let current = guide.stage.current(&plan);
+    let Standing { ticked, current } = standing(guide.model, guide.job, guide.state);
     let name = new::small_caption(guide.model.name().to_uppercase()).style(theme::text::secondary);
     let mut note = guide.note.clone();
     // The current step's reason or gesture, behind the dot beside the name.
-    let info = plan
-        .get(current)
+    let info = current
+        .and_then(|step| plan.get(step))
         .and_then(|ask| words(guide.model, *ask, guide.facts.testnet).info)
         .map(|info| {
             tooltip::tooltip_custom(
@@ -319,14 +334,14 @@ pub fn guide<'a, M: 'a>(guide: Guide) -> Element<'a, M> {
         |steps, (i, ask)| {
             let words = words(guide.model, *ask, guide.facts.testnet);
             let title = format!("{}. {}", i + 1, words.title);
-            if i == current {
+            if Some(i) == current {
                 let line = new::h3_semi(title)
                     .style(theme::text::hero)
                     .width(Length::Fill);
                 let note = note.take().map(|note| status_text(note, Tone::Caution));
                 steps.push(line).push(note)
             } else {
-                let done = (i < current).then(|| {
+                let done = (i < ticked).then(|| {
                     icon::check_icon()
                         .size(scale::ICON_SMALL)
                         .style(theme::text::success)
@@ -349,7 +364,8 @@ pub fn guide<'a, M: 'a>(guide: Guide) -> Element<'a, M> {
     let words = column![head, steps]
         .spacing(VSpacing::S)
         .width(Length::Fill);
-    let lit = current < plan.len();
+    // The one green round the device while it is its owner's turn on it.
+    let lit = current.is_some() && guide.state != State::Ready;
     let body: Element<'a, M> = match guide.model.drawing() {
         None => words.into(),
         Some(drawing) => {
@@ -385,37 +401,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_screen_follows_the_step() {
-        let screen = |model, job, stage| Guide::new(model, job, stage).screen();
+    fn the_screen_follows_the_devices_state() {
+        let screen = |model, job, state| Guide::new(model, job, state).screen();
+        let flex = Model::LedgerFlex;
+        for (state, shows) in [
+            (State::Absent, art::Screen::Pin),
+            (State::Locked, art::Screen::Pin),
+            (State::AppClosed, art::Screen::OpenApp),
+            (State::Ready, art::Screen::AppHome),
+            (State::Working, art::Screen::Sign),
+            (State::Done, art::Screen::Signed),
+            (State::Refused, art::Screen::Rejected),
+        ] {
+            assert_eq!(screen(flex, Job::Sign, state), shows, "{state:?}");
+        }
+        let nova = Model::BitBoxNova;
+        for (state, shows) in [
+            (State::Absent, art::Screen::Side),
+            (State::Locked, art::Screen::Password),
+            (State::Pairing, art::Screen::Pairing),
+            (State::Ready, art::Screen::Splash),
+            (State::Working, art::Screen::Address),
+            (State::Done, art::Screen::Verified),
+        ] {
+            assert_eq!(screen(nova, Job::Address, state), shows, "{state:?}");
+        }
         assert_eq!(
-            screen(Model::LedgerFlex, Job::Sign, Stage::Start),
-            art::Screen::Pin
-        );
-        assert_eq!(
-            screen(Model::LedgerFlex, Job::Sign, Stage::Job),
-            art::Screen::Sign
-        );
-        assert_eq!(
-            screen(Model::BitBoxNova, Job::Address, Stage::Start),
-            art::Screen::Side
-        );
-        assert_eq!(
-            screen(Model::BitBoxNova, Job::Address, Stage::Unlock),
-            art::Screen::Password
-        );
-        assert_eq!(
-            screen(Model::BitBoxNova, Job::Register, Stage::Job),
+            screen(nova, Job::Register, State::Working),
             art::Screen::Register
         );
+        assert_eq!(
+            screen(flex, Job::Register, State::Done),
+            art::Screen::Registered
+        );
         // Reading a key asks nothing once the device is started: it shows
-        // what a started device shows.
-        assert_eq!(
-            screen(Model::LedgerNanoX, Job::Key, Stage::Job),
-            art::Screen::AppHome
-        );
-        assert_eq!(
-            screen(Model::BitBoxNova, Job::Key, Stage::Job),
-            art::Screen::Splash
-        );
+        // what a started device shows, while it is read and after.
+        for state in [State::Ready, State::Working, State::Done] {
+            assert_eq!(
+                screen(Model::LedgerNanoX, Job::Key, state),
+                art::Screen::AppHome
+            );
+            assert_eq!(screen(nova, Job::Key, state), art::Screen::Splash);
+        }
     }
 }

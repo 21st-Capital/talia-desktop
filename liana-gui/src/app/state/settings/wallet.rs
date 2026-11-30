@@ -335,6 +335,9 @@ pub struct RegisterWalletModal {
     facts: liana_ui::component::device::Facts,
     /// The vault as a moving code, for a Krux.
     krux: crate::talia_krux::Krux,
+    /// The key whose device just registered the vault or refused, while
+    /// its last word shows.
+    ended: crate::view::device::Ended,
 }
 
 impl RegisterWalletModal {
@@ -349,6 +352,7 @@ impl RegisterWalletModal {
             chosen_hw: None,
             hws: HardwareWallets::new(data_dir, network).with_wallet(wallet.clone()),
             picked: Default::default(),
+            ended: None,
             facts: crate::view::device::register_facts(&wallet.main_descriptor, network),
             krux: crate::talia_krux::Krux::showing(
                 &crate::talia_krux::vault_frames(
@@ -375,6 +379,7 @@ impl RegisterWalletModal {
             self.picked,
             &self.facts,
             &self.krux,
+            self.ended,
         )
     }
 
@@ -421,8 +426,31 @@ impl RegisterWalletModal {
                     Task::none()
                 }
             },
+            Message::View(view::Message::Device(view::DeviceMessage::Ended)) => {
+                self.ended = None;
+                Task::none()
+            }
             Message::WalletUpdated(res) => {
                 self.processing = false;
+                // The device's last word shows a moment: registered, or
+                // refused.
+                let chosen = self
+                    .chosen_hw
+                    .and_then(|i| self.hws.list.get(i))
+                    .and_then(|hw| hw.fingerprint());
+                let refused = matches!(
+                    res,
+                    Err(Error::HardwareWallet(async_hwi::Error::UserRefused))
+                );
+                self.ended = chosen
+                    .filter(|_| res.is_ok() || refused)
+                    .map(|fingerprint| (fingerprint, res.is_ok()));
+                let shown = match self.ended {
+                    Some(_) => crate::view::device::end_shown(|| {
+                        Message::View(view::Message::Device(view::DeviceMessage::Ended))
+                    }),
+                    None => Task::none(),
+                };
                 self.chosen_hw = None;
                 match res {
                     Ok(wallet) => {
@@ -438,7 +466,7 @@ impl RegisterWalletModal {
                         }
                     }
                 }
-                Task::none()
+                shown
             }
             Message::View(view::Message::SelectHardwareWallet(i)) => {
                 if let Some(HardwareWallet::Supported {
@@ -449,6 +477,7 @@ impl RegisterWalletModal {
                 {
                     self.chosen_hw = Some(i);
                     self.processing = true;
+                    self.ended = None;
                     Task::perform(
                         register_wallet(
                             self.data_dir.clone(),

@@ -160,6 +160,8 @@ pub struct Devices<'a> {
     pub krux: Option<&'a crate::talia_krux::Krux>,
     /// What a device's review of this transaction prints.
     pub facts: &'a Facts,
+    /// The key whose device just signed, or refused: its last word shows.
+    pub ended: device::Ended,
 }
 
 impl Devices<'_> {
@@ -329,12 +331,42 @@ pub fn signing_guide<'a>(
     aliases: &HashMap<Fingerprint, String>,
     devices: &Devices<'_>,
 ) -> Option<(String, Element<'a, Message>)> {
+    // The device that is signing, or the one that just did or refused.
     let (fp, hw) = devices.connected.iter().find_map(|hw| {
         let fp = hw.fingerprint()?;
-        devices.signing.contains(&fp).then_some((fp, hw))
+        let ended = devices.ended.is_some_and(|(key, _)| key == fp);
+        (devices.signing.contains(&fp) || ended).then_some((fp, hw))
     })?;
-    let guide = device::working(hw, Job::Sign, devices.facts.clone())?;
+    let phase = device::phase(hw, devices.signing.contains(&fp), devices.ended);
+    let guide = device::card(hw, Job::Sign, devices.facts.clone(), phase)?;
     Some((name(&fp, aliases, false), guide))
+}
+
+/// The device of the key asked about, once it is on its cable and before it
+/// has started: locked, or its app closed. Liana cannot read its key yet,
+/// so it is known by its brand; with no brand to go by, it is the one
+/// device that has not started.
+pub fn starting<'a>(devices: &'a Devices<'_>, fp: Fingerprint) -> Option<&'a HardwareWallet> {
+    let brand = devices
+        .picking
+        .model
+        .or_else(|| {
+            (!devices.picking.listing)
+                .then(|| devices.recorded(fp))
+                .flatten()
+        })
+        .map(Model::brand);
+    let mut waiting = devices
+        .connected
+        .iter()
+        .filter(|hw| !hw.is_supported() && device::state_of(hw, device::Phase::Idle).is_some());
+    match brand {
+        Some(brand) => waiting.find(|hw| hw.model().map(Model::brand) == Some(brand)),
+        None => {
+            let first = waiting.next();
+            first.filter(|_| waiting.next().is_none())
+        }
+    }
 }
 
 /// The key the client asked about, while its device is not plugged in: how
@@ -353,6 +385,13 @@ pub fn start_guide<'a>(
         .any(|key| key.fingerprint == fp && !key.signed && key.owner == Owner::Client);
     if !waiting || devices.connected(fp).is_some() || devices.hot_signer == Some(fp) {
         return None;
+    }
+    // On its cable and not started yet: the drawing follows the device
+    // itself, whatever was picked (decided 2026-11-30).
+    if let Some(guide) = starting(devices, fp)
+        .and_then(|hw| device::card(hw, Job::Sign, devices.facts.clone(), device::Phase::Idle))
+    {
+        return Some((name(&fp, aliases, false), guide));
     }
     let on = |message| Message::Device(DeviceMessage::Guide(message));
     // A Ledger whose model was never kept is asked among the Ledgers.
@@ -428,6 +467,8 @@ fn other_device_note(hw: &HardwareWallet) -> String {
         HardwareWallet::Unsupported { reason, .. } => match reason {
             UnsupportedReason::NotPartOfWallet(_) => t!("device-unrelated-wallet"),
             UnsupportedReason::WrongNetwork => t!("business-wrong-network-device"),
+            UnsupportedReason::DeviceLocked => t!("device-locked"),
+            UnsupportedReason::AppIsNotOpen => t!("device-open-app"),
             UnsupportedReason::Version {
                 minimal_supported_version,
             } => t!(

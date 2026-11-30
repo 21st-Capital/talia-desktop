@@ -528,15 +528,33 @@ impl Pen<'_> {
                     );
                 }
             }
-            Page::Done(words) => {
-                // An outlined circle holding the tick, over the device's word.
+            Page::Done(_) | Page::Signed(_) => {
+                // An outlined circle holding the tick, or the cross of a
+                // refusal, over the device's word.
+                let (words, ok) = match page {
+                    Page::Done(words) => (words, true),
+                    Page::Signed(true) => ("Transaction signed", true),
+                    _ => ("Transaction rejected", false),
+                };
                 let d = f(0.2);
                 let top = y + 0.34 * h;
                 self.frame.stroke(
                     &Path::circle(Point::new(cx, top + d / 2.0), (d - f(0.012)) / 2.0),
                     solid(ink, f(0.012)),
                 );
-                self.tick(cx - d * 0.28, top + d * 0.22, d * 0.56, ink, 2.6, false);
+                if ok {
+                    self.tick(cx - d * 0.28, top + d * 0.22, d * 0.56, ink, 2.6, false);
+                } else {
+                    let (mid, arm) = (top + d / 2.0, d * 0.16);
+                    for sign in [1.0, -1.0] {
+                        self.polyline(
+                            &[(cx - arm, mid - sign * arm), (cx + arm, mid + sign * arm)],
+                            ink,
+                            f(0.016),
+                            true,
+                        );
+                    }
+                }
                 self.lines(
                     &[words],
                     cx,
@@ -902,6 +920,23 @@ impl Pen<'_> {
                 row(self, words, 26.0, false);
                 (Mark::None, false)
             }
+            Page::Signed(ok) => {
+                // The tick or the cross over the device's word.
+                let (gx, gy, size) = (cx - 7.0 * f, y + 10.0 * f, 14.0 * f);
+                if ok {
+                    self.tick(gx, gy, size, white, 3.2, true);
+                    row(self, "Transaction signed", 34.0, true);
+                } else {
+                    let k = size / 24.0;
+                    for cross in [[(6.0, 6.0), (18.0, 18.0)], [(18.0, 6.0), (6.0, 18.0)]] {
+                        let cross = cross.map(|(px, py)| (gx + px * k, gy + py * k));
+                        self.polyline(&cross, white, 3.2 * k, false);
+                    }
+                    row(self, "Transaction rejected", 34.0, true);
+                }
+                self.battery(x, y, f);
+                return;
+            }
             _ => return,
         };
         self.battery(x, y, f);
@@ -1166,10 +1201,38 @@ impl Pen<'_> {
                     }
                 }
             }
-            Page::NovaDone => {
+            Page::Signed(ok) => {
                 self.nova_row(x, y, f, "Transaction", 14.0, 20.0, Align::Left);
-                self.nova_row(x, y, f, "confirmed", 14.0, 32.0, Align::Left);
-                self.tick(x + 86.0 * f, y + 22.0 * f, 20.0 * f, oled, 2.2, false);
+                let word = if ok { "confirmed" } else { "canceled" };
+                self.nova_row(x, y, f, word, 14.0, 32.0, Align::Left);
+                let (gx, gy, size) = (x + 86.0 * f, y + 22.0 * f, 20.0 * f);
+                if ok {
+                    self.tick(gx, gy, size, oled, 2.2, false);
+                } else {
+                    let k = size / 24.0;
+                    for cross in [[(7.0, 7.0), (17.0, 17.0)], [(17.0, 7.0), (7.0, 17.0)]] {
+                        let cross = cross.map(|(px, py)| (gx + px * k, gy + py * k));
+                        self.polyline(&cross, oled, 2.2 * k, true);
+                    }
+                }
+            }
+            Page::NovaPairing => {
+                // The code of a first pairing, as the device shows it for
+                // its owner to compare with the one beside the drawing.
+                self.nova_row(x, y, f, "Pairing code", mid, 2.0, Align::Center);
+                let code = facts.code.clone().unwrap_or_default();
+                let words: Vec<&str> = code.split_whitespace().collect();
+                for (i, pair) in words.chunks(2).take(3).enumerate() {
+                    self.nova_row(
+                        x,
+                        y,
+                        f,
+                        &pair.join(" "),
+                        mid,
+                        20.0 + 13.0 * i as f32,
+                        Align::Center,
+                    );
+                }
             }
             Page::NovaItem => {
                 cross(self);

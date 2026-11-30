@@ -26,6 +26,8 @@ pub enum DeviceMessage {
     Guide(crate::view::device::Message),
     /// Back to the window's own list.
     Back,
+    /// The device's last word has shown long enough.
+    Ended,
 }
 
 #[derive(Debug, Clone)]

@@ -70,7 +70,10 @@ pub enum Page {
     /// The Nova's amount over the address it pays.
     NovaOutput,
     NovaTotal,
-    NovaDone,
+    /// The code of a first pairing.
+    NovaPairing,
+    /// The device's word once a transaction is signed, or refused.
+    Signed(bool),
     /// "Register" over what the vault is.
     NovaItem,
     NovaAddress,
@@ -180,14 +183,12 @@ impl Shot {
 
 /// A tap or a press every `STEP`; the Nano's cursor a quick `RUN` per key;
 /// the page gone `GONE` before the pass starts again; "Open app?" read
-/// `READ`; the side button pressed `WAKE` into the pass; the app's home
-/// shown `HOME`.
+/// `READ`; the side button pressed `WAKE` into the pass.
 const STEP: f32 = 1200.0;
 const RUN: f32 = 170.0;
 const GONE: f32 = 700.0;
 const READ: f32 = 1500.0;
 const WAKE: f32 = 1500.0;
-const HOME: f32 = 1800.0;
 /// Moving on: lit `LEAD` before the turn, pressed `PRESS` before it, the
 /// light gone `FADE` after.
 const LEAD: f32 = 700.0;
@@ -229,10 +230,6 @@ const UNLOCK_DONE: f32 = 1200.0;
 const UNLOCK_CONFIRM: f32 = 700.0;
 const UNLOCK_MEET: f32 = 1000.0;
 const UNLOCK_MET: f32 = 500.0;
-const LOCKED: f32 = 1200.0;
-const OPENING: f32 = 400.0;
-const OPEN: f32 = 500.0;
-const SPLASH: f32 = 1400.0;
 /// The reading pace of a page.
 const TOUCH_INTRO: f32 = 1800.0;
 const TOUCH_OUTPUT: f32 = 2600.0;
@@ -242,7 +239,8 @@ const TOUCH_ADDRESS: f32 = 3200.0;
 const NANO_PAGE: f32 = 1600.0;
 const NANO_ADDRESS: f32 = 2600.0;
 const NOVA_ITEM: f32 = 1800.0;
-const SAID: f32 = 1800.0;
+/// How long a device's last word stays before the window moves on.
+pub const SAID: f32 = 1800.0;
 
 /// The touchscreens' keypads, one per pass (the digits by cell), and the
 /// cells the demonstration taps: never the same twice running.
@@ -317,24 +315,33 @@ pub fn shot(family: Family, screen: Screen, facts: &Facts, ms: f32) -> Shot {
 fn plan(family: Family, screen: Screen, facts: &Facts, ms: f32) -> (Shot, f32) {
     let shot = plan_pass(family, screen, facts, ms, 0);
     let length = match (family, screen) {
-        (Family::Slab, _) | (_, Screen::Off | Screen::AppHome | Screen::Splash) => 0.0,
+        (Family::Slab, _)
+        | (
+            _,
+            Screen::Off
+            | Screen::AppHome
+            | Screen::Splash
+            | Screen::Pairing
+            | Screen::Signed
+            | Screen::Registered
+            | Screen::Verified
+            | Screen::Rejected,
+        ) => 0.0,
         (Family::Touch, Screen::Pin) => WAKE + 5.0 * STEP + GONE,
         (Family::Nano, Screen::Pin) => 4.0 * STEP + 7.0 * RUN + STEP + GONE,
-        (Family::Touch | Family::Nano, Screen::OpenApp) => READ + LEAD + HOME + GONE,
+        (Family::Touch | Family::Nano, Screen::OpenApp) => READ + LEAD + GONE,
         (Family::Touch, Screen::Sign) => {
             let last = touch_sign_starts(facts).last().copied().unwrap_or(0.0);
             last + TOUCH_SIGN.iter().sum::<f32>().max(HOLD_PAGE)
         }
-        (Family::Touch, Screen::Register) => TOUCH_INTRO + TOUCH_KEYS + READ + LEAD + SAID + GONE,
-        (Family::Touch, Screen::Address) => TOUCH_INTRO + TOUCH_ADDRESS + LEAD + SAID + HOME + GONE,
+        (Family::Touch, Screen::Register) => TOUCH_INTRO + TOUCH_KEYS + READ + LEAD + GONE,
+        (Family::Touch, Screen::Address) => TOUCH_INTRO + TOUCH_ADDRESS + LEAD + GONE,
         (Family::Nano, Screen::Sign) => {
             nano_sign_pages(facts).len().saturating_sub(1) as f32 * NANO_PAGE + HOLD_PAGE
         }
-        (Family::Nano, Screen::Register) => {
-            2.0 * NANO_PAGE + BOTH[0] + BOTH[1] + BOTH[2] + SAID + GONE
-        }
+        (Family::Nano, Screen::Register) => 2.0 * NANO_PAGE + BOTH[0] + BOTH[1] + BOTH[2] + GONE,
         (Family::Nano, Screen::Address) => {
-            NANO_PAGE + NANO_ADDRESS + BOTH[0] + BOTH[1] + BOTH[2] + SAID + GONE
+            NANO_PAGE + NANO_ADDRESS + BOTH[0] + BOTH[1] + BOTH[2] + GONE
         }
         (Family::Nova, Screen::Side) => SIDE_STILL + 2.0 * SIDE_TURN + SIDE_GONE,
         (Family::Nova, Screen::Password) => {
@@ -344,10 +351,6 @@ fn plan(family: Family, screen: Screen, facts: &Facts, ms: f32) -> (Shot, f32) {
                 + UNLOCK_CONFIRM
                 + UNLOCK_MEET
                 + UNLOCK_MET
-                + LOCKED
-                + OPENING
-                + OPEN
-                + SPLASH
                 + SIDE_GONE
         }
         (Family::Nova, Screen::Sign) => {
@@ -359,7 +362,7 @@ fn plan(family: Family, screen: Screen, facts: &Facts, ms: f32) -> (Shot, f32) {
             output + NOVA_TOTAL.iter().sum::<f32>()
         }
         (Family::Nova, Screen::Register) => NOVA_ITEM + NOVA_TOTAL.iter().sum::<f32>(),
-        (Family::Nova, Screen::Address) => swipe_page() + SPLASH + SIDE_GONE,
+        (Family::Nova, Screen::Address) => swipe_page() + SIDE_GONE,
         (Family::Nova, Screen::Pin | Screen::OpenApp)
         | (Family::Touch | Family::Nano, Screen::Side | Screen::Password) => 0.0,
     };
@@ -480,6 +483,16 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
         (_, Screen::Off) => {}
         (_, Screen::AppHome) => shot.page = Page::AppHome,
         (_, Screen::Splash) => shot.page = Page::Splash,
+        // The end of a job: the device's own word, standing still. A page
+        // of an animated scene never shows it, so the picture never says
+        // "signed" before the device has.
+        (_, Screen::Signed) => shot.page = Page::Signed(true),
+        (_, Screen::Rejected) => shot.page = Page::Signed(false),
+        (Family::Nova, Screen::Registered | Screen::Verified) => shot.page = Page::Splash,
+        (_, Screen::Registered) => shot.page = Page::Done("Account registered"),
+        (_, Screen::Verified) => shot.page = Page::Done("Address verified"),
+        (Family::Nova, Screen::Pairing) => shot.page = Page::NovaPairing,
+        (_, Screen::Pairing) => {}
         (Family::Slab, _) => {
             shot.page = match screen {
                 Screen::Pin => Page::Pin {
@@ -581,11 +594,7 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
         // "Open app?" read, opened, the app's home, gone.
         (Family::Touch | Family::Nano, Screen::OpenApp) => {
             let at = READ + LEAD;
-            shot.page = match frame(&[0.0, at, at + HOME], ms) {
-                0 => Page::OpenApp,
-                1 => Page::AppHome,
-                _ => Page::Off,
-            };
+            shot.page = if ms < at { Page::OpenApp } else { Page::Off };
             if family == Family::Touch {
                 if let Some(hint) = tap(Control::Open, ms, at, true) {
                     shot.hints.push(hint);
@@ -628,13 +637,12 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
         (Family::Touch, Screen::Register) => {
             let approve = TOUCH_INTRO + TOUCH_KEYS;
             let at = approve + READ + LEAD;
-            let starts = [0.0, TOUCH_INTRO, approve, at, at + SAID];
+            let starts = [0.0, TOUCH_INTRO, approve, at];
             let now = frame(&starts, ms);
             shot.page = [
                 Page::Intro(Screen::Register),
                 Page::Keys,
                 Page::Approve,
-                Page::Done("Account registered"),
                 Page::Off,
             ][now];
             shot.index = (now.min(2) + 1, 3);
@@ -651,15 +659,9 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
         }
         (Family::Touch, Screen::Address) => {
             let at = TOUCH_INTRO + TOUCH_ADDRESS + LEAD;
-            let starts = [0.0, TOUCH_INTRO, at, at + SAID, at + SAID + HOME];
+            let starts = [0.0, TOUCH_INTRO, at];
             let now = frame(&starts, ms);
-            shot.page = [
-                Page::Intro(Screen::Address),
-                Page::AddressPage,
-                Page::Done("Address verified"),
-                Page::AppHome,
-                Page::Off,
-            ][now];
+            shot.page = [Page::Intro(Screen::Address), Page::AddressPage, Page::Off][now];
             shot.index = (now.min(1) + 1, 2);
             if let Some(hint) = tap(Control::Next, ms, TOUCH_INTRO, true) {
                 shot.hints.push(hint);
@@ -689,13 +691,12 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
             let act = 2.0 * NANO_PAGE;
             let mut probe = Shot::still(Page::Off);
             let said = both(&mut probe, ms, act);
-            let starts = [0.0, NANO_PAGE, act, said, said + SAID];
+            let starts = [0.0, NANO_PAGE, act, said];
             let now = frame(&starts, ms);
             shot.page = [
                 Page::Intro(Screen::Register),
                 Page::Keys,
                 Page::Act("Register account"),
-                Page::Done("Account registered"),
                 Page::Off,
             ][now];
             shot.index = (now.min(2) + 1, 3);
@@ -712,13 +713,12 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
             let act = item + NANO_ADDRESS;
             let mut probe = Shot::still(Page::Off);
             let said = both(&mut probe, ms, act);
-            let starts = [0.0, item, act, said, said + SAID];
+            let starts = [0.0, item, act, said];
             let now = frame(&starts, ms);
             shot.page = [
                 Page::Intro(Screen::Address),
                 Page::Item(Item::Address),
                 Page::Act("Confirm"),
-                Page::Done("Address verified"),
                 Page::Off,
             ][now];
             shot.index = (now.min(2) + 1, 3);
@@ -763,15 +763,13 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
             let confirm = taps[3] + UNLOCK_DONE;
             let hold = confirm + UNLOCK_CONFIRM;
             let met = hold + UNLOCK_MEET;
-            let lock = met + UNLOCK_MET;
-            let open_from = lock + LOCKED;
-            let open_to = open_from + OPENING;
-            let splash = open_to + OPEN;
-            let gone = splash + SPLASH;
+            // The page gone once the arrows have met: what comes after
+            // (the lock opening, the splash) is the next state's.
+            let gone = met + UNLOCK_MET;
             let starts: Vec<f32> = [0.0]
                 .into_iter()
                 .chain(taps.iter().copied())
-                .chain([confirm, lock, splash, gone])
+                .chain([confirm, gone])
                 .collect();
             let password = |entered, last, groups, depth| Page::Password {
                 entered,
@@ -786,8 +784,6 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
                 3 => password(1, Some(a), split(NOVA_GROUPS[kb.0]), 1),
                 4 => password(2, Some(b), NOVA_GROUPS, 0),
                 5 => Page::Confirm { last: b },
-                6 => Page::Lock,
-                7 => Page::Splash,
                 _ => Page::Off,
             };
             for (slot, at) in [ka.0, ka.1, kb.0, kb.1].into_iter().zip(&taps) {
@@ -808,7 +804,6 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
                     shot.word = Some(Word::HoldBoth);
                 }
             }
-            shot.shackle = ramp(ms, open_from, open_to);
         }
         (Family::Nova, Screen::Sign) => {
             let total = if facts.payment.is_some() {
@@ -826,11 +821,7 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
             } else {
                 let down = total + NOVA_TOTAL[0];
                 let met = down + NOVA_TOTAL[1] + NOVA_TOTAL[2] + NOVA_TOTAL[3];
-                shot.page = if ms < met {
-                    Page::NovaTotal
-                } else {
-                    Page::NovaDone
-                };
+                shot.page = if ms < met { Page::NovaTotal } else { Page::Off };
                 edges(
                     &mut shot,
                     ms,
@@ -859,10 +850,10 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
         }
         (Family::Nova, Screen::Address) => {
             let at = swipe_page();
-            shot.page = match frame(&[0.0, at, at + SPLASH], ms) {
-                0 => Page::NovaAddress,
-                1 => Page::Splash,
-                _ => Page::Off,
+            shot.page = if ms < at {
+                Page::NovaAddress
+            } else {
+                Page::Off
             };
             if ms < at {
                 swipe(&mut shot, ms, 0.0);
@@ -955,7 +946,9 @@ mod tests {
         assert_eq!(at(2300.0).word, Some(Word::HoldBoth));
         assert_eq!(at(2300.0).up, 1.0);
         assert_eq!(at(2300.0).slide, 0.0);
-        assert_eq!(at(4060.0).page, Page::NovaDone);
+        // The arrows have met: the page is gone, and "confirmed" is the
+        // next state's page, never the loop's.
+        assert_eq!(at(4060.0).page, Page::Off);
         assert_eq!(cycle(Family::Nova, Screen::Sign, &f), 5050.0);
     }
 
@@ -967,7 +960,7 @@ mod tests {
         assert_eq!(at(500.0).word, None);
         assert_eq!(at(1300.0).word, Some(Word::Swipe));
         assert!((at(swipe_page() - 100.0).scroll - 1.0).abs() < 0.001);
-        assert_eq!(at(swipe_page() + 10.0).page, Page::Splash);
+        assert_eq!(at(swipe_page() + 10.0).page, Page::Off);
     }
 
     #[test]

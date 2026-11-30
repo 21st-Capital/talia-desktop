@@ -51,7 +51,7 @@ pub fn verify_address_modal<'a>(
     };
     let mut devices = Column::new().spacing(10).push(crate::view::device::station(
         hws,
-        |_, hw| chosen(hw),
+        |_, hw| crate::view::device::phase(hw, chosen(hw), None),
         |i, hw| hw::hw_list_view_verify_address(i, hw, chosen(hw)),
         picked,
         t!("devices-which-using"),
