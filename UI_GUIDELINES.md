@@ -91,6 +91,19 @@ Use these; do not build equivalents.
   - **list::entry_titled**: `entry_titled(Tile::.., title, Some(line), width, msg)`, the phone's menu row.
   - **panels::home::balance_hero** and `amount::btc_plain`: the centred balance, one weight, 8 decimals.
   - `panels::READING_WIDTH`: the width a page of rows is centred at.
+  - **Fields**: `theme::text_input::FIELD_RADIUS` is the one corner of every field (text fields, the
+    address field, the feerate box); read it through `field_radius(theme)` / `field_fill(theme, base)`.
+  - **button::btn_forward / btn_beside_forward**: the page's one white forward button at the full width
+    of its column, and the quiet second button under it. `btn_text_link` is the green link with no box
+    ("Use all", "See all", "Save address"). `btn_icon_remove` is the small bin that asks before removing.
+  - **panels::spend** (Send in the iPhone's shape): `recipient_card` (address field, note, the amount
+    card with "Use all"), `priority_card` (High / Medium / Slow / Custom with time, rate and price),
+    `fold_row` (what is rarely needed, under its own row: "Coin Control"), `add_row`, `confirm_card`
+    with `ConfirmLine`, `verify_address` (the address in groups of four, off-white and gold) and
+    `eyebrow` (the small capitals over a group). `Form::hero()` is the amount card's figure.
+  - **panels::address_book**: `send_list` (saved addresses on Send), `entry_card`, `section`,
+    `page_head` (back, title, the round plus), `category_picker`, `saved_as`, `save_link`,
+    `spent_line` (the gold "Has spent coins before").
 - **widget traits** (`widget/mod.rs`): `RowExt` / `ColumnExt::push_maybe` (dynamic building only), `SpaceExt`.
 
 ## Installer Layout
