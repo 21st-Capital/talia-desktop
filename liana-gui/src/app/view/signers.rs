@@ -373,6 +373,11 @@ pub fn start_guide<'a>(
         )
         .map(Message::Krux)
     });
+    // The camera open: it alone, with its own Back, and no "Another
+    // device" under it (decided 2026-11-30).
+    if devices.krux.is_some_and(|krux| krux.scanning()) {
+        return krux.map(|camera| (name(&fp, aliases, false), camera));
+    }
     let guide = device::ask(
         device::Picked {
             model: devices.guided(fp),

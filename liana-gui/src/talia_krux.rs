@@ -379,6 +379,12 @@ impl Krux {
         }
     }
 
+    /// Whether the camera is open: the window then shows the camera alone,
+    /// with the camera's own Back (decided 2026-11-30).
+    pub fn scanning(&self) -> bool {
+        self.scanner.is_some()
+    }
+
     /// The step: the Krux's own steps in words, the code it scans under
     /// them, and the button that opens the camera for its answer. While the
     /// camera is open, what it sees takes the step's place.

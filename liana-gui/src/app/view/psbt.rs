@@ -369,9 +369,13 @@ pub fn sign_action<'a>(
         .map(|(key, guide)| (key, guide, vec![cancel.clone()]))
         .or_else(|| {
             signers::start_guide(signers, aliases, &devices).map(|(key, guide)| {
-                let back =
-                    dialog::neutral(t!("btn-back"), Some(Message::Device(DeviceMessage::Back)));
-                (key, guide, vec![back])
+                // While the Krux's camera is open, its own Back is the one
+                // way back (decided 2026-11-30).
+                let scanning = devices.krux.is_some_and(|krux| krux.scanning());
+                let back = (!scanning).then(|| {
+                    dialog::neutral(t!("btn-back"), Some(Message::Device(DeviceMessage::Back)))
+                });
+                (key, guide, back.into_iter().collect())
             })
         });
     if let Some((key, guide, actions)) = guided {
