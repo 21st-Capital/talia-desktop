@@ -375,6 +375,8 @@ account-plan-vault => "Vault {$n}"
 
 account-plans-loading => "Loading your plans…"
 
+account-price-year => "${$amount} / year"
+
 account-profile => "Profile"
 
 account-profile-line => "Name, phone, country"
@@ -384,6 +386,9 @@ account-profile-loading => "Loading your profile…"
 account-recovery-label => "Recovery code"
 
 account-recovery-line => "Enter one of your saved recovery codes."
+
+account-renewal-bitcoin
+=> "Paid with Bitcoin. We email you a renewal link before it ends.";;
 
 account-renews => "Renews {$date}"
 
@@ -408,6 +413,14 @@ account-sending-code => "Sending code…"
 account-sign-in-info => "No password. We email you a 6-digit code."
 
 account-sign-in-title => "Sign in to 21st Capital"
+
+account-status-cancelled => "Cancelled"
+
+account-status-expired => "Expired"
+
+account-status-failed => "Failed"
+
+account-status-pending => "Pending"
 
 account-support => "Support"
 

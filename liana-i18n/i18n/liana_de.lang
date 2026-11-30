@@ -535,6 +535,8 @@ account-plan-vault => "Vault {$n}" => "Vault {$n}"
 
 account-plans-loading => "Loading your plans…" => "Ihre Pläne werden geladen …"
 
+account-price-year => "${$amount} / year" => "${$amount} / Jahr"
+
 account-profile => "Profile" => "Profil"
 
 account-profile-line => "Name, phone, country" => "Name, Telefon, Land"
@@ -546,6 +548,10 @@ account-recovery-label => "Recovery code" => "Wiederherstellungscode"
 account-recovery-line
 => "Enter one of your saved recovery codes."
 => "Geben Sie einen Ihrer gespeicherten Wiederherstellungscodes ein.";;
+
+account-renewal-bitcoin
+=> "Paid with Bitcoin. We email you a renewal link before it ends."
+=> "Mit Bitcoin bezahlt. Wir senden Ihnen vor dem Ablauf einen Link zur Verlängerung per E-Mail.";;
 
 account-renews => "Renews {$date}" => "Verlängert sich am {$date}"
 
@@ -574,6 +580,14 @@ account-sign-in-info
 => "Kein Passwort. Wir senden Ihnen einen 6-stelligen Code per E-Mail.";;
 
 account-sign-in-title => "Sign in to 21st Capital" => "Bei 21st Capital anmelden"
+
+account-status-cancelled => "Cancelled" => "Storniert"
+
+account-status-expired => "Expired" => "Abgelaufen"
+
+account-status-failed => "Failed" => "Fehlgeschlagen"
+
+account-status-pending => "Pending" => "Ausstehend"
 
 account-support => "Support" => "Support"
 

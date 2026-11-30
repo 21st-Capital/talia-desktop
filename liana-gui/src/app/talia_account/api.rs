@@ -223,9 +223,10 @@ pub async fn request_deletion(client: &Client) -> Result<(), AccountError> {
 
 // --------------------------------------------------------------- membership
 
-/// One membership row (billing.ts `Subscription`, read-only fields only:
-/// the desktop shows the plan, never a price or a renewal switch).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// One membership row (billing.ts `Subscription`). The desktop shows the
+/// plan, its price and when it renews (decided 2026-11-30); never a renewal
+/// switch or a cancellation, and payments only on our website.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Plan {
     pub id: String,
     pub plan_name: Option<String>,
@@ -234,6 +235,12 @@ pub struct Plan {
     pub end_at: Option<DateTime<Utc>>,
     /// The client's card plan renews itself.
     pub auto_renew: bool,
+    /// The plan's yearly price: the row's own list price (the backend keeps
+    /// `amount` as the plan's list price, promotions aside), else the plan
+    /// item's price from the plans list.
+    pub amount: Option<f64>,
+    /// "STRIPE", "BTC", "APPLE".
+    pub provider: Option<String>,
     /// A staff-assigned Lifetime Elite membership.
     pub lifetime: bool,
     /// A plan somebody else pays for, for a vault of this client's.
@@ -307,6 +314,15 @@ pub fn parse_subscriptions(body: &Value) -> Vec<Plan> {
                 status,
                 end_at: date(o.get("end_at")),
                 auto_renew: o.get("auto_renew").and_then(Value::as_bool) == Some(true),
+                // DRF writes a decimal as a string ("995.00").
+                amount: o
+                    .get("amount")
+                    .and_then(|a| a.as_f64().or_else(|| a.as_str()?.trim().parse().ok()))
+                    .filter(|a: &f64| a.is_finite() && *a > 0.0),
+                provider: o
+                    .get("provider")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
                 lifetime,
                 held,
                 payer_name: if held { meta_str("payer_name") } else { None },
@@ -411,13 +427,108 @@ pub async fn plans(client: &Client) -> Result<Vec<Plan>, AccountError> {
 /// The membership as the page shows it: the plans, with the lifetime row
 /// from the profile. A failed profile read leaves the list as it came.
 pub async fn membership(client: &Client) -> Result<Vec<Plan>, AccountError> {
-    let list = plans(client).await?;
+    let mut list = plans(client).await?;
     let lifetime = match profile(client).await {
         Ok(p) => p.lifetime_elite,
         Err(AccountError::Expired) => return Err(AccountError::Expired),
         Err(_) => false,
     };
+    // A row without its price takes its plan item's from the plans list.
+    // A list that cannot be read leaves the row without one.
+    if list
+        .iter()
+        .any(|p| p.amount.is_none() && !p.lifetime && !p.held)
+    {
+        if let Ok(items) = plan_items(client).await {
+            fill_prices(&mut list, &items);
+        }
+    }
     Ok(with_lifetime_membership(list, lifetime))
+}
+
+pub const PLANS_PATH: &str = "/api/billing/plans/";
+
+/// One item of the plans 21st Capital sells, as `/api/billing/plans/` lists
+/// it: its exact name, its type and its price.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanItem {
+    pub name: String,
+    pub kind: String,
+    pub base_price: Option<f64>,
+}
+
+/// Every item of every plan, as the iPhone app reads the list.
+pub fn parse_plan_items(body: &Value) -> Vec<PlanItem> {
+    body.as_array()
+        .map(|plans| {
+            plans
+                .iter()
+                .filter_map(|p| p.get("items")?.as_array())
+                .flatten()
+                .filter_map(|i| {
+                    Some(PlanItem {
+                        name: i.get("name")?.as_str()?.to_string(),
+                        kind: i
+                            .get("type")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        base_price: i
+                            .get("base_price")
+                            .and_then(|b| b.as_f64().or_else(|| b.as_str()?.trim().parse().ok())),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The yearly price of a plan item, by its exact name.
+pub fn list_price(items: &[PlanItem], name: &str) -> Option<f64> {
+    items
+        .iter()
+        .find(|i| i.name == name && i.kind == "ANNUAL_SUBSCRIPTION")
+        .and_then(|i| i.base_price)
+        .filter(|p| p.is_finite() && *p > 0.0)
+}
+
+fn fill_prices(plans: &mut [Plan], items: &[PlanItem]) {
+    for plan in plans.iter_mut().filter(|p| p.amount.is_none()) {
+        if let Some(name) = &plan.plan_name {
+            plan.amount = list_price(items, name);
+        }
+    }
+}
+
+/// The plans list is public: it needs no session.
+pub async fn plan_items(client: &Client) -> Result<Vec<PlanItem>, AccountError> {
+    let r = client.public(Request::get(PLANS_PATH)).await?;
+    if !r.ok() {
+        return Err(AccountError::Status(r.status));
+    }
+    Ok(parse_plan_items(&r.json()))
+}
+
+/// A price as money is written: "995", or "797.50" with cents.
+pub fn price_words(amount: f64) -> String {
+    if (amount - amount.round()).abs() < 0.005 {
+        format!("{:.0}", amount.round())
+    } else {
+        format!("{amount:.2}")
+    }
+}
+
+/// The client's own plan, billed: a price and renewal to show. Never a
+/// Lifetime Elite membership or a plan somebody else pays for.
+pub fn is_billed(plan: &Plan) -> bool {
+    !plan.lifetime && !plan.held
+}
+
+/// Paid in bitcoin: no card renews it, so we email a renewal link.
+pub fn paid_with_bitcoin(plan: &Plan) -> bool {
+    plan.provider
+        .as_deref()
+        .is_some_and(|p| p.eq_ignore_ascii_case("BTC"))
 }
 
 // --------------------------------------------------------------- Estate Plan
@@ -704,6 +815,42 @@ mod tests {
             1
         );
         assert!(parse_subscriptions(&json!({"detail": "x"})).is_empty());
+    }
+
+    #[test]
+    fn prices_come_from_the_row_or_the_plans_list() {
+        let plans = parse_subscriptions(&json!([
+            {"id": "s1", "status": "ACTIVE", "plan_item_name": "Elite Annual",
+             "amount": "995.00", "provider": "STRIPE", "auto_renew": true},
+            {"id": "s2", "status": "ACTIVE", "plan_item_name": "Premium Annual",
+             "provider": "BTC"},
+            {"id": "s3", "status": "ACTIVE", "plan_item_name": "Elite Plus Annual", "amount": "0.00"}
+        ]));
+        assert_eq!(plans[0].amount, Some(995.0));
+        assert!(plans[0].auto_renew);
+        assert!(!paid_with_bitcoin(&plans[0]));
+        assert_eq!(plans[1].amount, None);
+        assert!(paid_with_bitcoin(&plans[1]));
+        // A zero is no price.
+        assert_eq!(plans[2].amount, None);
+        let items = parse_plan_items(&json!([
+            {"name": "Premium", "items": [
+                {"id": "i1", "name": "Premium Annual", "type": "ANNUAL_SUBSCRIPTION", "base_price": "395.00"},
+                {"id": "i2", "name": "Onboarding (1-on-1)", "type": "ONBOARDING", "base_price": "495.00"}
+            ]},
+            {"name": "Elite", "items": [
+                {"id": "i3", "name": "Elite Annual", "type": "ANNUAL_SUBSCRIPTION", "base_price": "995.00"}
+            ]}
+        ]));
+        assert_eq!(items.len(), 3);
+        assert_eq!(list_price(&items, "Premium Annual"), Some(395.0));
+        assert_eq!(list_price(&items, "Onboarding (1-on-1)"), None);
+        let mut plans = plans;
+        fill_prices(&mut plans, &items);
+        assert_eq!(plans[1].amount, Some(395.0));
+        assert_eq!(price_words(995.0), "995");
+        assert_eq!(price_words(797.5), "797.50");
+        assert!(!is_billed(&with_lifetime_membership(vec![], true)[0]));
     }
 
     #[test]

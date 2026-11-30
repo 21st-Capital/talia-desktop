@@ -546,8 +546,13 @@ pub fn deletion_sent<'a>() -> Element<'a, Message> {
     )
 }
 
-/// Membership, read-only: each plan's name, the line under it, whether it
-/// runs and until when. Payments are on our website only.
+/// Membership: each plan's name, the line under it, its status and date,
+/// and for the client's own plan its yearly price and how it renews ("Renews"
+/// when the card renews it, the Bitcoin note when we email a link), as the
+/// iPhone's full app shows them (decided 2026-11-30). Nothing is paid here:
+/// the backend lets a client neither start a renewal nor an upgrade, so
+/// neither has a button (renewal links and the Elite upgrade link come by
+/// email from 21st Capital).
 pub fn membership<'a>(load: &'a Load<Vec<Plan>>) -> Element<'a, Message> {
     let plans = match load {
         Load::Loading => return quiet(t!("account-plans-loading")),
@@ -618,13 +623,43 @@ fn plan_tile(plan: &Plan) -> Tile {
     }
 }
 
+/// The word at the top right: the billing status of the client's own plan,
+/// as the iPhone's full app writes it ("Cancelled", "Pending"); whether it
+/// runs for a lifetime membership and a plan somebody else pays for.
+fn plan_status(plan: &Plan, state: Membership) -> (String, Tone) {
+    let runs = |active: bool| {
+        if active {
+            (t!("account-active"), Tone::Positive)
+        } else {
+            (t!("account-not-active"), Tone::Quiet)
+        }
+    };
+    if !api::is_billed(plan) {
+        return runs(state == Membership::Active);
+    }
+    match plan.status.to_lowercase().as_str() {
+        "active" => (t!("account-active"), Tone::Positive),
+        "pending" => (t!("account-status-pending"), Tone::Quiet),
+        "cancelled" | "canceled" => (t!("account-status-cancelled"), Tone::Quiet),
+        "expired" => (t!("account-status-expired"), Tone::Quiet),
+        "failed" => (t!("account-status-failed"), Tone::Negative),
+        _ => runs(state == Membership::Active),
+    }
+}
+
 fn plan_card<'a>(plan: &Plan, now: chrono::DateTime<Utc>) -> Element<'a, Message> {
     let state = api::membership_state(plan, now);
     let title = api::plan_title(plan).unwrap_or_else(|| t!("account-plan-fallback"));
-    let (status, tone) = match state {
-        Membership::Active => (t!("account-active"), Tone::Positive),
-        _ => (t!("account-not-active"), Tone::Quiet),
-    };
+    let (status, tone) = plan_status(plan, state);
+    // The price and how the plan renews: the client's own plan only, never a
+    // lifetime membership or a plan somebody else pays for.
+    let billed = api::is_billed(plan);
+    let price = plan.amount.filter(|_| billed).map(|a| {
+        new::caption(t!("account-price-year", amount = api::price_words(a)))
+            .style(theme::text::secondary)
+    });
+    let bitcoin = (billed && state == Membership::Active && api::paid_with_bitcoin(plan))
+        .then(|| new::caption(t!("account-renewal-bitcoin")).style(theme::text::secondary));
     let left = column![
         new::h3_semi(title).style(theme::text::hero),
         new::caption(plan_line(plan)).style(theme::text::secondary),
@@ -637,17 +672,16 @@ fn plan_card<'a>(plan: &Plan, now: chrono::DateTime<Utc>) -> Element<'a, Message
     ]
     .spacing(2)
     .align_x(Alignment::End);
-    card::simple(
-        row![
-            liana_ui::component::badge::tile(plan_tile(plan)),
-            left,
-            right
-        ]
-        .spacing(HSpacing::L)
-        .align_y(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .into()
+    let head = row![
+        liana_ui::component::badge::tile(plan_tile(plan)),
+        left,
+        right
+    ]
+    .spacing(HSpacing::L)
+    .align_y(Alignment::Center);
+    card::simple(column![head, price, bitcoin].spacing(VSpacing::S))
+        .width(Length::Fill)
+        .into()
 }
 
 fn estate_msg(action: EstateAction) -> Message {
