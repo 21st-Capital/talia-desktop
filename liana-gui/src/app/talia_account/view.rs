@@ -828,12 +828,12 @@ pub fn estate<'a>(page: &'a EstatePage) -> Element<'a, Message> {
     let form = if filed_here {
         button::btn_beside_forward(
             t!("account-estate-change"),
-            Some(estate_msg(EstateAction::Form)),
+            Some(estate_msg(EstateAction::Form(None))),
         )
     } else {
         button::btn_forward(
             t!("account-estate-set-up"),
-            Some(estate_msg(EstateAction::Form)),
+            Some(estate_msg(EstateAction::Form(None))),
         )
     };
     column![
@@ -879,9 +879,10 @@ fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, 
             };
             (line, read(plan.id, title.clone()))
         } else if vault.can_submit {
+            // This row's vault, whichever vault is open (decided 2026-11-30).
             (
                 t!("account-estate-none"),
-                Some(estate_msg(EstateAction::Form)),
+                Some(estate_msg(EstateAction::Form(Some(vault.account)))),
             )
         } else {
             rows.push(row_static(

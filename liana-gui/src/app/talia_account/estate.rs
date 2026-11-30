@@ -340,6 +340,19 @@ pub fn form_url(site: &str, german: bool, payload: Option<&Payload>) -> String {
     }
 }
 
+/// The form for one vault of the Estate Plan list (decided 2026-11-30): its
+/// account number in the query, as the website's own dashboard button sends
+/// it, so the website picks that vault and does not ask which. The open
+/// vault's names and fingerprints come along only when it is that vault.
+pub fn vault_form_url(site: &str, german: bool, account: u64, payload: Option<&Payload>) -> String {
+    let lang = if german { "/de" } else { "" };
+    let fragment = payload
+        .filter(|p| p.vault_account.map(u64::from) == Some(account))
+        .map(|p| format!("#{FRAGMENT_KEY}={}", encode(p)))
+        .unwrap_or_default();
+    format!("{site}{lang}{FORM_PATH}?account={account}{fragment}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -606,6 +619,38 @@ mod tests {
         assert_eq!(form_label("  Trezor  "), "Trezor");
         let long = "Ä".repeat(60);
         assert_eq!(form_label(&long).chars().count(), MAX_LABEL);
+    }
+
+    #[test]
+    fn a_row_of_the_list_opens_the_form_for_its_own_vault() {
+        let (a, _) = key(1, 0);
+        let (c, fc) = key(9, 1012);
+        let (h, _) = key(4, 0);
+        let desc = vault(
+            PathInfo::Multi(2, vec![a, c]),
+            vec![(HEIR_WAIT, PathInfo::Single(h))],
+        );
+        let ours = OurKeys {
+            cosigners: vec![fc],
+            rescue: vec![],
+        };
+        let p = payload(&desc, Network::Bitcoin, &HashMap::new(), &ours);
+        assert_eq!(p.vault_account, Some(1012));
+        // The open vault's row: its account and its details.
+        let url = vault_form_url("https://21stcapital.com", false, 1012, Some(&p));
+        let (head, fragment) = url.split_once("#talia-plan=").unwrap();
+        assert_eq!(head, "https://21stcapital.com/inheritance?account=1012");
+        assert_eq!(decode(fragment)["vault_account"], 1012);
+        // Another vault's row: that vault only, nothing of the open one.
+        assert_eq!(
+            vault_form_url("https://21stcapital.com", true, 1015, Some(&p)),
+            "https://21stcapital.com/de/inheritance?account=1015"
+        );
+        // Our fingerprints unknown: the vault still.
+        assert_eq!(
+            vault_form_url("https://21stcapital.com", false, 1012, None),
+            "https://21stcapital.com/inheritance?account=1012"
+        );
     }
 
     #[test]
