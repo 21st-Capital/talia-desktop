@@ -3,6 +3,54 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
+address-book-add-address => "Add address" => "Adresse hinzufügen"
+
+address-book-already-saved
+=> "This address is already saved"
+=> "Diese Adresse ist bereits gespeichert";;
+
+address-book-edit-address => "Edit address" => "Adresse bearbeiten"
+
+address-book-empty => "No saved addresses yet" => "Noch keine gespeicherten Adressen"
+
+address-book-empty-network
+=> "No saved addresses for {$network} yet"
+=> "Noch keine gespeicherten Adressen für {$network}";;
+
+address-book-exchange => "Exchange Address" => "Börsenadresse"
+
+address-book-has-spent => "Has spent coins before" => "Hat bereits Coins ausgegeben"
+
+address-book-name => "Name" => "Name"
+
+address-book-name-limit => "Up to {$n} characters" => "Bis zu {$n} Zeichen"
+
+address-book-not-saved
+=> "The address book could not be saved"
+=> "Das Adressbuch konnte nicht gespeichert werden";;
+
+address-book-private => "Private Address" => "Private Adresse"
+
+address-book-remove => "Remove" => "Entfernen"
+
+address-book-remove-title => "Remove {$name}?" => "{$name} entfernen?"
+
+address-book-save-address => "Save address" => "Adresse speichern"
+
+address-book-saved-as => "Saved as {$name}" => "Gespeichert als {$name}"
+
+address-book-see-all => "See all" => "Alle anzeigen"
+
+address-book-spent-notice
+=> "This address has spent coins before. Ask for a new one."
+=> "Diese Adresse hat bereits Coins ausgegeben. Fragen Sie nach einer neuen.";;
+
+address-book-title => "Address book" => "Adressbuch"
+
+address-book-unreadable
+=> "The address book could not be read"
+=> "Das Adressbuch konnte nicht gelesen werden";;
+
 addresses-empty => "No addresses to show yet." => "Noch keine Adressen."
 
 bitcoind-upgrade-hint
@@ -2769,15 +2817,23 @@ settings-wallet-descriptor => "Wallet descriptor:" => "Wallet-Descriptor:"
 
 settings-year => "Year:" => "Jahr:"
 
-spend-amount-btc => "Amount (BTC)" => "Betrag (BTC)"
+spend-add-another-payment => "Add another payment" => "Weitere Zahlung hinzufügen"
+
+spend-amount-title
+=> "Amount you would like to send"
+=> "Betrag, den Sie senden möchten";;
 
 spend-amount-truncated
 => "Amount has been truncated to 8 decimal places"
 => "Der Betrag wurde auf 8 Nachkommastellen gekürzt";;
 
-spend-btc-placeholder => "0.001 (in BTC)" => "0.001 (in BTC)"
+spend-coin-control => "Coin Control" => "Coin Control"
 
-spend-coins-selection => "Coins selection" => "Auswahl der Coins"
+spend-confirm => "Confirm" => "Bestätigen"
+
+spend-confirm-sending => "Sending" => "Betrag"
+
+spend-confirm-to => "To" => "An"
 
 spend-could-not-convert-btc
 => "Could not convert to BTC"
@@ -2795,21 +2851,11 @@ spend-dust-select-more-coins
 => "Minimum amount is 0.00 000 500 BTC. Select more coins to continue."
 => "Der Mindestbetrag ist 0.00 000 500 BTC. Wählen Sie weitere Coins aus, um fortzufahren.";;
 
-spend-fee => "Fee:" => "Gebühr:"
+spend-equivalent-value => "Equivalent value" => "Gegenwert"
 
 spend-fee-level-rate => "{$rate} sat/vB" => "{$rate} sat/vB"
 
-spend-fee-manual => "Manual" => "Manuell"
-
-spend-fee-rate => "Fee ({$feerate} sat/vB):" => "Gebühr ({$feerate} sat/vB):"
-
-spend-fee-smart-select => "Smart select" => "Automatisch"
-
-spend-fee-smart-select-tooltip
-=> "Pick a preset feerate instead of entering one manually."
-=> "Wählen Sie einen voreingestellten Gebührensatz, statt ihn selbst einzugeben.";;
-
-spend-feerate => "Feerate:" => "Gebührensatz:"
+spend-fee-sats => "{$sats} sats" => "{$sats} sats"
 
 spend-feerate-example => "e.g. 5 (in sat/vB)" => "z. B. 5 (in sat/vB)"
 
@@ -2821,9 +2867,7 @@ spend-feerate-missing-invalid
 => "The feerate is missing or invalid"
 => "Der Gebührensatz fehlt oder ist ungültig";;
 
-spend-fiat-placeholder
-=> "Enter amount in {$currency}"
-=> "Betrag in {$currency} eingeben";;
+spend-from-vault => "From: {$name}" => "Von: {$name}"
 
 spend-invalid-address
 => "Invalid address (maybe it is for another network?)"
@@ -2835,21 +2879,35 @@ spend-invalid-amount
 
 spend-left-to-select => "left to select" => "noch auszuwählen"
 
-spend-max => "MAX" => "Alles versenden"
+spend-n-payments => "{$n} payments" => "{$n} Zahlungen"
 
-spend-max-tooltip
-=> "Total amount remaining after paying fee and any other recipients"
-=> "Restbetrag nach Gebühr und allen anderen Empfängern";;
+spend-network-fee => "Network fee" => "Netzwerkgebühr"
 
-spend-payment-description
-=> "Description of the payment"
-=> "Beschreibung der Zahlung";;
+spend-note => "Note to Self" => "Notiz für mich"
 
 spend-payment-description-invalid
 => "Payment description is missing or invalid"
 => "Die Beschreibung der Zahlung fehlt oder ist ungültig";;
 
-spend-payment-label => "Payment label" => "Label der Zahlung"
+spend-payment-n => "Payment {$n}" => "Zahlung {$n}"
+
+spend-priority => "Priority" => "Priorität"
+
+spend-priority-custom => "Custom" => "Eigene"
+
+spend-priority-line
+=> "{$priority} priority · {$rate} sat/vB"
+=> "Priorität {$priority} · {$rate} sat/vB";;
+
+spend-priority-own-line
+=> "Your own rate · {$rate} sat/vB"
+=> "Eigene Gebührenrate · {$rate} sat/vB";;
+
+spend-priority-time-high => "about 10 minutes" => "etwa 10 Minuten"
+
+spend-priority-time-low => "about an hour" => "etwa eine Stunde"
+
+spend-priority-time-medium => "about 30 minutes" => "etwa 30 Minuten"
 
 spend-recipient-address-invalid
 => "A recipient address is missing or invalid"
@@ -2858,6 +2916,8 @@ spend-recipient-address-invalid
 spend-recipient-amount-invalid
 => "A recipient amount is missing or invalid"
 => "Ein Empfängerbetrag fehlt oder ist ungültig";;
+
+spend-save-as-draft => "Save as draft" => "Als Entwurf speichern"
 
 spend-select-coins-to-cover-amount
 => "Select coins to cover the amount"
@@ -2875,11 +2935,23 @@ spend-self-transfer-info
 => "Send funds to another address of this wallet, to refresh timelocks or consolidate coins. The selected coins are merged into a single new coin."
 => "Senden Sie Coins an eine andere Adresse dieser Wallet, um Timelocks zu erneuern oder Coins zusammenzuführen. Die gewählten Coins werden zu einem neuen Coin zusammengefasst.";;
 
+spend-send-to => "Send to" => "Senden an"
+
+spend-sign-transaction => "Sign transaction" => "Transaktion signieren"
+
+spend-to-this-vault => "This vault" => "Dieser Vault"
+
 spend-tx-description
 => "Description of the transaction"
 => "Beschreibung der Transaktion";;
 
-spend-tx-label => "Transaction label" => "Label der Transaktion"
+spend-use-all => "Use all" => "Alles versenden"
+
+spend-use-all-amount => "Use all {$amount}" => "Alles versenden: {$amount}"
+
+spend-using-all => "Using all" => "Alles wird versendet"
+
+spend-verify-address => "Verify address" => "Adresse prüfen"
 
 spend-warning-recovery-own-address
 => "Recovery address belongs to the same wallet. If you can no longer spend with the primary path, use an address from a different wallet instead."

@@ -3,6 +3,45 @@
 # Format: id => "English"
 # Use \n for line breaks
 
+address-book-add-address => "Add address"
+
+address-book-already-saved => "This address is already saved"
+
+address-book-edit-address => "Edit address"
+
+address-book-empty => "No saved addresses yet"
+
+address-book-empty-network => "No saved addresses for {$network} yet"
+
+address-book-exchange => "Exchange Address"
+
+address-book-has-spent => "Has spent coins before"
+
+address-book-name => "Name"
+
+address-book-name-limit => "Up to {$n} characters"
+
+address-book-not-saved => "The address book could not be saved"
+
+address-book-private => "Private Address"
+
+address-book-remove => "Remove"
+
+address-book-remove-title => "Remove {$name}?"
+
+address-book-save-address => "Save address"
+
+address-book-saved-as => "Saved as {$name}"
+
+address-book-see-all => "See all"
+
+address-book-spent-notice
+=> "This address has spent coins before. Ask for a new one.";;
+
+address-book-title => "Address book"
+
+address-book-unreadable => "The address book could not be read"
+
 addresses-empty => "No addresses to show yet."
 
 bitcoind-upgrade-hint => "Updating your Talia Desktop managed Bitcoin node."
@@ -2085,13 +2124,19 @@ settings-wallet-descriptor => "Wallet descriptor:"
 
 settings-year => "Year:"
 
-spend-amount-btc => "Amount (BTC)"
+spend-add-another-payment => "Add another payment"
+
+spend-amount-title => "Amount you would like to send"
 
 spend-amount-truncated => "Amount has been truncated to 8 decimal places"
 
-spend-btc-placeholder => "0.001 (in BTC)"
+spend-coin-control => "Coin Control"
 
-spend-coins-selection => "Coins selection"
+spend-confirm => "Confirm"
+
+spend-confirm-sending => "Sending"
+
+spend-confirm-to => "To"
 
 spend-could-not-convert-btc => "Could not convert to BTC"
 
@@ -2103,20 +2148,11 @@ spend-dust-add-funds
 spend-dust-select-more-coins
 => "Minimum amount is 0.00 000 500 BTC. Select more coins to continue.";;
 
-spend-fee => "Fee:"
+spend-equivalent-value => "Equivalent value"
 
 spend-fee-level-rate => "{$rate} sat/vB"
 
-spend-fee-manual => "Manual"
-
-spend-fee-rate => "Fee ({$feerate} sat/vB):"
-
-spend-fee-smart-select => "Smart select"
-
-spend-fee-smart-select-tooltip
-=> "Pick a preset feerate instead of entering one manually.";;
-
-spend-feerate => "Feerate:"
+spend-fee-sats => "{$sats} sats"
 
 spend-feerate-example => "e.g. 5 (in sat/vB)"
 
@@ -2125,7 +2161,7 @@ spend-feerate-max-warning
 
 spend-feerate-missing-invalid => "The feerate is missing or invalid"
 
-spend-fiat-placeholder => "Enter amount in {$currency}"
+spend-from-vault => "From: {$name}"
 
 spend-invalid-address => "Invalid address (maybe it is for another network?)"
 
@@ -2134,20 +2170,35 @@ spend-invalid-amount
 
 spend-left-to-select => "left to select"
 
-spend-max => "MAX"
+spend-n-payments => "{$n} payments"
 
-spend-max-tooltip
-=> "Total amount remaining after paying fee and any other recipients";;
+spend-network-fee => "Network fee"
 
-spend-payment-description => "Description of the payment"
+spend-note => "Note to Self"
 
 spend-payment-description-invalid => "Payment description is missing or invalid"
 
-spend-payment-label => "Payment label"
+spend-payment-n => "Payment {$n}"
+
+spend-priority => "Priority"
+
+spend-priority-custom => "Custom"
+
+spend-priority-line => "{$priority} priority · {$rate} sat/vB"
+
+spend-priority-own-line => "Your own rate · {$rate} sat/vB"
+
+spend-priority-time-high => "about 10 minutes"
+
+spend-priority-time-low => "about an hour"
+
+spend-priority-time-medium => "about 30 minutes"
 
 spend-recipient-address-invalid => "A recipient address is missing or invalid"
 
 spend-recipient-amount-invalid => "A recipient amount is missing or invalid"
+
+spend-save-as-draft => "Save as draft"
 
 spend-select-coins-to-cover-amount => "Select coins to cover the amount"
 
@@ -2158,9 +2209,21 @@ spend-select-or-add-funds => "Select or add more funds."
 spend-self-transfer-info
 => "Send funds to another address of this wallet, to refresh timelocks or consolidate coins. The selected coins are merged into a single new coin.";;
 
+spend-send-to => "Send to"
+
+spend-sign-transaction => "Sign transaction"
+
+spend-to-this-vault => "This vault"
+
 spend-tx-description => "Description of the transaction"
 
-spend-tx-label => "Transaction label"
+spend-use-all => "Use all"
+
+spend-use-all-amount => "Use all {$amount}"
+
+spend-using-all => "Using all"
+
+spend-verify-address => "Verify address"
 
 spend-warning-recovery-own-address
 => "Recovery address belongs to the same wallet. If you can no longer spend with the primary path, use an address from a different wallet instead.";;

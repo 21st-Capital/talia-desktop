@@ -2,6 +2,7 @@ mod label;
 mod message;
 mod warning;
 
+pub mod address_book;
 pub mod addresses;
 pub mod coins;
 pub mod export;

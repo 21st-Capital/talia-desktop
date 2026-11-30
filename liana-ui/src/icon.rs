@@ -160,7 +160,7 @@ pub fn chip_icon<'a>() -> Text<'a> {
 }
 
 /// Tabler: trash.
-pub fn trash_icon() -> Text<'static> {
+pub fn trash_icon<'a>() -> Text<'a> {
     talia_icon('\u{EB41}')
 }
 

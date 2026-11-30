@@ -226,6 +226,20 @@ where
         self
     }
 
+    /// Talia: the figure of the amount card (decided 2026-11-30): the
+    /// headline face at the balance's size, set to the right, with no box of
+    /// its own because the card is its box.
+    pub fn hero(mut self) -> Self {
+        self.input = self
+            .input
+            .style(theme::text_input::hero)
+            .font(font::MANROPE_BOLD)
+            .size(32)
+            .padding(0)
+            .align_x(iced::alignment::Horizontal::Right);
+        self
+    }
+
     /// Sets the message that should be produced when the [`Form`] is
     /// focused and the enter key is pressed.
     pub fn on_submit(mut self, message: Message) -> Self {

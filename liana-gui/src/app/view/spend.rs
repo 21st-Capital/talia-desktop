@@ -7,7 +7,7 @@ use iced::{
 
 use liana::{
     descriptors::LianaPolicy,
-    miniscript::bitcoin::{bip32::Fingerprint, Amount},
+    miniscript::bitcoin::{bip32::Fingerprint, Amount, Denomination},
 };
 
 use lianad::commands::CreateRecoveryWarning;
@@ -19,6 +19,7 @@ use liana_ui::{
         panels::spend::{self, DustWarning},
         text::new,
     },
+    icon,
     spacing::VSpacing,
     theme,
     widget::*,
@@ -30,6 +31,10 @@ use crate::{
         error::Error,
         menu::Menu,
         state::{FeeMode, Recipient},
+        talia_address_book::{
+            pages::{BookOnSend, OnRecipient},
+            short_address,
+        },
         view::{
             dashboard,
             message::*,
@@ -103,6 +108,55 @@ pub fn spend_view<'a>(
     )
 }
 
+/// Talia: what Send shows beyond Liana's own form (decided 2026-11-30).
+pub struct SendExtras<'a> {
+    /// The vault's name, for "From: ..." on the amount card.
+    pub vault_name: Option<String>,
+    /// What "Use all" would send before the fee: the coins picked, or every
+    /// coin of the vault when none was picked by hand.
+    pub use_all_amount: Option<Amount>,
+    pub coin_control_open: bool,
+    /// The size of a usual payment from this vault, to price the Priority
+    /// choices before the payment itself is known.
+    pub typical_vsize: u64,
+    /// The address book as Send reads it.
+    pub book: &'a BookOnSend,
+}
+
+/// The window's content column must be at least this wide for the Confirm
+/// card to sit beside the form; under it the card follows the form.
+const TWO_COLUMNS_FROM: f32 = 860.0;
+/// The share of the window right of the sidebar that the page takes
+/// (view::dashboard: 8 parts of 10).
+const CONTENT_SHARE: f32 = 0.8;
+
+/// What a payment costs at `rate`: the built payment's own size when there
+/// is one (its fee over its rate), a usual payment's size before that.
+pub fn fee_at_rate(rate: u64, drafted: Option<(Amount, u64)>, typical_vsize: u64) -> Amount {
+    let vsize = match drafted {
+        Some((fee, at_rate)) if at_rate > 0 => {
+            if at_rate == rate {
+                return fee;
+            }
+            fee.to_sat().div_ceil(at_rate)
+        }
+        _ => typical_vsize,
+    };
+    Amount::from_sat(vsize.saturating_mul(rate))
+}
+
+/// A fee as the Priority card prices it: in money when the price is known,
+/// in sats otherwise.
+fn price(fee: Amount, fiat_converter: Option<&FiatAmountConverter>) -> String {
+    match fiat_converter {
+        Some(conv) => {
+            let fiat = conv.convert(fee);
+            format!("{} {}", fiat.to_formatted_string(), fiat.currency())
+        }
+        None => t!("spend-fee-sats", sats = fee.to_sat()),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn create_spend_tx<'a>(
     cache: &'a Cache,
@@ -116,96 +170,113 @@ pub fn create_spend_tx<'a>(
     coins_labels: &'a HashMap<String, String>,
     tx_label: Option<&form::Value<String>>,
     amount_left: Option<&Amount>,
-    feerate: &form::Value<String>,
+    feerate: &'a form::Value<String>,
     fee_mode: FeeMode,
     fee_amount: Option<&Amount>,
     error: Option<&'a Error>,
     is_first_step: bool,
     max_under_dust: bool,
+    extras: SendExtras<'a>,
 ) -> Element<'a, Message> {
     let is_self_send = recipients.is_empty();
+    let is_recovery = recovery_timelock.is_some();
 
-    let title_text = new::d2(if recovery_timelock.is_some() {
-        Menu::Recovery.title()
+    // The page says what it is only when it is not plain Send.
+    let page_title = if is_recovery {
+        Some(Menu::Recovery.title())
     } else if is_self_send {
-        t!("common-self-transfer")
+        Some(t!("common-self-transfer"))
     } else {
-        Menu::CreateSpendTx.title()
-    });
-    let self_transfer_btn =
-        (!is_self_send && recovery_timelock.is_none()).then_some(button::btn_tertiary(
-            None,
-            t!("common-self-transfer"),
-            button::BtnWidth::Auto,
-            Some(Message::CreateSpend(CreateSpendMessage::SelfTransfer)),
-        ));
-    let title_row =
-        row![title_text, Space::fill_width(), self_transfer_btn].align_y(Alignment::Center);
+        None
+    }
+    .map(|title| new::d3(title).style(theme::text::hero));
     let subtitle = is_self_send
-        .then_some(new::b2(t!("spend-self-transfer-info")).style(theme::text::secondary));
-    let title = column![title_row, subtitle].spacing(VSpacing::L);
+        .then_some(new::caption(t!("spend-self-transfer-info")).style(theme::text::secondary));
 
     let tx_label_input = tx_label.map(|tx_label| {
         form::Form::new(t!("spend-tx-description"), tx_label, |s| {
             Message::CreateSpend(CreateSpendMessage::TxLabelEdited(s))
         })
-        .label(t!("spend-tx-label"))
         .warning(t!("label-invalid-length"))
     });
 
+    let first_empty = recipients.iter().position(|r| r.address.value.is_empty());
     let recipient_views = recipients.iter().enumerate().map(|(i, recipient)| {
+        let title = if recipients.len() > 1 {
+            t!("spend-payment-n", n = i + 1)
+        } else {
+            t!("spend-send-to")
+        };
         recipient
             .view(
                 i,
                 send_max_to_recipient == Some(i),
                 fiat_converter,
                 recipients.len() > 1,
+                title,
+                extras.vault_name.clone(),
+                extras.use_all_amount,
+                extras
+                    .book
+                    .on_recipient(&recipient.address, first_empty == Some(i)),
             )
             .map(Message::CreateSpend)
     });
-    let recipients_cards = Column::with_children(recipient_views).spacing(10);
+    let recipients_cards = Column::with_children(recipient_views).spacing(VSpacing::XL);
 
-    let duplicates_warning = duplicate.then_some(
-        Container::new(new::caption(t!("spend-duplicate-addresses")).style(theme::text::warning))
-            .padding(10),
-    );
-    let add_payment_btn = (!(is_self_send || recovery_timelock.is_some())).then_some(
-        button::btn_add_payment(Some(Message::CreateSpend(CreateSpendMessage::AddRecipient))),
-    );
-    let add_payment_row = row![duplicates_warning, Space::fill_width(), add_payment_btn];
+    let duplicates_warning = duplicate
+        .then_some(new::caption(t!("spend-duplicate-addresses")).style(theme::text::warning));
 
-    let smart_fee = cache.feerate_estimate.map(|est| match fee_mode {
-        FeeMode::Manual => spend::SmartFee::Manual {
-            on_smart: Message::CreateSpend(CreateSpendMessage::FeeModeSmart),
-        },
-        FeeMode::Smart(level) => spend::SmartFee::Smart {
-            level,
-            on_manual: Message::CreateSpend(CreateSpendMessage::FeeModeManual),
-            on_low: Message::CreateSpend(CreateSpendMessage::SelectFeeLevel(spend::FeeLevel::Low)),
-            on_medium: est.medium.map(|_| {
-                Message::CreateSpend(CreateSpendMessage::SelectFeeLevel(spend::FeeLevel::Medium))
-            }),
-            on_high: Message::CreateSpend(CreateSpendMessage::SelectFeeLevel(
-                spend::FeeLevel::High,
-            )),
-            rates: spend::FeeRates {
-                low: est.low,
-                medium: est.medium,
-                high: est.high,
-            },
-        },
+    // Priority: the presets with their time and price, then Custom.
+    let drafted = fee_amount
+        .copied()
+        .zip(feerate.value.parse::<u64>().ok().filter(|_| feerate.valid));
+    let price_at = |rate: u64| {
+        price(
+            fee_at_rate(rate, drafted, extras.typical_vsize),
+            fiat_converter,
+        )
+    };
+    let rates = cache.feerate_estimate.map(|est| spend::FeeRates {
+        low: est.low,
+        medium: est.medium,
+        high: est.high,
     });
-    let to_fiat = fiat_converter.map(|conv| move |a: Amount| conv.convert(a));
-    let fee_rate_row = spend::fee_rate_row(
-        smart_fee,
-        feerate,
+    let choices = rates
+        .map(|rates| {
+            spend::priority_levels(rates)
+                .into_iter()
+                .map(|(level, rate)| spend::PriorityChoice {
+                    level,
+                    rate,
+                    price: Some(price_at(rate)),
+                    on_select: Message::CreateSpend(CreateSpendMessage::SelectFeeLevel(level)),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let own_rate = feerate
+        .value
+        .parse::<u64>()
+        .ok()
+        .filter(|rate| feerate.valid && *rate > 0);
+    let priority = spend::priority_card(
+        choices,
+        match fee_mode {
+            FeeMode::Smart(level) if rates.is_some() => Some(level),
+            _ => None,
+        },
+        spend::CustomPriority {
+            selected: matches!(fee_mode, FeeMode::Manual),
+            feerate,
+            price: own_rate.map(price_at),
+            on_select: Message::CreateSpend(CreateSpendMessage::FeeModeManual),
+            max_feerate: liana::spend::MAX_FEERATE_VB,
+        },
         |msg| Message::CreateSpend(CreateSpendMessage::FeerateEdited(msg)),
-        fee_amount,
-        to_fiat,
-        cache.pane_size.get().width,
-        liana::spend::MAX_FEERATE_VB,
     );
 
+    // Coin Control, folded under its own row.
     let coin_rows = coins
         .iter()
         .enumerate()
@@ -221,10 +292,28 @@ pub fn create_spend_tx<'a>(
             )
         })
         .collect();
-    let coin_selection = spend::coin_selection(coin_rows, is_self_send);
+    let coin_control = spend::fold_row(
+        t!("spend-coin-control"),
+        None,
+        extras.coin_control_open,
+        Message::CreateSpend(CreateSpendMessage::ToggleCoinControl),
+        spend::coin_selection(coin_rows, is_self_send),
+    );
+    let add_payment = (!(is_self_send || is_recovery)).then(|| {
+        spend::add_row(
+            t!("spend-add-another-payment"),
+            icon::plus_icon(),
+            Message::CreateSpend(CreateSpendMessage::AddRecipient),
+        )
+    });
+    let self_transfer = (!is_self_send && !is_recovery).then(|| {
+        spend::add_row(
+            t!("common-self-transfer"),
+            icon::arrow_repeat(),
+            Message::CreateSpend(CreateSpendMessage::SelfTransfer),
+        )
+    });
 
-    let previous = (!is_first_step).then_some(button::btn_previous(Some(Message::Previous)));
-    let clear = button::btn_clear(Some(Message::CreateSpend(CreateSpendMessage::Clear)));
     // Single source of truth for whether the spend can proceed: the same blocker
     // that drives the displayed reason also gates the Next button. `duplicate`
     // and `error` have their own UI feedback, so they only gate the button.
@@ -239,14 +328,14 @@ pub fn create_spend_tx<'a>(
         recovery_timelock,
     );
     let next_enabled = next_blocker.is_none() && !duplicate && error.is_none();
-    let next = button::btn_next(
-        next_enabled.then_some(Message::CreateSpend(CreateSpendMessage::Generate)),
-    );
-    let bottom_row = row![previous, Space::fill_width(), clear, next]
-        .spacing(20)
-        .align_y(Alignment::Center);
 
-    let next_reason = next_blocker.map(|blocker| {
+    // The reason is only worth a line once something is filled in: an empty
+    // form does not need to be told it is empty.
+    let untouched = recipients
+        .iter()
+        .all(|r| r.address.value.is_empty() && r.amount.value.is_empty())
+        && !is_self_send;
+    let next_reason = next_blocker.filter(|_| !untouched).map(|blocker| {
         let reason = |text: String| -> Element<Message> {
             new::caption(text).style(theme::text::card_secondary).into()
         };
@@ -267,26 +356,138 @@ pub fn create_spend_tx<'a>(
                 _ => reason(t!("spend-select-coins-to-cover-amount")),
             },
         };
-        Container::new(content)
-            .width(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right)
+        Container::new(content).center_x(Length::Fill)
     });
 
-    let content = column![
-        title,
+    // The Confirm card: what the form says so far.
+    let sending: Option<Amount> = if is_self_send {
+        Some(
+            coins
+                .iter()
+                .filter(|(_, s)| *s)
+                .map(|(c, _)| c.amount)
+                .sum(),
+        )
+        .filter(|a: &Amount| a.to_sat() > 0)
+    } else {
+        let amounts: Vec<Amount> = recipients
+            .iter()
+            .filter_map(|r| {
+                r.estimated_max
+                    .or_else(|| Amount::from_str_in(&r.amount.value, Denomination::Bitcoin).ok())
+            })
+            .collect();
+        (!amounts.is_empty()).then(|| amounts.into_iter().sum())
+    };
+    let single = match recipients {
+        [only] if only.address.valid && !only.address.value.is_empty() => Some(only),
+        _ => None,
+    };
+    let to_line = if is_self_send {
+        spend::ConfirmLine::new(t!("spend-confirm-to"), t!("spend-to-this-vault"))
+    } else if recipients.len() > 1 {
+        spend::ConfirmLine::new(
+            t!("spend-confirm-to"),
+            t!("spend-n-payments", n = recipients.len()),
+        )
+    } else {
+        spend::ConfirmLine::new(
+            t!("spend-confirm-to"),
+            single
+                .map(|r| short_address(&r.address.value))
+                .unwrap_or_default(),
+        )
+        .mono()
+    };
+    let fee_line = {
+        let value = fee_amount
+            .map(|fee| match fiat_converter {
+                Some(_) => format!(
+                    "{} / {}",
+                    price(*fee, fiat_converter),
+                    t!("spend-fee-sats", sats = fee.to_sat())
+                ),
+                None => t!("spend-fee-sats", sats = fee.to_sat()),
+            })
+            .unwrap_or_default();
+        let small = own_rate.map(|rate| match fee_mode {
+            FeeMode::Smart(level) if rates.is_some() => {
+                t!("spend-priority-line", priority = level.name(), rate = rate)
+            }
+            _ => t!("spend-priority-own-line", rate = rate),
+        });
+        spend::ConfirmLine::new(t!("spend-network-fee"), value).small(small)
+    };
+    let confirm = spend::confirm_card(vec![
+        spend::ConfirmLine::new(
+            t!("spend-confirm-sending"),
+            sending.map(|a| btc_plain(&a)).unwrap_or_default(),
+        )
+        .small(
+            sending
+                .zip(fiat_converter)
+                .map(|(a, conv)| price(a, Some(conv))),
+        ),
+        to_line,
+        fee_line,
+    ]);
+    let verify = single.map(|r| spend::verify_address(&r.address.value));
+
+    let forward = button::btn_forward(
+        t!("spend-sign-transaction"),
+        next_enabled.then_some(Message::CreateSpend(CreateSpendMessage::Generate)),
+    );
+    let save_draft = button::btn_beside_forward(
+        t!("spend-save-as-draft"),
+        next_enabled.then_some(Message::CreateSpend(CreateSpendMessage::GenerateAndSave)),
+    );
+    let previous = (!is_first_step).then_some(button::btn_previous(Some(Message::Previous)));
+    let clear = button::btn_clear(Some(Message::CreateSpend(CreateSpendMessage::Clear)));
+    let quiet_row = row![previous, Space::fill_width(), clear].align_y(Alignment::Center);
+
+    let form_column = column![
+        page_title,
+        subtitle,
         tx_label_input,
         recipients_cards,
-        add_payment_row,
-        fee_rate_row,
-        coin_selection,
-        bottom_row,
-        next_reason,
-        Space::with_height(20),
+        duplicates_warning,
+        priority,
+        coin_control,
+        add_payment,
+        self_transfer,
     ]
-    .spacing(20);
+    .spacing(VSpacing::L);
+    let confirm_column = column![
+        new::d4(t!("spend-confirm")).style(theme::text::hero),
+        confirm,
+        verify,
+        Space::with_height(VSpacing::S.pixels() as f32),
+        next_reason,
+        forward,
+        save_draft,
+        quiet_row,
+    ]
+    .spacing(VSpacing::SM);
+
+    let sidebar: f32 =
+        crate::app::menu::MenuWidth::from_pane_width(cache.pane_size.get().width).into();
+    let content_width = (cache.pane_size.get().width - sidebar) * CONTENT_SHARE;
+    let content: Element<'a, Message> = if content_width >= TWO_COLUMNS_FROM {
+        row![
+            form_column.width(Length::FillPortion(3)),
+            confirm_column.width(Length::FillPortion(2)),
+        ]
+        .spacing(40)
+        .into()
+    } else {
+        column![form_column, confirm_column]
+            .spacing(VSpacing::XXL)
+            .into()
+    };
+    let content = column![content, Space::with_height(20)];
 
     dashboard(
-        if recovery_timelock.is_some() {
+        if is_recovery {
             &Menu::Recovery
         } else {
             &Menu::CreateSpendTx
@@ -358,6 +559,10 @@ pub fn recipient_view<'a>(
     can_delete: bool,
     dust_warning: Option<DustWarning>,
     max_estimated_amount: Option<Amount>,
+    title: String,
+    from: Option<String>,
+    use_all_amount: Option<Amount>,
+    book: OnRecipient<'a>,
 ) -> Element<'a, CreateSpendMessage> {
     let fiat = fiat_converter.map(|conv| {
         let conv = *conv;
@@ -375,8 +580,17 @@ pub fn recipient_view<'a>(
     let on_max = (!is_recovery).then_some(CreateSpendMessage::SendMaxToRecipient(index));
     let on_delete =
         (can_delete && !is_recovery).then_some(CreateSpendMessage::DeleteRecipient(index));
+    // Talia: the saved addresses, "Save address", or the saved name (decided
+    // 2026-11-30).
+    let under_address = super::address_book::under_address(
+        index,
+        &address.value,
+        book,
+        CreateSpendMessage::AddressBook,
+    );
 
     spend::recipient_card(
+        title,
         address,
         label,
         amount,
@@ -394,6 +608,9 @@ pub fn recipient_view<'a>(
         on_delete,
         // Talia: Apple's camera reader, on the Mac (decided 2026-11-30).
         cfg!(target_os = "macos").then_some(CreateSpendMessage::ScanAddress(index)),
+        from,
+        use_all_amount,
+        under_address,
     )
 }
 
@@ -426,4 +643,31 @@ fn coin_list_view<'a>(
         Message::CreateSpend(CreateSpendMessage::SelectCoin(i)),
         available_width,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Priority choice is priced by the built payment's own size once
+    /// there is one, and by a usual payment's size before that.
+    #[test]
+    fn a_priority_choice_is_priced_by_the_payments_size() {
+        let sats = Amount::from_sat;
+        // Nothing built yet: a usual payment of 190 vbytes.
+        assert_eq!(fee_at_rate(3, None, 190), sats(570));
+        assert_eq!(fee_at_rate(8, None, 190), sats(1_520));
+        // Built at 3 sat/vB for 462 sats: 154 vbytes.
+        let drafted = Some((sats(462), 3));
+        assert_eq!(fee_at_rate(3, drafted, 190), sats(462));
+        assert_eq!(fee_at_rate(1, drafted, 190), sats(154));
+        assert_eq!(fee_at_rate(8, drafted, 190), sats(1_232));
+        // The chosen rate shows the payment's own fee to the sat, even when
+        // the fee is not a whole multiple of the rate.
+        assert_eq!(fee_at_rate(3, Some((sats(463), 3)), 190), sats(463));
+        // A higher rate is never priced under a lower one.
+        assert!(fee_at_rate(4, Some((sats(463), 3)), 190) > sats(463));
+        // A rate of zero cannot size anything: the usual size is used.
+        assert_eq!(fee_at_rate(2, Some((sats(462), 0)), 190), sats(380));
+    }
 }

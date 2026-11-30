@@ -1,3 +1,4 @@
+pub mod address_book;
 pub mod coins;
 pub mod home;
 pub mod psbts;

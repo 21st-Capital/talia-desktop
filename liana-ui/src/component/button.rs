@@ -1043,6 +1043,14 @@ pub fn btn_icon_edit<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     clickable_icon_with_size(icon::edit_icon(), msg, CLICKABLE_ICON_SIZE)
 }
 
+/// Talia: the small bin at the right of a row that can be removed (the
+/// address book's cards). It only asks; the dialog's red button removes.
+pub fn btn_icon_remove<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    Button::new(icon::trash_icon().size(CLICKABLE_ICON_SIZE))
+        .on_press_maybe(msg)
+        .style(theme::button::transparent)
+}
+
 pub fn btn_remove<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     Button::new(icon::cross_icon().size(CLICKABLE_ICON_SIZE))
         .on_press_maybe(msg)
@@ -1189,4 +1197,38 @@ pub fn btn_help_link<T: Clone + 'static>(
     msg: Option<T>,
 ) -> Button<'static, T> {
     link(Some(icon::link_icon()), label).on_press_maybe(msg)
+}
+
+/// Talia: the page's one forward button, as on the iPhone (decided
+/// 2026-11-30): white, at the full width of its column. `None` draws it
+/// greyed out.
+const WIDE_BTN_PADDING: [u16; 2] = [14 /* Top/Bottom */, 24 /* Left/Right */];
+
+fn wide<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    Button::new(
+        container(button_text(label))
+            .padding(WIDE_BTN_PADDING)
+            .center_x(Length::Fill),
+    )
+    .padding(0)
+    .width(Length::Fill)
+    .on_press_maybe(msg)
+}
+
+pub fn btn_forward<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    wide(label, msg).style(theme::button::primary)
+}
+
+/// Talia: the quiet second button under [`btn_forward`], at the same width.
+pub fn btn_beside_forward<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    wide(label, msg).style(theme::button::secondary)
+}
+
+/// Talia: a link in the accent green with no box ("Use all", "See all",
+/// "Save address"), as the iPhone app writes them (decided 2026-11-30).
+pub fn btn_text_link<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    Button::new(caption(label).font(crate::font::MEDIUM))
+        .padding(0)
+        .style(theme::button::field_control)
+        .on_press_maybe(msg)
 }

@@ -53,6 +53,8 @@ pub enum Message {
     TaliaRescue(crate::app::talia_rescue::Action),
     /// Talia: the scanner window on Send (app/talia_send_scan).
     TaliaSendScan(crate::app::talia_send_scan::Action),
+    /// Talia: the address book's pages (app/talia_address_book).
+    TaliaAddressBook(crate::app::talia_address_book::pages::Action),
 }
 
 impl Close for Message {
@@ -108,6 +110,14 @@ pub enum CreateSpendMessage {
     Generate,
     SendMaxToRecipient(usize),
     Clear,
+    /// Talia: fold or unfold Coin Control (decided 2026-11-30).
+    ToggleCoinControl,
+    /// Talia: "Save as draft": build the transaction, then save it (decided
+    /// 2026-11-30).
+    GenerateAndSave,
+    /// Talia: the address book under a recipient's address
+    /// (app/talia_address_book).
+    AddressBook(crate::app::talia_address_book::pages::Action),
 }
 
 #[derive(Debug, Clone)]

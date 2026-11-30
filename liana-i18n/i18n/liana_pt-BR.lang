@@ -3,6 +3,46 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
+address-book-add-address => "Add address" => NONE
+
+address-book-already-saved => "This address is already saved" => NONE
+
+address-book-edit-address => "Edit address" => NONE
+
+address-book-empty => "No saved addresses yet" => NONE
+
+address-book-empty-network => "No saved addresses for {$network} yet" => NONE
+
+address-book-exchange => "Exchange Address" => NONE
+
+address-book-has-spent => "Has spent coins before" => NONE
+
+address-book-name => "Name" => NONE
+
+address-book-name-limit => "Up to {$n} characters" => NONE
+
+address-book-not-saved => "The address book could not be saved" => NONE
+
+address-book-private => "Private Address" => NONE
+
+address-book-remove => "Remove" => NONE
+
+address-book-remove-title => "Remove {$name}?" => NONE
+
+address-book-save-address => "Save address" => NONE
+
+address-book-saved-as => "Saved as {$name}" => NONE
+
+address-book-see-all => "See all" => NONE
+
+address-book-spent-notice
+=> "This address has spent coins before. Ask for a new one."
+=> NONE;;
+
+address-book-title => "Address book" => NONE
+
+address-book-unreadable => "The address book could not be read" => NONE
+
 addresses-empty => "No addresses to show yet." => NONE
 
 bitcoind-upgrade-hint
@@ -2741,15 +2781,21 @@ settings-wallet-descriptor => "Wallet descriptor:" => "Descritor da carteira:"
 
 settings-year => "Year:" => "Ano:"
 
-spend-amount-btc => "Amount (BTC)" => "Valor (BTC)"
+spend-add-another-payment => "Add another payment" => NONE
+
+spend-amount-title => "Amount you would like to send" => NONE
 
 spend-amount-truncated
 => "Amount has been truncated to 8 decimal places"
 => "O valor foi truncado para 8 casas decimais";;
 
-spend-btc-placeholder => "0.001 (in BTC)" => "0.001 (em BTC)"
+spend-coin-control => "Coin Control" => NONE
 
-spend-coins-selection => "Coins selection" => "Seleção de moedas"
+spend-confirm => "Confirm" => NONE
+
+spend-confirm-sending => "Sending" => NONE
+
+spend-confirm-to => "To" => NONE
 
 spend-could-not-convert-btc
 => "Could not convert to BTC"
@@ -2767,21 +2813,11 @@ spend-dust-select-more-coins
 => "Minimum amount is 0.00 000 500 BTC. Select more coins to continue."
 => "O valor mínimo é de 0.00 000 500 BTC. Selecione mais moedas para continuar.";;
 
-spend-fee => "Fee:" => "Taxa:"
+spend-equivalent-value => "Equivalent value" => NONE
 
 spend-fee-level-rate => "{$rate} sat/vB" => "{$rate} sat/vB"
 
-spend-fee-manual => "Manual" => "Manual"
-
-spend-fee-rate => "Fee ({$feerate} sat/vB):" => "Taxa ({$feerate} sat/vB):"
-
-spend-fee-smart-select => "Smart select" => "Seleção inteligente"
-
-spend-fee-smart-select-tooltip
-=> "Pick a preset feerate instead of entering one manually."
-=> "Escolha uma taxa predefinida em vez de digitar uma manualmente.";;
-
-spend-feerate => "Feerate:" => "Taxa de transação:"
+spend-fee-sats => "{$sats} sats" => NONE
 
 spend-feerate-example => "e.g. 5 (in sat/vB)" => "ex.: 5 (em sat/vB)"
 
@@ -2793,9 +2829,7 @@ spend-feerate-missing-invalid
 => "The feerate is missing or invalid"
 => "A taxa de transação está faltando ou é inválida";;
 
-spend-fiat-placeholder
-=> "Enter amount in {$currency}"
-=> "Digite o valor em {$currency}";;
+spend-from-vault => "From: {$name}" => NONE
 
 spend-invalid-address
 => "Invalid address (maybe it is for another network?)"
@@ -2807,19 +2841,31 @@ spend-invalid-amount
 
 spend-left-to-select => "left to select" => "restante para selecionar"
 
-spend-max => "MAX" => "MÁX"
+spend-n-payments => "{$n} payments" => NONE
 
-spend-max-tooltip
-=> "Total amount remaining after paying fee and any other recipients"
-=> "Valor total restante depois de pagar a taxa e quaisquer outros destinatários";;
+spend-network-fee => "Network fee" => NONE
 
-spend-payment-description => "Description of the payment" => "Descrição do pagamento"
+spend-note => "Note to Self" => NONE
 
 spend-payment-description-invalid
 => "Payment description is missing or invalid"
 => "A descrição do pagamento está faltando ou é inválida";;
 
-spend-payment-label => "Payment label" => "Rótulo do pagamento"
+spend-payment-n => "Payment {$n}" => NONE
+
+spend-priority => "Priority" => NONE
+
+spend-priority-custom => "Custom" => NONE
+
+spend-priority-line => "{$priority} priority · {$rate} sat/vB" => NONE
+
+spend-priority-own-line => "Your own rate · {$rate} sat/vB" => NONE
+
+spend-priority-time-high => "about 10 minutes" => NONE
+
+spend-priority-time-low => "about an hour" => NONE
+
+spend-priority-time-medium => "about 30 minutes" => NONE
 
 spend-recipient-address-invalid
 => "A recipient address is missing or invalid"
@@ -2828,6 +2874,8 @@ spend-recipient-address-invalid
 spend-recipient-amount-invalid
 => "A recipient amount is missing or invalid"
 => "Falta um valor de destinatário ou ele é inválido";;
+
+spend-save-as-draft => "Save as draft" => NONE
 
 spend-select-coins-to-cover-amount
 => "Select coins to cover the amount"
@@ -2845,9 +2893,21 @@ spend-self-transfer-info
 => "Send funds to another address of this wallet, to refresh timelocks or consolidate coins. The selected coins are merged into a single new coin."
 => "Envie fundos para outro endereço desta carteira, para renovar timelocks ou consolidar moedas. As moedas selecionadas são unidas em uma única moeda nova.";;
 
+spend-send-to => "Send to" => NONE
+
+spend-sign-transaction => "Sign transaction" => NONE
+
+spend-to-this-vault => "This vault" => NONE
+
 spend-tx-description => "Description of the transaction" => "Descrição da transação"
 
-spend-tx-label => "Transaction label" => "Rótulo da transação"
+spend-use-all => "Use all" => NONE
+
+spend-use-all-amount => "Use all {$amount}" => NONE
+
+spend-using-all => "Using all" => NONE
+
+spend-verify-address => "Verify address" => NONE
 
 spend-warning-recovery-own-address
 => "Recovery address belongs to the same wallet. If you can no longer spend with the primary path, use an address from a different wallet instead."

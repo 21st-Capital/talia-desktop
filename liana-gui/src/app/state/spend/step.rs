@@ -35,6 +35,7 @@ use crate::{
         error::Error,
         message::Message,
         state::{fiat_converter_for_wallet, psbt},
+        talia_address_book::pages::{self as book_pages, Book},
         view,
         wallet::Wallet,
     },
@@ -185,6 +186,13 @@ pub struct DefineSpend {
     is_first_step: bool,
     /// Talia: the camera reading a recipient's address (decided 2026-11-30).
     scan: Option<crate::app::talia_send_scan::SendScan>,
+    /// Talia: Coin Control is folded under its own row until it is asked
+    /// for, or needed (a self-transfer, a recovery) (decided 2026-11-30).
+    coin_control_open: bool,
+    /// Talia: "Save as draft" asked for the transaction: once built, save it.
+    save_after_generate: bool,
+    /// Talia: the address book (decided 2026-11-30).
+    book: Book,
 }
 
 impl DefineSpend {
@@ -250,13 +258,62 @@ impl DefineSpend {
             warning: None,
             is_first_step,
             scan: None,
+            coin_control_open: recovery_timelock.is_some(),
+            save_after_generate: false,
+            book: Book::new(network),
         }
+    }
+
+    /// Talia: what "Use all" would send before the fee: the coins picked by
+    /// hand, or every coin the vault can send.
+    fn use_all_amount(&self) -> Option<Amount> {
+        let total: Amount = self
+            .coins
+            .iter()
+            .filter(|(coin, selected)| {
+                if self.is_user_coin_selection {
+                    *selected
+                } else {
+                    coin_is_owned(coin)
+                }
+            })
+            .map(|(coin, _)| coin.amount)
+            .sum();
+        (total.to_sat() > 0).then_some(total)
+    }
+
+    /// Talia: the size in vbytes of a usual payment from this vault (one
+    /// coin in, the payment and the change out), to price the Priority
+    /// choices before the payment itself is known.
+    fn typical_vsize(&self) -> u64 {
+        // Version, counts, locktime and the segwit marker; two outputs.
+        const OVERHEAD: u64 = 11;
+        const OUTPUT: u64 = 43;
+        let input = self
+            .wallet
+            .main_descriptor
+            .spender_input_size(self.recovery_timelock.is_none()) as u64;
+        OVERHEAD + input + 2 * OUTPUT
+    }
+
+    /// Talia: start again with an empty form, keeping the address book and
+    /// what is open of it.
+    fn cleared(&self, recovery_timelock: Option<u16>, coins: &[Coin]) -> Self {
+        Self::new(
+            self.network,
+            self.wallet.clone(),
+            coins,
+            self.tip_height,
+            recovery_timelock,
+            self.is_first_step,
+        )
     }
 
     pub fn with_preselected_coins(mut self, preselected_coins: &[OutPoint]) -> Self {
         for (coin, selected) in &mut self.coins {
             *selected = preselected_coins.contains(&coin.outpoint);
         }
+        self.coin_control_open = true;
         self
     }
 
@@ -285,6 +342,7 @@ impl DefineSpend {
     pub fn self_send(mut self) -> Self {
         self.recipients = Vec::new();
         self.is_user_coin_selection = true;
+        self.coin_control_open = true;
         self
     }
 
@@ -657,7 +715,7 @@ impl Step for DefineSpend {
             (Some(old_tl), Some(new_tl)) => {
                 if old_tl != new_tl {
                     // If the timelock has changed, reinitialise this step.
-                    let new = Self::new(
+                    let mut new = Self::new(
                         self.network,
                         self.wallet.clone(),
                         coins,
@@ -665,6 +723,7 @@ impl Step for DefineSpend {
                         Some(new_tl),
                         self.is_first_step,
                     );
+                    std::mem::swap(&mut new.book, &mut self.book);
                     *self = new;
                     return;
                 } else {
@@ -715,10 +774,60 @@ impl Step for DefineSpend {
                 }
                 Outcome::Read(payment) => {
                     self.scan = None;
-                    self.fill_recipient(index, payment)
+                    if index == book_pages::FORM_SCAN {
+                        // Read for the Add address page, not for a recipient.
+                        self.book.address_scanned(&payment.address);
+                        Task::none()
+                    } else {
+                        self.fill_recipient(index, payment)
+                    }
                 }
             };
         }
+        // Talia: the address book (decided 2026-11-30).
+        self.book.ensure_loaded(cache);
+        let message = match message {
+            Message::View(view::Message::TaliaAddressBook(action))
+            | Message::View(view::Message::CreateSpend(view::CreateSpendMessage::AddressBook(
+                action,
+            ))) => match self.book.update(action) {
+                book_pages::Outcome::Nothing => return Task::none(),
+                book_pages::Outcome::Task(task) => return task,
+                book_pages::Outcome::Scan => {
+                    if self.scan.is_none() {
+                        let (scan, task) =
+                            crate::app::talia_send_scan::SendScan::open(book_pages::FORM_SCAN);
+                        self.scan = Some(scan);
+                        return task;
+                    }
+                    return Task::none();
+                }
+                // A saved address lands on Send exactly as a paste does.
+                book_pages::Outcome::Fill(index, address) => {
+                    Message::View(view::Message::CreateSpend(
+                        view::CreateSpendMessage::AddressPasted(index, Some(address)),
+                    ))
+                }
+            },
+            message => message,
+        };
+        // Talia: "Save as draft" builds the transaction as "Sign transaction"
+        // does, and saves it once it is there.
+        let message = match message {
+            Message::View(view::Message::CreateSpend(
+                view::CreateSpendMessage::GenerateAndSave,
+            )) => {
+                self.save_after_generate = true;
+                Message::View(view::Message::CreateSpend(
+                    view::CreateSpendMessage::Generate,
+                ))
+            }
+            Message::View(view::Message::CreateSpend(view::CreateSpendMessage::Generate)) => {
+                self.save_after_generate = false;
+                message
+            }
+            message => message,
+        };
         match message {
             Message::View(view::Message::CreateSpend(msg)) => {
                 match msg {
@@ -751,18 +860,20 @@ impl Step for DefineSpend {
                         self.tx_label.value = label;
                     }
                     view::CreateSpendMessage::Clear => {
-                        *self = Self::new(
-                            self.network,
-                            self.wallet.clone(),
+                        let mut new = self.cleared(
+                            self.recovery_timelock,
                             self.coins
                                 .iter()
                                 .map(|(c, _)| c.clone())
                                 .collect::<Vec<ListCoinsEntry>>()
                                 .as_slice(),
-                            self.tip_height,
-                            self.recovery_timelock,
-                            self.is_first_step,
                         );
+                        std::mem::swap(&mut new.book, &mut self.book);
+                        *self = new;
+                        return Task::none();
+                    }
+                    view::CreateSpendMessage::ToggleCoinControl => {
+                        self.coin_control_open = !self.coin_control_open;
                         return Task::none();
                     }
                     view::CreateSpendMessage::AddRecipient => {
@@ -797,6 +908,23 @@ impl Step for DefineSpend {
                     }
                     view::CreateSpendMessage::RecipientEdited(i, _, _)
                     | view::CreateSpendMessage::RecipientFiatAmountEdited(i, _, _) => {
+                        // Talia: a figure typed while "Use all" is on turns
+                        // it off, as on the iPhone (decided 2026-11-30). A
+                        // recovery always sends everything.
+                        let is_amount = !matches!(
+                            msg,
+                            view::CreateSpendMessage::RecipientEdited(_, "address" | "label", _)
+                        );
+                        if is_amount
+                            && self.send_max_to_recipient == Some(i)
+                            && self.recovery_timelock.is_none()
+                        {
+                            self.send_max_to_recipient = None;
+                            if let Some(recipient) = self.recipients.get_mut(i) {
+                                recipient.dust_warning = None;
+                                recipient.estimated_max = None;
+                            }
+                        }
                         self.recipients
                             .get_mut(i)
                             .unwrap()
@@ -940,7 +1068,15 @@ impl Step for DefineSpend {
             Message::Psbt(res) => match res {
                 Ok(psbt) => {
                     self.generated = Some(psbt);
-                    return Task::perform(async {}, |_| Message::View(view::Message::Next));
+                    let next = Task::perform(async {}, |_| Message::View(view::Message::Next));
+                    if std::mem::take(&mut self.save_after_generate) {
+                        // Talia: "Save as draft": the transaction's page opens
+                        // and saves it.
+                        return next.chain(Task::done(Message::View(view::Message::Spend(
+                            view::SpendTxMessage::Save,
+                        ))));
+                    }
+                    return next;
                 }
                 Err(e) => self.warning = Some(e),
             },
@@ -1052,7 +1188,23 @@ impl Step for DefineSpend {
             self.warning.as_ref(),
             self.is_first_step,
             max_under_dust,
+            view::spend::SendExtras {
+                vault_name: self
+                    .wallet
+                    .alias
+                    .clone()
+                    .filter(|alias| !alias.trim().is_empty()),
+                use_all_amount: self.use_all_amount(),
+                coin_control_open: self.coin_control_open,
+                typical_vsize: self.typical_vsize(),
+                book: self.book.on_send(),
+            },
         );
+        // Talia: an open page of the address book takes Send's place.
+        let content = match self.book.view(cache, self.warning.as_ref()) {
+            Some(page) => page,
+            None => content,
+        };
         match &self.scan {
             Some(scan) => scan.view(content),
             None => content,
@@ -1068,6 +1220,9 @@ impl Step for DefineSpend {
 
     fn reload_wallet(&mut self, wallet: Arc<Wallet>) {
         self.wallet = wallet;
+        // Talia: Send was opened again; another vault may have changed the
+        // address book.
+        self.book.forget();
     }
 }
 
@@ -1230,13 +1385,18 @@ impl Recipient {
         };
     }
 
-    pub fn view(
-        &self,
+    #[allow(clippy::too_many_arguments)]
+    pub fn view<'a>(
+        &'a self,
         i: usize,
         is_max_selected: bool,
         fiat_converter: Option<&view::FiatAmountConverter>,
         can_delete: bool,
-    ) -> Element<'_, view::CreateSpendMessage> {
+        title: String,
+        from: Option<String>,
+        use_all_amount: Option<Amount>,
+        book: book_pages::OnRecipient<'a>,
+    ) -> Element<'a, view::CreateSpendMessage> {
         let mut fiat_form_value = self.fiat_amount.as_ref();
 
         // If we have a fiat converter, check if it has changed since the last time we set
@@ -1268,6 +1428,10 @@ impl Recipient {
             can_delete,
             self.dust_warning,
             self.estimated_max,
+            title,
+            from,
+            use_all_amount,
+            book,
         )
     }
 }
@@ -1720,5 +1884,147 @@ mod tests {
         assert!(step.warning.is_none(), "{:?}", step.warning);
         assert_eq!(step.amount_left_to_select, Some(Amount::from_sat(0)));
         assert!(step.is_valid);
+    }
+
+    fn confirmed_coin() -> Coin {
+        serde_json::from_value(json!({
+            "amount": 22570000,
+            "outpoint": "fa5bf9974ae9ab08b64da24f17e80a5689540a7e73335faea05bbc563bfe31cd:1",
+            "address": "tb1qjeqflw8e3rn60mc6x6c2ece3ekufv4xeytjtu35hwpctrmgn4w0s3dcxh5",
+            "block_height": 900,
+            "derivation_index": 0,
+            "is_immature": false,
+            "is_change": false,
+            "is_from_self": false,
+        }))
+        .unwrap()
+    }
+
+    /// "Use all" does what the MAX tick box did, and a figure typed while it
+    /// is on turns it off, as on the iPhone. A recovery always sends
+    /// everything, so typing there changes nothing.
+    #[test]
+    fn use_all_is_the_max_switch_and_typing_turns_it_off() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        // No request is mocked: any call to the daemon fails the test.
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let mut step = DefineSpend::new(
+            Network::Testnet,
+            wallet.clone(),
+            &[confirmed_coin()],
+            1000,
+            None,
+            true,
+        );
+        // What "Use all" offers: every coin the vault can send.
+        assert_eq!(step.use_all_amount(), Some(Amount::from_sat(22_570_000)));
+
+        let say = |step: &mut DefineSpend, msg| {
+            let _ = step.update(daemon.clone(), &cache, send_message(msg));
+        };
+        say(&mut step, view::CreateSpendMessage::SendMaxToRecipient(0));
+        assert_eq!(step.send_max_to_recipient, Some(0));
+        // Pressed again it is off, as the tick box was.
+        say(&mut step, view::CreateSpendMessage::SendMaxToRecipient(0));
+        assert_eq!(step.send_max_to_recipient, None);
+
+        say(&mut step, view::CreateSpendMessage::SendMaxToRecipient(0));
+        // The note and the address leave it on.
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientEdited(0, "label", "Rent".to_string()),
+        );
+        assert_eq!(step.send_max_to_recipient, Some(0));
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", "0.5".to_string()),
+        );
+        assert_eq!(step.send_max_to_recipient, None);
+        assert_eq!(step.recipients[0].amount.value, "0.5");
+
+        // Coins picked by hand: "Use all" offers those, and nothing with none.
+        say(&mut step, view::CreateSpendMessage::SelectCoin(0));
+        assert_eq!(step.use_all_amount(), Some(Amount::from_sat(22_570_000)));
+        say(&mut step, view::CreateSpendMessage::SelectCoin(0));
+        assert_eq!(step.use_all_amount(), None);
+
+        // A recovery sends everything, whatever is typed.
+        let mut recovery = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            70_000,
+            Some(65_535),
+            false,
+        );
+        assert_eq!(recovery.send_max_to_recipient, Some(0));
+        say(
+            &mut recovery,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", "0.5".to_string()),
+        );
+        assert_eq!(recovery.send_max_to_recipient, Some(0));
+    }
+
+    /// Coin Control is folded on a plain Send, open where coins must be
+    /// picked, and its row folds and unfolds it. Clear keeps the address
+    /// book.
+    #[test]
+    fn coin_control_folds_and_clear_keeps_the_address_book() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let new = |recovery: Option<u16>| {
+            DefineSpend::new(
+                Network::Testnet,
+                wallet.clone(),
+                &[confirmed_coin()],
+                70_000,
+                recovery,
+                true,
+            )
+        };
+        assert!(!new(None).coin_control_open);
+        assert!(new(Some(65_535)).coin_control_open);
+        assert!(new(None).self_send().coin_control_open);
+
+        let mut step = new(None);
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            send_message(view::CreateSpendMessage::ToggleCoinControl),
+        );
+        assert!(step.coin_control_open);
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            send_message(view::CreateSpendMessage::AddressBook(
+                book_pages::Action::SeeAll(0),
+            )),
+        );
+        assert!(step.book.is_open());
+        let _ = step.update(
+            daemon,
+            &cache,
+            send_message(view::CreateSpendMessage::Clear),
+        );
+        assert!(!step.coin_control_open);
+        assert!(step.book.is_open());
     }
 }
