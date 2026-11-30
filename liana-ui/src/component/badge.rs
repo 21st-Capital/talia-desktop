@@ -27,6 +27,12 @@ pub enum Tile {
     KeyHot,
     Device,
     Account,
+    /// Talia: the 21st Capital account's Rescue row (the Rescue page's mark).
+    Rescue,
+    /// Talia: the 21st Capital account's Delete account row.
+    Delete,
+    /// Talia: the 21st Capital account's Log out row.
+    LogOut,
     DeviceMuted,
     Registering,
     RegFailed,
@@ -189,6 +195,9 @@ tile_specs! {
     (KeyHot, round_key_icon, Danger, DEFAULT),
     (Device, usb_icon, Neutral, DEFAULT),
     (Account, person_icon, Neutral, DEFAULT),
+    (Rescue, recovery_icon, Neutral, DEFAULT),
+    (Delete, trash_icon, Neutral, DEFAULT),
+    (LogOut, arrow_right, Neutral, DEFAULT),
     (DeviceMuted, usb_icon, Muted, DEFAULT),
     (Registering, usb_icon, Accent, L),
     (RegFailed, warning_icon, Danger, L),

@@ -44,6 +44,8 @@ pub enum Message {
     ExportPsbt,
     ImportPsbt,
     OpenUrl(String),
+    /// Talia: the 21st Capital account in Settings (app/talia_account).
+    TaliaAccount(crate::app::talia_account::Action),
     /// Talia: "Ask 21st Capital to co-sign" (app/talia_cosign).
     TaliaCosign(crate::app::talia_cosign::Action),
     /// Talia: "Use this layer" (app/talia_layers).

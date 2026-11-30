@@ -26,6 +26,16 @@ use crate::app::{cache::Cache, menu::Menu};
 const SETTING_MSG: Message = Message::Menu(Menu::Settings);
 
 pub fn list(cache: &Cache, is_remote_backend: bool) -> Element<'_, Message> {
+    list_with(cache, is_remote_backend, Vec::new())
+}
+
+/// The list with rows of its own on top: Talia's 21st Capital account
+/// (app/talia_account, decided 2026-11-30).
+pub fn list_with<'a>(
+    cache: &'a Cache,
+    is_remote_backend: bool,
+    top: Vec<Element<'static, Message>>,
+) -> Element<'a, Message> {
     let general = settings_section(
         SectionKind::General,
         Message::Settings(SettingsMessage::GeneralSection),
@@ -59,13 +69,13 @@ pub fn list(cache: &Cache, is_remote_backend: bool) -> Element<'_, Message> {
     let backend = if !is_remote_backend { node } else { backend };
 
     #[rustfmt::skip]
-    let entries = vec![
+    let entries = top.into_iter().chain([
         general,
         backend,
         wallet,
         import_export,
         about
-    ];
+    ]).collect();
 
     let content = component::panels::setting::section_list(entries);
     dashboard(&Menu::Settings, cache, None, content)

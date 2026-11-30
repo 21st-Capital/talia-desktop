@@ -3,6 +3,340 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
+account-active => "Active" => "Aktiv"
+
+account-app-section => "App" => "App"
+
+account-check-email => "Check your email" => "E-Mail prüfen"
+
+account-code-label
+=> "Enter the code we emailed you"
+=> "Geben Sie den Code aus unserer E-Mail ein";;
+
+account-code-sent-to
+=> "We emailed a 6-digit code to {$email}."
+=> "Wir haben einen 6-stelligen Code an {$email} gesendet.";;
+
+account-continue => "Continue" => "Weiter"
+
+account-country => "Country" => "Land"
+
+account-country-placeholder
+=> "Start typing, e.g. Germany"
+=> "Zum Suchen tippen, z. B. Germany";;
+
+account-delete => "Delete account" => "Konto löschen"
+
+account-delete-body
+=> "This deletes your account, your plan and your Estate Plan. Your bitcoin is not touched."
+=> "Damit werden Ihr Konto, Ihr Plan und Ihr Erbschaftsplan gelöscht. Ihre Bitcoin bleiben unberührt.";;
+
+account-delete-consent
+=> "I understand my account, plan and Estate Plan will be deleted, and that my on-chain funds are unaffected."
+=> "Ich verstehe, dass mein Konto, mein Plan und mein Erbschaftsplan gelöscht werden und dass meine Coins on-chain davon unberührt bleiben.";;
+
+account-delete-info
+=> "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your bitcoin: your vaults are on-chain, not in the account, and they stay in this app."
+=> "Das Löschen des Kontos entfernt Ihren Plan, Ihren Erbschaftsplan und Ihre Services von 21st Capital. Ihre Bitcoin bleiben unberührt: Ihre Vaults sind on-chain, nicht im Konto, und bleiben in dieser App.";;
+
+account-delete-keep => "Keep my account" => "Konto behalten"
+
+account-delete-line
+=> "Confirmed by email. Your funds are unaffected."
+=> "Bestätigung per E-Mail. Ihre Coins bleiben unberührt.";;
+
+account-delete-link
+=> "We email you a link. The deletion happens only when you open it, and the link expires in 24 hours."
+=> "Wir senden Ihnen einen Link per E-Mail. Gelöscht wird erst, wenn Sie ihn öffnen, und der Link läuft nach 24 Stunden ab.";;
+
+account-delete-send => "Send confirmation email" => "Bestätigungs-E-Mail senden"
+
+account-delete-sent => "Confirmation email sent" => "Bestätigungs-E-Mail gesendet"
+
+account-delete-sent-info
+=> "Check your inbox and open the link to finish deleting your account. The link expires in 24 hours. If you change your mind, just ignore it."
+=> "Öffnen Sie den Link in Ihrem Posteingang, um das Löschen Ihres Kontos abzuschliessen. Der Link läuft nach 24 Stunden ab. Wenn Sie es sich anders überlegen, ignorieren Sie ihn einfach.";;
+
+account-delete-title
+=> "Delete your 21st Capital account"
+=> "Ihr Konto bei 21st Capital löschen";;
+
+account-done => "Done" => "Fertig"
+
+account-email => "Email" => "E-Mail"
+
+account-email-fixed
+=> "Account email (cannot be changed)"
+=> "E-Mail des Kontos (nicht änderbar)";;
+
+account-email-placeholder => "you@example.com" => "name@example.com"
+
+account-ended => "Ended {$date}" => "Beendet am {$date}"
+
+account-error-check-estate
+=> "Could not check your Estate Plans ({$status})."
+=> "Ihre Erbschaftspläne konnten nicht geprüft werden ({$status}).";;
+
+account-error-check-plan
+=> "Could not check your plan ({$status})."
+=> "Ihr Plan konnte nicht geprüft werden ({$status}).";;
+
+account-error-invalid-code
+=> "Invalid or expired code."
+=> "Ungültiger oder abgelaufener Code.";;
+
+account-error-load-estate
+=> "Could not load your Estate Plan ({$status})."
+=> "Ihr Erbschaftsplan konnte nicht geladen werden ({$status}).";;
+
+account-error-load-profile
+=> "Could not load your profile ({$status})."
+=> "Ihr Profil konnte nicht geladen werden ({$status}).";;
+
+account-error-login
+=> "Login failed ({$status})"
+=> "Anmeldung fehlgeschlagen ({$status})";;
+
+account-error-mfa-no-token
+=> "Two-factor is required but the server sent no token."
+=> "Zwei-Faktor ist erforderlich, aber der Server hat kein Token gesendet.";;
+
+account-error-no-access-token
+=> "Login succeeded but no access token was returned."
+=> "Die Anmeldung war erfolgreich, aber es kam kein Zugangstoken zurück.";;
+
+account-error-recover
+=> "Recovery failed ({$status})."
+=> "Wiederherstellung fehlgeschlagen ({$status}).";;
+
+account-error-request-code
+=> "Could not request a code ({$status})"
+=> "Code konnte nicht angefordert werden ({$status})";;
+
+account-error-save-details
+=> "Could not save your details ({$status})."
+=> "Ihre Angaben konnten nicht gespeichert werden ({$status}).";;
+
+account-error-save-file
+=> "The file could not be saved."
+=> "Die Datei konnte nicht gespeichert werden.";;
+
+account-error-save-name
+=> "Could not save your name ({$status})."
+=> "Ihr Name konnte nicht gespeichert werden ({$status}).";;
+
+account-error-start-deletion
+=> "Could not start account deletion ({$status})."
+=> "Die Kontolöschung konnte nicht gestartet werden ({$status}).";;
+
+account-error-store
+=> "Your sign-in could not be kept on this computer."
+=> "Ihre Anmeldung liess sich auf diesem Computer nicht speichern.";;
+
+account-error-too-many
+=> "Too many attempts. Please try again later."
+=> "Zu viele Versuche. Bitte versuchen Sie es später erneut.";;
+
+account-error-unreachable
+=> "Could not reach 21st Capital. Check the connection and try again."
+=> "21st Capital ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.";;
+
+account-error-verify
+=> "Verification failed ({$status})."
+=> "Prüfung fehlgeschlagen ({$status}).";;
+
+account-error-wrong-authenticator
+=> "That code is not right. Check your authenticator and try again."
+=> "Dieser Code stimmt nicht. Prüfen Sie Ihre Authenticator-App und versuchen Sie es erneut.";;
+
+account-error-wrong-recovery
+=> "That recovery code is not valid."
+=> "Dieser Wiederherstellungscode ist ungültig.";;
+
+account-estate => "Estate Plan" => "Erbschaftsplan"
+
+account-estate-account => "Account {$account}" => "Konto {$account}"
+
+account-estate-all
+=> "Estate Plan for all vaults"
+=> "Erbschaftsplan für alle Vaults";;
+
+account-estate-change => "Change my Estate Plan" => "Meinen Erbschaftsplan ändern"
+
+account-estate-covered
+=> "Covered by your plan for all vaults"
+=> "Abgedeckt durch Ihren Plan für alle Vaults";;
+
+account-estate-empty
+=> "Your Estate Plan is written for a vault secured with 21st Capital keys. Set that vault up first."
+=> "Ihr Erbschaftsplan wird für einen Vault erstellt, der mit Schlüsseln von 21st Capital gesichert ist. Richten Sie diesen Vault zuerst ein.";;
+
+account-estate-filed
+=> "Estate Plan filed. Click to read"
+=> "Erbschaftsplan eingereicht. Zum Lesen klicken";;
+
+account-estate-held
+=> "For {$name}, who files its Estate Plan from their own account"
+=> "Für {$name}. Diese Person reicht den Erbschaftsplan über ihr eigenes Konto ein.";;
+
+account-estate-line
+=> "Set up, read or export your plan"
+=> "Plan einrichten, ansehen oder exportieren";;
+
+account-estate-loading
+=> "Loading your services…"
+=> "Ihre Services werden geladen …";;
+
+account-estate-none
+=> "No plan yet. Click to file one"
+=> "Noch kein Plan. Zum Einreichen klicken";;
+
+account-estate-plans => "Estate Plans" => "Erbschaftspläne"
+
+account-estate-read => "Read your Estate Plan" => "Ihren Erbschaftsplan lesen"
+
+account-estate-set-up
+=> "Set up my Estate Plan"
+=> "Meinen Erbschaftsplan einrichten";;
+
+account-estate-waiting => "Waiting for 21st Capital" => "Wartet auf 21st Capital"
+
+account-expired
+=> "Your session has expired. Please log in again."
+=> "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.";;
+
+account-first-name => "First name" => "Vorname"
+
+account-last-name => "Last name" => "Nachname"
+
+account-lifetime => "Lifetime membership" => "Lebenslange Mitgliedschaft"
+
+account-log-in => "Log in to 21st Capital" => "Bei 21st Capital anmelden"
+
+account-log-in-line
+=> "Co-signing, rescue, inheritance & support"
+=> "Co-Signing, Rescue, Erbschaft & Support";;
+
+account-log-out => "Log out" => "Abmelden"
+
+account-log-out-line
+=> "Your vaults stay on this computer"
+=> "Ihre Vaults bleiben auf diesem Computer";;
+
+account-log-out-title => "Log out?" => "Abmelden?"
+
+account-meeting => "Schedule a meeting" => "Meeting vereinbaren"
+
+account-meeting-line
+=> "Pick a time that suits you"
+=> "Wählen Sie eine passende Zeit";;
+
+account-membership => "Membership" => "Mitgliedschaft"
+
+account-membership-line => "Your 21st Capital plan" => "Ihr Plan bei 21st Capital"
+
+account-mfa-info
+=> "Not the emailed one. This account has two-factor sign-in."
+=> "Nicht der per E-Mail gesendete. Dieses Konto hat eine Zwei-Faktor-Anmeldung.";;
+
+account-mfa-label
+=> "Code from your authenticator app"
+=> "Code aus Ihrer Authenticator-App";;
+
+account-mfa-line
+=> "Enter the 6-digit code your authenticator app shows right now."
+=> "Geben Sie den 6-stelligen Code ein, den Ihre Authenticator-App gerade anzeigt.";;
+
+account-mfa-title => "Now a different code" => "Jetzt ein anderer Code"
+
+account-no-end => "No end date" => "Kein Enddatum"
+
+account-no-plan => "No plan on this account." => "Kein Plan auf diesem Konto."
+
+account-not-active => "Not active" => "Nicht aktiv"
+
+account-paid-by => "Paid for by {$name}" => "Bezahlt von {$name}"
+
+account-phone => "Phone" => "Telefon"
+
+account-plan-fallback => "21st Capital plan" => "Plan bei 21st Capital"
+
+account-plan-vault => "Vault {$n}" => "Vault {$n}"
+
+account-plans-loading => "Loading your plans…" => "Ihre Pläne werden geladen …"
+
+account-profile => "Profile" => "Profil"
+
+account-profile-line => "Name, phone, country" => "Name, Telefon, Land"
+
+account-profile-loading => "Loading your profile…" => "Ihr Profil wird geladen …"
+
+account-recovery-label => "Recovery code" => "Wiederherstellungscode"
+
+account-recovery-line
+=> "Enter one of your saved recovery codes."
+=> "Geben Sie einen Ihrer gespeicherten Wiederherstellungscodes ein.";;
+
+account-renews => "Renews {$date}" => "Verlängert sich am {$date}"
+
+account-rescue => "Rescue" => "Rescue"
+
+account-rescue-line
+=> "Recover a vault via its rescue key"
+=> "Einen Vault über seinen Rescue-Schlüssel wiederherstellen";;
+
+account-resend => "Resend code" => "Code erneut senden"
+
+account-save-changes => "Save changes" => "Änderungen speichern"
+
+account-saved => "Saved." => "Gespeichert."
+
+account-saving => "Saving…" => "Wird gespeichert …"
+
+account-section => "21st Capital" => "21st Capital"
+
+account-sending => "Sending…" => "Wird gesendet …"
+
+account-sending-code => "Sending code…" => "Code wird gesendet …"
+
+account-sign-in-info
+=> "No password. We email you a 6-digit code."
+=> "Kein Passwort. Wir senden Ihnen einen 6-stelligen Code per E-Mail.";;
+
+account-sign-in-title => "Sign in to 21st Capital" => "Bei 21st Capital anmelden"
+
+account-support => "Support" => "Support"
+
+account-support-footnote
+=> "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your funds. Only a rescue you request, sharing the descriptor with us, lets us help move them."
+=> "Talia ist selbstverwahrend. 21st Capital hilft Ihnen bei der Nutzung der App, verwahrt aber nie Ihre Schlüssel oder den Descriptor Ihres Vaults und kann Ihre Coins daher nicht bewegen. Nur eine Rescue, die Sie anfordern und für die Sie uns den Descriptor mitteilen, erlaubt uns, beim Bewegen zu helfen.";;
+
+account-support-line
+=> "Get help from the 21st Capital team"
+=> "Hilfe vom Team von 21st Capital";;
+
+account-support-subtitle
+=> "Talk to a real person at 21st Capital."
+=> "Sprechen Sie mit einem echten Menschen bei 21st Capital.";;
+
+account-support-title => "We're here to help" => "Wir helfen Ihnen gern"
+
+account-try-again => "Try again" => "Erneut versuchen"
+
+account-until => "Until {$date}" => "Bis {$date}"
+
+account-use-authenticator
+=> "Use my authenticator instead"
+=> "Stattdessen meine Authenticator-App verwenden";;
+
+account-use-recovery => "Use a recovery code" => "Wiederherstellungscode verwenden"
+
+account-verify-sign-in => "Verify & sign in" => "Prüfen und anmelden"
+
+account-verifying => "Verifying…" => "Wird geprüft …"
+
+account-your-plan => "Your plan" => "Ihr Plan"
+
 address-book-add-address => "Add address" => "Adresse hinzufügen"
 
 address-book-already-saved

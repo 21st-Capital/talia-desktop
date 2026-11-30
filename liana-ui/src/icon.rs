@@ -61,7 +61,7 @@ pub fn arrow_down<'a>() -> Text<'a> {
 }
 
 /// Tabler: arrow-right.
-pub fn arrow_right() -> Text<'static> {
+pub fn arrow_right<'a>() -> Text<'a> {
     talia_icon('\u{EA1F}')
 }
 
@@ -76,7 +76,7 @@ pub fn chevron_right() -> Text<'static> {
 }
 
 /// Our own mark: three arrows chasing round a circle.
-pub fn recovery_icon() -> Text<'static> {
+pub fn recovery_icon<'a>() -> Text<'a> {
     talia_icon('\u{E004}')
 }
 

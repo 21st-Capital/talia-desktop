@@ -3436,6 +3436,7 @@ dependencies = [
  "rfd",
  "rust-ini",
  "rustls",
+ "security-framework",
  "serde",
  "serde_json",
  "tar",
@@ -3443,6 +3444,7 @@ dependencies = [
  "toml 0.5.11",
  "tracing",
  "tracing-subscriber",
+ "windows-sys 0.61.2",
  "winresource",
  "zip",
 ]

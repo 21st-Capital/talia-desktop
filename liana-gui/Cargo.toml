@@ -70,6 +70,9 @@ bip138 = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 zip = { workspace = true, default-features = false, features = ["bzip2", "deflate"] }
+# Talia Desktop: the 21st Capital sign-in kept in the Credential Manager
+# (decided 2026-11-30). Already in the build through rustls.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 
 [target.'cfg(unix)'.dependencies]
 tar = { workspace = true, default-features = false }
@@ -85,6 +88,9 @@ objc2-av-foundation = { version = "=0.3.2", default-features = false, features =
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "objc2-core-video"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 block2 = "0.6"
+# Talia Desktop: the 21st Capital sign-in kept in the Keychain (decided
+# 2026-11-30). Already in the build through rustls.
+security-framework = "3"
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "alloc", "objc2"] }
 objc2-vision = { version = "=0.3.2", default-features = false, features = ["std", "objc2-core-video", "VNRequest", "VNDetectBarcodesRequest", "VNRequestHandler", "VNObservation", "VNTypes"] }
 

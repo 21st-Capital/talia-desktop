@@ -38,6 +38,8 @@ pub enum Message {
     TaliaFees(Option<FeerateEstimate>),
     /// Talia: sent to the open panel when the fee presets in the cache changed.
     FeePresetsUpdated,
+    /// Talia: the 21st Capital account in Settings (app/talia_account).
+    TaliaAccount(crate::app::talia_account::Event),
     /// Talia: "Ask 21st Capital to co-sign" (app/talia_cosign).
     TaliaCosign(crate::app::talia_cosign::Event),
     /// Talia: a payment built again for a later layer (app/talia_layers).

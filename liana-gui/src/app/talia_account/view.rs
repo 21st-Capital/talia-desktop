@@ -1,0 +1,759 @@
+//! The 21st Capital account's rows, dialogs and pages in Settings (decided
+//! 2026-11-30), drawn from liana-ui's shared pieces: the phone's menu row
+//! (`list::entry_titled`), its dialog (`dialog`), the fields (`form::Form`)
+//! and the page buttons (`button::btn_forward` and companions).
+
+use chrono::Utc;
+use iced::{
+    alignment::Horizontal,
+    widget::{column, row, Space},
+    Alignment, Length,
+};
+use liana_ui::{
+    component::{
+        badge::Tile,
+        button::{self, EntryWidth},
+        card, checkbox, dialog, empty, form,
+        list::{entry_titled, list_entry_row_static},
+        panels::{setting::header, spend::eyebrow},
+        status::{status_text, Tone},
+        text::{format_date, new},
+        tooltip::{help_text, tooltip_custom},
+    },
+    icon, image,
+    spacing::{HSpacing, VSpacing},
+    theme,
+    widget::{modal::Modal, Column, Container, Element, SpaceExt},
+};
+
+use super::{
+    api::{self, EstateOverview, Membership, Plan},
+    Account, Action, DeleteAction, DeleteForm, EstateAction, EstatePage, Load, Page, PageKind,
+    ProfileAction, ProfileForm, SignInAction, SignInForm, SignInStep, Status,
+};
+use crate::{
+    app::{
+        cache::Cache,
+        menu::Menu,
+        view::{dashboard, Message},
+    },
+    t,
+};
+
+/// The width an account page reads at: a column of fields and rows.
+const PAGE_WIDTH: f32 = 640.0;
+
+fn act(action: Action) -> Message {
+    Message::TaliaAccount(action)
+}
+
+fn row_entry(
+    tile: Tile,
+    title: String,
+    line: String,
+    msg: Option<Message>,
+) -> Element<'static, Message> {
+    entry_titled(tile, title, Some(line), EntryWidth::Fill, msg)
+}
+
+/// A row that leads nowhere: the same shape, no chevron.
+fn row_static(tile: Tile, title: String, line: String) -> Element<'static, Message> {
+    let body = column![
+        new::h3_semi(title).style(theme::text::hero),
+        new::caption(line).style(theme::text::secondary),
+    ]
+    .spacing(2)
+    .width(Length::Fill);
+    list_entry_row_static(
+        Some(liana_ui::component::badge::tile(tile).into()),
+        body,
+        None,
+        EntryWidth::Fill,
+    )
+}
+
+/// The account's rows at the top of the Settings list, the phone's order and
+/// words. Signed out: the one log-in row. Nothing while the store is read.
+pub fn section(account: &Account) -> Vec<Element<'static, Message>> {
+    let rows = match &account.status {
+        Status::Unknown => return Vec::new(),
+        Status::SignedOut => {
+            let note = account.expired.then(|| {
+                new::caption(t!("account-expired"))
+                    .style(theme::text::warning)
+                    .into()
+            });
+            let login = row_entry(
+                Tile::KeyService,
+                t!("account-log-in"),
+                t!("account-log-in-line"),
+                Some(act(Action::LogIn)),
+            );
+            let mut rows = vec![login];
+            rows.extend(note);
+            rows
+        }
+        Status::SignedIn(who) => {
+            let heading = if who.email.is_empty() {
+                t!("account-section")
+            } else {
+                format!("{} \u{b7} {}", t!("account-section"), who.email)
+            };
+            vec![
+                eyebrow(heading).into(),
+                row_entry(
+                    Tile::Account,
+                    t!("account-profile"),
+                    t!("account-profile-line"),
+                    Some(act(Action::Open(PageKind::Profile))),
+                ),
+                row_entry(
+                    Tile::KeyImported,
+                    t!("account-estate"),
+                    t!("account-estate-line"),
+                    Some(act(Action::Open(PageKind::Estate))),
+                ),
+                // Talia Desktop's own Rescue page.
+                row_entry(
+                    Tile::Rescue,
+                    t!("account-rescue"),
+                    t!("account-rescue-line"),
+                    Some(Message::Menu(Menu::Recovery)),
+                ),
+                row_entry(
+                    Tile::Org,
+                    t!("account-membership"),
+                    t!("account-membership-line"),
+                    Some(act(Action::Open(PageKind::Membership))),
+                ),
+                row_entry(
+                    Tile::About,
+                    t!("account-support"),
+                    t!("account-support-line"),
+                    Some(act(Action::Open(PageKind::Support))),
+                ),
+                row_entry(
+                    Tile::Delete,
+                    t!("account-delete"),
+                    t!("account-delete-line"),
+                    Some(act(Action::Open(PageKind::Delete))),
+                ),
+                row_entry(
+                    Tile::LogOut,
+                    t!("account-log-out"),
+                    t!("account-log-out-line"),
+                    Some(act(Action::LogOut)),
+                ),
+            ]
+        }
+    };
+    let mut all = rows;
+    // The app's own settings follow under their heading, as on the phone.
+    all.push(eyebrow(t!("account-app-section")).into());
+    all
+}
+
+/// The dialog over the Settings list, if one is open: the sign-in steps or
+/// "Log out?".
+pub fn over_list<'a>(account: &'a Account, list: Element<'a, Message>) -> Element<'a, Message> {
+    if let Some(form) = &account.sign_in {
+        let blur = (!form.busy).then(|| act(Action::SignIn(SignInAction::Cancel)));
+        return Modal::new(list, sign_in_dialog(form)).on_blur(blur).into();
+    }
+    if account.ask_log_out {
+        return Modal::new(list, log_out_dialog())
+            .on_blur(Some(act(Action::CloseDialog)))
+            .into();
+    }
+    list
+}
+
+/// "Log out?": the title is the question; red logs out.
+pub fn log_out_dialog<'a>() -> Element<'a, Message> {
+    dialog::dialog(
+        t!("account-log-out-title"),
+        None::<String>,
+        vec![
+            dialog::destructive(t!("account-log-out"), Some(act(Action::ConfirmLogOut))),
+            dialog::neutral(t!("btn-cancel"), Some(act(Action::CloseDialog))),
+        ],
+    )
+}
+
+fn error_line<'a>(error: &Option<String>) -> Option<Element<'a, Message>> {
+    error
+        .as_ref()
+        .map(|e| new::caption(e.clone()).style(theme::text::error).into())
+}
+
+fn val(value: &str) -> form::Value<String> {
+    form::Value {
+        value: value.to_string(),
+        warning: None,
+        valid: true,
+    }
+}
+
+fn sign(action: SignInAction) -> Message {
+    act(Action::SignIn(action))
+}
+
+/// The sign-in steps, in one dialog: the email, the emailed code, then the
+/// authenticator code (or a recovery code) when the account has two-factor.
+pub fn sign_in_dialog<'a>(form: &'a SignInForm) -> Element<'a, Message> {
+    let cancel = dialog::neutral(
+        t!("btn-cancel"),
+        (!form.busy).then(|| sign(SignInAction::Cancel)),
+    );
+    let go = |label: String, ok: bool| {
+        dialog::primary(
+            label,
+            (ok && !form.busy).then(|| sign(SignInAction::Continue)),
+        )
+    };
+    match form.step {
+        SignInStep::Email => {
+            let field = form::Form::new(t!("account-email-placeholder"), &val(&form.email), |s| {
+                sign(SignInAction::Email(s))
+            })
+            .label(t!("account-email"))
+            .on_submit(sign(SignInAction::Continue));
+            let body = column![field, error_line(&form.error)].spacing(VSpacing::S);
+            let label = if form.busy {
+                t!("account-sending-code")
+            } else {
+                t!("account-continue")
+            };
+            dialog::dialog_with_info(
+                t!("account-sign-in-title"),
+                t!("account-sign-in-info"),
+                Some(body.into()),
+                vec![go(label, form.email_ok()), cancel],
+            )
+        }
+        SignInStep::Code => {
+            let sent_to = new::caption(t!("account-code-sent-to", email = form.email.trim()))
+                .style(theme::text::secondary);
+            let field =
+                form::Form::new("123456", &val(&form.code), |s| sign(SignInAction::Code(s)))
+                    .label(t!("account-code-label"))
+                    .on_submit(sign(SignInAction::Continue));
+            let resend = row![
+                Space::fill_width(),
+                button::btn_text_link(
+                    t!("account-resend"),
+                    (!form.busy).then(|| sign(SignInAction::Resend)),
+                )
+            ];
+            let body =
+                column![sent_to, field, resend, error_line(&form.error)].spacing(VSpacing::S);
+            let label = if form.busy {
+                t!("account-verifying")
+            } else {
+                t!("account-continue")
+            };
+            dialog::dialog_with_body(
+                t!("account-check-email"),
+                Some(body.into()),
+                vec![go(label, form.code_ok()), cancel],
+            )
+        }
+        SignInStep::Authenticator => {
+            let (line, label, placeholder, switch) = if form.use_recovery {
+                (
+                    t!("account-recovery-line"),
+                    t!("account-recovery-label"),
+                    "xxxx-xxxx",
+                    button::btn_text_link(
+                        t!("account-use-authenticator"),
+                        (!form.busy).then(|| sign(SignInAction::UseRecovery(false))),
+                    ),
+                )
+            } else {
+                (
+                    t!("account-mfa-line"),
+                    t!("account-mfa-label"),
+                    "123456",
+                    button::btn_text_link(
+                        t!("account-use-recovery"),
+                        (!form.busy).then(|| sign(SignInAction::UseRecovery(true))),
+                    ),
+                )
+            };
+            let field = form::Form::new(placeholder, &val(&form.code), |s| {
+                sign(SignInAction::Code(s))
+            })
+            .label(label)
+            .on_submit(sign(SignInAction::Continue));
+            let body = column![
+                new::caption(line).style(theme::text::secondary),
+                field,
+                row![Space::fill_width(), switch],
+                error_line(&form.error),
+            ]
+            .spacing(VSpacing::S);
+            let label = if form.busy {
+                t!("account-verifying")
+            } else {
+                t!("account-verify-sign-in")
+            };
+            dialog::dialog_with_info(
+                t!("account-mfa-title"),
+                t!("account-mfa-info"),
+                Some(body.into()),
+                vec![go(label, form.code_ok()), cancel],
+            )
+        }
+    }
+}
+
+/// A page under Settings: the breadcrumb, then the page at its reading
+/// width.
+fn framed<'a>(
+    cache: &'a Cache,
+    kind: PageKind,
+    body: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let head = header(
+        Some(Message::Menu(Menu::Settings)),
+        Some(kind.title()),
+        Some(act(Action::Open(kind))),
+    );
+    let content = column![head, Container::new(body).max_width(PAGE_WIDTH)].spacing(VSpacing::L);
+    dashboard(&Menu::Settings, cache, None, content)
+}
+
+fn quiet<'a>(line: String) -> Element<'a, Message> {
+    new::caption(line).style(theme::text::secondary).into()
+}
+
+/// A page that could not load: the sentence and Try again.
+fn failed<'a>(message: &str) -> Element<'a, Message> {
+    column![
+        new::caption(message.to_string()).style(theme::text::warning),
+        button::btn_forward(t!("account-try-again"), Some(act(Action::Retry))),
+    ]
+    .spacing(VSpacing::M)
+    .into()
+}
+
+/// The page an account row opened, with its dialog.
+pub fn page<'a>(cache: &'a Cache, account: &'a Account, page: &'a Page) -> Element<'a, Message> {
+    match page {
+        Page::Profile(load) => framed(cache, PageKind::Profile, profile(load)),
+        Page::Support => framed(cache, PageKind::Support, support()),
+        Page::Delete(form) => {
+            let content = framed(cache, PageKind::Delete, delete(form));
+            if form.sent {
+                Modal::new(content, deletion_sent()).into()
+            } else {
+                content
+            }
+        }
+        Page::Membership(load) => framed(cache, PageKind::Membership, membership(load)),
+        Page::Estate(estate_page) => {
+            let _ = account;
+            framed(cache, PageKind::Estate, estate(estate_page))
+        }
+    }
+}
+
+fn profile_msg(action: ProfileAction) -> Message {
+    act(Action::Profile(action))
+}
+
+/// Profile: name, phone and country, as on the phone; the email is the
+/// account's and cannot change.
+pub fn profile<'a>(load: &'a Load<ProfileForm>) -> Element<'a, Message> {
+    let form = match load {
+        Load::Loading => return quiet(t!("account-profile-loading")),
+        Load::Failed(message) => return failed(message),
+        Load::Ready(form) => form,
+    };
+    // Made-up examples, the same in every language, as on the phone.
+    let first = form::Form::new("Sofia", &val(&form.first_name), |s| {
+        profile_msg(ProfileAction::FirstName(s))
+    })
+    .label(t!("account-first-name"));
+    let last = form::Form::new("Ramos", &val(&form.last_name), |s| {
+        profile_msg(ProfileAction::LastName(s))
+    })
+    .label(t!("account-last-name"));
+    let email = form::Form::new_disabled("", &val(&form.email)).label(t!("account-email-fixed"));
+    let phone = form::Form::new("+1 202 555 0100", &val(&form.phone), |s| {
+        profile_msg(ProfileAction::Phone(s))
+    })
+    .label(t!("account-phone"));
+    let country_value = form::Value {
+        value: form.country.clone(),
+        warning: None,
+        valid: form.country_ok() || !form.country_picked,
+    };
+    let country = form::Form::new(t!("account-country-placeholder"), &country_value, |s| {
+        profile_msg(ProfileAction::Country(s))
+    })
+    .label(t!("account-country"));
+    let suggestions = form.suggestions();
+    let suggestions = (!suggestions.is_empty()).then(|| {
+        let list =
+            suggestions
+                .into_iter()
+                .fold(Column::new().spacing(VSpacing::XS), |col, name| {
+                    col.push(button::btn_text_link(
+                        name.clone(),
+                        Some(profile_msg(ProfileAction::PickCountry(name))),
+                    ))
+                });
+        card::simple(list).width(Length::Fill)
+    });
+    let fields = card::simple(
+        column![
+            row![first, last].spacing(HSpacing::M),
+            email,
+            phone,
+            country,
+            suggestions,
+        ]
+        .spacing(VSpacing::M),
+    )
+    .width(Length::Fill);
+    let note = if form.saved {
+        Some(
+            new::caption(t!("account-saved"))
+                .style(theme::text::success)
+                .into(),
+        )
+    } else {
+        error_line(&form.error)
+    };
+    let save = button::btn_forward(
+        if form.saving {
+            t!("account-saving")
+        } else {
+            t!("account-save-changes")
+        },
+        form.can_save().then(|| profile_msg(ProfileAction::Save)),
+    );
+    column![fields, note, save].spacing(VSpacing::M).into()
+}
+
+/// Support: the phone's way to reach a person, a meeting booked on our
+/// website, and its note on what 21st Capital can and cannot do.
+pub fn support<'a>() -> Element<'a, Message> {
+    let head = column![
+        Container::new(image::talia_mark().width(64).height(64)).center_x(Length::Fill),
+        new::h2_semi(t!("account-support-title"))
+            .style(theme::text::hero)
+            .width(Length::Fill)
+            .align_x(Horizontal::Center),
+        new::caption(t!("account-support-subtitle"))
+            .style(theme::text::secondary)
+            .width(Length::Fill)
+            .align_x(Horizontal::Center),
+    ]
+    .spacing(VSpacing::S)
+    .align_x(Alignment::Center);
+    let meeting = row_entry(
+        Tile::Layer,
+        t!("account-meeting"),
+        t!("account-meeting-line"),
+        Some(Message::OpenUrl(super::meeting_url())),
+    );
+    let footnote = new::caption(t!("account-support-footnote"))
+        .style(theme::text::secondary)
+        .width(Length::Fill)
+        .align_x(Horizontal::Center);
+    column![
+        head,
+        Space::with_height(VSpacing::S.pixels()),
+        meeting,
+        footnote
+    ]
+    .spacing(VSpacing::L)
+    .into()
+}
+
+fn delete_msg(action: DeleteAction) -> Message {
+    act(Action::Delete(action))
+}
+
+/// Delete account: nothing is deleted here. We email a link, and the
+/// deletion happens only when it is opened.
+pub fn delete<'a>(form: &'a DeleteForm) -> Element<'a, Message> {
+    let info = tooltip_custom(
+        help_text(t!("account-delete-info")),
+        icon::tooltip_icon().style(theme::text::secondary),
+        iced::widget::tooltip::Position::Bottom,
+    );
+    let title = row![
+        new::h3_semi(t!("account-delete-title")).style(theme::text::hero),
+        info,
+    ]
+    .spacing(HSpacing::M)
+    .align_y(Alignment::Center);
+    let consent = checkbox::labelled_checkbox(
+        new::caption(t!("account-delete-consent")).style(theme::text::secondary),
+        form.understood,
+        |on| delete_msg(DeleteAction::Understood(on)),
+    );
+    let send = button::btn_forward(
+        if form.sending {
+            t!("account-sending")
+        } else {
+            t!("account-delete-send")
+        },
+        (form.understood && !form.sending).then(|| delete_msg(DeleteAction::Send)),
+    );
+    let keep = button::btn_beside_forward(
+        t!("account-delete-keep"),
+        Some(Message::Menu(Menu::Settings)),
+    );
+    column![
+        title,
+        quiet(t!("account-delete-body")),
+        quiet(t!("account-delete-link")),
+        consent,
+        error_line(&form.error),
+        column![send, keep].spacing(VSpacing::S),
+    ]
+    .spacing(VSpacing::M)
+    .into()
+}
+
+/// "Confirmation email sent", what to do next behind the info dot.
+pub fn deletion_sent<'a>() -> Element<'a, Message> {
+    dialog::dialog_with_info(
+        t!("account-delete-sent"),
+        t!("account-delete-sent-info"),
+        None,
+        vec![dialog::primary(
+            t!("account-done"),
+            Some(delete_msg(DeleteAction::Done)),
+        )],
+    )
+}
+
+/// Membership, read-only: each plan's name, the line under it, whether it
+/// runs and until when. Payments are on our website only.
+pub fn membership<'a>(load: &'a Load<Vec<Plan>>) -> Element<'a, Message> {
+    let plans = match load {
+        Load::Loading => return quiet(t!("account-plans-loading")),
+        Load::Failed(message) => return failed(message),
+        Load::Ready(plans) => plans,
+    };
+    if plans.is_empty() {
+        return empty::empty_state(t!("account-no-plan")).into();
+    }
+    let now = Utc::now();
+    plans
+        .iter()
+        .fold(Column::new().spacing(VSpacing::M), |col, plan| {
+            col.push(plan_card(plan, now))
+        })
+        .into()
+}
+
+fn plan_line(plan: &Plan) -> String {
+    if plan.held {
+        let mut parts = Vec::new();
+        if let Some(n) = plan.vault_number {
+            parts.push(t!("account-plan-vault", n = n.to_string()));
+        }
+        if let Some(who) = plan.payer_name.as_ref().or(plan.held_of.as_ref()) {
+            parts.push(t!("account-paid-by", name = who.clone()));
+        }
+        return parts.join(" \u{b7} ");
+    }
+    if plan.lifetime {
+        return t!("account-lifetime");
+    }
+    t!("account-your-plan")
+}
+
+/// The date under the status: "Renews" for the client's own plan that
+/// renews itself, "Until" otherwise, "Ended" once it has.
+fn plan_deadline(plan: &Plan, state: Membership) -> Option<String> {
+    if plan.lifetime {
+        return Some(t!("account-no-end"));
+    }
+    match state {
+        Membership::Ended(at) => Some(t!("account-ended", date = format_date(at))),
+        Membership::Inactive => None,
+        Membership::Active => {
+            let end = plan.end_at?;
+            let date = format_date(end);
+            Some(if plan.auto_renew && !plan.held {
+                t!("account-renews", date = date)
+            } else {
+                t!("account-until", date = date)
+            })
+        }
+    }
+}
+
+fn plan_tile(plan: &Plan) -> Tile {
+    let limit = api::tier_vault_limit(plan.tier.as_deref(), plan.plan_name.as_deref());
+    if limit >= 2 || plan.lifetime {
+        Tile::Org
+    } else {
+        Tile::KeyService
+    }
+}
+
+fn plan_card<'a>(plan: &Plan, now: chrono::DateTime<Utc>) -> Element<'a, Message> {
+    let state = api::membership_state(plan, now);
+    let title = api::plan_title(plan).unwrap_or_else(|| t!("account-plan-fallback"));
+    let (status, tone) = match state {
+        Membership::Active => (t!("account-active"), Tone::Positive),
+        _ => (t!("account-not-active"), Tone::Quiet),
+    };
+    let left = column![
+        new::h3_semi(title).style(theme::text::hero),
+        new::caption(plan_line(plan)).style(theme::text::secondary),
+    ]
+    .spacing(2)
+    .width(Length::Fill);
+    let right = column![
+        status_text(status, tone).size(18),
+        plan_deadline(plan, state).map(|d| new::caption(d).style(theme::text::secondary)),
+    ]
+    .spacing(2)
+    .align_x(Alignment::End);
+    card::simple(
+        row![
+            liana_ui::component::badge::tile(plan_tile(plan)),
+            left,
+            right
+        ]
+        .spacing(HSpacing::L)
+        .align_y(Alignment::Center),
+    )
+    .width(Length::Fill)
+    .into()
+}
+
+fn estate_msg(action: EstateAction) -> Message {
+    act(Action::Estate(action))
+}
+
+/// The Estate Plan: the filed plans to read (saved as a PDF and opened), and
+/// the website's form to set one up, filled in from this vault.
+pub fn estate<'a>(page: &'a EstatePage) -> Element<'a, Message> {
+    let overview = match &page.load {
+        Load::Loading => return quiet(t!("account-estate-loading")),
+        Load::Failed(message) => return failed(message),
+        Load::Ready(overview) => overview,
+    };
+    let rows = estate_rows(overview, page.saving);
+    let list: Element<'a, Message> = if rows.is_empty() {
+        empty::empty_state(t!("account-estate-empty")).into()
+    } else {
+        rows.into_iter()
+            .fold(Column::new().spacing(VSpacing::M), |col, r| col.push(r))
+            .into()
+    };
+    let filed_here = page.this_vault.is_some_and(|account| {
+        overview
+            .vaults
+            .iter()
+            .any(|v| v.account == account as u64 && v.plan.is_some())
+    });
+    let form = if filed_here {
+        button::btn_beside_forward(
+            t!("account-estate-change"),
+            Some(estate_msg(EstateAction::Form)),
+        )
+    } else {
+        button::btn_forward(
+            t!("account-estate-set-up"),
+            Some(estate_msg(EstateAction::Form)),
+        )
+    };
+    column![
+        eyebrow(t!("account-estate-plans")),
+        list,
+        error_line(&page.error),
+        Space::with_height(VSpacing::S.pixels()),
+        form,
+    ]
+    .spacing(VSpacing::M)
+    .into()
+}
+
+fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, Message>> {
+    let mut rows = Vec::new();
+    let read = |id: u64, name: String| (!saving).then(|| estate_msg(EstateAction::Read(id, name)));
+    if let Some(all) = &overview.all_vaults_plan {
+        rows.push(row_entry(
+            Tile::KeyImported,
+            t!("account-estate-all"),
+            t!("account-estate-read"),
+            read(all.id, t!("account-estate-all")),
+        ));
+    }
+    for vault in &overview.vaults {
+        let title = match vault.vault_number {
+            Some(n) => t!("account-plan-vault", n = n.to_string()),
+            None => t!(
+                "account-estate-account",
+                account = vault.account.to_string()
+            ),
+        };
+        if let Some(name) = &vault.held_by {
+            let line = t!("account-estate-held", name = name.clone());
+            rows.push(row_static(Tile::KeyImported, title, line));
+            continue;
+        }
+        let (line, msg) = if let Some(plan) = &vault.plan {
+            let line = if vault.covered_by_all_plan {
+                t!("account-estate-covered")
+            } else {
+                t!("account-estate-filed")
+            };
+            (line, read(plan.id, title.clone()))
+        } else if vault.can_submit {
+            (
+                t!("account-estate-none"),
+                Some(estate_msg(EstateAction::Form)),
+            )
+        } else {
+            rows.push(row_static(
+                Tile::KeyImported,
+                title,
+                t!("account-estate-waiting"),
+            ));
+            continue;
+        };
+        rows.push(row_entry(Tile::KeyImported, title, line, msg));
+    }
+    rows
+}
+
+/// A made-up Settings list for the offscreen renders: the account's rows on
+/// top of the app's.
+pub fn list_for_render<'a>(cache: &'a Cache, account: &'a Account) -> Element<'a, Message> {
+    over_list(
+        account,
+        crate::app::view::settings::list_with(cache, false, section(account)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::talia_account::client::Who;
+
+    #[test]
+    fn signed_out_is_one_row_and_signed_in_the_phone_menu() {
+        let mut account = Account::new();
+        assert!(section(&account).is_empty());
+        account.status = Status::SignedOut;
+        // The log-in row, then the app's heading.
+        assert_eq!(section(&account).len(), 2);
+        account.expired = true;
+        assert_eq!(section(&account).len(), 3);
+        account.status = Status::SignedIn(Who::default());
+        // Heading, seven rows, the app's heading.
+        assert_eq!(section(&account).len(), 9);
+    }
+}
