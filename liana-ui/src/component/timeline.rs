@@ -87,15 +87,6 @@ pub fn ground_card<'a, M: 'a>(
         })
 }
 
-/// Talia: the hairline that parts a ground card in two: the card's own
-/// border colour as a one-pixel fill (decided 2026-11-30).
-pub fn ground_hairline(_theme: &Theme) -> iced::widget::container::Style {
-    iced::widget::container::Style {
-        background: Some(iced::Background::Color(GROUND_BORDER)),
-        ..Default::default()
-    }
-}
-
 /// The later lanes a vault's graph has room for on its axis.
 pub const VAULT_GRAPH_LATER_LANES_MAX: usize = 4;
 

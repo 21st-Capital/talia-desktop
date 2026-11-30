@@ -199,6 +199,35 @@ impl Entry {
 
 /// One history row. `on_press` opens the transaction.
 pub fn row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element<'a, M> {
+    Button::new(row_content(entry).padding(ROW_PADDING))
+        .padding(0)
+        .width(Length::Fill)
+        .style(theme::button::ledger_row)
+        .on_press_maybe(on_press)
+        .into()
+}
+
+/// Talia: one row in its own card, the address book's card (decided
+/// 2026-11-30): for Drafts, whose rows are things still to sign, not
+/// history. The whole card opens the draft.
+pub fn card_row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element<'a, M> {
+    Container::new(
+        Button::new(row_content(entry).padding(CARD_ROW_PADDING))
+            .padding(0)
+            .width(Length::Fill)
+            .style(theme::button::bare)
+            .on_press_maybe(on_press),
+    )
+    .width(Length::Fill)
+    .style(theme::card::simple)
+    .into()
+}
+
+/// Inside a row's card: the address book card's own room.
+const CARD_ROW_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
+
+/// The mark, the headline with its lines, and the amount, side by side.
+fn row_content<'a, M: 'a>(entry: Entry) -> iced::widget::Row<'a, M, theme::Theme> {
     let amount_text = entry.amount_text();
     let Entry {
         direction,
@@ -236,18 +265,10 @@ pub fn row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element<'a, 
     let fiat = fiat.map(|fiat| new::caption(fiat).style(theme::text::secondary));
     let right = column![amount, fiat].spacing(2).align_x(Horizontal::Right);
 
-    let content = iced::widget::row![mark(direction), left, right]
+    iced::widget::row![mark(direction), left, right]
         .spacing(HSpacing::L)
         .align_y(Alignment::Center)
-        .padding(ROW_PADDING)
-        .width(Length::Fill);
-
-    Button::new(content)
-        .padding(0)
         .width(Length::Fill)
-        .style(theme::button::ledger_row)
-        .on_press_maybe(on_press)
-        .into()
 }
 
 /// The day a group of rows belongs to.

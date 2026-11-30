@@ -121,7 +121,9 @@ pub fn list_entry<'a, M: Clone + 'static>(
     let entry = entry
         .tag(layer.is_some(), layer.unwrap_or_default())
         .tag(is_batch, t!("pill-batch"));
-    ledger::row(entry, msg)
+    // Talia: a draft is a card, as the address book's rows (decided
+    // 2026-11-30).
+    ledger::card_row(entry, msg)
 }
 
 pub fn collapsible_section<'a, M: Clone + 'static>(

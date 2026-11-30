@@ -52,7 +52,7 @@ pub fn psbts_view<'a>(
     } else {
         shown
             .into_iter()
-            .fold(Column::new().spacing(VSpacing::XS), |col, (i, tx)| {
+            .fold(Column::new().spacing(VSpacing::S), |col, (i, tx)| {
                 col.push(psbt_list_entry(i, tx, layer_word(tx)))
             })
             .into()
