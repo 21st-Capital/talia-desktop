@@ -197,7 +197,9 @@ pub fn heading(progress: Progress) -> (String, String) {
             t!("keys-line-enough", count = signed),
         );
     }
-    let title = if signed == 0 {
+    // "Your device" only while a device of the client's can sign: a rescue,
+    // signed by 21st Capital alone, is never signed with one.
+    let title = if signed == 0 && !ours_next {
         t!("keys-title-first")
     } else {
         t!("keys-title-next")
@@ -272,7 +274,13 @@ mod tests {
             words(1, 2, true).1,
             "1 signature so far. 21st Capital signs next."
         );
-        assert_eq!(words(0, 1, true).1, "21st Capital signs next.");
+        assert_eq!(
+            words(0, 1, true),
+            (
+                "Sign with the next key".to_string(),
+                "21st Capital signs next.".to_string()
+            )
+        );
     }
 
     #[test]
