@@ -153,6 +153,9 @@ pub enum SettingsOption {
     Node,
 }
 
+/// The tallest a rail tile's box grows: its height in a small window.
+const RAIL_TILE_MAX_HEIGHT: f32 = 56.0;
+
 fn menu_entry<'a>(
     active: &Menu,
     menu: Menu,
@@ -172,8 +175,17 @@ fn menu_entry<'a>(
     let item =
         button::menu_item(icon, (!rail).then(|| text.clone()), shape, selected).on_press(msg);
     // A tile is as tall as its share of the menu; a row keeps its height
-    // in the middle of its share.
+    // in the middle of its share. On the rail a tile's box keeps the shape
+    // it has in a small window, in the middle of its share, however tall the
+    // window is (decided 2026-11-30).
     let item: Element<'a, Message> = match shape {
+        MenuShape::Tile if rail => iced::widget::container(
+            iced::widget::container(item.height(iced::Length::Fill))
+                .max_height(RAIL_TILE_MAX_HEIGHT)
+                .height(iced::Length::Fill),
+        )
+        .center_y(iced::Length::Fill)
+        .into(),
         MenuShape::Tile => item.height(iced::Length::Fill).into(),
         MenuShape::Row => iced::widget::container(item)
             .center_y(iced::Length::Fill)
