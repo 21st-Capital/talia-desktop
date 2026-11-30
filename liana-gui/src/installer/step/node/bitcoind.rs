@@ -603,8 +603,7 @@ impl Step for InternalBitcoindStep {
                             (Ok(rpc_port), Ok(p2p_port)) => {
                                 // In case ports are the same, user will need to click button again for another attempt.
                                 if rpc_port == p2p_port {
-                                    self.error =
-                                        Some("installer-distinct-ports-unavailable".to_string());
+                                    self.error = Some(t!("installer-distinct-ports-unavailable"));
                                     return Task::none();
                                 }
                                 (rpc_port, p2p_port)
