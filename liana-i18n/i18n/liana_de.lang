@@ -63,6 +63,8 @@ account-code-sent-to
 
 account-continue => "Continue" => "Weiter"
 
+account-continue-browser => "Continue in your browser" => "Weiter in Ihrem Browser"
+
 account-country => "Country" => "Land"
 
 account-country-placeholder
@@ -207,6 +209,10 @@ account-error-recover
 => "Recovery failed ({$status})."
 => "Wiederherstellung fehlgeschlagen ({$status}).";;
 
+account-error-renewal
+=> "Could not open the renewal ({$status})."
+=> "Die Verlängerung konnte nicht geöffnet werden ({$status}).";;
+
 account-error-request-code
 => "Could not request a code ({$status})"
 => "Code konnte nicht angefordert werden ({$status})";;
@@ -242,6 +248,14 @@ account-error-too-many
 account-error-unreachable
 => "Could not reach 21st Capital. Check the connection and try again."
 => "21st Capital ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.";;
+
+account-error-upgrade
+=> "Could not start the upgrade ({$status})."
+=> "Das Upgrade konnte nicht gestartet werden ({$status}).";;
+
+account-error-upgrade-offer
+=> "Could not load the upgrade ({$status})."
+=> "Das Upgrade konnte nicht geladen werden ({$status}).";;
 
 account-error-verify
 => "Verification failed ({$status})."
@@ -394,6 +408,10 @@ account-limits-until
 account-limits-yearly => "Yearly {$limit}" => "Jährlich {$limit}"
 
 account-limits-yearly-label => "Yearly co-signing limit" => "Jahreslimit Co-Signing"
+
+account-link-emailed
+=> "We also emailed you the link."
+=> "Wir haben Ihnen den Link auch per E-Mail gesendet.";;
 
 account-log-in => "Log in to 21st Capital" => "Bei 21st Capital anmelden"
 
@@ -549,9 +567,15 @@ account-recovery-line
 => "Enter one of your saved recovery codes."
 => "Geben Sie einen Ihrer gespeicherten Wiederherstellungscodes ein.";;
 
+account-renew => "Renew your plan" => "Ihren Plan verlängern"
+
 account-renewal-bitcoin
 => "Paid with Bitcoin. We email you a renewal link before it ends."
 => "Mit Bitcoin bezahlt. Wir senden Ihnen vor dem Ablauf einen Link zur Verlängerung per E-Mail.";;
+
+account-renewal-opened
+=> "Your renewal page is open in your browser."
+=> "Ihre Seite zur Verlängerung ist in Ihrem Browser geöffnet.";;
 
 account-renews => "Renews {$date}" => "Verlängert sich am {$date}"
 
@@ -614,6 +638,24 @@ account-test-network => "{$name} (test network)" => "{$name} (Testnetzwerk)"
 account-try-again => "Try again" => "Erneut versuchen"
 
 account-until => "Until {$date}" => "Bis {$date}"
+
+account-upgrade => "Upgrade to Elite" => "Upgrade auf Elite"
+
+account-upgrade-due => "{$due} due now" => "Jetzt fällig: {$due}"
+
+account-upgrade-due-credit
+=> "{$due} due now, after a {$credit} credit for unused Premium time"
+=> "Jetzt fällig: {$due}, nach einer Gutschrift von {$credit} für ungenutzte Premium-Zeit";;
+
+account-upgrade-not-available
+=> "Upgrade to Elite is not available for this plan."
+=> "Das Upgrade auf Elite ist für diesen Plan nicht verfügbar.";;
+
+account-upgrade-opened
+=> "The Elite checkout is open in your browser."
+=> "Die Zahlungsseite für Elite ist in Ihrem Browser geöffnet.";;
+
+account-upgrade-title => "Upgrade to Elite?" => "Upgrade auf Elite?"
 
 account-use-authenticator
 => "Use my authenticator instead"

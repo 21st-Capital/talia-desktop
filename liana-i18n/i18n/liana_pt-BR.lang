@@ -53,6 +53,8 @@ account-code-sent-to => "We emailed a 6-digit code to {$email}." => NONE
 
 account-continue => "Continue" => NONE
 
+account-continue-browser => "Continue in your browser" => NONE
+
 account-country => "Country" => NONE
 
 account-country-placeholder => "Start typing, e.g. Germany" => NONE
@@ -157,6 +159,8 @@ account-error-no-access-token
 
 account-error-recover => "Recovery failed ({$status})." => NONE
 
+account-error-renewal => "Could not open the renewal ({$status})." => NONE
+
 account-error-request-code => "Could not request a code ({$status})" => NONE
 
 account-error-save-details => "Could not save your details ({$status})." => NONE
@@ -178,6 +182,10 @@ account-error-too-many => "Too many attempts. Please try again later." => NONE
 account-error-unreachable
 => "Could not reach 21st Capital. Check the connection and try again."
 => NONE;;
+
+account-error-upgrade => "Could not start the upgrade ({$status})." => NONE
+
+account-error-upgrade-offer => "Could not load the upgrade ({$status})." => NONE
 
 account-error-verify => "Verification failed ({$status})." => NONE
 
@@ -294,6 +302,8 @@ account-limits-until
 account-limits-yearly => "Yearly {$limit}" => NONE
 
 account-limits-yearly-label => "Yearly co-signing limit" => NONE
+
+account-link-emailed => "We also emailed you the link." => NONE
 
 account-log-in => "Log in to 21st Capital" => NONE
 
@@ -423,9 +433,13 @@ account-recovery-label => "Recovery code" => NONE
 
 account-recovery-line => "Enter one of your saved recovery codes." => NONE
 
+account-renew => "Renew your plan" => NONE
+
 account-renewal-bitcoin
 => "Paid with Bitcoin. We email you a renewal link before it ends."
 => NONE;;
+
+account-renewal-opened => "Your renewal page is open in your browser." => NONE
 
 account-renews => "Renews {$date}" => NONE
 
@@ -480,6 +494,22 @@ account-test-network => "{$name} (test network)" => NONE
 account-try-again => "Try again" => NONE
 
 account-until => "Until {$date}" => NONE
+
+account-upgrade => "Upgrade to Elite" => NONE
+
+account-upgrade-due => "{$due} due now" => NONE
+
+account-upgrade-due-credit
+=> "{$due} due now, after a {$credit} credit for unused Premium time"
+=> NONE;;
+
+account-upgrade-not-available
+=> "Upgrade to Elite is not available for this plan."
+=> NONE;;
+
+account-upgrade-opened => "The Elite checkout is open in your browser." => NONE
+
+account-upgrade-title => "Upgrade to Elite?" => NONE
 
 account-use-authenticator => "Use my authenticator instead" => NONE
 

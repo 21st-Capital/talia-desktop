@@ -241,6 +241,11 @@ pub struct Plan {
     pub amount: Option<f64>,
     /// "STRIPE", "BTC", "APPLE".
     pub provider: Option<String>,
+    /// The backend offers a renewal checkout for this plan (an older
+    /// backend says nothing: none).
+    pub renewal_available: bool,
+    /// The backend offers this Premium plan the upgrade to Elite.
+    pub elite_upgrade_available: bool,
     /// A staff-assigned Lifetime Elite membership.
     pub lifetime: bool,
     /// A plan somebody else pays for, for a vault of this client's.
@@ -323,6 +328,10 @@ pub fn parse_subscriptions(body: &Value) -> Vec<Plan> {
                     .get("provider")
                     .and_then(Value::as_str)
                     .map(str::to_string),
+                renewal_available: o.get("renewal_available").and_then(Value::as_bool)
+                    == Some(true),
+                elite_upgrade_available: o.get("elite_upgrade_available").and_then(Value::as_bool)
+                    == Some(true),
                 lifetime,
                 held,
                 payer_name: if held { meta_str("payer_name") } else { None },

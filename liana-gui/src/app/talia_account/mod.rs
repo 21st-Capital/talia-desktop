@@ -39,6 +39,7 @@ pub mod elite_page;
 pub mod elite_view;
 pub mod estate;
 pub mod http;
+pub mod membership;
 pub mod store;
 pub mod view;
 
@@ -61,6 +62,7 @@ use api::{EstateOverview, Plan, Profile, SaveError};
 use client::{AccountError, Client, SignIn, Stored, Who};
 use elite::EliteInfo;
 use elite_page::{BookingState, EliteAction, EliteEvent, LimitsState, LocalVault, OwnersState};
+use membership::{MembershipAction, MembershipEvent, MembershipPage};
 
 /// The website's support pages (the phone's src/config.ts).
 pub const SCHEDULE_MEETING_PATH: &str = "/book-appointment/ca663fbb-4e29-4338-9fe2-94a00c07dc5d";
@@ -137,6 +139,8 @@ pub enum Action {
     Delete(DeleteAction),
     Estate(EstateAction),
     Elite(EliteAction),
+    /// Renew and Upgrade on Membership (decided 2026-11-30).
+    Membership(MembershipAction),
 }
 
 #[derive(Debug, Clone)]
@@ -193,6 +197,8 @@ pub enum Event {
     /// open the form.
     OpenForm,
     Elite(EliteEvent),
+    /// What Renew and Upgrade asked of the backend.
+    Billing(MembershipEvent),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,6 +230,9 @@ pub enum Call {
     LoadDays,
     LoadTimes,
     Book,
+    RenewalLink,
+    UpgradeOffer,
+    Upgrade,
 }
 
 /// The sentence a client reads for an error, in the phone's words.
@@ -266,6 +275,9 @@ pub fn error_message(error: &AccountError, call: Call) -> String {
                 Call::LoadDays => t!("account-error-load-days"),
                 Call::LoadTimes => t!("account-error-load-times"),
                 Call::Book => t!("account-error-book"),
+                Call::RenewalLink => t!("account-error-renewal", status = status),
+                Call::UpgradeOffer => t!("account-error-upgrade-offer", status = status),
+                Call::Upgrade => t!("account-error-upgrade", status = status),
             }
         }
     }
@@ -394,7 +406,7 @@ pub struct EstatePage {
 pub enum Page {
     Profile(Load<ProfileForm>),
     Estate(EstatePage),
-    Membership(Load<Vec<Plan>>),
+    Membership(MembershipPage),
     Support,
     Delete(DeleteForm),
     Elite,
@@ -548,7 +560,7 @@ impl Account {
                 with_client(|c| async move { api::profile(&c).await }, Event::Profile)
             }
             PageKind::Membership => {
-                self.page = Some(Page::Membership(Load::Loading));
+                self.page = Some(Page::Membership(MembershipPage::new(Load::Loading)));
                 with_client(
                     |c| async move { api::membership(&c).await },
                     Event::Membership,
@@ -641,6 +653,7 @@ impl Account {
             Action::Delete(a) => self.update_delete(a),
             Action::Estate(a) => self.update_estate(a),
             Action::Elite(a) => self.update_elite(a),
+            Action::Membership(a) => self.update_membership(a),
         }
     }
 
@@ -988,7 +1001,9 @@ impl Account {
                         None => return Task::none(),
                     },
                 };
-                self.page = Some(Page::Membership(next));
+                if let Some(Page::Membership(page)) = self.page.as_mut() {
+                    page.load = next;
+                }
                 Task::none()
             }
             Event::Estate(res) => {
@@ -1033,6 +1048,7 @@ impl Account {
             // holds the vault.
             Event::FormReady | Event::OpenForm => Task::none(),
             Event::Elite(e) => self.update_elite_event(e),
+            Event::Billing(e) => self.update_membership_event(e),
         }
     }
 
@@ -1122,7 +1138,7 @@ mod tests {
     fn a_refused_session_closes_the_page_and_signs_out() {
         let mut account = Account::new();
         account.status = Status::SignedIn(Who::default());
-        account.page = Some(Page::Membership(Load::Loading));
+        account.page = Some(Page::Membership(MembershipPage::new(Load::Loading)));
         let _ = account.update_event(Event::Membership(Err(AccountError::Expired)));
         assert_eq!(account.status, Status::SignedOut);
         assert!(account.expired);

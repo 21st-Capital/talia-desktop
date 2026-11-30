@@ -29,6 +29,7 @@ use liana_ui::{
 use super::{
     api::{self, EstateOverview, Membership, Plan},
     elite_page::EliteAction,
+    membership::{can_renew, can_upgrade, Confirm, MembershipAction, MembershipPage},
     Account, Action, DeleteAction, DeleteForm, EstateAction, EstatePage, Load, Page, PageKind,
     ProfileAction, ProfileForm, SignInAction, SignInForm, SignInStep, Status,
 };
@@ -357,7 +358,18 @@ pub fn page<'a>(cache: &'a Cache, account: &'a Account, page: &'a Page) -> Eleme
                 content
             }
         }
-        Page::Membership(load) => framed(cache, PageKind::Membership, membership(load)),
+        Page::Membership(m) => {
+            let content = framed(cache, PageKind::Membership, membership(m));
+            match &m.confirm {
+                Some(confirm) => {
+                    let close = membership_msg(MembershipAction::CloseDialog);
+                    Modal::new(content, upgrade_dialog(confirm, m.busy.is_some()))
+                        .on_blur(m.busy.is_none().then_some(close))
+                        .into()
+                }
+                None => content,
+            }
+        }
         Page::Estate(estate_page) => framed(cache, PageKind::Estate, estate(estate_page)),
         Page::Elite => super::elite_view::elite_page(cache, account),
         Page::Limits(state) => super::elite_view::limits_page(cache, account, state),
@@ -553,8 +565,8 @@ pub fn deletion_sent<'a>() -> Element<'a, Message> {
 /// the backend lets a client neither start a renewal nor an upgrade, so
 /// neither has a button (renewal links and the Elite upgrade link come by
 /// email from 21st Capital).
-pub fn membership<'a>(load: &'a Load<Vec<Plan>>) -> Element<'a, Message> {
-    let plans = match load {
+pub fn membership<'a>(page: &'a MembershipPage) -> Element<'a, Message> {
+    let plans = match &page.load {
         Load::Loading => return quiet(t!("account-plans-loading")),
         Load::Failed(message) => return failed(message),
         Load::Ready(plans) => plans,
@@ -563,12 +575,71 @@ pub fn membership<'a>(load: &'a Load<Vec<Plan>>) -> Element<'a, Message> {
         return empty::empty_state(t!("account-no-plan")).into();
     }
     let now = Utc::now();
-    plans
+    // One button on the page is its forward button; more are each neutral.
+    let forward = page.buttons() == 1;
+    let cards = plans
         .iter()
         .fold(Column::new().spacing(VSpacing::M), |col, plan| {
-            col.push(plan_card(plan, now))
+            col.push(plan_card(plan, now, page, forward))
+        });
+    let opened = page.opened.as_ref().map(|o| {
+        let mut line = if o.upgrade {
+            t!("account-upgrade-opened")
+        } else {
+            t!("account-renewal-opened")
+        };
+        if o.emailed {
+            line = format!("{line} {}", t!("account-link-emailed"));
+        }
+        new::caption(line).style(theme::text::secondary)
+    });
+    let error = page.error.as_ref().map(|(message, again)| {
+        column![
+            new::caption(message.clone()).style(theme::text::error),
+            again.as_ref().map(|_| button::btn_beside_forward(
+                t!("account-try-again"),
+                Some(membership_msg(MembershipAction::TryAgain)),
+            )),
+        ]
+        .spacing(VSpacing::S)
+    });
+    column![cards, opened, error].spacing(VSpacing::M).into()
+}
+
+fn membership_msg(action: MembershipAction) -> Message {
+    act(Action::Membership(action))
+}
+
+/// "Upgrade to Elite?": the title is the question; the amount due and the
+/// credit for unused Premium time are its line, once the offer came.
+fn upgrade_dialog<'a>(confirm: &Confirm, busy: bool) -> Element<'a, Message> {
+    let dollars = |a: f64| format!("${}", api::price_words(a));
+    let line = confirm.offer.as_ref().and_then(|o| {
+        let due = o.due_now?;
+        Some(match o.credit.filter(|c| *c > 0.0) {
+            Some(credit) => t!(
+                "account-upgrade-due-credit",
+                due = dollars(due),
+                credit = dollars(credit)
+            ),
+            None => t!("account-upgrade-due", due = dollars(due)),
         })
-        .into()
+    });
+    let ready = confirm.offer.is_some() && !busy;
+    dialog::dialog(
+        t!("account-upgrade-title"),
+        line,
+        vec![
+            dialog::primary(
+                t!("account-continue-browser"),
+                ready.then(|| membership_msg(MembershipAction::ConfirmUpgrade)),
+            ),
+            dialog::neutral(
+                t!("btn-cancel"),
+                (!busy).then(|| membership_msg(MembershipAction::CloseDialog)),
+            ),
+        ],
+    )
 }
 
 fn plan_line(plan: &Plan) -> String {
@@ -647,7 +718,12 @@ fn plan_status(plan: &Plan, state: Membership) -> (String, Tone) {
     }
 }
 
-fn plan_card<'a>(plan: &Plan, now: chrono::DateTime<Utc>) -> Element<'a, Message> {
+fn plan_card<'a>(
+    plan: &Plan,
+    now: chrono::DateTime<Utc>,
+    page: &MembershipPage,
+    forward: bool,
+) -> Element<'a, Message> {
     let state = api::membership_state(plan, now);
     let title = api::plan_title(plan).unwrap_or_else(|| t!("account-plan-fallback"));
     let (status, tone) = plan_status(plan, state);
@@ -679,7 +755,30 @@ fn plan_card<'a>(plan: &Plan, now: chrono::DateTime<Utc>) -> Element<'a, Message
     ]
     .spacing(HSpacing::L)
     .align_y(Alignment::Center);
-    card::simple(column![head, price, bitcoin].spacing(VSpacing::S))
+    // Renew and Upgrade: where the backend offers them, never on a lifetime
+    // membership or a plan somebody else pays for. They open our website.
+    let busy = page.busy.is_some();
+    let button = |label: String, action: MembershipAction| {
+        let msg = (!busy).then(|| membership_msg(action));
+        if forward {
+            button::btn_forward(label, msg)
+        } else {
+            button::btn_beside_forward(label, msg)
+        }
+    };
+    let renew = can_renew(plan).then(|| {
+        button(
+            t!("account-renew"),
+            MembershipAction::Renew(plan.id.clone()),
+        )
+    });
+    let upgrade = can_upgrade(plan).then(|| {
+        button(
+            t!("account-upgrade"),
+            MembershipAction::Upgrade(plan.id.clone()),
+        )
+    });
+    card::simple(column![head, price, bitcoin, renew, upgrade].spacing(VSpacing::S))
         .width(Length::Fill)
         .into()
 }

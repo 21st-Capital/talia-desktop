@@ -46,10 +46,12 @@ pub fn refusal(response: &Response) -> AccountError {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
     };
+    // The billing endpoints say `code` and `detail` where the others say
+    // `error` and `message`.
     AccountError::Refused {
         status: response.status,
-        code: text("error"),
-        message: text("message"),
+        code: text("error").or_else(|| text("code")),
+        message: text("message").or_else(|| text("detail")),
     }
 }
 
