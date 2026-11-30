@@ -75,9 +75,17 @@ pub fn chevron_right() -> Text<'static> {
     talia_icon('\u{EA61}')
 }
 
-/// Our own mark: three arrows chasing round a circle.
-pub fn recovery_icon() -> Text<'static> {
-    talia_icon('\u{E004}')
+/// Talia: Rescue is the parachute, as in the iPhone app (Tabler: parachute,
+/// drawn into our font by build_font.py; decided 2026-11-30). It took the
+/// place of the three arrows chasing round a circle, which stay in the font
+/// at E004.
+pub fn recovery_icon<'a>() -> Text<'a> {
+    parachute_icon()
+}
+
+/// Tabler: parachute. The Rescue icon.
+pub fn parachute_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E005}')
 }
 
 /// Tabler: plug.

@@ -759,6 +759,8 @@ common-error-with-detail => "{$message} ({$error})" => "{$message} ({$error})"
 
 common-fetching => "Fetching ..." => "Wird abgerufen ..."
 
+common-later-layer => "Later layer" => "Spätere Ebene"
+
 common-learn-more => "Learn more" => "Mehr erfahren"
 
 common-loading => "Loading..." => "Wird geladen..."
@@ -779,7 +781,7 @@ common-processing => "Processing..." => "Wird verarbeitet..."
 
 common-ready => "Ready" => "Bereit"
 
-common-recovery => "Recovery" => "Wiederherstellung"
+common-recovery => "Rescue" => "Rescue"
 
 common-register => "Register" => "Registrieren"
 
@@ -2315,11 +2317,15 @@ menu-dashboard => "Vault" => "Vault"
 
 menu-drafts-approvals => "Drafts" => "Entwürfe"
 
+menu-hide => "Hide menu" => "Menü ausblenden"
+
 menu-receive => "Receive" => "Empfangen"
 
 menu-send => "Send" => "Senden"
 
 menu-settings => "Settings" => "Einstellungen"
+
+menu-show => "Show menu" => "Menü einblenden"
 
 menu-transactions => "Transactions" => "Transaktionen"
 
@@ -2463,9 +2469,33 @@ policy-block-duration => "about {$duration}" => "etwa {$duration}"
 
 policy-by => "by" => "von"
 
+policy-graph-after => "After {$wait}*" => "Nach {$wait}*"
+
+policy-graph-after-months => "After {$months} months*" => "Nach {$months} Monaten*"
+
+policy-graph-footnote
+=> "*Counted for each coin from the day it last moved."
+=> "*Für jeden Coin ab dem Tag gezählt, an dem er zuletzt bewegt wurde.";;
+
 policy-inactive-for
 => "can spend coins that have not moved for"
 => "→ Coins ausgeben, die so lange unbewegt sind:";;
+
+policy-lane-always => "can spend at any time" => "kann jederzeit ausgeben"
+
+policy-lane-open-now
+=> "Open now for at least one coin."
+=> "Jetzt für mindestens einen Coin offen.";;
+
+policy-lane-opens-after
+=> "opens for a coin that has not moved for about {$wait}"
+=> "öffnet sich für einen Coin, der etwa {$wait} nicht bewegt wurde";;
+
+policy-lane-opens-after-months
+=> "opens for a coin that has not moved for about {$months} months"
+=> "öffnet sich für einen Coin, der etwa {$months} Monate nicht bewegt wurde";;
+
+policy-later-layer-number => "Later layer {$number}" => "Spätere Ebene {$number}"
 
 policy-out-of-by => "out of {$count} by" => "von {$count} durch"
 
@@ -2473,17 +2503,15 @@ policy-primary-path
 => "can always spend this vault's coins (primary path)"
 => "→ jederzeit ausgeben (Hauptpfad)";;
 
-policy-recovery-path
-=> "(recovery path #{$number})"
-=> "(Wiederherstellungspfad Nr. {$number})";;
+policy-recovery-path => "(later layer {$number})" => "(spätere Ebene {$number})"
 
-policy-safety-net-path => "(Rescue Key path)" => "(Rescue-Schlüssel-Pfad)"
+policy-safety-net-path => "(Rescue)" => "(Rescue)"
 
 policy-signatures
 => "{ $count ->\n    [one] 1 signature\n   *[other] {$count} signatures\n}"
 => "{ $count ->\n    [one] 1 Signatur\n   *[other] {$count} Signaturen\n}";;
 
-policy-wallet-policy => "Who can spend" => "Wer ausgeben kann"
+policy-wallet-policy => "Spending Policy" => "Ausgaberegeln"
 
 psbt-broadcast-conflicts-one
 => "This transaction spends the same coins and will be dropped, with any that depend on it:"
@@ -2618,12 +2646,12 @@ psbt-talia-rescue-by-email
 psbt-talia-rescue-continue => "Continue in your browser" => "Weiter in Ihrem Browser"
 
 psbt-talia-rescue-not-a-rescue
-=> "This transaction is not a rescue to one address. Start it again from Recovery."
-=> "Diese Transaktion ist keine Rescue an eine Adresse. Starten Sie sie unter Wiederherstellung neu.";;
+=> "This transaction is not a rescue to one address. Start it again from Rescue."
+=> "Diese Transaktion ist keine Rescue an eine Adresse. Starten Sie sie unter Rescue neu.";;
 
 psbt-talia-rescue-not-on
-=> "Rescue mode is not switched on for this vault. Book a meeting with our recovery team: they switch it on with you."
-=> "Der Rescue-Modus ist für diesen Vault nicht eingeschaltet. Vereinbaren Sie einen Termin mit unserem Wiederherstellungsteam: Es schaltet ihn mit Ihnen ein.";;
+=> "Rescue mode is not switched on for this vault. Book a meeting with our rescue team: they switch it on with you."
+=> "Der Rescue-Modus ist für diesen Vault nicht eingeschaltet. Vereinbaren Sie einen Termin mit unserem Rescue-Team: Es schaltet ihn mit Ihnen ein.";;
 
 psbt-talia-rescue-not-ours
 => "This vault holds no 21st Capital Rescue Key we can find."
@@ -2698,8 +2726,8 @@ receive-verified-on
 receive-your-address => "YOUR ADDRESS" => "IHRE ADRESSE"
 
 recovery-coins-total
-=> "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}"
-=> "{ $count ->\n    [one] Kann 1 Coin wiederherstellen, insgesamt\n   *[other] Kann {$count} Coins wiederherstellen, insgesamt\n}";;
+=> "{ $count ->\n    [one] Can rescue 1 coin totalling\n   *[other] Can rescue {$count} coins totalling\n}"
+=> "{ $count ->\n    [one] Rescue für 1 Coin möglich, insgesamt\n   *[other] Rescue für {$count} Coins möglich, insgesamt\n}";;
 
 recovery-signatures-from
 => "{ $count ->\n    [one] 1 signature from\n   *[other] {$count} signatures from\n}"
@@ -2710,8 +2738,8 @@ recovery-talia-info
 => "Bitten Sie 21st Capital um eine Rescue dieses Vaults mit dem Rescue-Schlüssel.";;
 
 recovery-talia-keys-unknown
-=> "21st Capital could not be reached. Check your connection and open Recovery again."
-=> "21st Capital ist nicht erreichbar. Prüfen Sie Ihre Verbindung und öffnen Sie Wiederherstellung erneut.";;
+=> "21st Capital could not be reached. Check your connection and open Rescue again."
+=> "21st Capital ist nicht erreichbar. Prüfen Sie Ihre Verbindung und öffnen Sie Rescue erneut.";;
 
 recovery-talia-no-rescue-key
 => "This vault has no 21st Capital Rescue Key."

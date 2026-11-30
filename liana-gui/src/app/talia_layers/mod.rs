@@ -622,7 +622,7 @@ fn layer_row(
         } else {
             keys::State::Idle
         };
-        return Key::new(Tile::KeyService, t!("installer-talia-rescue-key"))
+        return Key::new(Tile::Rescue, t!("installer-talia-rescue-key"))
             .text(t!("psbt-talia-layers-rescue-only"))
             .state(state);
     }

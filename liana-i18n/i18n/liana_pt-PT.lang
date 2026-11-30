@@ -803,6 +803,8 @@ common-error-with-detail => "{$message} ({$error})" => "{$message} ({$error})"
 
 common-fetching => "Fetching ..." => "A obter ..."
 
+common-later-layer => "Later layer" => NONE
+
 common-learn-more => "Learn more" => "Saber mais"
 
 common-loading => "Loading..." => "A carregar..."
@@ -823,7 +825,7 @@ common-processing => "Processing..." => "A processar..."
 
 common-ready => "Ready" => "Pronto"
 
-common-recovery => "Recovery" => "Recuperação"
+common-recovery => "Rescue" => NONE # "Recuperação"
 
 common-register => "Register" => "Registar"
 
@@ -2191,11 +2193,15 @@ menu-dashboard => "Vault" => NONE # "Painel"
 
 menu-drafts-approvals => "Drafts" => NONE # "Rascunhos e aprov."
 
+menu-hide => "Hide menu" => NONE
+
 menu-receive => "Receive" => "Receber"
 
 menu-send => "Send" => "Enviar"
 
 menu-settings => "Settings" => "Definições"
+
+menu-show => "Show menu" => NONE
 
 menu-transactions => "Transactions" => "Transações"
 
@@ -2321,23 +2327,41 @@ policy-block-duration => "about {$duration}" => NONE # "{$blocks} blocos (~{$dur
 
 policy-by => "by" => "por"
 
+policy-graph-after => "After {$wait}*" => NONE
+
+policy-graph-after-months => "After {$months} months*" => NONE
+
+policy-graph-footnote => "*Counted for each coin from the day it last moved." => NONE
+
 policy-inactive-for => "can spend coins that have not moved for" => NONE # "podem gastar moedas inativas durante"
+
+policy-lane-always => "can spend at any time" => NONE
+
+policy-lane-open-now => "Open now for at least one coin." => NONE
+
+policy-lane-opens-after
+=> "opens for a coin that has not moved for about {$wait}"
+=> NONE;;
+
+policy-lane-opens-after-months
+=> "opens for a coin that has not moved for about {$months} months"
+=> NONE;;
+
+policy-later-layer-number => "Later layer {$number}" => NONE
 
 policy-out-of-by => "out of {$count} by" => "de {$count} por"
 
 policy-primary-path => "can always spend this vault's coins (primary path)" => NONE # "podem sempre gastar os fundos desta carteira (caminho principal)"
 
-policy-recovery-path
-=> "(recovery path #{$number})"
-=> "(caminho de recuperação n.º {$number})";;
+policy-recovery-path => "(later layer {$number})" => NONE # "(caminho de recuperação n.º {$number})"
 
-policy-safety-net-path => "(Rescue Key path)" => NONE # "(Caminho Safety Net)"
+policy-safety-net-path => "(Rescue)" => NONE # "(Caminho Safety Net)"
 
 policy-signatures
 => "{ $count ->\n    [one] 1 signature\n   *[other] {$count} signatures\n}"
 => "{ $count ->\n    [one] 1 assinatura\n   *[other] {$count} assinaturas\n}";;
 
-policy-wallet-policy => "Who can spend" => NONE # "A política da carteira:"
+policy-wallet-policy => "Spending Policy" => NONE # "A política da carteira:"
 
 psbt-broadcast-conflicts-one
 => "This transaction spends the same coins and will be dropped, with any that depend on it:"
@@ -2454,11 +2478,11 @@ psbt-talia-rescue-by-email
 psbt-talia-rescue-continue => "Continue in your browser" => NONE
 
 psbt-talia-rescue-not-a-rescue
-=> "This transaction is not a rescue to one address. Start it again from Recovery."
+=> "This transaction is not a rescue to one address. Start it again from Rescue."
 => NONE;;
 
 psbt-talia-rescue-not-on
-=> "Rescue mode is not switched on for this vault. Book a meeting with our recovery team: they switch it on with you."
+=> "Rescue mode is not switched on for this vault. Book a meeting with our rescue team: they switch it on with you."
 => NONE;;
 
 psbt-talia-rescue-not-ours
@@ -2526,8 +2550,8 @@ receive-verified-on
 receive-your-address => "YOUR ADDRESS" => NONE
 
 recovery-coins-total
-=> "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}"
-=> "{ $count ->\n    [one] pode recuperar 1 moeda num total de\n   *[other] pode recuperar {$count} moedas num total de\n}";;
+=> "{ $count ->\n    [one] Can rescue 1 coin totalling\n   *[other] Can rescue {$count} coins totalling\n}"
+=> NONE;; # "{ $count ->\n    [one] pode recuperar 1 moeda num total de\n   *[other] pode recuperar {$count} moedas num total de\n}"
 
 recovery-signatures-from
 => "{ $count ->\n    [one] 1 signature from\n   *[other] {$count} signatures from\n}"
@@ -2538,7 +2562,7 @@ recovery-talia-info
 => NONE;;
 
 recovery-talia-keys-unknown
-=> "21st Capital could not be reached. Check your connection and open Recovery again."
+=> "21st Capital could not be reached. Check your connection and open Rescue again."
 => NONE;;
 
 recovery-talia-no-rescue-key => "This vault has no 21st Capital Rescue Key." => NONE

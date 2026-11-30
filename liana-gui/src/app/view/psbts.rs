@@ -22,7 +22,14 @@ use crate::{
     daemon::model::{SpendStatus, SpendTx},
 };
 
-pub fn psbts_view(spend_txs: &[SpendTx], hide_confirmed: bool) -> Element<'_, Message> {
+/// `layer_word` names the later layer a draft spends through, if it does:
+/// "Rescue" for the Rescue Key's, "Later layer" for any other
+/// (`talia_rescue::layer_word`).
+pub fn psbts_view<'a>(
+    spend_txs: &'a [SpendTx],
+    hide_confirmed: bool,
+    layer_word: &dyn Fn(&SpendTx) -> Option<String>,
+) -> Element<'a, Message> {
     let title = Container::new(new::d2(Menu::PSBTs.title())).width(Length::Fill);
     let import = btn_import(Some(Message::ImportPsbt));
     let new_tx = btn_new(Some(Message::Menu(Menu::CreateSpendTx)));
@@ -49,7 +56,7 @@ pub fn psbts_view(spend_txs: &[SpendTx], hide_confirmed: bool) -> Element<'_, Me
         shown
             .into_iter()
             .fold(Column::new().spacing(VSpacing::XS), |col, (i, tx)| {
-                col.push(psbt_list_entry(i, tx))
+                col.push(psbt_list_entry(i, tx, layer_word(tx)))
             })
             .into()
     };
@@ -61,7 +68,7 @@ pub fn psbts_view(spend_txs: &[SpendTx], hide_confirmed: bool) -> Element<'_, Me
     Container::new(page).center_x(Length::Fill).into()
 }
 
-fn psbt_list_entry(i: usize, tx: &SpendTx) -> Element<'_, Message> {
+fn psbt_list_entry(i: usize, tx: &SpendTx, layer: Option<String>) -> Element<'_, Message> {
     let info = if tx.sigs.recovery_paths().is_empty() {
         tx.sigs.primary_path()
     } else {
@@ -80,7 +87,7 @@ fn psbt_list_entry(i: usize, tx: &SpendTx) -> Element<'_, Message> {
         &tx.label(),
         tx.is_send_to_self(),
         tx.is_batch(),
-        !tx.sigs.recovery_paths().is_empty(),
+        layer,
         tx.status,
         sigs,
         tx.moved_amount(),

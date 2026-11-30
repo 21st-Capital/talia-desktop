@@ -510,8 +510,13 @@ fn draft_statuses(tx: &SpendTx, policy: &LianaPolicy) -> Vec<Status> {
         ));
     }
     statuses.extend(psbts::status_text(tx.status));
-    if !tx.sigs.recovery_paths().is_empty() {
-        statuses.push(Status::quiet(t!("common-recovery")));
+    // "Rescue" only on the Rescue Key's layer; any other later layer is no
+    // rescue (decided 2026-11-30).
+    let rescue = crate::app::talia_rescue::rescue_keys();
+    if let Some(word) =
+        crate::app::talia_rescue::layer_word(tx.recovery_timelock(), policy, rescue.as_deref())
+    {
+        statuses.push(Status::quiet(word));
     }
     statuses
 }

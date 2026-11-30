@@ -9,7 +9,7 @@ use crate::{
 
 const BADGE_SIZE: u32 = 40;
 pub const AVATAR_SIZE: u32 = 30;
-const AVATAR_TEXT_SIZE: u32 = 12;
+const AVATAR_TEXT_SIZE: u32 = crate::component::text::scale::CAPTION;
 const ICON_SIZE: u32 = BADGE_SIZE / 2;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub enum Tile {
     Network,
     Block,
     Backup,
+    /// Talia: the Rescue Key and a rescue: the parachute (decided 2026-11-30).
+    Rescue,
     /// Talia: a timelocked layer that is open.
     Layer,
     /// Talia: a timelocked layer still waiting.
@@ -202,6 +204,7 @@ tile_specs! {
     (Network, network_icon, Neutral, DEFAULT),
     (Block, block_icon, Neutral, DEFAULT),
     (Backup, backup_icon, Neutral, DEFAULT),
+    (Rescue, parachute_icon, Neutral, DEFAULT),
     (Layer, clock_icon, Neutral, DEFAULT),
     (LayerLocked, lock_icon, Muted, DEFAULT),
 }

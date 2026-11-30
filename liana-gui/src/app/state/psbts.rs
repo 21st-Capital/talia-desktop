@@ -49,7 +49,13 @@ impl State for PsbtsPanel {
                 &Menu::PSBTs,
                 cache,
                 self.warning.as_ref(),
-                view::psbts::psbts_view(&self.spend_txs, self.hide_confirmed),
+                view::psbts::psbts_view(&self.spend_txs, self.hide_confirmed, &|tx| {
+                    crate::app::talia_rescue::layer_word(
+                        tx.recovery_timelock(),
+                        &self.wallet.main_descriptor.policy(),
+                        crate::app::talia_rescue::rescue_keys().as_deref(),
+                    )
+                }),
             );
             if let Some(modal) = &self.modal {
                 modal.view(list_view)

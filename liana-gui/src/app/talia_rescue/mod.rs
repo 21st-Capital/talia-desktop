@@ -129,6 +129,25 @@ pub fn rescue_timelocks(policy: &LianaPolicy, rescue: &[Fingerprint]) -> Vec<u16
         .collect()
 }
 
+/// The word for a transaction that spends through a later layer (decided
+/// 2026-11-30): "Rescue" only when the layer is the Rescue Key's, "Later
+/// layer" for any other (an heir's, a backup's), which is used from Send and
+/// is no rescue. `rescue` is None while our keys are not known: the layer
+/// cannot be told apart then, and the neutral word is never wrong.
+pub fn layer_word(
+    timelock: Option<u16>,
+    policy: &LianaPolicy,
+    rescue: Option<&[Fingerprint]>,
+) -> Option<String> {
+    let timelock = timelock?;
+    let ours = rescue.is_some_and(|rescue| rescue_timelocks(policy, rescue).contains(&timelock));
+    Some(if ours {
+        t!("common-recovery")
+    } else {
+        t!("common-later-layer")
+    })
+}
+
 /// Whether the screen offers "Ask 21st Capital to rescue": a rescue waiting
 /// for signatures, on the Rescue Key's layer, to one address. Saved or not:
 /// the button saves it first (decided 2026-11-30), so the signed file can be
@@ -510,6 +529,31 @@ mod tests {
             RecoveryNotice::NoRescueKey
         );
         assert_eq!(recovery_notice([heir], None), RecoveryNotice::Unknown);
+    }
+
+    /// A transaction through a later layer is a "Rescue" only on the Rescue
+    /// Key's layer; an heir's or a backup's layer is a "Later layer".
+    #[test]
+    fn only_the_rescue_keys_layer_is_called_a_rescue() {
+        use liana::descriptors::LianaDescriptor;
+        use std::str::FromStr;
+        // Made-up test keys: two everyday keys, and a later layer after
+        // 65535 blocks that holds f714c228 and 2522f23c.
+        let desc = LianaDescriptor::from_str("wsh(or_d(multi(2,[f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j/<0;1>/*,[2522f23c/48'/1'/0'/2']tpubDEoTU4bDW1EXN1rnLXnRfue1a7DeqjJcs39PkEeLcVXhVKzCnFo9yQX2EeeXJ6kh4hgbz5o9v7YAc1EE97AEJpJbKNmDxE3ZQo4msGPSp2J/<0;1>/*),and_v(v:thresh(1,pkh([f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j/<2;3>/*),a:pkh([2522f23c/48'/1'/0'/2']tpubDEoTU4bDW1EXN1rnLXnRfue1a7DeqjJcs39PkEeLcVXhVKzCnFo9yQX2EeeXJ6kh4hgbz5o9v7YAc1EE97AEJpJbKNmDxE3ZQo4msGPSp2J/<2;3>/*)),older(65535))))#9s8ekrce").unwrap();
+        let policy = desc.policy();
+        let rescue = Some(t!("common-recovery"));
+        let later = Some(t!("common-later-layer"));
+        assert_ne!(rescue, later);
+        // The layer holds one of our Rescue Keys: a rescue.
+        let ours = [fp("2522f23c")];
+        assert_eq!(layer_word(Some(65_535), &policy, Some(&ours)), rescue);
+        // It holds none (an heir's layer): no rescue.
+        let others = [fp("fdcd357b")];
+        assert_eq!(layer_word(Some(65_535), &policy, Some(&others)), later);
+        // Our keys are not known: the neutral word.
+        assert_eq!(layer_word(Some(65_535), &policy, None), later);
+        // The everyday keys: no word at all.
+        assert_eq!(layer_word(None, &policy, Some(&ours)), None);
     }
 
     #[test]

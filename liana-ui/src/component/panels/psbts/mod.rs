@@ -68,13 +68,15 @@ pub fn entry_title(status: SpendStatus, is_send_to_self: bool) -> String {
 
 /// A draft's row: the shared history row (component::ledger) with the
 /// draft's own state under the headline: the signatures it has, where it
-/// stands, and whether it is a recovery or a batch (decided 2026-11-30).
+/// stands, the later layer it spends through if it does (`layer`: "Rescue"
+/// or "Later layer", the caller's word) and whether it is a batch (decided
+/// 2026-11-30).
 #[allow(clippy::too_many_arguments)]
 pub fn list_entry<'a, M: Clone + 'static>(
     label: &Label,
     is_send_to_self: bool,
     is_batch: bool,
-    is_recovery: bool,
+    layer: Option<String>,
     status: SpendStatus,
     sigs: PsbtSigs,
     amount: Amount,
@@ -117,7 +119,7 @@ pub fn list_entry<'a, M: Clone + 'static>(
         entry = entry.status(status);
     }
     let entry = entry
-        .tag(is_recovery, t!("common-recovery"))
+        .tag(layer.is_some(), layer.unwrap_or_default())
         .tag(is_batch, t!("pill-batch"));
     ledger::row(entry, msg)
 }

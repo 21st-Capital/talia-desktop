@@ -4,10 +4,16 @@
 The icons are the Talia iPhone app's: the Tabler outline set (MIT, stroke 2 on
 a 24 grid; see LICENSE-tabler-icons.txt), cut down to the glyphs icon.rs uses,
 plus the app's own drawn marks (the key, the vault, the refresh arrow with its
-head at the top left, and the recovery mark: three arrows chasing round a
-circle) and three solid Tabler glyphs.
+head at the top left, the recovery mark: three arrows chasing round a circle,
+and the Rescue parachute) and three solid Tabler glyphs.
 
     python3 build_font.py <unpacked @tabler/icons-webfont package> [out.ttf]
+
+The parachute is Tabler's "parachute", the iPhone app's Rescue icon (its
+ParachuteIcon), drawn here from the icon's own four paths so that it can be
+added without the Tabler package (decided 2026-11-30):
+
+    python3 build_font.py --add-parachute [talia-icons.ttf]
 
 Needs fontTools. Every glyph is enlarged by SCALE about the middle of the icon
 box, so an icon takes about the room the Bootstrap glyph before it took and no
@@ -43,7 +49,7 @@ circle-check circle-x scale scan
 FILLED = {"clock": 0xE010, "alert-triangle": 0xE011}
 
 # Our own marks.
-KEY, VAULT, REFRESH, DOT, RECOVERY = 0xE000, 0xE001, 0xE002, 0xE003, 0xE004
+KEY, VAULT, REFRESH, DOT, RECOVERY, PARACHUTE = 0xE000, 0xE001, 0xE002, 0xE003, 0xE004, 0xE005
 
 
 def codepoints(css):
@@ -203,6 +209,27 @@ def recovery_glyph():
     return d.glyph()
 
 
+def parachute_glyph():
+    """Tabler "parachute" (ParachuteIcon in the iPhone app), stroke 2 on the
+    24 grid: the canopy's half circle, its three scallops, and the lines down
+    to the point they meet at."""
+    d = Draw(24)
+    width = 2.0
+    # 'M22 12a10 10 0 1 0 -20 0': the canopy, from the left over the top.
+    d.arc_stroke(12, 12, 10, width, math.pi, 2 * math.pi)
+    # The scallops: three half ellipses along the canopy's base, 3 high.
+    for x0, x1 in ((2, 8.5), (8.5, 15.5), (15.5, 22)):
+        cx, rx, ry, steps = (x0 + x1) / 2, (x1 - x0) / 2, 3.0, 12
+        pts = [(cx - rx * math.cos(math.pi * i / steps), 12 - ry * math.sin(math.pi * i / steps))
+               for i in range(steps + 1)]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            d.stroke(ax, ay, bx, by, width)
+    # 'M2 12l10 10l-3.5 -10' and 'M15.5 12l-3.5 10l10 -10': the lines.
+    for x in (2, 8.5, 15.5, 22):
+        d.stroke(x, 12, 12, 22, width)
+    return d.glyph()
+
+
 def dot_glyph():
     """A solid dot that fills the em, as Bootstrap's circle-fill did."""
     d = Draw(24)
@@ -269,7 +296,8 @@ def main():
     add(font, "talia-key", key_glyph(), KEY)
     add(font, "talia-vault", vault_glyph(), VAULT)
     add(font, "talia-recovery", recovery_glyph(), RECOVERY)
-    for name in ("talia-key", "talia-vault", "talia-recovery"):
+    add(font, "talia-parachute", parachute_glyph(), PARACHUTE)
+    for name in ("talia-key", "talia-vault", "talia-recovery", "talia-parachute"):
         glyph = glyf[name]
         glyph.coordinates.translate((-MID[0], -MID[1]))
         glyph.coordinates.scale((SCALE, SCALE))
@@ -294,5 +322,27 @@ def main():
     print(out, out.stat().st_size, "bytes,", len(font.getGlyphOrder()), "glyphs")
 
 
+def add_parachute():
+    """Adds the parachute to a built font, sized as main() sizes our marks."""
+    path = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).with_name("talia-icons.ttf")
+    font = TTFont(path)
+    name = "talia-parachute"
+    assert name not in font.getGlyphOrder(), "the font already holds the parachute"
+    add(font, name, parachute_glyph(), PARACHUTE)
+    glyph = font["glyf"][name]
+    glyph.coordinates.translate((-MID[0], -MID[1]))
+    glyph.coordinates.scale((SCALE, SCALE))
+    glyph.coordinates.translate(MID)
+    glyph.coordinates.toInt()
+    glyph.recalcBounds(font["glyf"])
+    font["hmtx"][name] = (EM, glyph.xMin)
+    font["maxp"].numGlyphs = len(font.getGlyphOrder())
+    font.save(path)
+    print(path, path.stat().st_size, "bytes,", len(font.getGlyphOrder()), "glyphs")
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "--add-parachute":
+        add_parachute()
+    else:
+        main()
