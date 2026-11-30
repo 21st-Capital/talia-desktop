@@ -39,61 +39,121 @@ use liana_ui::{
 use crate::app::{
     cache::Cache,
     error::Error,
-    menu::{Menu, MenuWidth},
+    menu::{Menu, MenuWidth, MENU_PADDING},
 };
 use crate::t;
 
 pub const DASHBOARD_SCROLLABLE: Id = Id::new("dashboard");
 
+/// The room over the menu's first row, with the logo in it.
+const LOGO_BLOCK_HEIGHT: f32 = 64.0;
+/// The wordmark's height: a little over the menu's labels, so it reads as
+/// the app's name and not as a headline.
+const LOGO_HEIGHT: f32 = 26.0;
+/// The wordmark's drawing is 240.8 by 50.
+const LOGO_WIDTH: f32 = LOGO_HEIGHT * 240.8 / 50.0;
+/// The mark alone, over the icons of a narrow window.
+const LOGO_MARK_SIZE: f32 = 24.0;
+/// The gap between two rows of the menu.
+const MENU_ROW_GAP: f32 = 2.0;
+/// The dark strip over the page, level with the top of the menu.
+const PAGE_TOP_STRIP: f32 = 12.0;
+/// The room between the top of the page and its first line: every page
+/// starts here.
+pub const PAGE_TOP: f32 = 40.0;
+
+/// Talia: the menu (decided 2026-11-30). Navigation, not content: labels at
+/// the body size, icons sized to them, rows as tall as a list's line.
 pub fn sidebar<'a>(
     active: &Menu,
     cache: &'a Cache,
     menu_width: MenuWidth,
 ) -> Container<'a, Message> {
-    let padding = match menu_width {
-        MenuWidth::Normal => [0.0, 30.0],
-        MenuWidth::Compact | MenuWidth::Small => [0.0, 5.0],
+    let small = menu_width.is_small();
+    let logo: Element<'a, Message> = match (small, cache.variant) {
+        (false, liana_ui::Variant::LianaBusiness) => liana_business_logo()
+            .width(LOGO_WIDTH)
+            .height(LOGO_HEIGHT)
+            .into(),
+        (false, liana_ui::Variant::Liana) => liana_wallet_logo()
+            .width(LOGO_WIDTH)
+            .height(LOGO_HEIGHT)
+            .into(),
+        (true, liana_ui::Variant::Liana) => liana_green_logo()
+            .width(LOGO_MARK_SIZE)
+            .height(LOGO_MARK_SIZE)
+            .into(),
+        (true, liana_ui::Variant::LianaBusiness) => liana_blue_logo()
+            .width(LOGO_MARK_SIZE)
+            .height(LOGO_MARK_SIZE)
+            .into(),
     };
-    let logo = match (menu_width.is_small(), cache.variant) {
-        (false, liana_ui::Variant::LianaBusiness) => liana_business_logo(),
-        (false, liana_ui::Variant::Liana) => liana_wallet_logo(),
-        (true, liana_ui::Variant::Liana) => liana_green_logo().width(60),
-        (true, liana_ui::Variant::LianaBusiness) => liana_blue_logo().width(60),
-    }
-    .height(120);
-    let upper_buttons = Column::new()
-        .push(Space::with_height(10))
-        .push(Container::new(logo))
-        .push(Menu::Home.entry(active, menu_width))
-        .push(Menu::CreateSpendTx.entry(active, menu_width))
-        .push(Menu::Receive.entry(active, menu_width))
-        .push(Menu::Addresses.entry(active, menu_width))
-        .push(Menu::PSBTs.entry(active, menu_width))
-        .height(Length::Fill)
-        .spacing(10);
+    // The logo starts where the rows' icons start; over icons alone it is
+    // centred like them.
+    let logo = Container::new(logo)
+        .height(LOGO_BLOCK_HEIGHT)
+        .align_y(iced::alignment::Vertical::Center);
+    let logo = if small {
+        logo.center_x(Length::Fill)
+    } else {
+        logo.padding([0, 12])
+    };
+    let upper_buttons = column![
+        logo,
+        Menu::Home.entry(active, menu_width),
+        Menu::CreateSpendTx.entry(active, menu_width),
+        Menu::Receive.entry(active, menu_width),
+        Menu::Addresses.entry(active, menu_width),
+        Menu::PSBTs.entry(active, menu_width),
+    ]
+    .height(Length::Fill)
+    .spacing(MENU_ROW_GAP);
 
-    let rescan = cache.rescan_progress().and_then(|p| match menu_width {
-        MenuWidth::Normal => Some(pill::rescan(p, false)),
-        MenuWidth::Compact => Some(pill::rescan(p, true)),
-        MenuWidth::Small => None,
-    });
+    let rescan = cache
+        .rescan_progress()
+        .filter(|_| !small)
+        .map(|p| pill::rescan(p, true));
 
-    let bottom_buttons = Container::new(
-        Column::new()
-            .spacing(10)
-            .push_maybe(rescan)
-            .push(Menu::Recovery.entry(active, menu_width))
-            .push(Menu::Transactions.entry(active, menu_width))
-            .push(Menu::Coins.entry(active, menu_width))
-            .push(Menu::Settings.entry(active, menu_width))
-            .push(Space::with_height(10)),
-    )
-    .height(Length::Shrink);
+    let bottom_buttons = column![
+        rescan,
+        Menu::Recovery.entry(active, menu_width),
+        Menu::Transactions.entry(active, menu_width),
+        Menu::Coins.entry(active, menu_width),
+        Menu::Settings.entry(active, menu_width),
+        Space::with_height(MENU_PADDING),
+    ]
+    .spacing(MENU_ROW_GAP);
 
-    Container::new(Column::new().push(upper_buttons).push(bottom_buttons))
+    Container::new(column![upper_buttons, bottom_buttons])
         .style(theme::container::sidebar)
-        .padding(padding)
+        .padding([0.0, MENU_PADDING])
 }
+
+/// Talia: the arrow that hides the menu and brings it back, in the vertical
+/// middle of the menu's right edge; with the menu hidden it sits at the
+/// window's left edge (decided 2026-11-30).
+fn sidebar_toggle<'a>(menu_width: MenuWidth) -> Element<'a, Message> {
+    let hidden = menu_width.is_hidden();
+    let width: f32 = menu_width.into();
+    // On the edge: half of it over the menu, half over the page.
+    let left = if hidden {
+        TOGGLE_EDGE_GAP
+    } else {
+        width - button::MENU_TOGGLE_SIZE / 2.0
+    };
+    row![
+        Space::with_width(left),
+        column![
+            Space::fill_height(),
+            button::menu_toggle(hidden, Message::ToggleSidebar),
+            Space::fill_height(),
+        ],
+    ]
+    .into()
+}
+
+/// The room between the window's left edge and the arrow of a hidden menu.
+const TOGGLE_EDGE_GAP: f32 = 6.0;
 
 pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
     menu: &'a Menu,
@@ -111,44 +171,47 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
     })
     .into();
 
-    let sidebar_width = MenuWidth::from_pane_width(cache.pane_size.get().width);
+    let menu_width = MenuWidth::of(cache);
+    let sidebar_width: f32 = menu_width.into();
+    let sidebar = (!menu_width.is_hidden()).then(|| {
+        sidebar(menu, cache, menu_width)
+            .height(Length::Fill)
+            .width(sidebar_width)
+    });
 
-    let view: Element<'a, Message> = Row::new()
-        .push(
-            sidebar(menu, cache, sidebar_width)
-                .height(Length::Fill)
-                .width(Length::Fixed(sidebar_width.into())),
-        )
-        .push(
-            Column::new()
-                .push(warn(warning))
-                .push(
-                    Container::new(column![
-                        Space::with_height(25),
-                        Container::new(
-                            scrollable::vertical(row!(
-                                Space::with_width(Length::FillPortion(1)),
-                                column!(Space::with_height(Length::Fixed(100.0)), content.into())
-                                    .width(Length::FillPortion(8))
-                                    .max_width(1500),
-                                Space::with_width(Length::FillPortion(1)),
-                            ))
-                            .id(DASHBOARD_SCROLLABLE)
-                            .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),
-                        )
-                        .center_x(Length::Fill)
-                        .style(theme::container::panel_background)
-                        .height(Length::Fill)
-                    ])
-                    .style(theme::container::sidebar),
-                )
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into();
+    let page = Container::new(
+        scrollable::vertical(row![
+            Space::with_width(Length::FillPortion(1)),
+            column![Space::with_height(PAGE_TOP), content.into()]
+                .width(Length::FillPortion(8))
+                .max_width(1500),
+            Space::with_width(Length::FillPortion(1)),
+        ])
+        .id(DASHBOARD_SCROLLABLE)
+        .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),
+    )
+    .center_x(Length::Fill)
+    .style(if menu_width.is_hidden() {
+        theme::container::panel_background_full
+    } else {
+        theme::container::panel_background
+    })
+    .height(Length::Fill);
 
-    stack![probe, view].into()
+    let view: Element<'a, Message> = row![
+        sidebar,
+        column![
+            warn(warning),
+            Container::new(column![Space::with_height(PAGE_TOP_STRIP), page])
+                .style(theme::container::sidebar),
+        ]
+        .width(Length::Fill),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into();
+
+    stack![probe, view, sidebar_toggle(menu_width)].into()
 }
 
 pub fn modal<'a, T: Into<Element<'a, Message>>, F: Into<Element<'a, Message>>>(

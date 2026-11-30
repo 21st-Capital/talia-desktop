@@ -631,6 +631,17 @@ impl<S: SettingsTrait> App<S> {
                     Message::WalletUpdated(Ok(wallet)),
                 )
             }
+            Message::View(view::Message::ToggleSidebar) => {
+                self.cache.sidebar_hidden = !self.cache.sidebar_hidden;
+                let path = settings::global::GlobalSettings::path(&self.cache.datadir_path);
+                if let Err(e) = settings::global::GlobalSettings::update_sidebar_hidden(
+                    &path,
+                    self.cache.sidebar_hidden,
+                ) {
+                    tracing::error!("Failed to save the menu's state: {e}");
+                }
+                Task::none()
+            }
             Message::View(view::Message::Menu(menu)) => Task::batch([
                 self.set_current_panel(menu),
                 // Every panel shares the dashboard scrollable, which keeps its offset.

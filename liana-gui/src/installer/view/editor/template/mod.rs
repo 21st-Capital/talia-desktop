@@ -14,7 +14,7 @@ use liana_ui::{
     component::{
         button::{self, btn_clear_all, btn_customize, btn_next},
         list,
-        text::{new, H3_SIZE},
+        text::{new, scale},
     },
     icon,
     spacing::HSpacing,
@@ -101,7 +101,7 @@ fn template_option(
     template: context::DescriptorTemplate,
 ) -> Element<'static, Message> {
     let content = column![
-        new::b1_bold(title),
+        new::b4_bold(title),
         new::caption(description).style(theme::text::secondary),
     ]
     .align_x(Alignment::Start)
@@ -122,7 +122,7 @@ pub fn key_legend<'a>(
     label: impl Display,
 ) -> Row<'a, Message> {
     row![
-        icon::round_key_icon().size(H3_SIZE).style(style),
+        icon::round_key_icon().size(scale::ICON_LARGE).style(style),
         new::b5_bold(label),
     ]
     .align_y(Alignment::Center)

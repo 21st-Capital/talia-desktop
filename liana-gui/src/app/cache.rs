@@ -27,6 +27,9 @@ pub struct Cache {
     pub feerate_estimate: Option<FeerateEstimate>,
     /// Last observed pane size
     pub pane_size: Cell<Size>,
+    /// Talia: the user hid the menu (decided 2026-11-30). Kept in the
+    /// global settings, so it is the same after a restart.
+    pub sidebar_hidden: bool,
 }
 
 /// only used for tests.
@@ -41,6 +44,7 @@ impl std::default::Default for Cache {
             fiat_price: None,
             feerate_estimate: None,
             pane_size: Cell::new(iced::window::Settings::default().size),
+            sidebar_hidden: false,
         }
     }
 }

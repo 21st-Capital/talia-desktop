@@ -43,7 +43,7 @@ pub fn import_export<'a>(
     );
 
     let description =
-        new::b2(t!("settings-import-export-description")).style(theme::text::secondary);
+        new::caption(t!("settings-import-export-description")).style(theme::text::secondary);
 
     let paths = derivation_paths_checkbox(encrypted_backup_privacy_mode, |privacy_mode| {
         SettingsMessage::EncryptedBackupPrivacyMode(privacy_mode).into()

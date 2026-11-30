@@ -108,7 +108,9 @@ impl Palette {
                 blink_sats: color::GREY_2,
                 receive: color::SUCCESS_GREEN,
                 send: color::MINUS_RED,
-                refresh: color::BLUE,
+                // Talia: a refresh is neither money in nor out: the quiet text colour,
+                // no fourth hue (decided 2026-11-30).
+                refresh: color::GREY_2,
             },
             buttons: Buttons {
                 border_width: 1.0,
@@ -630,7 +632,7 @@ impl Palette {
             },
             banners: Banners {
                 network: ContainerPalette {
-                    background: color::AMBER,
+                    background: color::ORANGE,
                     text: color::LIGHT_BLACK.into(),
                     border: None,
                 },
@@ -697,14 +699,14 @@ impl Palette {
                     border: color::GREY_3.into(),
                 },
                 warning: ContainerPalette {
-                    background: color::AMBER,
+                    background: color::ORANGE,
                     text: color::DARK_TEXT_SECONDARY.into(),
-                    border: color::AMBER.into(),
+                    border: color::ORANGE.into(),
                 },
                 soft_warning: ContainerPalette {
                     background: color::TRANSPARENT,
-                    text: color::AMBER.into(),
-                    border: color::AMBER.into(),
+                    text: color::ORANGE.into(),
+                    border: color::ORANGE.into(),
                 },
                 role_manager: ContainerPalette {
                     background: color::GREY_5,
@@ -747,7 +749,7 @@ impl Palette {
                 inactive: color::GREY_2,
                 strip: color::GREY_7,
                 dot_ready: color::GREEN,
-                dot_pending: color::AMBER,
+                dot_pending: color::ORANGE,
             },
             notifications: Notifications {
                 pending: ContainerPalette {

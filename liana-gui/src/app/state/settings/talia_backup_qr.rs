@@ -57,10 +57,9 @@ impl BackupQr {
         wallet: Arc<Wallet>,
         daemon: Arc<dyn Daemon + Sync + Send>,
     ) -> (Self, Task<Message>) {
-        let task = Task::perform(
-            frames(datadir, network, config, wallet, daemon),
-            |result| Message::View(TaliaBackupQrMessage::Built(result).into()),
-        );
+        let task = Task::perform(frames(datadir, network, config, wallet, daemon), |result| {
+            Message::View(TaliaBackupQrMessage::Built(result).into())
+        });
         (Self::Preparing, task)
     }
 
@@ -73,10 +72,7 @@ impl BackupQr {
                 *self = match frames
                     .iter()
                     .map(|frame| {
-                        qr_code::Data::with_error_correction(
-                            frame,
-                            qr_code::ErrorCorrection::Low,
-                        )
+                        qr_code::Data::with_error_correction(frame, qr_code::ErrorCorrection::Low)
                     })
                     .collect::<Result<Vec<_>, _>>()
                 {
@@ -102,10 +98,7 @@ impl BackupQr {
         }
     }
 
-    pub fn view<'a>(
-        &'a self,
-        content: Element<'a, view::Message>,
-    ) -> Element<'a, view::Message> {
+    pub fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
         let shown = match self {
             Self::Preparing => Shown::Preparing,
             Self::Ready { frames, shown } => Shown::Frame(&frames[*shown]),
@@ -181,9 +174,15 @@ mod tests {
         let sent: serde_json::Value = serde_json::from_slice(&payload(backup).unwrap()).unwrap();
         assert_eq!(sent["alias"], "Family vault");
         assert_eq!(sent["network"], "testnet4");
-        assert_eq!(sent["proprietary"], serde_json::json!({"liana_version": "16.0.0"}));
+        assert_eq!(
+            sent["proprietary"],
+            serde_json::json!({"liana_version": "16.0.0"})
+        );
         let account = &sent["accounts"][0];
-        assert!(account["descriptor"].as_str().unwrap().starts_with("wsh(multi(2,"));
+        assert!(account["descriptor"]
+            .as_str()
+            .unwrap()
+            .starts_with("wsh(multi(2,"));
         assert_eq!(account["receive_index"], 4);
         assert_eq!(account["keys"]["aabbccdd"]["alias"], "Ledger");
         assert_eq!(account["labels"][0]["label"], "Rent");

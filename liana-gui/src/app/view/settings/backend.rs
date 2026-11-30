@@ -42,7 +42,8 @@ pub fn remote_backend_section<'a>(
         Some(SettingsMessage::EditRemoteBackendSettings.into()),
     );
 
-    let description = new::b2(t!("settings-grant-wallet-access")).style(theme::text::secondary);
+    let description =
+        new::caption(t!("settings-grant-wallet-access")).style(theme::text::secondary);
     let email = form::Form::new_trimmed(&t!("settings-user-email"), email_form, |email| {
         Message::Settings(SettingsMessage::RemoteBackendSettings(
             RemoteBackendSettingsMessage::EditInvitationEmail(email),

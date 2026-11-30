@@ -1,5 +1,6 @@
 pub mod legacy;
 pub mod new;
+pub mod scale;
 
 pub use legacy::*;
 

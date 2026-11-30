@@ -10,7 +10,7 @@ use iced::{
 
 use liana_ui::component::{
     button::{btn_chevron, btn_edit, btn_remove, btn_set},
-    text::{p1_bold, p2_regular, H3_SIZE},
+    text::{p1_bold, p2_regular, scale},
 };
 use std::borrow::Cow;
 use std::fmt::Display;
@@ -156,7 +156,7 @@ pub fn uneditable_defined_key<'a>(
             .spacing(10)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(H3_SIZE).color(color))
+            .push(icon::round_key_icon().size(scale::ICON_LARGE).color(color))
             .push(
                 Column::new()
                     .width(Length::Fill)
@@ -195,7 +195,7 @@ pub fn defined_key<'a>(
             .spacing(10)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(H3_SIZE).color(color))
+            .push(icon::round_key_icon().size(scale::ICON_LARGE).color(color))
             .push(
                 Column::new()
                     .width(Length::Fill)
@@ -233,7 +233,7 @@ pub fn undefined_key<'a>(
             .spacing(10)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(H3_SIZE).color(color))
+            .push(icon::round_key_icon().size(scale::ICON_LARGE).color(color))
             .push(
                 Column::new()
                     .width(Length::Fill)
@@ -271,7 +271,7 @@ pub fn our_key<'a>(
             .align_y(Alignment::Center)
             .push(
                 icon::round_key_icon()
-                    .size(H3_SIZE)
+                    .size(scale::ICON_LARGE)
                     .color(liana_ui::color::ORANGE),
             )
             .push(Container::new(label).width(Length::Fill))
@@ -518,7 +518,7 @@ mod threshsold_input {
                 .push(button(icon::up_icon().size(30), Event::IncrementPressed))
                 .push(text(crate::t!("installer-threshold")).small().bold())
                 .push(
-                    Container::new(text(format!("{}/{}", self.value, self.max)).size(30))
+                    Container::new(text(format!("{}/{}", self.value, self.max)).size(scale::TITLE))
                         .align_y(alignment::Vertical::Center),
                 )
                 .push(button(icon::down_icon().size(30), Event::DecrementPressed))

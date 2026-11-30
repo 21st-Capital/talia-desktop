@@ -197,10 +197,10 @@ fn constructors_table(entries: Vec<Entry>) -> Column<'static, DebugMessage> {
 #[rustfmt::skip]
 fn themed_1() -> Vec<Entry> {
     vec![
-        opt("menu(None, \"Item\", false)",                              |m| btn::menu(None, "Item", false).on_press_maybe(m)),
-        opt("menu(Some(icon), \"Item\", true)",                         |m| btn::menu(Some(icon::wallet_icon()), "Item", true).on_press_maybe(m)),
-        opt("menu_active(None, \"Item\", false)",                       |m| btn::menu_active(None, "Item", false).on_press_maybe(m)),
-        opt("menu_active(Some(icon), \"Item\", true)",                  |m| btn::menu_active(Some(icon::wallet_icon()), "Item", true).on_press_maybe(m)),
+        opt("menu(None, \"Item\")",                                     |m| btn::menu(None, "Item").on_press_maybe(m)),
+        opt("menu(Some(icon), \"Item\")",                               |m| btn::menu(Some(icon::wallet_icon()), "Item").on_press_maybe(m)),
+        opt("menu_active(None, \"Item\")",                              |m| btn::menu_active(None, "Item").on_press_maybe(m)),
+        opt("menu_active(Some(icon), \"Item\")",                        |m| btn::menu_active(Some(icon::wallet_icon()), "Item").on_press_maybe(m)),
         opt("menu_small(icon)",                                         |m| btn::menu_small(icon::wallet_icon()).on_press_maybe(m)),
         opt("menu_active_small(icon)",                                  |m| btn::menu_active_small(icon::wallet_icon()).on_press_maybe(m)),
         opt("button_with_theme(None, \"Sample\", primary, false)",      |m| btn::button_with_theme(None, "Sample", theme::button::primary, false).on_press_maybe(m)),

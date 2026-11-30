@@ -124,8 +124,17 @@ pub struct SendExtras<'a> {
 }
 
 /// The window's content column must be at least this wide for the Confirm
-/// card to sit beside the form; under it the card follows the form.
-const TWO_COLUMNS_FROM: f32 = 860.0;
+/// card to sit beside the form; under it the card follows the form, so
+/// neither is squeezed (decided 2026-11-30). The number is the two columns'
+/// own needs: the form's address field with a whole address and "Replace"
+/// (440), the Confirm card with its longest line on one line (German
+/// "Netzwerkgebühr" and its figure: `CONFIRM_MIN_WIDTH`), and the gap.
+/// At a window of 1000 that is one column with the menu shown (a column of
+/// 653) and two with it hidden (800).
+const TWO_COLUMNS_FROM: f32 = 440.0 + COLUMN_GAP + CONFIRM_MIN_WIDTH;
+/// The Confirm column is two parts of five, and never under this.
+const CONFIRM_MIN_WIDTH: f32 = 320.0;
+const COLUMN_GAP: f32 = 40.0;
 /// The share of the window right of the sidebar that the page takes
 /// (view::dashboard: 8 parts of 10).
 const CONTENT_SHARE: f32 = 0.8;
@@ -469,15 +478,15 @@ pub fn create_spend_tx<'a>(
     ]
     .spacing(VSpacing::SM);
 
-    let sidebar: f32 =
-        crate::app::menu::MenuWidth::from_pane_width(cache.pane_size.get().width).into();
+    let sidebar: f32 = crate::app::menu::MenuWidth::of(cache).into();
     let content_width = (cache.pane_size.get().width - sidebar) * CONTENT_SHARE;
     let content: Element<'a, Message> = if content_width >= TWO_COLUMNS_FROM {
+        let confirm_width = ((content_width - COLUMN_GAP) * 0.4).max(CONFIRM_MIN_WIDTH);
         row![
-            form_column.width(Length::FillPortion(3)),
-            confirm_column.width(Length::FillPortion(2)),
+            form_column.width(Length::Fill),
+            confirm_column.width(confirm_width),
         ]
-        .spacing(40)
+        .spacing(COLUMN_GAP)
         .into()
     } else {
         column![form_column, confirm_column]

@@ -1670,10 +1670,10 @@ pub fn recover_mnemonic<'a>(
 
 pub fn choose_backend(progress: (usize, usize), network: Network) -> Element<'static, Message> {
     const PADDING: [u16; 2] = [0, 10];
-    let local_title = Container::new(text::new::b1_bold(t!("installer-use-own-node")))
+    let local_title = Container::new(text::new::b4_bold(t!("installer-use-own-node")))
         .padding(PADDING)
         .width(Length::FillPortion(1));
-    let remote_title = Container::new(text::new::b1_bold(t!("installer-use-liana-connect")))
+    let remote_title = Container::new(text::new::b4_bold(t!("installer-use-liana-connect")))
         .padding(PADDING)
         .width(Length::FillPortion(1));
     let titles = row![local_title, remote_title].spacing(20);

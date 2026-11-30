@@ -809,7 +809,8 @@ pub fn entry_accent(status: EntryAccent) -> ListEntryAccent {
                 .unwrap_or(theme.colors.text.success)
         },
         EntryAccent::Bitcoin => |t| t.colors.general.accent,
-        EntryAccent::Testnet => |_| color::BLUE,
+        // Talia: a test network is a notice: the one gold (decided 2026-11-30).
+        EntryAccent::Testnet => |_| color::ORANGE,
     }
 }
 

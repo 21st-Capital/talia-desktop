@@ -28,9 +28,25 @@ Paths are under `liana-ui/src/` unless noted.
   arguments when the method accepts `impl Into<Length>` (`.width(LOGIN_WIDTH)`, not
   `.width(Length::Fixed(LOGIN_WIDTH))`), shared width enums (`BtnWidth`, `EntryWidth`, `ModalWidth`,
   `PillWidth`), and named `Length` constants for reusable dimensions. For `Space`, always use `SpaceExt`.
-- **Typography.** Use the `text::new::*` roles (`component/text/new.rs`): display `d2/d3/d4`, headings
-  `h1..h3` (plus `_semi`), body `b1..b5` (plus `_medium` / `_bold`), `caption` (plus `_semi`) /
-  `small_caption`. Do not size text by hand.
+- **Typography.** One type scale, `component/text/scale.rs` (decided 2026-11-30), the iPhone app's
+  sizes: `HERO` 40 (the balance, a payment's amount, the amount being sent), `TITLE` 22 (a page's or
+  dialog's title), `HEADING` 17 (section and card headings, row headlines, buttons), `BODY` 15
+  (sentences, fields, values, the menu), `SMALL` 13 (second lines, eyebrows, chips, compact buttons),
+  `CAPTION` 12 (footnotes). Mono uses `HEADING` (the groups of four compared with a signing device),
+  `BODY` (a value of its own) and `SMALL` (inside a field or a list). Every `text::new::*` and legacy
+  role resolves to one of these steps, and so does every size set by hand (`scale::BODY`, never a
+  number). Pick a role by its step: `d0` hero; `d2` a page's title; `h3_semi` a heading; `b5_bold` a
+  row's headline; `caption` a sentence; `small_caption` a second line; `mono_large` / `mono` /
+  `mono_small`. A sentence is never set in a title role (`b1`, `b2`). Icons beside text use
+  `scale::ICON` (18), `ICON_SMALL` (14) or `ICON_LARGE` (24). Do not size text by hand.
+- **Colour roles** (decided 2026-11-30). One accent green (`color::GREEN`: links, the selected menu
+  row, what is positive or done), one red (`color::RED`: what deletes, an error, coins going out),
+  one gold (`color::ORANGE`: notices, warnings, a test network, every second group of an address),
+  off-white (`color::OFF_WHITE`) for balances and headlines, white for body text, `GREY_2` for quiet
+  text and `GREY_3` for the quietest. There is no second gold and no blue.
+- **Rhythm.** Spacing steps are 4, 8, 12, 16, 20, 24, 30, 40 (`VSpacing`). Every page of the app starts
+  `view::PAGE_TOP` (40) under the top of the page, is 8 parts of 10 of the room right of the menu,
+  and a page of rows is centred at `panels::READING_WIDTH`.
 - **Styling and color.** Style through the theme, never a hardcoded hex or `Color`:
   `theme::text::{primary,secondary,tertiary,...}`, `theme::card::*`, `theme::button::*`, `theme::pill::*`,
   `theme::badge::*`, `theme::container::*`. Applied as a closure: `.style(theme::text::secondary)`.
@@ -154,7 +170,10 @@ Use these; do not build equivalents.
   - **Words** (decided 2026-11-30): the catalogs say what the iPhone app says. "vault" (a "wallet" is
     someone else's), "coins", "note" (a "label" only names the BIP 329 file), "Network fee", "Priority",
     "draft" and "transaction" (never "PSBT" on its own), "ID", "signing device", "seed words", "Send" for
-    broadcast, "Refresh" for resetting a timelock, "Rescue" in German too, time in words and never a count
+    broadcast, "Refresh" for resetting a timelock, "Rescue" in German too (the
+    menu entry and its page are "Rescue", with the parachute, `icon::parachute_icon` / `Tile::Rescue`;
+    a transaction through a later layer is a "Rescue" only on the Rescue Key's layer and a "Later
+    layer" otherwise: `talia_rescue::layer_word`), a note is optional, time in words and never a count
     of blocks. A label over a value has no colon. German is formal, with "ss" and never "ß".
 - **widget traits** (`widget/mod.rs`): `RowExt` / `ColumnExt::push_maybe` (dynamic building only), `SpaceExt`.
 
@@ -167,6 +186,12 @@ wrapper that enforces its own width policy and navigation message behavior:
 - **liana-business installer**: `layout()` and `layout_with_scrollable_list()` in
   `liana-business/business-installer/src/views/mod.rs`, with the standard list-entry width.
 - **liana-gui app**: sidebar, dashboard, and menu scaffolding in `liana-gui/src/app/view/mod.rs`.
+  The menu is navigation, not content (decided 2026-11-30): `MENU_WIDTH` 184 at every window size
+  (icons only, 60, under a window of 700), labels at `BODY`, icons at `scale::ICON`, rows 36 high.
+  The round arrow in the middle of its edge (`button::menu_toggle`, `Message::ToggleSidebar`) hides
+  it and brings it back; the choice is `Cache::sidebar_hidden`, kept in the global settings file.
+  Ask `MenuWidth::of(cache)` for the menu's width; a page that lays out by the window's width
+  (Send's two columns, `TWO_COLUMNS_FROM`) must count it, so it works with the menu shown and hidden.
 
 ## liana-business specifics
 

@@ -1,15 +1,16 @@
-use super::text_roles;
+use super::{scale, text_roles};
 use crate::{font, theme::Theme};
 use std::fmt::Display;
 
-pub const H1_SIZE: u32 = 40;
-pub const H2_SIZE: u32 = 29;
-pub const H3_SIZE: u32 = 24;
-pub const H4_SIZE: u32 = 20;
-pub const H5_SIZE: u32 = 18;
-pub const P1_SIZE: u32 = 16;
-pub const P2_SIZE: u32 = 14;
-pub const CAPTION_SIZE: u32 = 12;
+// Talia: the older roles sit on the type scale too (decided 2026-11-30).
+pub const H1_SIZE: u32 = scale::HERO;
+pub const H2_SIZE: u32 = scale::TITLE;
+pub const H3_SIZE: u32 = scale::TITLE;
+pub const H4_SIZE: u32 = scale::HEADING;
+pub const H5_SIZE: u32 = scale::HEADING;
+pub const P1_SIZE: u32 = scale::BODY;
+pub const P2_SIZE: u32 = scale::SMALL;
+pub const CAPTION_SIZE: u32 = scale::CAPTION;
 
 // Each entry expands to:
 //

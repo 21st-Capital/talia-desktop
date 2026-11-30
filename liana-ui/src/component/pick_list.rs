@@ -18,7 +18,7 @@ const FIELD_PADDING: Padding = Padding {
     bottom: 12.0,
     left: 16.0,
 };
-const FIELD_TEXT_SIZE: Pixels = Pixels(16.0);
+const FIELD_TEXT_SIZE: Pixels = Pixels(crate::component::text::scale::BODY as f32);
 
 pub fn pick_list<'a, T, L, V, Message>(
     options: L,

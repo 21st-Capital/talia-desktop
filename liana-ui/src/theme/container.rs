@@ -52,6 +52,15 @@ pub fn panel_background(theme: &Theme) -> Style {
     }
 }
 
+/// Talia: the page's ground when the menu is hidden: the page reaches the
+/// window's edge, so its corner is square (decided 2026-11-30).
+pub fn panel_background_full(theme: &Theme) -> Style {
+    Style {
+        background: Some(ground(theme)),
+        ..Default::default()
+    }
+}
+
 pub fn foreground(theme: &Theme) -> Style {
     Style {
         background: Some(Background::Color(theme.colors.general.foreground)),

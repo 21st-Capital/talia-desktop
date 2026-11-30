@@ -34,7 +34,7 @@ pub enum FormSize {
 }
 
 impl FormSize {
-    const TEXT_SIZE: f32 = 16.0;
+    const TEXT_SIZE: f32 = crate::component::text::scale::BODY as f32;
     const LINE_HEIGHT: f32 = 1.3;
 
     fn height(self) -> f32 {
@@ -234,7 +234,7 @@ where
             .input
             .style(theme::text_input::hero)
             .font(font::MANROPE_BOLD)
-            .size(32)
+            .size(crate::component::text::scale::HERO)
             .padding(0)
             .align_x(iced::alignment::Horizontal::Right);
         self
@@ -325,7 +325,7 @@ const ADDRESS_ICON_SIZE: u32 = 22;
 const ADDRESS_CONTROL: f32 = 34.0;
 /// The address's size: the mono face reads larger than the text face, so it
 /// sits two steps under the 16 px of the fields (the iPhone: 13 under 15).
-const ADDRESS_MONO_SIZE: f32 = 14.0;
+const ADDRESS_MONO_SIZE: f32 = crate::component::text::scale::SMALL as f32;
 /// The face the address is set in: Menlo on the Mac, as on the iPhone.
 #[cfg(target_os = "macos")]
 const ADDRESS_FONT: iced::Font = iced::Font::with_name("Menlo");

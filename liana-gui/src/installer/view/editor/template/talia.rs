@@ -15,7 +15,7 @@ use liana_ui::{
         card,
         checkbox::labelled_radio,
         pick_list::pick_list,
-        text::{new, p1_bold, p2_regular, H3_SIZE},
+        text::{new, p1_bold, p2_regular, scale},
         timeline::{spending_timeline, Template},
         tooltip::tooltip,
     },
@@ -94,7 +94,7 @@ pub fn talia_template_description(
     });
 
     let content = column![
-        new::b1_bold(title(template)),
+        new::b4_bold(title(template)),
         intro,
         keys,
         explanation,
@@ -182,7 +182,7 @@ fn our_slot<'a>(key: Option<&'a Key>, label: String) -> Element<'a, Message> {
         // written once, not as label and name side by side.
         return card::simple(
             row![
-                icon::round_key_icon().size(H3_SIZE).color(OURS),
+                icon::round_key_icon().size(scale::ICON_LARGE).color(OURS),
                 p1_bold(&key.name).width(Length::Fill),
                 icon::check_icon().style(theme::text::success),
             ]
@@ -193,7 +193,7 @@ fn our_slot<'a>(key: Option<&'a Key>, label: String) -> Element<'a, Message> {
     }
     card::simple(
         row![
-            icon::round_key_icon().size(H3_SIZE).color(OURS),
+            icon::round_key_icon().size(scale::ICON_LARGE).color(OURS),
             column![
                 p2_regular(label).style(theme::text::secondary),
                 new::caption(t!("installer-talia-slot-pending")).style(theme::text::secondary),
@@ -451,8 +451,7 @@ fn backup<'a>(e: &TaliaEditor<'a>) -> Option<Element<'a, Message>> {
         .warning
         .map(|w| new::small_caption(w.message()).style(theme::text::error));
     col = col.push(
-        card::simple(column![head].push_maybe(warning).push(keys).spacing(10))
-            .width(Length::Fill),
+        card::simple(column![head].push_maybe(warning).push(keys).spacing(10)).width(Length::Fill),
     );
     Some(section(col))
 }

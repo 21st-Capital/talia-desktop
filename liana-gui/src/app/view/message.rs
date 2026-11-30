@@ -23,6 +23,9 @@ pub enum Message {
     Reload,
     Clipboard(String),
     Menu(Menu),
+    /// Talia: the arrow on the menu's edge hides the menu or brings it back
+    /// (decided 2026-11-30).
+    ToggleSidebar,
     Close,
     Select(usize),
     SelectPayment(OutPoint),

@@ -594,6 +594,9 @@ pub mod global {
         pub window_config: Option<WindowConfig>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub locale: Option<String>,
+        /// Talia: the menu is hidden (decided 2026-11-30).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub sidebar_hidden: Option<bool>,
     }
 
     impl GlobalSettings {
@@ -632,6 +635,20 @@ pub mod global {
 
         pub fn update_locale(path: &PathBuf, locale: SupportedLocale) -> Result<(), String> {
             Self::update(path, |s| s.locale = Some(locale.code().to_string()), true)
+        }
+
+        /// Whether the user hid the menu. Shown when nothing is saved or the
+        /// file cannot be read.
+        pub fn load_sidebar_hidden(path: &PathBuf) -> bool {
+            let mut ret = None;
+            if let Err(e) = Self::update(path, |s| ret = s.sidebar_hidden, false) {
+                tracing::error!("Failed to load the menu's state: {e}");
+            }
+            ret.unwrap_or(false)
+        }
+
+        pub fn update_sidebar_hidden(path: &PathBuf, hidden: bool) -> Result<(), String> {
+            Self::update(path, |s| s.sidebar_hidden = Some(hidden), true)
         }
 
         pub fn load_bitbox_settings(path: &PathBuf) -> Result<Option<BitboxSettings>, String> {
@@ -687,6 +704,7 @@ pub mod global {
                 && global_settings.bitbox.is_none()
                 && global_settings.window_config.is_none()
                 && global_settings.locale.is_none()
+                && global_settings.sidebar_hidden.is_none()
             {
                 write = false;
             }

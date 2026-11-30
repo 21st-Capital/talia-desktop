@@ -36,7 +36,7 @@ const FIELD_PADDING: Padding = Padding {
     bottom: 9.6,
     left: 16.0,
 };
-const INPUT_SIZE: Pixels = Pixels(16.0);
+const INPUT_SIZE: Pixels = Pixels(crate::component::text::scale::BODY as f32);
 const MENU_HEIGHT: f32 = 264.0;
 const MENU_ROW_PADDING: Padding = Padding {
     top: 9.0,

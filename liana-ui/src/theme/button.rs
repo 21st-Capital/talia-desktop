@@ -153,6 +153,31 @@ pub fn signing_devices_non_clickable(theme: &Theme, _status: Status) -> Style {
     )
 }
 
+/// Talia: the round arrow on the menu's edge (decided 2026-11-30). Quiet
+/// until the pointer is on it; then it takes the one accent.
+pub fn menu_toggle(theme: &Theme, status: Status) -> Style {
+    let lit = matches!(status, Status::Hovered | Status::Pressed);
+    Style {
+        background: Some(Background::Color(if lit {
+            crate::color::GREY_5
+        } else {
+            crate::color::GREY_6
+        })),
+        text_color: if lit {
+            theme.colors.general.accent
+        } else {
+            theme.colors.text.secondary
+        },
+        border: Border {
+            radius: 999.0.into(),
+            width: 1.0,
+            color: crate::color::GREY_4,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 pub fn menu_pressed(theme: &Theme, _status: Status) -> Style {
     button(
         &theme.colors.buttons.menu,

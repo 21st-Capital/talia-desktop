@@ -17,7 +17,7 @@ use crate::{
 
 const STRIP_SPACING: u32 = 4;
 const TAB_PADDING: [u16; 2] = [10, 18];
-const TAB_LABEL_SIZE: u32 = 15;
+const TAB_LABEL_SIZE: u32 = crate::component::text::scale::BODY;
 const TAB_UNDERLINE_HEIGHT: f32 = 2.0;
 const STRIP_UNDERLINE_HEIGHT: f32 = 1.0;
 const DOT_SIZE: f32 = 8.0;

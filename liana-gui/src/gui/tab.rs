@@ -708,6 +708,9 @@ pub fn create_app_with_remote_backend(
             fiat_price: None,
             feerate_estimate: None,
             pane_size: std::cell::Cell::new(iced::window::Settings::default().size),
+            sidebar_hidden: app::settings::global::GlobalSettings::load_sidebar_hidden(
+                &app::settings::global::GlobalSettings::path(&liana_dir),
+            ),
         },
         Arc::new(
             Wallet::new(wallet.descriptor)

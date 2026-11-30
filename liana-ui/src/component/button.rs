@@ -4,16 +4,17 @@ use super::{
     modal::BTN_W,
     text::{
         new::{
-            button_text, button_text_compact, caption, d2, small_caption, BUTTON_TEXT_COMPACT_SPEC,
+            button_text, button_text_compact, button_text_wide, caption, d2, small_caption,
+            BUTTON_TEXT_COMPACT_SPEC,
         },
-        text,
+        scale, text,
     },
     tooltip,
 };
 use crate::{
     component::list::STANDARD_ENTRY_WIDTH,
     font::{BOLD, MANROPE_SEMIBOLD, MEDIUM},
-    icon::{self, ICON_SIZE_L},
+    icon,
     theme::{self, button::round_icon_btn, Theme},
     widget::*,
 };
@@ -29,10 +30,26 @@ use iced::{
 };
 use liana_i18n::t;
 
-const MENU_BTN_PADDING: [u16; 2] = [9 /* Top/Bottom */, 22 /* Left/Right */];
-const MENU_TEXT_SIZE: u32 = 22;
-const MENU_TEXT_COMPACT_SIZE: u32 = 18;
-const MENU_ICON_SIZE: u32 = ICON_SIZE_L as u32;
+// Talia: the menu is navigation, not content (decided 2026-11-30): its labels
+// are body text, its icons are sized to them, and a row is as tall as a line
+// of a list. The numbers come from the type scale.
+const MENU_BTN_PADDING: [u16; 2] = [8 /* Top/Bottom */, 12 /* Left/Right */];
+const MENU_TEXT_SIZE: u32 = scale::BODY;
+const MENU_ICON_SIZE: u32 = scale::ICON;
+const MENU_ICON_GAP: u32 = 10;
+/// The height of a menu row: its line (the icon's box is the taller part)
+/// and its padding.
+pub const MENU_ROW_HEIGHT: f32 = 36.0;
+/// What a menu row needs beside its label: its padding at both ends, the
+/// icon and the gap after it.
+pub const MENU_ROW_CHROME: f32 =
+    2.0 * MENU_BTN_PADDING[1] as f32 + icon::FONT_ICON_WIDTH + MENU_ICON_GAP as f32;
+
+/// The width a menu label takes, set as the selected row sets it (the wider
+/// of the two faces).
+pub fn menu_label_width(label: &str) -> f32 {
+    super::text::width(label, BOLD, MENU_TEXT_SIZE as f32)
+}
 const AUXILIARY_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
 pub(crate) const LIST_ENTRY_ACCENT_WIDTH: f32 = 4.0;
 pub const LIST_ENTRY_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
@@ -47,72 +64,98 @@ const BTN_PADDING_COMPACT: [u16; 2] = [7 /* Top/Bottom */, 12 /* Left/Right */];
 pub type ListEntryAccent = fn(&Theme) -> Color;
 pub type ButtonStyle = fn(&theme::Theme, Status) -> Style;
 
-pub fn menu<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display, compact: bool) -> Button<'a, T> {
-    Button::new(
-        content_menu(
-            icon.map(|i| i.style(theme::text::secondary)),
-            t,
-            false,
-            compact,
-        )
-        .padding(MENU_BTN_PADDING),
-    )
+pub fn menu<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Button<'a, T> {
+    Button::new(content_menu(
+        icon.map(|i| i.style(theme::text::secondary)),
+        t,
+        false,
+    ))
     .style(theme::button::menu)
     .padding(0)
 }
 
-pub fn menu_active<'a, T: 'a>(
-    icon: Option<Text<'a>>,
-    t: impl Display,
-    compact: bool,
-) -> Button<'a, T> {
-    Button::new(content_menu(icon, t, true, compact).padding(MENU_BTN_PADDING))
+pub fn menu_active<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Button<'a, T> {
+    Button::new(content_menu(icon, t, true))
         .style(theme::button::menu_pressed)
         .padding(0)
 }
 
 pub fn menu_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(
-        container(icon.size(MENU_ICON_SIZE).style(theme::text::secondary))
-            .padding(MENU_BTN_PADDING)
-            .align_x(Horizontal::Center),
-    )
+    Button::new(menu_row(
+        icon.size(MENU_ICON_SIZE).style(theme::text::secondary),
+    ))
     .style(theme::button::menu)
     .padding(0)
 }
 
 pub fn menu_active_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(
-        container(icon.size(MENU_ICON_SIZE))
-            .padding(MENU_BTN_PADDING)
-            .align_x(Horizontal::Center),
-    )
-    .style(theme::button::menu_pressed)
-    .padding(0)
+    Button::new(menu_row(icon.size(MENU_ICON_SIZE)))
+        .style(theme::button::menu_pressed)
+        .padding(0)
+}
+
+/// One row of the menu: every row is the same height whatever it holds.
+fn menu_row<'a, T: 'a>(content: impl Into<Element<'a, T>>) -> Container<'a, T> {
+    container(content)
+        .padding([0, MENU_BTN_PADDING[1]])
+        .height(MENU_ROW_HEIGHT)
+        .align_y(Vertical::Center)
 }
 
 fn content_menu<'a, T: 'a>(
     icon: Option<Text<'a>>,
     t: impl Display,
     active: bool,
-    compact: bool,
 ) -> Container<'a, T> {
-    let t = match (active, compact) {
-        (true, false) => text(t).size(MENU_TEXT_SIZE).font(BOLD),
-        (false, false) => text(t).size(MENU_TEXT_SIZE).font(MEDIUM),
-        (true, true) => text(t).size(MENU_TEXT_COMPACT_SIZE).font(BOLD),
-        (false, true) => text(t).size(MENU_TEXT_COMPACT_SIZE).font(MEDIUM),
-    };
+    let t = text(t)
+        .size(MENU_TEXT_SIZE)
+        .font(if active { BOLD } else { MEDIUM })
+        .wrapping(iced::widget::text::Wrapping::None);
 
     match icon {
-        None => container(t),
-        Some(i) => container(
+        None => menu_row(t),
+        Some(i) => menu_row(
             row![i.size(MENU_ICON_SIZE), t]
-                .spacing(16)
+                .spacing(MENU_ICON_GAP)
                 .align_y(Vertical::Center),
         ),
     }
 }
+
+/// Talia: the small round arrow on the menu's edge that hides the menu and
+/// brings it back (decided 2026-11-30). `hidden` is the menu's state: the
+/// arrow points to where the menu will go.
+pub fn menu_toggle<'a, T: Clone + 'static>(hidden: bool, msg: T) -> Element<'a, T> {
+    let (arrow, help) = if hidden {
+        (icon::chevron_right(), t!("menu-show"))
+    } else {
+        (icon::previous_icon(), t!("menu-hide"))
+    };
+    let button = Button::new(
+        container(
+            arrow
+                .size(MENU_TOGGLE_ICON_SIZE)
+                .width(Length::Shrink)
+                .line_height(iced::widget::text::LineHeight::Relative(1.0)),
+        )
+        .center(MENU_TOGGLE_SIZE),
+    )
+    .padding(0)
+    .style(theme::button::menu_toggle)
+    .on_press(msg);
+    iced::widget::tooltip::Tooltip::new(
+        button,
+        container(small_caption(help)).padding([4, 8]),
+        Position::Right,
+    )
+    .gap(6)
+    .style(theme::card::simple)
+    .into()
+}
+
+/// The menu toggle's diameter.
+pub const MENU_TOGGLE_SIZE: f32 = 22.0;
+const MENU_TOGGLE_ICON_SIZE: u32 = scale::CAPTION;
 
 pub fn button_with_theme<'a, T: 'a>(
     icon: Option<Text<'a>>,
@@ -310,9 +353,11 @@ fn content<'a, T: 'a>(icon: Option<Text<'a>>, text: Text<'a>, compact: bool) -> 
 }
 
 fn auxiliary_content<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Container<'a, T> {
-    let text = Text::new(t.to_string()).size(16).font(MANROPE_SEMIBOLD);
+    let text = Text::new(t.to_string())
+        .size(scale::BODY)
+        .font(MANROPE_SEMIBOLD);
     container(
-        row![icon.map(|icon| icon.size(16)), text]
+        row![icon.map(|icon| icon.size(scale::BODY)), text]
             .spacing(10)
             .align_y(Vertical::Center),
     )
@@ -743,7 +788,7 @@ pub fn subtle_link<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> El
 
 /// A [`subtle_link`] sized to sit inline in a small caption.
 pub fn subtle_link_small<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Element<'a, T> {
-    subtle_link_with_size(label, 13.0, msg)
+    subtle_link_with_size(label, scale::SMALL as f32, msg)
 }
 
 fn subtle_link_with_size<'a, T: Clone + 'a>(
@@ -822,7 +867,7 @@ fn stacked<'a, T: Clone + 'a>(
     msg: Option<T>,
 ) -> Button<'a, T> {
     Button::new(
-        container(button_text(label))
+        container(button_text_wide(label))
             .padding(STACKED_BTN_PADDING)
             .center_x(Length::Fill),
     )
@@ -1256,7 +1301,7 @@ const WIDE_BTN_PADDING: [u16; 2] = [14 /* Top/Bottom */, 24 /* Left/Right */];
 
 fn wide<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
     Button::new(
-        container(button_text(label))
+        container(button_text_wide(label))
             .padding(WIDE_BTN_PADDING)
             .center_x(Length::Fill),
     )

@@ -38,7 +38,7 @@ pub fn custom_template_description(
     progress: (usize, usize),
     network: Network,
 ) -> Element<'static, Message> {
-    let title = new::b1_bold(t!("installer-build-your-own"));
+    let title = new::b4_bold(t!("installer-build-your-own"));
 
     let intro = caption_block(t!("installer-custom-template-description-1"));
 

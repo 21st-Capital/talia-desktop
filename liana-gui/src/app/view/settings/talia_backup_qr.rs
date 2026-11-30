@@ -5,13 +5,7 @@
 use iced::{widget::qr_code, Alignment, Length};
 
 use liana_ui::{
-    component::{
-        badge::Tile,
-        button::EntryWidth,
-        list,
-        modal,
-        text::new,
-    },
+    component::{badge::Tile, button::EntryWidth, list, modal, text::new},
     theme,
     widget::{Column, Container, Element},
 };

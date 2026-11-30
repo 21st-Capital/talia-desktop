@@ -23,7 +23,7 @@ impl LabelSize {
     pub fn spec(self) -> TextSpec {
         match self {
             LabelSize::Body => new::CAPTION_SPEC,
-            LabelSize::Entry => new::H2_SPEC,
+            LabelSize::Entry => new::H3_SPEC,
         }
     }
 }
