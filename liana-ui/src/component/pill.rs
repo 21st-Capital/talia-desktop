@@ -652,8 +652,8 @@ fn expire_compact_units(sequence: u32) -> String {
 
 /// The chip's width: an amount fits, and a column of chips lines the
 /// addresses up.
-const ADDRESS_CHIP_WIDTH: f32 = 116.0;
-const ADDRESS_CHIP_PADDING: [u16; 2] = [6 /* Top/Bottom */, 8 /* Left/Right */];
+const ADDRESS_CHIP_WIDTH: f32 = 124.0;
+const ADDRESS_CHIP_PADDING: [u16; 2] = [6 /* Top/Bottom */, 6 /* Left/Right */];
 const ADDRESS_CHIP_RADIUS: f32 = 8.0;
 
 /// Talia: the chip in front of an address in a list, as on the iPhone's
