@@ -127,9 +127,9 @@ pub fn tab_menu_panel(theme: &Theme) -> Style {
 pub fn form_field_invalid(theme: &Theme) -> Style {
     let field = theme.colors.text_inputs.invalid.active;
     Style {
-        background: Some(Background::Color(field.background)),
+        background: Some(super::text_input::field_fill(theme, field.background)),
         border: Border {
-            radius: 4.0.into(),
+            radius: super::text_input::field_radius(theme).into(),
             width: 1.0,
             color: field.border.unwrap_or(color::TRANSPARENT),
             ..Default::default()
@@ -143,9 +143,9 @@ pub fn form_field(theme: &Theme) -> Style {
     if !theme.is_business() {
         let field = theme.colors.text_inputs.primary.active;
         return Style {
-            background: Some(Background::Color(field.background)),
+            background: Some(super::text_input::field_fill(theme, field.background)),
             border: Border {
-                radius: 4.0.into(),
+                radius: super::text_input::field_radius(theme).into(),
                 width: 1.0,
                 color: field.border.unwrap_or(color::TRANSPARENT),
                 ..Default::default()
@@ -177,4 +177,20 @@ pub fn custom(color: iced::Color) -> Box<dyn Fn(&Theme) -> Style> {
         background: Some(Background::Color(color)),
         ..Default::default()
     })
+}
+
+/// Talia: the round disc behind the coin's mark on the amount card (decided
+/// 2026-11-30).
+pub fn coin_disc(theme: &Theme) -> Style {
+    let field = theme.colors.text_inputs.primary.active;
+    Style {
+        background: Some(Background::Color(field.background)),
+        border: Border {
+            radius: 100.0.into(),
+            width: 1.0,
+            color: field.border.unwrap_or(color::TRANSPARENT),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

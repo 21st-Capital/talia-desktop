@@ -192,10 +192,10 @@ fn round_button(p: &Button, status: Status, width: f32, radius: f32) -> Style {
 pub fn field(theme: &Theme, _status: Status) -> Style {
     let field = theme.colors.text_inputs.primary.active;
     Style {
-        background: Some(Background::Color(field.background)),
+        background: Some(super::text_input::field_fill(theme, field.background)),
         text_color: field.placeholder,
         border: Border {
-            radius: 4.0.into(),
+            radius: super::text_input::field_radius(theme).into(),
             width: 1.0,
             color: field.border.unwrap_or(Color::TRANSPARENT),
             ..Default::default()

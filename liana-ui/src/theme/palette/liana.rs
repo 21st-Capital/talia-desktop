@@ -812,7 +812,9 @@ impl Palette {
             radio_buttons: RadioButtons {
                 dot: color::GREEN,
                 text: color::GREY_2,
-                border: color::GREY_7,
+                // Talia: the ring of an unpicked choice shows on a card
+                // (decided 2026-11-30).
+                border: FIELD_EDGE,
             },
             sliders: Sliders {
                 background: color::GREEN,

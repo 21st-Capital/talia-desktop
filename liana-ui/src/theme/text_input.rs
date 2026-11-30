@@ -3,9 +3,31 @@ use iced::{
     Background, Border,
 };
 
-use super::{palette::TextInput, Theme};
+use super::{gloss, palette::TextInput, Theme};
 
 const INPUT_RADIUS: f32 = 4.0;
+/// Talia: a field has the buttons' corner and the glass finish, as on the
+/// iPhone (decided 2026-11-30). Text fields, the address field and the
+/// feerate box all read it here.
+pub const FIELD_RADIUS: f32 = 12.0;
+
+/// The corner of a field in this theme.
+pub fn field_radius(theme: &Theme) -> f32 {
+    if theme.is_business() {
+        INPUT_RADIUS
+    } else {
+        FIELD_RADIUS
+    }
+}
+
+/// The fill of a field in this theme: Talia's carries the finish.
+pub fn field_fill(theme: &Theme, base: iced::Color) -> Background {
+    if !theme.is_business() && gloss::is_glass(base) {
+        gloss::fill(base, gloss::BUTTON)
+    } else {
+        Background::Color(base)
+    }
+}
 
 impl Catalog for Theme {
     type Class<'a> = StyleFn<'a, Self>;
@@ -20,11 +42,11 @@ impl Catalog for Theme {
 }
 
 pub fn primary(theme: &Theme, status: Status) -> Style {
-    text_input(&theme.colors.text_inputs.primary, status)
+    text_input(theme, &theme.colors.text_inputs.primary, status)
 }
 
 pub fn invalid(theme: &Theme, status: Status) -> Style {
-    text_input(&theme.colors.text_inputs.invalid, status)
+    text_input(theme, &theme.colors.text_inputs.invalid, status)
 }
 
 /// Talia takes the placeholder from its field palette, so it stays readable on the
@@ -45,6 +67,23 @@ pub fn form(theme: &Theme, status: Status) -> Style {
     }
 }
 
+/// Talia: the amount card's figure: no box, the warm off-white of every
+/// balance (decided 2026-11-30).
+pub fn hero(theme: &Theme, status: Status) -> Style {
+    let style = primary(theme, status);
+    Style {
+        background: Background::Color(crate::color::TRANSPARENT),
+        border: Border::default(),
+        placeholder: placeholder(theme, style),
+        value: if theme.is_business() {
+            style.value
+        } else {
+            crate::color::OFF_WHITE
+        },
+        ..style
+    }
+}
+
 pub fn fee(theme: &Theme, status: Status) -> Style {
     let style = primary(theme, status);
     Style {
@@ -55,12 +94,13 @@ pub fn fee(theme: &Theme, status: Status) -> Style {
     }
 }
 
-fn text_input(c: &TextInput, status: Status) -> Style {
+fn text_input(theme: &Theme, c: &TextInput, status: Status) -> Style {
+    let radius = field_radius(theme);
     let active = Style {
-        background: Background::Color(c.active.background),
+        background: field_fill(theme, c.active.background),
         border: if let Some(color) = c.active.border {
             Border {
-                radius: INPUT_RADIUS.into(),
+                radius: radius.into(),
                 width: 1.0,
                 color,
                 ..Default::default()
@@ -77,10 +117,10 @@ fn text_input(c: &TextInput, status: Status) -> Style {
     match status {
         Status::Active | Status::Hovered | Status::Focused { .. } => active,
         Status::Disabled => Style {
-            background: Background::Color(c.disabled.background),
+            background: field_fill(theme, c.disabled.background),
             border: if let Some(color) = c.disabled.border {
                 Border {
-                    radius: INPUT_RADIUS.into(),
+                    radius: radius.into(),
                     width: 1.0,
                     color,
                     ..Default::default()
