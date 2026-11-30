@@ -173,6 +173,8 @@ pub type DetectedHw = (
     Option<liana_ui::component::device::Model>,
     // What the device is doing, where it is a step of its guide.
     Option<liana_ui::component::device::State>,
+    // The name of the key it holds that is already in this vault.
+    Option<String>,
 );
 
 #[derive(Debug, Clone)]
@@ -287,7 +289,9 @@ impl SelectKeySource {
             return Task::none();
         }
         let detected = self.detected_hws(hws);
-        let [(_, Some(fingerprint), HwState::Supported, ..)] = detected.as_slice() else {
+        // Never a device whose key is already in this vault: taking it
+        // again is the client's own choice.
+        let [(_, Some(fingerprint), HwState::Supported, _, _, None)] = detected.as_slice() else {
             return Task::none();
         };
         let fingerprint = *fingerprint;
@@ -325,13 +329,16 @@ impl SelectKeySource {
     fn detected_hws(&self, hws: &HardwareWallets) -> Vec<DetectedHw> {
         hws.list
             .iter()
-            .filter_map(|hw| {
-                let registered = if let Some(fg) = hw.fingerprint() {
-                    self.keys.contains_key(&fg)
-                } else {
-                    false
-                };
-                if !registered {
+            .map(|hw| {
+                // Talia: a device whose key is already in this vault stays
+                // in the list, with the key's name: it was shown while it
+                // was locked, and must not vanish once it answers (decided
+                // 2026-11-30).
+                let used = hw
+                    .fingerprint()
+                    .and_then(|fg| self.keys.get(&fg))
+                    .map(|(_, key)| key.name.clone());
+                {
                     let mut out = match hw {
                         HardwareWallet::Unsupported {
                             kind,
@@ -384,9 +391,7 @@ impl SelectKeySource {
                     }
 
                     let state = crate::view::device::state_of(hw, crate::view::device::Phase::Idle);
-                    Some((out.0, out.1, out.2, model, state))
-                } else {
-                    None
+                    (out.0, out.1, out.2, model, state, used)
                 }
             })
             .collect()
@@ -967,7 +972,14 @@ impl SelectKeySource {
         let devices = ((!hws.is_empty() || !self.keys.is_empty()) && !only_safety_net)
             .then_some(self.view_signing_devices(&hws));
 
-        let keys = (!self.keys.is_empty() && !only_safety_net).then_some(self.view_keys());
+        // A key whose device is plugged in is listed once, by its device.
+        let shown: Vec<Fingerprint> = hws
+            .iter()
+            .filter(|device| device.5.is_some())
+            .filter_map(|device| device.1)
+            .collect();
+        let keys = (!only_safety_net && self.keys.keys().any(|fg| !shown.contains(fg)))
+            .then(|| self.view_keys(&shown));
 
         let scrollable_content = column![
             no_devices,
@@ -1145,10 +1157,10 @@ impl SelectKeySource {
         col.push(link(crate::t!("devices-another"), Answer::List))
             .into()
     }
-    fn view_keys(&self) -> Element<'_, Message> {
+    fn view_keys(&self, shown: &[Fingerprint]) -> Element<'_, Message> {
         let keys = self.already_used_keys();
         let mut col = column![p1_bold(crate::t!("installer-already-used-sources"))].spacing(5);
-        for key in keys {
+        for key in keys.into_iter().filter(|key| !shown.contains(&key.2)) {
             col = col.push(self.widget_key(key));
         }
         col.into()
@@ -1297,6 +1309,24 @@ impl SelectKeySource {
                 msg = Some(Self::route(SelectKeySourceMessage::SelectDevice(fg)));
             }
         }
+        // Talia: a device whose key is already in this vault says so, and
+        // pressing it takes that same key again for this slot, as its row
+        // under "Already used sources" did; not when the key is already on
+        // this very path (decided 2026-11-30).
+        let message = match (&device.5, fg) {
+            (Some(name), Some(fg)) => {
+                let free = self
+                    .already_used_keys()
+                    .into_iter()
+                    .any(|key| key.2 == fg && key.3);
+                msg = free.then(|| Self::route(SelectKeySourceMessage::SelectKey(fg)));
+                Some(crate::t!(
+                    "installer-device-key-in-vault",
+                    name = name.clone()
+                ))
+            }
+            _ => message,
+        };
         // Talia: the device as it stands, its drawing on the page the device
         // is on and its steps ticked that far; under it its row, once it
         // has started and can be picked (decided 2026-11-30).
@@ -1855,5 +1885,79 @@ mod auto_pick_tests {
         let hws = hws(vec![ready("4a290600")]);
         let _ = window.auto_pick(&hws);
         assert!(window.step == Step::Select);
+    }
+
+    /// A key already in this vault, on `path`.
+    fn used(fp: &str) -> (Fingerprint, (Vec<(usize, usize)>, Key)) {
+        let fingerprint = Fingerprint::from_str(fp).unwrap();
+        let key = Key {
+            source: KeySource::Device(DeviceKind::BitBox02, None),
+            fingerprint,
+            name: "ngcngc".to_string(),
+            key: DescriptorPublicKey::from_str(&format!(
+                "[{fp}/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j"
+            ))
+            .unwrap(),
+            account: None,
+        };
+        (fingerprint, (vec![(0, 0)], key))
+    }
+
+    /// The slot of a second path, in a vault that already has a key.
+    fn second_path() -> SelectKeySource {
+        SelectKeySource::new(
+            Network::Testnet4,
+            PathData {
+                coordinates: vec![(1, 0)],
+                keys: vec![],
+                token_kind: vec![],
+                ours: None,
+                manual_only: false,
+            },
+            HashMap::from([used("4a290600")]),
+            HashMap::new(),
+            Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
+            true,
+        )
+    }
+
+    /// A device whose key is already in this vault: shown while it is
+    /// locked AND once it answers (it used to vanish as it unlocked), with
+    /// the key's name, and never taken by itself (decided 2026-11-30).
+    #[test]
+    fn a_device_holding_a_key_of_this_vault_stays_and_is_not_taken() {
+        let mut window = second_path();
+        let locked = HardwareWallet::Unsupported {
+            id: "bitbox-nova".to_string(),
+            kind: DeviceKind::BitBox02,
+            version: None,
+            reason: UnsupportedReason::DeviceLocked,
+        };
+        let seen = window.detected_hws(&hws(vec![locked]));
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].5.is_none());
+
+        let unlocked = hws(vec![ready("4a290600")]);
+        let seen = window.detected_hws(&unlocked);
+        assert_eq!(seen.len(), 1, "the device vanished as it unlocked");
+        assert!(matches!(seen[0].2, HwState::Supported));
+        assert_eq!(seen[0].5.as_deref(), Some("ngcngc"));
+
+        // Alone and ready, and still not taken by itself.
+        let _ = window.auto_pick(&unlocked);
+        assert!(window.step == Step::Select);
+        assert!(matches!(window.focus, Focus::None));
+
+        // A second device with a new key is not taken either: there are
+        // two to choose from.
+        let both = hws(vec![ready("4a290600"), ready("8dfc9b34")]);
+        let _ = window.auto_pick(&both);
+        assert!(window.step == Step::Select);
+
+        // Its key is free for this other path: pressing its row takes it.
+        assert!(window
+            .already_used_keys()
+            .iter()
+            .any(|key| key.2.to_string() == "4a290600" && key.3));
     }
 }

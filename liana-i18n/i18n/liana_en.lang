@@ -1680,6 +1680,8 @@ installer-descriptor-wrong-network => "The descriptor is for another network"
 
 installer-detected-hardware => "Detected devices"
 
+installer-device-key-in-vault => "Already in this vault as {$name}"
+
 installer-device-method-unsupported => "Device not supported, method: {$method}"
 
 installer-device-wrong-network => "The device is configured on the wrong network"

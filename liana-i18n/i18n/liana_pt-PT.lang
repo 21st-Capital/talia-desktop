@@ -2025,6 +2025,8 @@ installer-descriptor-wrong-network
 
 installer-detected-hardware => "Detected devices" => "Dispositivos detetados"
 
+installer-device-key-in-vault => "Already in this vault as {$name}" => NONE
+
 installer-device-method-unsupported
 => "Device not supported, method: {$method}"
 => "Dispositivo não suportado, método: {$method}";;
