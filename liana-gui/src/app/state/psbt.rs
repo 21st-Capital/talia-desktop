@@ -749,6 +749,13 @@ pub struct SignModal {
     facts: liana_ui::component::device::Facts,
     /// Always empty: no device's toast while the window shows its step.
     no_toast: HashSet<Fingerprint>,
+    /// The list of the key asked about, the Krux's step while that key is
+    /// on one, and the device each key is known to be on.
+    picking: crate::view::device::Picked,
+    krux: Option<crate::talia_krux::Krux>,
+    known: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    datadir: LianaDirectory,
+    network: Network,
 }
 
 impl SignModal {
@@ -763,7 +770,12 @@ impl SignModal {
     ) -> Self {
         Self {
             signing: HashSet::new(),
-            hws: HardwareWallets::new(datadir_path, network).with_wallet(wallet.clone()),
+            hws: HardwareWallets::new(datadir_path.clone(), network).with_wallet(wallet.clone()),
+            picking: Default::default(),
+            krux: None,
+            known: wallet.key_devices.clone(),
+            datadir: datadir_path,
+            network,
             policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
@@ -792,11 +804,74 @@ impl SignModal {
     pub fn is_signing(&self) -> bool {
         !self.signing.is_empty()
     }
+
+    fn devices(&self) -> Devices<'_> {
+        Devices {
+            connected: &self.hws.list,
+            registered: &self.wallet.hardware_wallets,
+            hot_signer: self.wallet.signer.as_ref().map(|s| s.fingerprint()),
+            signing: &self.signing,
+            guide: self.guide,
+            picked: &self.picked,
+            known: &self.known,
+            picking: self.picking,
+            krux: self.krux.as_ref(),
+            facts: &self.facts,
+        }
+    }
+
+    /// The Krux's step for the key asked about, when that key is on one:
+    /// the transaction as a code for its camera.
+    fn krux_for(&self, tx: &SpendTx) -> Option<crate::talia_krux::Krux> {
+        let model = self.devices().guided(self.guide?)?;
+        model.by_qr().then(|| {
+            crate::talia_krux::Krux::showing(
+                &crate::talia_krux::psbt_frames(&tx.psbt).unwrap_or_default(),
+            )
+        })
+    }
+
+    /// Keeps the device each of these keys was just found on, when it is
+    /// not what Talia already knows: a device that proved a key writes its
+    /// record, as on the iPhone.
+    fn remember(
+        &mut self,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+        found: Vec<(Fingerprint, liana_ui::component::device::Model)>,
+    ) -> Task<Message> {
+        let new = crate::app::state::settings::wallet::devices_to_remember(
+            &self.wallet.descriptor_keys(),
+            &self.known,
+            found,
+        );
+        if new.is_empty() {
+            return Task::none();
+        }
+        self.known.extend(new.iter().copied());
+        Task::perform(
+            crate::app::state::settings::wallet::remember_key_devices(
+                self.datadir.clone(),
+                self.network,
+                self.wallet.clone(),
+                self.known.clone().into_iter().collect(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+            ),
+            Message::WalletUpdated,
+        )
+    }
 }
 
 impl Modal for SignModal {
     fn subscription(&self) -> Subscription<Message> {
-        self.hws.refresh().map(Message::HardwareWallets)
+        let devices = self.hws.refresh().map(Message::HardwareWallets);
+        match &self.krux {
+            Some(krux) => Subscription::batch([
+                devices,
+                krux.subscription()
+                    .map(|m| Message::View(view::Message::Krux(m))),
+            ]),
+            None => devices,
+        }
     }
 
     fn update(
@@ -806,6 +881,42 @@ impl Modal for SignModal {
         tx: &mut SpendTx,
     ) -> Task<Message> {
         match message {
+            Message::View(view::Message::Krux(message)) => {
+                let Some(krux) = &mut self.krux else {
+                    return Task::none();
+                };
+                let (task, read) = krux.update(message);
+                let task = task.map(|m| Message::View(view::Message::Krux(m)));
+                // What the camera read: the Krux's answer is merged like an
+                // imported file, once it carries this key's signature.
+                let signed = match (read, self.guide) {
+                    (Some(crate::talia_krux::Read::Bytes(bytes)), Some(fingerprint)) => {
+                        Psbt::deserialize(&bytes).ok().and_then(|signed| {
+                            crate::talia_krux::new_signers(&tx.psbt, &signed)
+                                .contains(&fingerprint)
+                                .then_some((fingerprint, signed))
+                        })
+                    }
+                    (None, _) => return task,
+                    _ => None,
+                };
+                let Some((fingerprint, signed)) = signed else {
+                    krux.refuse(crate::t!("krux-not-signed"));
+                    return task;
+                };
+                let mut merged = tx.psbt.clone();
+                merge_signatures(&mut merged, &signed);
+                self.krux = None;
+                self.guide = None;
+                return Task::batch([
+                    task,
+                    Task::done(Message::Signed(fingerprint, Ok(merged))),
+                    self.remember(
+                        &daemon,
+                        vec![(fingerprint, liana_ui::component::device::Model::Krux)],
+                    ),
+                ]);
+            }
             Message::View(view::Message::SelectHardwareWallet(i)) => {
                 if let Some(HardwareWallet::Supported {
                     fingerprint,
@@ -825,22 +936,30 @@ impl Modal for SignModal {
                     );
                 }
             }
-            Message::View(view::Message::Device(message)) => match message {
-                view::DeviceMessage::Key(fingerprint) => self.guide = Some(fingerprint),
-                view::DeviceMessage::Back => self.guide = None,
-                view::DeviceMessage::Guide(answer) => {
-                    if let Some(fingerprint) = self.guide {
-                        match answer {
-                            crate::view::device::Message::Pick(model) => {
+            Message::View(view::Message::Device(message)) => {
+                match message {
+                    view::DeviceMessage::Key(fingerprint) => {
+                        self.guide = Some(fingerprint);
+                        self.picking = Default::default();
+                    }
+                    view::DeviceMessage::Back => self.guide = None,
+                    view::DeviceMessage::Guide(answer) => {
+                        self.picking.update(answer);
+                        match (self.guide, answer) {
+                            (Some(fingerprint), crate::view::device::Message::Pick(model)) => {
                                 self.picked.insert(fingerprint, model);
                             }
-                            crate::view::device::Message::Another => {
+                            (Some(fingerprint), crate::view::device::Message::Another) => {
                                 self.picked.remove(&fingerprint);
+                                // The whole list again, whatever is kept.
+                                self.picking.listing = true;
                             }
+                            _ => {}
                         }
                     }
                 }
-            },
+                self.krux = self.krux_for(tx);
+            }
             Message::View(view::Message::Spend(view::SpendTxMessage::SelectHotSigner)) => {
                 return Task::perform(
                     sign_psbt_with_hot_signer(self.wallet.clone(), tx.psbt.clone()),
@@ -902,7 +1021,19 @@ impl Modal for SignModal {
 
             Message::HardwareWallets(msg) => match self.hws.update(msg) {
                 Ok(cmd) => {
-                    return cmd.map(Message::HardwareWallets);
+                    // A device found plugged in corrects what is kept
+                    // for its key.
+                    let found = self
+                        .hws
+                        .list
+                        .iter()
+                        .filter(|hw| hw.is_supported())
+                        .filter_map(|hw| Some((hw.fingerprint()?, hw.model()?)))
+                        .collect();
+                    return Task::batch([
+                        cmd.map(Message::HardwareWallets),
+                        self.remember(&daemon, found),
+                    ]);
                 }
                 Err(e) => {
                     self.error = Some(e.into());
@@ -934,15 +1065,7 @@ impl Modal for SignModal {
                     self.error.as_ref(),
                     &self.signers(),
                     &self.wallet.keys_aliases,
-                    Devices {
-                        connected: &self.hws.list,
-                        registered: &self.wallet.hardware_wallets,
-                        hot_signer: self.wallet.signer.as_ref().map(|s| s.fingerprint()),
-                        signing: &self.signing,
-                        guide: self.guide,
-                        picked: &self.picked,
-                        facts: &self.facts,
-                    },
+                    self.devices(),
                     self.requests,
                 ),
             )

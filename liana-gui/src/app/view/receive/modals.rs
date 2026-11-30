@@ -41,6 +41,7 @@ pub fn verify_address_modal<'a>(
     qr_section_open: bool,
     picked: crate::view::device::Picked,
     facts: &liana_ui::component::device::Facts,
+    krux: &'a crate::talia_krux::Krux,
 ) -> Element<'a, Message> {
     // Talia: nothing plugged in asks which device, a device showing the
     // address shows its own step (decided 2026-11-30).
@@ -57,6 +58,12 @@ pub fn verify_address_modal<'a>(
         liana_ui::component::device::Job::Address,
         facts.clone(),
         |answer| Message::Device(DeviceMessage::Guide(answer)),
+        // A Krux reads the address as a code and says whether it is the
+        // vault's.
+        Some(
+            krux.view(crate::talia_krux::address_steps(), None, None)
+                .map(Message::Krux),
+        ),
     ));
     devices = devices.push(optional_section(
         qr_section_open,
@@ -81,11 +88,15 @@ pub fn verify_address_modal<'a>(
             &derivation_index,
         ))
         .push_maybe(
-            (!hws.is_empty()).then(|| text(t!("receive-select-device")).width(Length::Fill)),
+            (!hws.is_empty() && !picked.listing)
+                .then(|| text(t!("receive-select-device")).width(Length::Fill)),
         )
         .push(devices)
         .spacing(20)
         .width(Length::Fill);
+    // The list of devices, or a Krux's steps with its code, is taller than
+    // a small window: it scrolls there (decided 2026-11-30).
+    let content = liana_ui::component::scrollable::vertical_thin(content);
     modal::modal_view(
         Some(t!("btn-verify-on-device")),
         None,

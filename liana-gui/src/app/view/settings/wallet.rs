@@ -488,6 +488,7 @@ fn expire_message_units(sequence: u32) -> Vec<String> {
 
 const REGISTER_DEVICE_CARD_WIDTH: f32 = STANDARD_ENTRY_WIDTH + 2.0 * card::SIMPLE_PADDING as f32;
 
+#[allow(clippy::too_many_arguments)]
 pub fn register_wallet_modal<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
@@ -496,6 +497,7 @@ pub fn register_wallet_modal<'a>(
     registered: &'a HashSet<Fingerprint>,
     picked: crate::view::device::Picked,
     facts: &liana_ui::component::device::Facts,
+    krux: &'a crate::talia_krux::Krux,
 ) -> Element<'a, Message> {
     // Talia: nothing plugged in asks which device, a device registering
     // shows its own step (decided 2026-11-30).
@@ -528,10 +530,20 @@ pub fn register_wallet_modal<'a>(
         liana_ui::component::device::Job::Register,
         facts.clone(),
         |answer| Message::Device(crate::app::view::DeviceMessage::Guide(answer)),
+        // A Krux loads the vault from a code, and keeps it only on its
+        // memory card.
+        Some(
+            krux.view(
+                crate::talia_krux::load_steps(),
+                Some(t!("krux-save-to-card")),
+                None,
+            )
+            .map(Message::Krux),
+        ),
     );
 
-    let title =
-        (!hws.is_empty()).then(|| new::h3_semi(t!("settings-select-device")).width(Length::Fill));
+    let title = (!hws.is_empty() && !picked.listing)
+        .then(|| new::h3_semi(t!("settings-select-device")).width(Length::Fill));
     let devices = column![title, signers]
         .spacing(VSpacing::S)
         .width(Length::Fill);

@@ -2,19 +2,22 @@
 //! the vault or checks an address (decided 2026-11-30, the iPhone app's
 //! device-first screens).
 //!
-//! Three pieces, built once and used by every window, so a device looks the
-//! same everywhere:
+//! Built once and used by every window, so a device looks the same
+//! everywhere:
 //!
-//! - [`picker`]: "Which device?", every device Talia Desktop supports, shown
-//!   only while the device is not known.
+//! - [`picker`]: "Which device?", shown only while the device is not known.
+//!   A list, two levels deep as on the iPhone: one row per brand, and a
+//!   brand with several products opens its models.
 //! - [`guide`]: once it is known, that device's steps (what starts it, then
-//!   the job) with the iPhone app's drawing of it and what its screen shows
-//!   at the step. A model without a drawing gets the same steps in words.
+//!   the job) with the iPhone app's drawing of it playing its own pages. A
+//!   model without a drawing gets the same steps in words.
+//! - [`steps`]: the steps of a device that has menus of its own to walk (a
+//!   Krux), in its own words.
 //! - [`mark`]: the device's own outline in a row's tile.
 //!
 //! ```ignore
 //! // Not known yet: ask.
-//! device::picker(t!("devices-which-add"), &device::MODELS, Message::Pick)
+//! device::picker(t!("devices-which-add"), &device::MODELS, open, Message::Choice)
 //! // Known: guide.
 //! device::guide(device::Guide::new(Model::LedgerFlex, Job::Sign, Stage::Job))
 //! ```
@@ -31,12 +34,14 @@ pub mod palette;
 use std::fmt::Display;
 
 use iced::{
-    widget::{column, row, tooltip::Position, Space},
+    widget::{column, row, tooltip::Position},
     Alignment, Length,
 };
 
+pub use art::Clock;
 pub use art::Facts;
-pub use model::{plan, words, Ask, Brand, Drawing, Job, Model, Stage, MODELS};
+pub use glyph::Glyph;
+pub use model::{plan, words, Ask, Brand, Drawing, Job, Model, Stage, BRANDS, MODELS};
 
 use crate::{
     component::{
@@ -49,17 +54,17 @@ use crate::{
     icon,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Column, Container, Element, Row, SpaceExt},
+    widget::{Column, Container, Element, Row},
 };
 
 const GUIDE_PADDING: u16 = 20;
 
 /// The device's mark in a row: its own outline in the row's tile, or the
-/// plain device tile for a model without an outline or a device that is not
-/// known. `muted` is a device that is not connected.
+/// plain device tile for a device that is not known. `muted` is a device
+/// that is not connected.
 pub fn mark<'a, M: 'a>(model: Option<Model>, muted: bool) -> Element<'a, M> {
-    match model.and_then(|model| glyph::glyph(model, muted)) {
-        Some(outline) => badge::tile_holding(outline).into(),
+    match model {
+        Some(model) => badge::tile_holding(glyph::glyph(Glyph::Model(model), muted)).into(),
         None => badge::tile(if muted {
             Tile::DeviceMuted
         } else {
@@ -69,44 +74,159 @@ pub fn mark<'a, M: 'a>(model: Option<Model>, muted: bool) -> Element<'a, M> {
     }
 }
 
-/// "Which device?": every model the window offers, two to a line, each with
-/// its outline where there is one and its name alone where there is none.
+/// What a "Which device?" list is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// A brand with several products: open its models.
+    Brand(Brand),
+    /// This is the device.
+    Model(Model),
+    /// Back from a brand's models to the brands.
+    Brands,
+}
+
+/// One row of the list: the mark, the name with its grey line, the chevron.
+fn entry<'a, M: Clone + 'a>(
+    mark: Glyph,
+    name: &'static str,
+    line: Option<String>,
+    msg: M,
+) -> Element<'a, M> {
+    let line = line.map(|line| new::small_caption(line).style(theme::text::secondary));
+    let body = column![new::h3_semi(name).style(theme::text::hero), line]
+        .spacing(2)
+        .width(Length::Fill);
+    let chevron = icon::chevron_right()
+        .size(scale::ICON)
+        .style(theme::text::secondary);
+    let content = row![
+        badge::tile_holding_compact(glyph::glyph(mark, false)),
+        body,
+        chevron
+    ]
+    .spacing(HSpacing::L)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+    button::list_entry(content, None, EntryWidth::Fill, Some(msg))
+}
+
+/// The brands a list of `models` shows, in the registry's order.
+pub fn brands(models: &[Model]) -> Vec<Brand> {
+    BRANDS
+        .into_iter()
+        .filter(|brand| models.iter().any(|model| model.brand() == *brand))
+        .collect()
+}
+
+/// The brand whose models the list shows: the one the client opened, or the
+/// only brand of a list of one brand's models (a Ledger whose model is not
+/// known). `None` while the brands show.
+pub fn opened(models: &[Model], open: Option<Brand>) -> Option<Brand> {
+    let brands = brands(models);
+    let only = (brands.len() == 1).then(|| brands[0]);
+    open.or(only).filter(|brand| {
+        models
+            .iter()
+            .filter(|model| model.brand() == *brand)
+            .count()
+            > 1
+    })
+}
+
+/// "Which device?": a list, two levels deep (decided 2026-11-30, as on the
+/// iPhone, where a grid of tiles was turned down for a list of brands). One
+/// row per brand with its mark, its name and a grey line naming its models;
+/// a brand with one product goes straight on, one with several opens its
+/// models, each with its own outline and the brand's name as the way back.
 pub fn picker<'a, M: Clone + 'a>(
     question: impl Display,
     models: &[Model],
-    on_pick: impl Fn(Model) -> M,
+    open: Option<Brand>,
+    on: impl Fn(Choice) -> M,
 ) -> Element<'a, M> {
-    let tile = |model: Model| -> Element<'a, M> {
-        // The outline alone, without a tile of its own: the row is the tile.
-        let outline = glyph::glyph(model, false);
-        let name = new::b5_bold(model.name()).style(theme::text::hero);
-        let content = row![outline, Space::with_height(glyph::SIZE), name]
-            .spacing(HSpacing::M)
-            .align_y(Alignment::Center)
-            .width(Length::Fill);
-        button::list_entry(content, None, EntryWidth::Fill, Some(on_pick(model)))
-    };
-    let lines = models
-        .chunks(2)
-        .fold(Column::new().spacing(VSpacing::XS), |lines, pair| {
-            let second: Element<'a, M> = match pair.get(1) {
-                Some(model) => tile(*model),
-                None => Space::fill_width().into(),
+    let question = new::h3_semi(question).style(theme::text::hero);
+    let rows: Column<'a, M> = match opened(models, open) {
+        Some(brand) => {
+            // The brand over its models: the way back to the brands, when
+            // there are brands to go back to.
+            let back: Element<'a, M> = if brands(models).len() > 1 {
+                button::btn_back_to(brand.title(), Some(on(Choice::Brands))).into()
+            } else {
+                new::caption_semi(brand.title())
+                    .style(theme::text::secondary)
+                    .into()
             };
-            lines.push(row![tile(pair[0]), second].spacing(HSpacing::XS))
-        });
-    column![
-        new::h3_semi(question).style(theme::text::hero),
-        lines.width(Length::Fill)
-    ]
-    .spacing(VSpacing::M)
+            models.iter().filter(|model| model.brand() == brand).fold(
+                Column::new().push(back),
+                |rows, model| {
+                    rows.push(entry(
+                        Glyph::Model(*model),
+                        model.short(),
+                        None,
+                        on(Choice::Model(*model)),
+                    ))
+                },
+            )
+        }
+        None => brands(models)
+            .into_iter()
+            .fold(Column::new(), |rows, brand| {
+                let own: Vec<Model> = models
+                    .iter()
+                    .copied()
+                    .filter(|model| model.brand() == brand)
+                    .collect();
+                let (mark, msg) = match own.as_slice() {
+                    [only] => (Glyph::Model(*only), on(Choice::Model(*only))),
+                    _ => (Glyph::Brand(brand), on(Choice::Brand(brand))),
+                };
+                rows.push(entry(mark, brand.title(), brand.line(models), msg))
+            }),
+    };
+    column![question, rows.spacing(VSpacing::XS).width(Length::Fill)]
+        .spacing(VSpacing::M)
+        .width(Length::Fill)
+        .into()
+}
+
+/// The steps of a device that is walked through menus of its own (a Krux):
+/// its name, then each step numbered, and a last line that is a reminder,
+/// not a step.
+pub fn steps<'a, M: 'a>(
+    model: Model,
+    lines: Vec<String>,
+    reminder: Option<String>,
+) -> Element<'a, M> {
+    let name = new::small_caption(model.name().to_uppercase()).style(theme::text::secondary);
+    let lines = lines.into_iter().enumerate().fold(
+        Column::new().spacing(VSpacing::S).width(Length::Fill),
+        |lines, (i, line)| {
+            lines.push(
+                new::caption(format!("{}. {}", i + 1, line))
+                    .style(theme::text::hero)
+                    .width(Length::Fill),
+            )
+        },
+    );
+    let reminder = reminder.map(|line| {
+        new::small_caption(line)
+            .style(theme::text::secondary)
+            .width(Length::Fill)
+    });
+    Container::new(
+        column![name, lines, reminder]
+            .spacing(VSpacing::S)
+            .width(Length::Fill),
+    )
+    .padding(GUIDE_PADDING)
     .width(Length::Fill)
+    .style(theme::card::simple)
     .into()
 }
 
 /// A known device at a moment: which model, what the window asks of it and
 /// how far it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Guide {
     pub model: Model,
     pub job: Job,
@@ -116,6 +236,8 @@ pub struct Guide {
     /// A line for the current step that is not a reason: the code a BitBox
     /// shows at its first pairing.
     pub note: Option<String>,
+    /// The clock its drawing plays on: live, or still for a picture.
+    pub clock: Clock,
 }
 
 impl Guide {
@@ -126,6 +248,7 @@ impl Guide {
             stage,
             facts: Facts::default(),
             note: None,
+            clock: Clock::Live,
         }
     }
 
@@ -136,6 +259,12 @@ impl Guide {
 
     pub fn note(mut self, note: Option<String>) -> Self {
         self.note = note;
+        self
+    }
+
+    /// A still picture, `ms` into the scene.
+    pub fn at(mut self, ms: f32) -> Self {
+        self.clock = Clock::At(ms);
         self
     }
 
@@ -230,6 +359,7 @@ pub fn guide<'a, M: 'a>(guide: Guide) -> Element<'a, M> {
                 &guide.facts,
                 art::width(drawing),
                 lit,
+                guide.clock,
             );
             if art::is_portrait(drawing) {
                 row![picture, words]

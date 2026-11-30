@@ -36,22 +36,71 @@ use crate::{daemon::model::SpendTx, hw::HardwareWallet, t};
 pub enum Message {
     /// This is the device.
     Pick(Model),
+    /// A brand with several products: show its models.
+    Open(Brand),
+    /// Back from a brand's models to the brands.
+    Brands,
     /// Back to the list.
     Another,
+    /// The list, although a device is plugged in: for one that never is.
+    List,
+    /// Back from that list to the devices plugged in.
+    Rows,
 }
 
-/// The device a window was told about, for as long as it is open. A device
-/// that is plugged in needs no answer: Liana names it.
+impl From<device::Choice> for Message {
+    fn from(choice: device::Choice) -> Self {
+        match choice {
+            device::Choice::Brand(brand) => Message::Open(brand),
+            device::Choice::Model(model) => Message::Pick(model),
+            device::Choice::Brands => Message::Brands,
+        }
+    }
+}
+
+/// The device a window was told about, for as long as it is open, and the
+/// brand whose models its list shows. A device that is plugged in needs no
+/// answer: Liana names it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Picked(pub Option<Model>);
+pub struct Picked {
+    pub model: Option<Model>,
+    pub brand: Option<Brand>,
+    /// The list shows although a device is plugged in.
+    pub listing: bool,
+}
 
 impl Picked {
-    pub fn update(&mut self, message: Message) {
-        self.0 = match message {
-            Message::Pick(model) => Some(model),
-            Message::Another => None,
-        };
+    pub fn of(model: Option<Model>) -> Self {
+        Self {
+            model,
+            ..Self::default()
+        }
     }
+
+    pub fn update(&mut self, message: Message) {
+        match message {
+            Message::Pick(model) => self.model = Some(model),
+            Message::Open(brand) => self.brand = Some(brand),
+            Message::Brands => self.brand = None,
+            Message::Another => {
+                *self = Self {
+                    listing: self.listing && self.model.is_some(),
+                    ..Self::default()
+                }
+            }
+            Message::List => self.listing = true,
+            Message::Rows => *self = Self::default(),
+        }
+    }
+}
+
+/// The devices that plug in: every model but the ones that talk by QR.
+pub fn plugged() -> Vec<Model> {
+    device::MODELS
+        .iter()
+        .copied()
+        .filter(|model| !model.by_qr())
+        .collect()
 }
 
 pub fn testnet(network: Network) -> bool {
@@ -63,30 +112,37 @@ pub fn mark<'a, M: 'a>(hw: &HardwareWallet) -> Element<'a, M> {
     device::mark(hw.model(), !hw.is_supported())
 }
 
-/// Nothing is plugged in: the list of every supported device, or, once the
-/// client has said which one, how to start it. `among` narrows the list to
-/// one brand's models (a Ledger whose model the vault never kept).
+/// Nothing is plugged in: the list of supported devices, or, once the
+/// client has said which one, how to start it. `models` is what the list
+/// offers: every device, the ones that plug in, or one brand's models (a
+/// Ledger whose model the vault never kept). `by_qr`
+/// is the window's own page for a device that is never plugged in (a Krux),
+/// when that is the device picked.
+#[allow(clippy::too_many_arguments)]
 pub fn ask<'a, M: Clone + 'a>(
     picked: Picked,
-    among: Option<Brand>,
+    models: &[Model],
     question: String,
     job: Job,
     facts: Facts,
     on: impl Fn(Message) -> M + 'a,
+    by_qr: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    match picked.0 {
-        None => {
-            let models = among.map_or(device::MODELS.to_vec(), Brand::models);
-            device::picker(question, &models, |model| on(Message::Pick(model)))
-        }
+    let another = |on: &dyn Fn(Message) -> M| {
+        button::btn_text_link(t!("devices-another"), Some(on(Message::Another)))
+    };
+    match picked.model {
+        None => device::picker(question, models, picked.brand, |choice| on(choice.into())),
+        Some(model) if model.by_qr() => Column::new()
+            .push(by_qr)
+            .push(another(&on))
+            .spacing(VSpacing::S)
+            .into(),
         Some(model) => Column::new()
             .push(device::guide(
                 Guide::new(model, job, Stage::Start).facts(facts),
             ))
-            .push(button::btn_text_link(
-                t!("devices-another"),
-                Some(on(Message::Another)),
-            ))
+            .push(another(&on))
             .spacing(VSpacing::S)
             .into(),
     }
@@ -107,10 +163,34 @@ pub fn station<'a, M: Clone + 'a>(
     job: Job,
     facts: Facts,
     on: impl Fn(Message) -> M + 'a,
+    by_qr: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
+    // A device that is never plugged in is picked from the list even while
+    // another one is plugged in: the list stays reachable under the rows.
     if hws.is_empty() {
-        return ask(picked, None, question, job, facts, on);
+        return ask(picked, &device::MODELS, question, job, facts, on, by_qr);
     }
+    if picked.listing {
+        // The way back to the devices that are plugged in.
+        let rows = picked
+            .model
+            .is_none()
+            .then(|| button::btn_text_link(t!("btn-back"), Some(on(Message::Rows))));
+        return Column::new()
+            .push(ask(
+                picked,
+                &device::MODELS,
+                question,
+                job,
+                facts,
+                on,
+                by_qr,
+            ))
+            .push(rows)
+            .spacing(VSpacing::S)
+            .into();
+    }
+    let list = button::btn_text_link(t!("devices-another"), Some(on(Message::List)));
     hws.iter()
         .enumerate()
         .fold(Column::new().spacing(VSpacing::S), |devices, (i, hw)| {
@@ -121,6 +201,7 @@ pub fn station<'a, M: Clone + 'a>(
             };
             devices.push(guide.unwrap_or_else(|| row(i, hw)))
         })
+        .push(list)
         .into()
 }
 

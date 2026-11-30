@@ -16,7 +16,7 @@ use liana::{descriptors::PathInfo, miniscript::bitcoin::bip32::Fingerprint};
 use liana_ui::{
     component::{
         badge::Tile,
-        device::{Facts, Guide, Job, Model, Stage},
+        device::{Facts, Job, Model},
         keys::{self, Key, Progress, State},
         status::{Status, Tone},
     },
@@ -151,6 +151,13 @@ pub struct Devices<'a> {
     /// What the client answered in "Which device?", by key, for as long as
     /// the window is open.
     pub picked: &'a HashMap<Fingerprint, Model>,
+    /// The device each key is known to be on (Talia's own settings).
+    pub known: &'a HashMap<Fingerprint, Model>,
+    /// The list of the key asked about: the model answered, the brand whose
+    /// models show, and whether the whole list was asked for again.
+    pub picking: device::Picked,
+    /// The Krux's step, while the key asked about is on one.
+    pub krux: Option<&'a crate::talia_krux::Krux>,
     /// What a device's review of this transaction prints.
     pub facts: &'a Facts,
 }
@@ -163,12 +170,26 @@ impl Devices<'_> {
             .find(|(_, hw)| hw.is_supported() && hw.fingerprint() == Some(fp))
     }
 
-    /// The device the vault recorded for a key: a brand, never a model.
-    fn recorded(&self, fp: Fingerprint) -> Option<Model> {
-        self.registered
-            .iter()
-            .find(|device| device.fingerprint == fp)
-            .and_then(|device| Model::of_kind(&device.kind))
+    /// The device the vault knows for a key: the one Talia kept for it,
+    /// or the brand it was registered on.
+    pub fn recorded(&self, fp: Fingerprint) -> Option<Model> {
+        self.known.get(&fp).copied().or_else(|| {
+            self.registered
+                .iter()
+                .find(|device| device.fingerprint == fp)
+                .and_then(|device| Model::of_kind(&device.kind.to_lowercase()))
+                // A BitBox of unknown model is not one or the other.
+                .filter(|model| *model != Model::BitBox02)
+        })
+    }
+
+    /// The model the guide of the key asked about is for: the answer just
+    /// given, or the one the vault knows, unless the list was asked for.
+    pub fn guided(&self, fp: Fingerprint) -> Option<Model> {
+        let kept = || self.recorded(fp).filter(|model| model.is_exact());
+        self.picking
+            .model
+            .or_else(|| (!self.picking.listing).then(kept).flatten())
     }
 }
 
@@ -260,6 +281,7 @@ fn client_row(
         // the one the vault knows, or which one it is (decided 2026-11-30:
         // the list of every device only when the hardware is not known).
         let model = devices.picked.get(&fp).copied().or(devices.recorded(fp));
+        // A Krux is never "connected": its row is always the way to it.
         let key = key(Tile::DeviceMuted).device(model, true);
         let key = match model {
             Some(model) => key.text(model.name()),
@@ -322,7 +344,7 @@ pub fn signing_guide<'a>(
 pub fn start_guide<'a>(
     signers: &Signers,
     aliases: &HashMap<Fingerprint, String>,
-    devices: &Devices<'_>,
+    devices: &Devices<'a>,
 ) -> Option<(String, Element<'a, Message>)> {
     let fp = devices.guide?;
     let waiting = signers
@@ -333,22 +355,36 @@ pub fn start_guide<'a>(
         return None;
     }
     let on = |message| Message::Device(DeviceMessage::Guide(message));
-    let recorded = devices.recorded(fp);
-    let picked = devices.picked.get(&fp).copied();
-    let guide = match (picked, recorded) {
-        // The vault knows the very model: nothing to ask.
-        (None, Some(model)) if model.is_exact() => liana_ui::component::device::guide(
-            Guide::new(model, Job::Sign, Stage::Start).facts(devices.facts.clone()),
-        ),
-        _ => device::ask(
-            device::Picked(picked),
-            recorded.map(Model::brand),
-            t!("devices-which-key"),
-            Job::Sign,
-            devices.facts.clone(),
-            on,
-        ),
-    };
+    // A Ledger whose model was never kept is asked among the Ledgers.
+    let among = (!devices.picking.listing)
+        .then(|| devices.recorded(fp))
+        .flatten()
+        .filter(|model| !model.is_exact())
+        .map_or(liana_ui::component::device::MODELS.to_vec(), |model| {
+            model.brand().models()
+        });
+    // A Krux: the transaction as a code for its camera, and the camera for
+    // the signed one it shows back.
+    let krux = devices.krux.map(|krux| {
+        krux.view(
+            crate::talia_krux::sign_steps(),
+            Some(t!("krux-load-reminder")),
+            Some(t!("krux-scan-signed")),
+        )
+        .map(Message::Krux)
+    });
+    let guide = device::ask(
+        device::Picked {
+            model: devices.guided(fp),
+            ..devices.picking
+        },
+        &among,
+        t!("devices-which-key"),
+        Job::Sign,
+        devices.facts.clone(),
+        on,
+        krux,
+    );
     Some((name(&fp, aliases, false), guide))
 }
 

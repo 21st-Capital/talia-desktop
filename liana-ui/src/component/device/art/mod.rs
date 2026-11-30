@@ -3,18 +3,26 @@
 //! colours, with what the device's screen shows at a step.
 //!
 //!   Nano Gen5, Flex, Stax   one E Ink, one set of pages
-//!   Nano X                  the stick with its swivel cover and OLED
+//!   Nano X, Nano S Plus     the stick with its swivel cover and OLED; the
+//!                           S Plus has its two buttons on the top edge
 //!   BitBox02 Nova           the slab with its plug and OLED
 //!   a Ledger of no model    a plain slab in the app's own colours
 //!
-//! The pages are still: the first page the device shows at that step. The
-//! words on a drawn screen are the DEVICE's own, in the language the device
-//! prints them, so they are not in the catalogs; the words around a drawing
-//! are the app's and translated (`model::words`).
+//! The pages move as on the iPhone: each scene plays the device's own pages
+//! round and round on one clock, with the control to press ringed and named
+//! (`script`). The clock runs only while a drawing is on screen: the drawing
+//! asks for its own next frame. The words on a drawn screen are the DEVICE's
+//! own, in the language the device prints them, so they are not in the
+//! catalogs; the words around a drawing are the app's and translated.
 //!
 //! ```ignore
-//! art::art(Drawing::Flex, art::Screen::Sign, &facts, art::width(Drawing::Flex), true)
+//! art::art(Drawing::Flex, art::Screen::Sign, &facts, art::width(Drawing::Flex), true, art::Clock::Live)
 //! ```
+
+mod pages;
+pub mod script;
+
+use std::time::{Duration, Instant};
 
 use iced::{
     advanced::text as advanced_text,
@@ -24,9 +32,13 @@ use iced::{
         self, gradient::Linear, path::Builder, Canvas, Frame, LineCap, LineDash, LineJoin, Path,
         Stroke,
     },
-    Color, Font, Pixels, Point, Radians, Rectangle, Renderer, Size, Vector,
+    window, Color, Font, Pixels, Point, Radians, Rectangle, Renderer, Size, Vector,
 };
 
+use self::{
+    pages::Spot,
+    script::{Control, Family, Page, Shot},
+};
 use super::{
     model::{ledger_app, Drawing},
     palette::{eink, flex, gen5, nano_x, nova, sheen, stax},
@@ -74,13 +86,34 @@ pub struct Facts {
     pub payments: Option<usize>,
     /// How many keys the vault has.
     pub keys: Option<usize>,
+    /// The first amount a payment sends and the address it pays, for the
+    /// review's own pages.
+    pub payment: Option<(String, String)>,
 }
+
+/// The clock a drawing plays on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Clock {
+    /// From the moment the scene comes on screen.
+    Live,
+    /// Standing still, this many milliseconds into the scene: a picture.
+    At(f32),
+}
+
+/// A moment every live drawing stands still at, for a picture of a window
+/// (an offscreen render has no clock of its own). `None`, the default, lets
+/// the drawings play.
+pub fn hold_at(ms: Option<f32>) {
+    *HELD.lock().expect("no panic while held") = ms;
+}
+
+static HELD: std::sync::Mutex<Option<f32>> = std::sync::Mutex::new(None);
 
 /// The body's width each device is drawn at (the iPhone app's sizes).
 pub fn width(drawing: Drawing) -> f32 {
     match drawing {
         Drawing::Gen5 | Drawing::Flex | Drawing::Stax | Drawing::Slab => 176.0,
-        Drawing::NanoX => 250.0,
+        Drawing::NanoX | Drawing::NanoSPlus => 250.0,
         Drawing::Nova => 205.0,
     }
 }
@@ -88,11 +121,22 @@ pub fn width(drawing: Drawing) -> f32 {
 /// The room a drawing takes at `width`: side button, plug and open cover
 /// included.
 pub fn size(drawing: Drawing, width: f32) -> Size {
+    let body = body_size(drawing, width);
+    // A drawing that moves keeps room under it for the hint's word.
+    let word = if drawing == Drawing::Slab {
+        0.0
+    } else {
+        pages::WORD_ROOM
+    };
+    Size::new(body.width, body.height + word)
+}
+
+fn body_size(drawing: Drawing, width: f32) -> Size {
     match drawing {
         Drawing::Gen5 => Size::new(width * (1.0 + G5.side.w), width * G5.h),
         Drawing::Flex => Size::new(width * (1.0 + FX.side.w), width * FX.h),
         Drawing::Stax => Size::new(width * (1.0 + SX.side.w), width * SX.h),
-        Drawing::NanoX => {
+        Drawing::NanoX | Drawing::NanoSPlus => {
             let h = width / NX_BOX;
             Size::new(width, (NX_RISE + 1.0 + NX_HANG) * h)
         }
@@ -115,6 +159,7 @@ pub fn art<'a, M: 'a>(
     facts: &Facts,
     width: f32,
     lit: bool,
+    clock: Clock,
 ) -> Element<'a, M> {
     let size = size(drawing, width);
     Canvas::<Art, M, Theme, Renderer>::new(Art {
@@ -123,6 +168,7 @@ pub fn art<'a, M: 'a>(
         facts: facts.clone(),
         width,
         lit,
+        clock,
     })
     .width(size.width)
     .height(size.height)
@@ -135,30 +181,95 @@ struct Art {
     facts: Facts,
     width: f32,
     lit: bool,
+    clock: Clock,
 }
 
+impl Art {
+    fn family(&self) -> Family {
+        match self.drawing {
+            Drawing::Gen5 | Drawing::Flex | Drawing::Stax => Family::Touch,
+            Drawing::NanoX | Drawing::NanoSPlus => Family::Nano,
+            Drawing::Nova => Family::Nova,
+            Drawing::Slab => Family::Slab,
+        }
+    }
+}
+
+/// The scene a drawing plays and when it came on: a new scene starts its
+/// clock again.
+#[derive(Default)]
+struct Playing {
+    scene: Option<(Drawing, Screen)>,
+    since: Option<Instant>,
+    now: Option<Instant>,
+}
+
+/// The pace the drawing asks its next frame at.
+const FRAME: Duration = Duration::from_millis(33);
+
 impl<M> canvas::Program<M, Theme, Renderer> for Art {
-    type State = ();
+    type State = Playing;
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        event: &canvas::Event,
+        _bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<M>> {
+        // The clock runs only while the drawing is on screen and moves:
+        // each frame drawn asks for the next.
+        let canvas::Event::Window(window::Event::RedrawRequested(now)) = event else {
+            return None;
+        };
+        if self.clock != Clock::Live
+            || script::cycle(self.family(), self.screen, &self.facts) <= 0.0
+        {
+            return None;
+        }
+        let scene = Some((self.drawing, self.screen));
+        if state.scene != scene || state.since.is_none() {
+            state.scene = scene;
+            state.since = Some(*now);
+        }
+        state.now = Some(*now);
+        Some(canvas::Action::request_redraw_at(*now + FRAME))
+    }
 
     fn draw(
         &self,
-        _state: &Self::State,
+        state: &Self::State,
         renderer: &Renderer,
         _theme: &Theme,
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
+        let held = *HELD.lock().expect("no panic while held");
+        let ms = match (self.clock, held) {
+            (Clock::At(ms), _) | (Clock::Live, Some(ms)) => ms,
+            (Clock::Live, None) => match (state.since, state.now) {
+                (Some(since), Some(now)) if state.scene == Some((self.drawing, self.screen)) => {
+                    now.saturating_duration_since(since).as_secs_f32() * 1000.0
+                }
+                _ => 0.0,
+            },
+        };
+        let shot = script::shot(self.family(), self.screen, &self.facts, ms);
         let mut pen = Pen { frame: &mut frame };
         let u = self.width;
+        let facts = &self.facts;
         match self.drawing {
-            Drawing::Gen5 => pen.gen5(u, self.screen, &self.facts, self.lit),
-            Drawing::Flex => pen.flex(u, self.screen, &self.facts, self.lit),
-            Drawing::Stax => pen.stax(u, self.screen, &self.facts, self.lit),
-            Drawing::NanoX => pen.nano_x(u, self.screen, &self.facts, self.lit),
-            Drawing::Nova => pen.nova(u, self.screen, &self.facts, self.lit),
-            Drawing::Slab => pen.slab(u, self.screen, &self.facts, self.lit),
+            Drawing::Gen5 => pen.gen5(u, &shot, facts, self.lit),
+            Drawing::Flex => pen.flex(u, &shot, facts, self.lit),
+            Drawing::Stax => pen.stax(u, &shot, facts, self.lit),
+            Drawing::NanoX => pen.nano_x(u, false, &shot, facts, self.lit),
+            Drawing::NanoSPlus => pen.nano_x(u, true, &shot, facts, self.lit),
+            Drawing::Nova => pen.nova(u, &shot, facts, self.lit),
+            Drawing::Slab => pen.slab(u, &shot, facts, self.lit),
         }
+        let body = body_size(self.drawing, u);
+        pen.word(&shot, body.width / 2.0, body.height + 6.0);
         vec![frame.into_geometry()]
     }
 }
@@ -293,6 +404,8 @@ const NX_OLED: [f32; 4] = [1.05, 0.105, 1.58, 0.79];
 const NX_PIVOT: (f32, f32) = (3.45, 0.5);
 const NX_ARM: (f32, f32, f32, f32) = (0.55, 1.6, 0.5, -40.0);
 const NX_CAP: f32 = 0.3;
+/// The Nano S Plus's two buttons along its top edge: where each starts.
+const NX_PLUS_BUTTONS: (f32, f32) = (0.3, 2.3);
 
 /// The BitBox02 Nova: height, corner, rim, the OLED (x, w, h), the plug
 /// (w, h, r) and the mark on the glass (cx, cy, r).
@@ -503,7 +616,7 @@ impl Pen<'_> {
 
     // ─── The touchscreen Ledgers ─────────────────────────────────────────────
 
-    fn gen5(&mut self, u: f32, screen: Screen, facts: &Facts, lit: bool) {
+    fn gen5(&mut self, u: f32, shot: &Shot, facts: &Facts, lit: bool) {
         let h = G5.h * u;
         let [sx, sy, sw, sh, sr] = G5.screen.map(|k| k * u);
         let inset = 0.012 * u;
@@ -568,10 +681,11 @@ impl Pen<'_> {
         if lit {
             self.lit(0.0, 0.0, u, h, G5.r * u);
         }
-        self.eink(sx, sy, sw, sh, G5.type_scale, screen, facts);
+        let button = Spot::boxed(u, side.y * u, side.w * u, side.h * u, side.r * u);
+        self.eink(sx, sy, sw, sh, G5.type_scale, button, shot, facts);
     }
 
-    fn flex(&mut self, u: f32, screen: Screen, facts: &Facts, lit: bool) {
+    fn flex(&mut self, u: f32, shot: &Shot, facts: &Facts, lit: bool) {
         let h = FX.h * u;
         let [sx, sy, sw, sh, sr] = FX.screen.map(|k| k * u);
         let inset = 0.012 * u;
@@ -653,10 +767,11 @@ impl Pen<'_> {
         if lit {
             self.lit(0.0, 0.0, u, h, FX.r * u);
         }
-        self.eink(sx, sy, sw, sh, FX.type_scale, screen, facts);
+        let button = Spot::boxed(u, side.y * u, side.w * u, side.h * u, side.r * u);
+        self.eink(sx, sy, sw, sh, FX.type_scale, button, shot, facts);
     }
 
-    fn stax(&mut self, u: f32, screen: Screen, facts: &Facts, lit: bool) {
+    fn stax(&mut self, u: f32, shot: &Shot, facts: &Facts, lit: bool) {
         let h = SX.h * u;
         let [sx, sy, sw, sh, sr] = SX.screen.map(|k| k * u);
         let inset = 0.01 * u;
@@ -745,7 +860,8 @@ impl Pen<'_> {
         if lit {
             self.lit(0.0, 0.0, u, h, SX.r * u);
         }
-        self.eink(sx, sy, sw, sh, SX.type_scale, screen, facts);
+        let button = Spot::boxed(u, side.y * u, side.w * u, side.h * u, side.r * u);
+        self.eink(sx, sy, sw, sh, SX.type_scale, button, shot, facts);
     }
 
     /// The black bitcoin disc the Bitcoin app's pages carry, centred on `cx`.
@@ -767,256 +883,6 @@ impl Pen<'_> {
             color,
             Align::Center,
         );
-    }
-
-    /// What the E Ink shows: the Bitcoin app's pages, placed as the iPhone
-    /// app places them (its `EINK_PAGE`).
-    #[allow(clippy::too_many_arguments)]
-    fn eink(&mut self, x: f32, y: f32, w: f32, h: f32, scale: f32, screen: Screen, facts: &Facts) {
-        let f = |k: f32| (k * scale * w * 10.0).round() / 10.0;
-        let ink = eink::INK;
-        let cx = x + w / 2.0;
-        let pad = 0.07 * w;
-        let (title, small, button) = ((f(0.075), f(0.088)), (f(0.058), f(0.072)), f(0.074));
-        let app = ledger_app(facts.testnet);
-        match screen {
-            Screen::Off | Screen::Side | Screen::Password | Screen::Splash => {}
-            Screen::Pin => {
-                self.text(
-                    "Enter your PIN",
-                    cx,
-                    y + 0.115 * h,
-                    f(0.062),
-                    f(0.078),
-                    font::REGULAR,
-                    ink,
-                    Align::Center,
-                );
-                let top = y + 0.385 * h;
-                let (cell_w, cell_h) = (w / 3.0, (y + h - top) / 4.0);
-                for row in 0..4 {
-                    let at = top + row as f32 * cell_h;
-                    self.dotted(Point::new(x, at), Point::new(x + w, at));
-                }
-                for col in 1..3 {
-                    let at = x + col as f32 * cell_w;
-                    self.dotted(Point::new(at, top), Point::new(at, y + h));
-                }
-                // The keypad as a photo of a Gen5 shows it: the device
-                // shuffles it every time it asks.
-                let digit = f(0.085);
-                for (i, cell) in [0usize, 1, 2, 3, 4, 5, 6, 7, 8, 10].into_iter().enumerate() {
-                    let (col, row) = ((cell % 3) as f32, (cell / 3) as f32);
-                    self.text(
-                        &PIN_PAD[i..=i],
-                        x + (col + 0.5) * cell_w,
-                        top + (row + 0.5) * cell_h - digit * 0.625,
-                        digit,
-                        digit * 1.25,
-                        font::MEDIUM,
-                        ink,
-                        Align::Center,
-                    );
-                }
-                // The backspace, bottom left.
-                let glyph = f(0.095);
-                let (gx, gy) = (
-                    x + 0.5 * cell_w - glyph / 2.0,
-                    top + 3.5 * cell_h - glyph * 0.375,
-                );
-                let k = glyph / 24.0;
-                let key = [
-                    (21.0, 2.0),
-                    (22.0, 3.0),
-                    (22.0, 15.0),
-                    (21.0, 16.0),
-                    (9.5, 16.0),
-                    (2.9, 9.4),
-                    (2.9, 8.6),
-                    (9.5, 2.0),
-                ]
-                .map(|(px, py)| (gx + px * k, gy + py * k));
-                self.polygon(&key, ink);
-                for cross in [[(12.5, 6.0), (18.5, 12.0)], [(18.5, 6.0), (12.5, 12.0)]] {
-                    let cross = cross.map(|(px, py)| (gx + px * k, gy + py * k));
-                    self.polyline(&cross, eink::PAPER, 1.8 * k, true);
-                }
-            }
-            Screen::OpenApp => {
-                self.corner_box(x, y, w, h, "i", small);
-                self.bitcoin_disc(cx, y + 0.24 * h, f(0.14), ink, eink::PAPER);
-                self.lines(
-                    &["Open app?"],
-                    cx,
-                    y + 0.365 * h,
-                    title.0,
-                    title.1,
-                    font::MEDIUM,
-                    ink,
-                );
-                self.lines(
-                    &[app],
-                    cx,
-                    y + 0.465 * h,
-                    f(0.068),
-                    f(0.084),
-                    font::REGULAR,
-                    ink,
-                );
-                let (bx, by, bw, bh) = (x + 0.03 * w, y + 0.685 * h, 0.94 * w, 0.14 * h);
-                self.frame.fill(&rect(bx, by, bw, bh, 0.025 * w), ink);
-                self.text(
-                    "Open",
-                    cx,
-                    by + bh / 2.0 - button * 0.625,
-                    button,
-                    button * 1.25,
-                    font::MEDIUM,
-                    eink::PAPER,
-                    Align::Center,
-                );
-                self.text(
-                    "Don't open",
-                    cx,
-                    y + 0.89 * h,
-                    button,
-                    button * 1.25,
-                    font::MEDIUM,
-                    ink,
-                    Align::Center,
-                );
-            }
-            Screen::AppHome => {
-                self.corner_box(x, y, w, h, "", small);
-                self.bitcoin_disc(cx, y + 0.2 * h, f(0.14), ink, eink::PAPER);
-                let (name, note) = if facts.testnet {
-                    (
-                        "Bitcoin Testnet",
-                        [
-                            "This app enables",
-                            "signing transactions",
-                            "on all the Bitcoin",
-                            "test networks.",
-                        ],
-                    )
-                } else {
-                    (
-                        "Bitcoin",
-                        [
-                            "This app enables",
-                            "signing transactions",
-                            "on the Bitcoin",
-                            "network.",
-                        ],
-                    )
-                };
-                self.lines(
-                    &[name],
-                    cx,
-                    y + 0.33 * h,
-                    title.0,
-                    title.1,
-                    font::MEDIUM,
-                    ink,
-                );
-                self.lines(
-                    &note,
-                    cx,
-                    y + 0.44 * h,
-                    small.0,
-                    small.1,
-                    font::REGULAR,
-                    ink,
-                );
-                let rule = y + 0.82 * h;
-                self.dotted(Point::new(x, rule), Point::new(x + w, rule));
-                self.text(
-                    "Quit app",
-                    cx,
-                    (rule + y + h) / 2.0 - button * 0.625,
-                    button,
-                    button * 1.25,
-                    font::MEDIUM,
-                    ink,
-                    Align::Center,
-                );
-            }
-            Screen::Sign | Screen::Register | Screen::Address => {
-                let (lines, note, left, pages) = match screen {
-                    Screen::Sign => (
-                        ["Review transaction", "to send bitcoin"],
-                        "Swipe to review",
-                        "Reject",
-                        // The intro, a page for each amount, the fees, the page that signs.
-                        facts.payments.map(|n| n + 3),
-                    ),
-                    Screen::Register => (
-                        ["Review account", "to register"],
-                        "Swipe to review",
-                        "Reject",
-                        None,
-                    ),
-                    _ => (
-                        ["Verify bitcoin", "address"],
-                        "Swipe to continue",
-                        "Cancel",
-                        Some(2),
-                    ),
-                };
-                self.bitcoin_disc(cx, y + 0.22 * h, f(0.14), ink, eink::PAPER);
-                self.lines(&lines, cx, y + 0.4 * h, title.0, title.1, font::MEDIUM, ink);
-                self.lines(
-                    &[note],
-                    cx,
-                    y + 0.6 * h,
-                    small.0,
-                    small.1,
-                    font::REGULAR,
-                    ink,
-                );
-                // The footer: what backs out, the page counter, the way on.
-                let (foot, foot_line) = (f(0.062), f(0.072));
-                let top = y + 0.85 * h;
-                let split = x + 0.39 * w;
-                let mid = (top + y + h) / 2.0;
-                self.dotted(Point::new(x, top), Point::new(x + w, top));
-                self.dotted(Point::new(split, top), Point::new(split, y + h));
-                self.text(
-                    left,
-                    x + pad,
-                    mid - foot_line / 2.0,
-                    foot,
-                    foot_line,
-                    font::MEDIUM,
-                    ink,
-                    Align::Left,
-                );
-                if let Some(pages) = pages {
-                    self.text(
-                        &format!("1 of {pages}"),
-                        (split + x + w) / 2.0,
-                        mid - foot_line / 2.0,
-                        foot,
-                        foot_line,
-                        font::REGULAR,
-                        ink,
-                        Align::Center,
-                    );
-                }
-                let chev = f(0.085);
-                let right = x + w - pad * 0.7;
-                self.polyline(
-                    &[
-                        (right - chev * 0.62, mid - chev * 0.25),
-                        (right - chev * 0.37, mid),
-                        (right - chev * 0.62, mid + chev * 0.25),
-                    ],
-                    ink,
-                    chev * 0.11,
-                    true,
-                );
-            }
-        }
     }
 
     /// The dotted box at the top right of two of the app's pages, with the
@@ -1064,7 +930,7 @@ impl Pen<'_> {
 
     // ─── The Nano X ──────────────────────────────────────────────────────────
 
-    fn nano_x(&mut self, width: f32, screen: Screen, facts: &Facts, lit: bool) {
+    fn nano_x(&mut self, width: f32, plus: bool, shot: &Shot, facts: &Facts, lit: bool) {
         let h = width / NX_BOX;
         let y0 = NX_RISE * h;
         let len = NX_LEN * h;
@@ -1077,16 +943,36 @@ impl Pen<'_> {
             &rect(0.5, y0 + 0.5, len - 1.0, h - 1.0, NX_R * h),
             solid(sheen(nano_x::EDGE), 1.0),
         );
-        // The round button set into the glass.
         let (bx, by, br) = (NX_BUTTON.0 * h, y0 + NX_BUTTON.1 * h, NX_BUTTON.2 * h);
-        let button = Path::circle(Point::new(bx, by), br);
-        self.frame.fill(&button, nano_x::BUTTON_FILL);
-        self.frame
-            .stroke(&button, solid(nano_x::BUTTON_RIM, 0.03 * h));
-        self.frame.stroke(
-            &Path::circle(Point::new(bx, by), br - 0.06 * h),
-            solid(sheen(nano_x::BUTTON_RING), 0.02 * h),
-        );
+        // The Nano S Plus's two buttons, on the top edge.
+        let top_button = |x: f32| Spot::boxed(x * h, y0 - 0.1 * h, 0.62 * h, 0.2 * h, 0.06 * h);
+        let (top_left, top_right) = (top_button(NX_PLUS_BUTTONS.0), top_button(NX_PLUS_BUTTONS.1));
+        if plus {
+            for spot in [top_left, top_right] {
+                let button = rect(spot.x - 0.31 * h, y0 - 0.1 * h, 0.62 * h, 0.2 * h, 0.06 * h);
+                self.frame.fill(&button, nano_x::BUTTON_RIM);
+                self.frame.stroke(&button, solid(sheen(nano_x::EDGE), 1.0));
+            }
+            // The body again, over the buttons' roots.
+            self.frame.fill(
+                &rect(0.0, y0, len, h, NX_R * h),
+                across(0.0, y0, len, h, 0.2, 1.0, &two(nano_x::GLASS)),
+            );
+            self.frame.stroke(
+                &rect(0.5, y0 + 0.5, len - 1.0, h - 1.0, NX_R * h),
+                solid(sheen(nano_x::EDGE), 1.0),
+            );
+        } else {
+            // The Nano X's round button set into the glass.
+            let button = Path::circle(Point::new(bx, by), br);
+            self.frame.fill(&button, nano_x::BUTTON_FILL);
+            self.frame
+                .stroke(&button, solid(nano_x::BUTTON_RIM, 0.03 * h));
+            self.frame.stroke(
+                &Path::circle(Point::new(bx, by), br - 0.06 * h),
+                solid(sheen(nano_x::BUTTON_RING), 0.02 * h),
+            );
+        }
         // The swivel cover over the right end, swung open, and its cap.
         let (px, py) = (NX_PIVOT.0 * h, y0 + NX_PIVOT.1 * h);
         let (back, fwd, half, angle) = NX_ARM;
@@ -1132,133 +1018,19 @@ impl Pen<'_> {
             self.lit(0.0, y0, len, h, NX_R * h);
         }
         let [ox, oy, ow, _] = NX_OLED.map(|k| k * h);
-        self.nano_screen(ox, y0 + oy, ow / OLED_W, screen, facts);
-    }
-
-    /// The Nano X's pages, in its own 128 by 64 pixels.
-    fn nano_screen(&mut self, x: f32, y: f32, f: f32, screen: Screen, facts: &Facts) {
-        let white = nano_x::PIXEL;
-        let cx = x + OLED_W * f / 2.0;
-        let app = ledger_app(facts.testnet);
-        // (glyph top and size, lines with their tops and weight, the left arrow)
-        type Row<'a> = (&'a str, f32, bool);
-        let (glyph, rows, left): (Option<(f32, f32)>, Vec<Row>, bool) = match screen {
-            Screen::Off | Screen::Side | Screen::Password | Screen::Splash => return,
-            Screen::Pin => {
-                self.text(
-                    "Enter PIN",
-                    cx,
-                    y + 8.0 * f,
-                    10.0 * f,
-                    12.0 * f,
-                    font::REGULAR,
-                    white,
-                    Align::Center,
-                );
-                // Eight hollow slots, then the digits with the cursor under one.
-                for i in 0..8 {
-                    let left = (OLED_W - (8.0 * 9.0 - 4.0)) / 2.0 + i as f32 * 9.0;
-                    self.frame.stroke(
-                        &Path::circle(
-                            Point::new(x + (left + 2.5) * f, y + 30.5 * f),
-                            2.5 * f - 0.5,
-                        ),
-                        solid(white, (0.9 * f).max(1.0)),
-                    );
-                }
-                let x0 = (OLED_W - 90.0) / 2.0;
-                for digit in 0..10 {
-                    self.text(
-                        &digit.to_string(),
-                        x + (x0 + (digit as f32 + 0.5) * 9.0) * f,
-                        y + 42.0 * f,
-                        11.0 * f,
-                        12.0 * f,
-                        font::MEDIUM,
-                        white,
-                        Align::Center,
-                    );
-                }
-                self.frame.fill_rectangle(
-                    Point::new(x + (x0 + 5.0 * 9.0 + 1.0) * f, y + 56.0 * f),
-                    Size::new(7.0 * f, f.max(1.0)),
-                    white,
-                );
-                self.battery(x, y, f);
-                return;
-            }
-            Screen::OpenApp => (
-                Some((3.0, 11.0)),
-                vec![("Open app", 16.0, true), (app, 28.0, true)],
-                false,
-            ),
-            Screen::AppHome => (
-                Some((3.0, 11.0)),
-                vec![
-                    (
-                        if facts.testnet {
-                            "Bitcoin Testnet"
-                        } else {
-                            "Bitcoin"
-                        },
-                        16.0,
-                        true,
-                    ),
-                    ("app is ready", 28.0, false),
-                ],
-                false,
-            ),
-            Screen::Sign => (
-                Some((8.0, 12.0)),
-                vec![
-                    ("Review transaction", 24.0, false),
-                    ("to send bitcoin", 36.0, false),
-                ],
-                false,
-            ),
-            Screen::Register => (
-                Some((8.0, 12.0)),
-                vec![
-                    ("Review account", 24.0, false),
-                    ("to register", 36.0, false),
-                ],
-                false,
-            ),
-            Screen::Address => (
-                Some((8.0, 12.0)),
-                vec![("Verify bitcoin", 24.0, false), ("address", 36.0, false)],
-                false,
-            ),
-        };
-        self.battery(x, y, f);
-        if let Some((top, size)) = glyph {
-            self.bitcoin(cx, y + top * f, size * f, white);
+        self.nano_screen(ox, y0 + oy, ow / OLED_W, shot, facts);
+        // The Nano X is pressed on its face: the cap on the pivot and the
+        // button in the glass. The Nano S Plus on its top edge.
+        for hint in &shot.hints {
+            let spot = match (hint.control, plus) {
+                (Control::Right, false) => Spot::round(px, py, NX_CAP * h),
+                (Control::Left, false) => Spot::round(bx, by, br),
+                (Control::Right, true) => top_right,
+                (Control::Left, true) => top_left,
+                _ => continue,
+            };
+            self.hint(hint, spot);
         }
-        for (words, top, bold) in rows {
-            self.text(
-                words,
-                cx,
-                y + top * f,
-                10.0 * f,
-                12.0 * f,
-                if bold { font::MEDIUM } else { font::REGULAR },
-                white,
-                Align::Center,
-            );
-        }
-        // The arrows: small chevrons at the very edges, centred on the height.
-        let mid = y + OLED_H * f / 2.0;
-        let chevron = |tip: f32, tail: f32| {
-            [
-                (x + tail * f, mid - 3.5 * f),
-                (x + tip * f, mid),
-                (x + tail * f, mid + 3.5 * f),
-            ]
-        };
-        if left {
-            self.polyline(&chevron(2.0, 6.0), white, 1.2 * f, false);
-        }
-        self.polyline(&chevron(OLED_W - 2.0, OLED_W - 6.0), white, 1.2 * f, false);
     }
 
     /// The battery at the top right of the Nano X's screen.
@@ -1277,7 +1049,7 @@ impl Pen<'_> {
 
     // ─── The BitBox02 Nova ───────────────────────────────────────────────────
 
-    fn nova(&mut self, u: f32, screen: Screen, facts: &Facts, lit: bool) {
+    fn nova(&mut self, u: f32, shot: &Shot, facts: &Facts, lit: bool) {
         let plug = BB_PLUG.0 * u;
         let h = BB_H * u;
         let rim = BB_RIM * u;
@@ -1361,194 +1133,39 @@ impl Pen<'_> {
         if lit {
             self.lit(plug, 0.0, u, h, BB_R * u);
         }
-        self.nova_screen(ox, oy, ow / OLED_W, screen, facts);
-    }
-
-    /// One line of the Nova's own type, 10 pixels on a 12 pixel line.
-    #[allow(clippy::too_many_arguments)]
-    fn nova_row(&mut self, x: f32, y: f32, f: f32, words: &str, at: f32, top: f32, align: Align) {
-        self.text(
-            words,
-            x + at * f,
-            y + top * f,
-            10.0 * f,
-            12.0 * f,
-            font::MONO,
-            nova::OLED,
-            align,
-        );
-    }
-
-    /// The Nova's pages, in its own 128 by 64 pixels.
-    fn nova_screen(&mut self, x: f32, y: f32, f: f32, screen: Screen, facts: &Facts) {
-        let oled = nova::OLED;
-        let mid = OLED_W / 2.0;
-        let coin = if facts.testnet { "BTC Testnet" } else { "BTC" };
-        // The marks along the top: what backs out, and the hold arrow or
-        // what moves on.
-        let cross = |pen: &mut Self| pen.nova_row(x, y, f, "×", 6.0, 2.0, Align::Left);
-        let hold = |pen: &mut Self| {
-            let (left, top) = (x + (OLED_W - 16.0) * f, y + 4.0 * f);
-            pen.polygon(
-                &[
-                    (left, top),
-                    (left + 10.0 * f, top),
-                    (left + 5.0 * f, top + 8.0 * f),
-                ],
-                oled,
-            );
-        };
-        match screen {
-            Screen::Off | Screen::Pin | Screen::OpenApp | Screen::AppHome => {}
-            Screen::Side => {
-                // "Tap this side" at the top, turned for whoever holds the
-                // device the other way up, and at the bottom; the turning
-                // arrow between them.
-                let turned = canvas::Text {
-                    content: "Tap this side".to_string(),
-                    position: Point::new(0.0, 0.0),
-                    color: oled,
-                    size: Pixels(10.0 * f),
-                    line_height: advanced_text::LineHeight::Absolute(Pixels(12.0 * f)),
-                    font: font::MONO,
-                    align_x: advanced_text::Alignment::Center,
-                    align_y: Vertical::Center,
-                    shaping: advanced_text::Shaping::Advanced,
-                    ..canvas::Text::default()
-                };
-                self.frame.with_save(|frame| {
-                    frame.translate(Vector::new(x + mid * f, y + 13.0 * f));
-                    frame.rotate(Radians(std::f32::consts::PI));
-                    turned.draw_with(|path, color| frame.fill(&path, color));
-                });
-                self.nova_row(x, y, f, "Tap this side", mid, 45.0, Align::Center);
-                let (cx, cy, r) = (x + mid * f, y + OLED_H * f / 2.0, 6.0 * f);
-                // Anticlockwise: the clockwise arc in a mirror.
-                let at = |deg: f32| {
-                    let a = deg.to_radians();
-                    (cx - r * a.cos(), cy + r * a.sin())
-                };
-                let arc: Vec<(f32, f32)> = (0..=24)
-                    .map(|i| at(50.0 + 285.0 * i as f32 / 24.0))
-                    .collect();
-                self.polyline(&arc, oled, 1.8 * f, true);
-                let end = 335.0_f32.to_radians();
-                let (ex, ey) = at(335.0);
-                let (tx, ty) = (end.sin(), end.cos());
-                let (nx, ny) = (-ty, tx);
-                let (head, wide) = (r * 0.6, r * 0.55);
-                self.polygon(
-                    &[
-                        (ex + tx * head, ey + ty * head),
-                        (ex + nx * wide, ey + ny * wide),
-                        (ex - nx * wide, ey - ny * wide),
-                    ],
-                    oled,
-                );
-            }
-            Screen::Password => {
-                self.nova_row(x, y, f, "abc", mid, 2.0, Align::Center);
-                self.nova_row(x, y, f, "Enter password", mid, 26.0, Align::Center);
-                for (group, centre) in
-                    ["012", "345", "6789"]
-                        .into_iter()
-                        .zip([OLED_W / 6.0, mid, OLED_W * 5.0 / 6.0])
-                {
-                    self.nova_row(x, y, f, group, centre, 46.0, Align::Center);
-                }
-                hold(self);
-            }
-            Screen::Splash => {
-                self.text(
-                    "BitBox02 Nova",
-                    x + mid * f,
-                    y + 24.0 * f,
-                    13.0 * f,
-                    16.0 * f,
-                    font::MONO,
-                    oled,
-                    Align::Center,
-                );
-            }
-            Screen::Sign => {
-                cross(self);
-                hold(self);
-                match (&facts.total, &facts.fee) {
-                    (Some(total), Some(fee)) => {
-                        self.nova_row(x, y, f, "Total", mid, 8.0, Align::Center);
-                        self.nova_row(x, y, f, total, mid, 20.0, Align::Center);
-                        self.nova_row(x, y, f, "Fee", mid, 34.0, Align::Center);
-                        self.nova_row(x, y, f, fee, mid, 46.0, Align::Center);
-                    }
-                    (total, _) => {
-                        self.nova_row(x, y, f, "Total", mid, 20.0, Align::Center);
-                        if let Some(total) = total {
-                            self.nova_row(x, y, f, total, mid, 32.0, Align::Center);
-                        }
-                    }
-                }
-            }
-            Screen::Register => {
-                cross(self);
-                // What moves on: the ">" at the top right.
-                let (right, top) = (x + (OLED_W - 6.0) * f, y + 8.0 * f);
-                self.polyline(
-                    &[
-                        (right - 3.5 * f, top - 3.5 * f),
-                        (right, top),
-                        (right - 3.5 * f, top + 3.5 * f),
-                    ],
-                    oled,
-                    1.4 * f,
-                    true,
-                );
-                self.nova_row(x, y, f, "Register", mid, 2.0, Align::Center);
-                if let Some(keys) = facts.keys {
-                    let count = format!("{keys} key{}", if keys == 1 { "" } else { "s" });
-                    for (i, words) in [coin, "policy with", count.as_str()]
-                        .into_iter()
-                        .enumerate()
-                    {
-                        self.nova_row(x, y, f, words, mid, 22.0 + 12.0 * i as f32, Align::Center);
-                    }
-                }
-            }
-            Screen::Address => {
-                cross(self);
-                // The tick where the ">" sits elsewhere: that edge confirms.
-                self.tick(
-                    x + (OLED_W - 15.0) * f,
-                    y + 2.0 * f,
-                    11.0 * f,
-                    oled,
-                    2.4,
-                    false,
-                );
-                self.nova_row(x, y, f, "Receive to", mid, 2.0, Align::Center);
-                if let Some(address) = &facts.address {
-                    // The address in groups of four as one line the device
-                    // scrolls: what fits its window, the thumb under it.
-                    let groups: Vec<String> = address
-                        .chars()
-                        .collect::<Vec<_>>()
-                        .chunks(4)
-                        .map(|chunk| chunk.iter().collect())
-                        .collect();
-                    let line: String = groups.join(" ").chars().take(NOVA_WINDOW_CHARS).collect();
-                    self.nova_row(x, y, f, &line, 18.0, 26.0, Align::Left);
-                    self.frame.fill_rectangle(
-                        Point::new(x + 40.0 * f, y + 57.0 * f),
-                        Size::new(10.0 * f, 1.0),
-                        oled,
-                    );
-                }
-            }
+        let f = ow / OLED_W;
+        self.nova_screen(ox, oy, f, shot, facts);
+        // The Nova is touched on its edges: above and under the screen's
+        // right end, the middle of the lower edge, under each group of the
+        // password, and along the lower edge for a line it scrolls.
+        let right = ox + ow - 9.5 * f;
+        let middle = plug + u / 2.0;
+        for hint in &shot.hints {
+            let spot = match hint.control {
+                Control::EdgeTop => Spot::round(right, 1.0, 9.0),
+                Control::EdgeBottom => Spot::round(right, h - 1.0, 9.0),
+                Control::EdgeMiddle => Spot::round(middle, h - 1.0, 9.0),
+                Control::Slot(slot) => Spot::round(
+                    ox + (slot as f32 * 2.0 + 1.0) * OLED_W / 6.0 * f,
+                    h - 1.0,
+                    9.0,
+                ),
+                Control::Along(at) => Spot::boxed(
+                    middle + at * (u / 2.0 - 26.0) - 19.0,
+                    h - 4.0,
+                    38.0,
+                    6.0,
+                    3.0,
+                ),
+                _ => continue,
+            };
+            self.hint(hint, spot);
         }
     }
 
     // ─── A Ledger of unknown model ───────────────────────────────────────────
 
-    fn slab(&mut self, width: f32, screen: Screen, facts: &Facts, lit: bool) {
+    fn slab(&mut self, width: f32, shot: &Shot, facts: &Facts, lit: bool) {
         let s = width / 160.0;
         let body = rect(4.0 * s, 4.0 * s, 152.0 * s, 100.0 * s, 14.0 * s);
         self.frame.fill(&body, color::GREY_4);
@@ -1560,14 +1177,14 @@ impl Pen<'_> {
         self.frame
             .fill(&rect(sx, sy, sw, sh, 4.0 * s), color::GREY_1);
         let app = ledger_app(facts.testnet);
-        let lines: Vec<&str> = match screen {
-            Screen::Off | Screen::Side | Screen::Password | Screen::Splash => vec![],
-            Screen::Pin => vec!["Enter PIN"],
-            Screen::OpenApp => vec!["Open app", app],
-            Screen::AppHome => vec![app],
-            Screen::Sign => vec!["Review transaction", "to send bitcoin"],
-            Screen::Register => vec!["Review account", "to register"],
-            Screen::Address => vec!["Verify bitcoin", "address"],
+        let lines: Vec<&str> = match shot.page {
+            Page::Pin { .. } => vec!["Enter PIN"],
+            Page::OpenApp => vec!["Open app", app],
+            Page::AppHome => vec![app],
+            Page::Intro(Screen::Register) => vec!["Review account", "to register"],
+            Page::Intro(Screen::Address) => vec!["Verify bitcoin", "address"],
+            Page::Intro(_) => vec!["Review transaction", "to send bitcoin"],
+            _ => vec![],
         };
         let size = (sh * 0.13).min(sw / 7.0).clamp(7.0, 12.0);
         let line = (size * 1.25).round();
@@ -1588,12 +1205,6 @@ impl Pen<'_> {
 const ICONS: Font = Font::with_name("talia-icons");
 const BITCOIN_SIGN: &str = "\u{EBAB}";
 
-/// The keypad's digits in the order a photo of a Gen5 shows them.
-const PIN_PAD: &str = "2640197583";
-
-/// How many characters of a scrolled line the Nova's window shows.
-const NOVA_WINDOW_CHARS: usize = 18;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1605,6 +1216,7 @@ mod tests {
             Drawing::Flex,
             Drawing::Stax,
             Drawing::NanoX,
+            Drawing::NanoSPlus,
             Drawing::Nova,
             Drawing::Slab,
         ] {

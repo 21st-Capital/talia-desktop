@@ -133,7 +133,26 @@ pub fn tile<'a, M>(tile: Tile) -> Container<'a, M> {
 /// Talia: the same tile holding a drawing instead of an icon: a signing
 /// device's own outline (`component::device::mark`; decided 2026-11-30).
 pub fn tile_holding<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
-    let size = TileSize::DEFAULT;
+    tile_holding_sized(content, TileSize::DEFAULT)
+}
+
+/// Talia: the tile of a row in a long list in a small window: a little
+/// smaller, so six rows fit (the "Which device?" list; decided 2026-11-30).
+pub fn tile_holding_compact<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
+    tile_holding_sized(
+        content,
+        TileSize {
+            size: 36,
+            radius: 10.0,
+            icon_size: 20,
+        },
+    )
+}
+
+fn tile_holding_sized<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    size: TileSize,
+) -> Container<'a, M> {
     Container::new(content)
         .style(move |theme| tile_style(theme, TileStyle::Accent, size.radius))
         .center_x(size.size)

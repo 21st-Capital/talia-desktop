@@ -476,6 +476,8 @@ pub struct VerifyAddressModal {
     /// what a device's check of this address prints (decided 2026-11-30).
     picked: crate::view::device::Picked,
     facts: liana_ui::component::device::Facts,
+    /// The address as a code, for a Krux's camera.
+    krux: crate::talia_krux::Krux,
 }
 
 impl VerifyAddressModal {
@@ -491,6 +493,7 @@ impl VerifyAddressModal {
             chosen_hws: HashSet::new(),
             hws: HardwareWallets::new(data_dir, network).with_wallet(wallet),
             picked: Default::default(),
+            krux: crate::talia_krux::Krux::showing(&[address.to_string()]),
             facts: liana_ui::component::device::Facts {
                 testnet: crate::view::device::testnet(network),
                 address: Some(address.to_string()),
@@ -538,6 +541,7 @@ impl VerifyAddressModal {
             self.qr_section_open,
             self.picked,
             &self.facts,
+            &self.krux,
         )
     }
 

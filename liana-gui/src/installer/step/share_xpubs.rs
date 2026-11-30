@@ -241,7 +241,7 @@ impl Step for ShareXpubs {
             // Nothing plugged in: which device, then how to start it.
             crate::view::device::ask(
                 self.picked,
-                None,
+                &crate::view::device::plugged(),
                 crate::t!("devices-which-using"),
                 liana_ui::component::device::Job::Key,
                 liana_ui::component::device::Facts {
@@ -249,6 +249,7 @@ impl Step for ShareXpubs {
                     ..Default::default()
                 },
                 Message::Device,
+                None,
             ),
             self.xpubs_signer.view(),
         );

@@ -49,6 +49,10 @@ pub enum Message {
     Select(usize),
     /// Talia: an answer in "Which device?" (decided 2026-11-30).
     Device(crate::view::device::Message),
+    /// Talia: a step with a Krux, its code and the camera.
+    Krux(crate::talia_krux::Message),
+    /// Talia: the signing device a key was read from.
+    KeyDevice(Fingerprint, liana_ui::component::device::Model),
     UseHotSigner,
     Installed(settings::WalletId, Result<settings::WalletSettings, Error>),
     CreateTaprootDescriptor(bool),

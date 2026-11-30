@@ -632,6 +632,7 @@ pub fn register_descriptor<'a>(
     done: bool,
     created_desc: bool,
     picked: crate::view::device::Picked,
+    krux: &'a crate::talia_krux::Krux,
 ) -> Element<'a, Message> {
     let descriptor_str = descriptor.to_string();
     let displayed_descriptor =
@@ -654,7 +655,7 @@ pub fn register_descriptor<'a>(
     .width(Length::Fill);
     // Talia: nothing plugged in asks which device, a device registering
     // shows its own step (decided 2026-11-30).
-    let devices_title = (!hws.is_empty()).then_some(devices_title);
+    let devices_title = (!hws.is_empty() && !picked.listing).then_some(devices_title);
     let devices = crate::view::device::station(
         hws,
         |i, _| processing && Some(i) == chosen_hw,
@@ -680,6 +681,16 @@ pub fn register_descriptor<'a>(
         liana_ui::component::device::Job::Register,
         crate::view::device::register_facts(descriptor, network),
         Message::Device,
+        // A Krux loads the vault from a code, and keeps it only on its
+        // memory card.
+        Some(
+            krux.view(
+                crate::talia_krux::load_steps(),
+                Some(t!("krux-save-to-card")),
+                None,
+            )
+            .map(Message::Krux),
+        ),
     );
     let signing_devices = column![devices_title, devices]
         .align_x(Alignment::Center)

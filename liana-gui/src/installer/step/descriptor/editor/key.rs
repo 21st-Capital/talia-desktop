@@ -224,6 +224,8 @@ pub struct SelectKeySource {
     /// Talia: the device the client picked while none is plugged in
     /// (decided 2026-11-30).
     picked_device: crate::view::device::Picked,
+    /// The camera reading a Krux's key.
+    krux: crate::talia_krux::Krux,
 }
 
 impl SelectKeySource {
@@ -257,6 +259,7 @@ impl SelectKeySource {
             form_account: None,
             options_collapsed: false,
             picked_device: Default::default(),
+            krux: Default::default(),
         }
     }
     fn already_used_keys(
@@ -436,6 +439,10 @@ impl SelectKeySource {
         {
             self.processing = true;
             let device_version = version.clone();
+            // The builder keeps which product the key was read from.
+            let learnt = hw_list[i]
+                .model()
+                .map(|model| Task::done(Message::KeyDevice(*fingerprint, model)));
             if self.accounts.contains_key(fingerprint) {
                 // FIXME: here we're gonna overwrite an actual selected account, we should only
                 // allow this if the key is only present in the current account.
@@ -444,7 +451,7 @@ impl SelectKeySource {
             let device_kind = *kind;
             let device_cloned = device.clone();
             let network = self.network;
-            return Self::fetch_xpub(
+            let fetch = Self::fetch_xpub(
                 device_cloned,
                 device_version,
                 device_kind,
@@ -452,6 +459,10 @@ impl SelectKeySource {
                 network,
                 account,
             );
+            return match learnt {
+                Some(learnt) => Task::batch([fetch, learnt]),
+                None => fetch,
+            };
         }
         Task::none()
     }
@@ -1011,12 +1022,62 @@ impl SelectKeySource {
     fn view_no_devices(&self) -> Element<'_, Message> {
         crate::view::device::ask(
             self.picked_device,
-            None,
+            &liana_ui::component::device::MODELS,
             crate::t!("devices-which-add"),
             liana_ui::component::device::Job::Key,
             self.device_facts(),
             Message::Device,
+            // A Krux shows its key as a code: the camera reads it like a
+            // pasted key.
+            Some(
+                self.krux
+                    .view(
+                        crate::talia_krux::key_steps(self.network, self.use_taproot),
+                        None,
+                        Some(crate::t!("krux-scan-key")),
+                    )
+                    .map(Message::Krux),
+            ),
         )
+    }
+    /// What the camera read off a Krux: its key with its fingerprint and
+    /// path, taken as a pasted key is, or the reason it is not.
+    fn on_krux_key(&mut self, read: crate::talia_krux::Read) -> Task<Message> {
+        let key = match &read {
+            crate::talia_krux::Read::Text(text) => crate::talia_krux::parse_key(text),
+            crate::talia_krux::Read::Bytes(_) => None,
+        }
+        .and_then(|text| match DescriptorPublicKey::from_str(&text) {
+            Ok(DescriptorPublicKey::XPub(key)) => Some(key),
+            _ => None,
+        });
+        let Some((key, fingerprint)) =
+            key.and_then(|key| Some((key.clone(), key.origin.as_ref()?.0)))
+        else {
+            self.krux.refuse(crate::t!("krux-not-a-key"));
+            return Task::none();
+        };
+        let network = if self.network == Network::Bitcoin {
+            Network::Bitcoin
+        } else {
+            Network::Testnet
+        };
+        if key.xkey.network != network.into() {
+            self.krux.refuse(crate::t!("installer-xpub-wrong-network"));
+            return Task::none();
+        }
+        if self.keys.contains_key(&fingerprint) {
+            self.krux.refuse(crate::t!("installer-key-already-used"));
+            return Task::none();
+        }
+        self.krux.done();
+        Task::batch([
+            self.xpub_valid(fingerprint, key),
+            Task::done(Message::KeyDevice(
+                fingerprint,
+                liana_ui::component::device::Model::Krux,
+            )),
+        ])
     }
     fn device_facts(&self) -> liana_ui::component::device::Facts {
         liana_ui::component::device::Facts {
@@ -1025,6 +1086,20 @@ impl SelectKeySource {
         }
     }
     fn view_signing_devices(&self, hws: &[DetectedHw]) -> Element<'_, Message> {
+        use crate::view::device::Message as Answer;
+        let link = |label: String, answer: Answer| {
+            liana_ui::component::button::btn_text_link(label, Some(Message::Device(answer)))
+        };
+        // Nothing plugged in, or the client asked for the list although
+        // something is (a Krux never is): which device, then its steps.
+        if hws.is_empty() || self.picked_device.listing {
+            let back = (!hws.is_empty() && self.picked_device.model.is_none())
+                .then(|| link(crate::t!("btn-back"), Answer::Rows));
+            return column![self.view_no_devices(), back]
+                .spacing(5)
+                .width(modal::BTN_W)
+                .into();
+        }
         let mut col = column![p1_bold(crate::t!("installer-detected-hardware"))]
             .spacing(5)
             .align_x(Alignment::Center)
@@ -1032,10 +1107,8 @@ impl SelectKeySource {
         for hw in hws {
             col = col.push(self.widget_signing_device(hw));
         }
-        if hws.is_empty() {
-            col = col.push(self.view_no_devices());
-        }
-        col.into()
+        col.push(link(crate::t!("devices-another"), Answer::List))
+            .into()
     }
     fn view_keys(&self) -> Element<'_, Message> {
         let keys = self.already_used_keys();
@@ -1275,6 +1348,14 @@ impl super::DescriptorEditModal for SelectKeySource {
                 self.picked_device.update(answer);
                 Task::none()
             }
+            Message::Krux(message) => {
+                let (task, read) = self.krux.update(message);
+                let task = task.map(Message::Krux);
+                match read {
+                    None => task,
+                    Some(read) => Task::batch([task, self.on_krux_key(read)]),
+                }
+            }
             Message::ImportExport(ImportExportMessage::Close) => {
                 self.modal = None;
                 if self.step == Step::Select {
@@ -1336,6 +1417,12 @@ impl super::DescriptorEditModal for SelectKeySource {
     }
     fn subscription(&self, hws: &HardwareWallets) -> Subscription<Message> {
         let hw = hws.refresh().map(Message::HardwareWallets);
+        // The camera, only while it reads a Krux's key.
+        let hw = if self.picked_device.model.is_some_and(|model| model.by_qr()) {
+            Subscription::batch([hw, self.krux.subscription().map(Message::Krux)])
+        } else {
+            hw
+        };
         if let Some(modal) = self.modal.as_ref() {
             if let Some(sub) = modal.subscription() {
                 let import = sub.map(|m| {
