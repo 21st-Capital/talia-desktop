@@ -3419,6 +3419,8 @@ dependencies = [
  "iced_aw",
  "iced_runtime",
  "jsonrpc",
+ "ledger-apdu",
+ "ledger-transport-hidapi",
  "liana",
  "liana-connect",
  "liana-i18n",

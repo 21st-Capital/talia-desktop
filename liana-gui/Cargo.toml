@@ -19,6 +19,10 @@ path = "src/main.rs"
 [dependencies]
 async-trait = { workspace = true }
 async-hwi = { workspace = true }
+# Talia: the Ledger's own USB link, the one async-hwi uses, to ask a
+# Ledger on its dashboard to open the Bitcoin app (decided 2026-11-30).
+ledger-transport-hidapi = "0.10.0"
+ledger-apdu = "0.10.0"
 liana = { path = "../liana" }
 liana-connect = { workspace = true }
 liana-i18n = { workspace = true }

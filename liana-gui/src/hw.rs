@@ -1,6 +1,6 @@
 use iced::Task;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -364,7 +364,14 @@ impl HardwareWallets {
 
     pub fn refresh(&self) -> iced::Subscription<HardwareWalletMessage> {
         crate::utils::subscription::run_with_id(
-            format!("refresh-{}", self.network),
+            // Talia: the vault's registrations are part of the name (decided
+            // 2026-11-30): a device that has just registered the vault is
+            // read again with it (a Ledger's token), on a new poll.
+            format!(
+                "refresh-{}-{}",
+                self.network,
+                registrations_key(self.wallet.as_deref())
+            ),
             refresh(State {
                 network: self.network,
                 keys_aliases: self.aliases.clone(),
@@ -372,9 +379,26 @@ impl HardwareWallets {
                 connected_supported_hws: Vec::new(),
                 api: None,
                 datadir_path: self.datadir_path.clone(),
+                ledger_asked: HashSet::new(),
+                ledger_opening: Arc::new(std::sync::Mutex::new(HashMap::new())),
             }),
         )
     }
+}
+
+/// Talia: what the vault's registrations are, as a short key for the
+/// device poll's name.
+fn registrations_key(wallet: Option<&Wallet>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    if let Some(wallet) = wallet {
+        for hw in &wallet.hardware_wallets {
+            hw.fingerprint.hash(&mut hasher);
+            hw.kind.hash(&mut hasher);
+            hw.token.hash(&mut hasher);
+        }
+    }
+    hasher.finish()
 }
 
 async fn unlock_bitbox(
@@ -430,6 +454,55 @@ struct State {
     connected_supported_hws: Vec<String>,
     api: Option<ledger::HidApi>,
     datadir_path: LianaDirectory,
+    /// Talia: the Ledgers on their dashboard already asked to open the
+    /// Bitcoin app, and the ones whose "Open app?" is on screen now, with
+    /// how they were listed (decided 2026-11-30).
+    ledger_asked: HashSet<String>,
+    ledger_opening: Arc<std::sync::Mutex<HashMap<String, HardwareWallet>>>,
+}
+
+/// Talia: asks a Ledger on its dashboard to open the app that serves
+/// `network`, as Talia for iPhone does once the PIN is in (decided
+/// 2026-11-30): the Ledger shows "Open app?" and the drawing goes on to
+/// that page. The Ledger answers only once the client has, so the request
+/// waits on a thread of its own; while it waits the device stays listed
+/// as it was.
+fn ask_ledger_to_open_app(
+    api: &ledger::HidApi,
+    device: &ledger::DeviceInfo,
+    network: Network,
+    id: String,
+    listed: HardwareWallet,
+    opening: Arc<std::sync::Mutex<HashMap<String, HardwareWallet>>>,
+) {
+    let Ok(transport) = ledger_transport_hidapi::TransportNativeHID::open_device(api, device)
+    else {
+        return;
+    };
+    let app = if network == Network::Bitcoin {
+        "Bitcoin"
+    } else {
+        "Bitcoin Test"
+    };
+    if let Ok(mut opening) = opening.lock() {
+        opening.insert(id.clone(), listed);
+    }
+    std::thread::spawn(move || {
+        let command = ledger_apdu::APDUCommand {
+            cla: 0xe0,
+            ins: 0xd8,
+            p1: 0x00,
+            p2: 0x00,
+            data: app.as_bytes().to_vec(),
+        };
+        if let Err(e) = transport.exchange(&command) {
+            debug!("Ledger open app: {}", e);
+        }
+        drop(transport);
+        if let Ok(mut opening) = opening.lock() {
+            opening.remove(&id);
+        }
+    });
 }
 
 fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
@@ -713,6 +786,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     }
                 }
             }
+            let mut on_dashboard: HashSet<String> = HashSet::new();
             for detected in ledger::Ledger::<ledger::TransportHID>::enumerate(api) {
                 let id = format!(
                     "ledger-{:?}-{}-{}",
@@ -724,10 +798,21 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     still.push(id);
                     continue;
                 }
+                // Its "Open app?" is on screen: listed as it was.
+                let waiting = state
+                    .ledger_opening
+                    .lock()
+                    .ok()
+                    .and_then(|opening| opening.get(&id).cloned());
+                if let Some(listed) = waiting {
+                    on_dashboard.insert(id);
+                    hws.push(listed);
+                    continue;
+                }
 
                 match ledger::Ledger::<ledger::TransportHID>::connect(api, detected) {
                     Ok(device) => match handle_ledger_device(
-                        id,
+                        id.clone(),
                         device,
                         state.wallet.as_ref().map(|w| w.as_ref()),
                         &state.keys_aliases,
@@ -735,6 +820,26 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     .await
                     {
                         Ok(hw) => {
+                            // On its dashboard: asked once to open the app.
+                            if matches!(
+                                hw,
+                                HardwareWallet::Unsupported {
+                                    reason: UnsupportedReason::AppIsNotOpen,
+                                    ..
+                                }
+                            ) {
+                                on_dashboard.insert(id.clone());
+                                if state.ledger_asked.insert(id.clone()) {
+                                    ask_ledger_to_open_app(
+                                        api,
+                                        detected,
+                                        state.network,
+                                        id,
+                                        hw.clone(),
+                                        state.ledger_opening.clone(),
+                                    );
+                                }
+                            }
                             hws.push(hw);
                         }
                         Err(e) => {
@@ -747,6 +852,10 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     }
                 }
             }
+
+            // A Ledger that left its dashboard (its app open, or unplugged)
+            // is asked again the next time it is there.
+            state.ledger_asked.retain(|id| on_dashboard.contains(id));
 
             if let Some(wallet) = &state.wallet {
                 let wallet_keys = wallet.descriptor_keys();
