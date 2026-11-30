@@ -33,6 +33,8 @@ impl Transport for Http {
             Method::Get => self.client.get(url),
             Method::Post => self.client.post(url),
             Method::Patch => self.client.patch(url),
+            Method::Put => self.client.put(url),
+            Method::Delete => self.client.delete(url),
         };
         if let Some(token) = &request.bearer {
             builder = builder.bearer_auth(token);

@@ -87,6 +87,8 @@ pub enum Method {
     Get,
     Post,
     Patch,
+    Put,
+    Delete,
 }
 
 /// One call to the backend: a path under its address.
@@ -126,6 +128,26 @@ impl Request {
             method: Method::Patch,
             path: path.into(),
             body: Some(body),
+            bearer: None,
+            timeout: None,
+        }
+    }
+
+    pub fn put(path: impl Into<String>, body: Value) -> Self {
+        Self {
+            method: Method::Put,
+            path: path.into(),
+            body: Some(body),
+            bearer: None,
+            timeout: None,
+        }
+    }
+
+    pub fn delete(path: impl Into<String>) -> Self {
+        Self {
+            method: Method::Delete,
+            path: path.into(),
+            body: None,
             bearer: None,
             timeout: None,
         }
@@ -181,6 +203,13 @@ pub enum AccountError {
     Store,
     /// Any other refusal, with the status, for the screen's own sentence.
     Status(u16),
+    /// A refusal with the backend's own error code and sentence, when it
+    /// sent them (co-signing limits, vault owners, bookings).
+    Refused {
+        status: u16,
+        code: Option<String>,
+        message: Option<String>,
+    },
 }
 
 /// What one refresh attempt proved. Only a refusal of the refresh token is a

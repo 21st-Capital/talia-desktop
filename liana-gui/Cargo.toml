@@ -66,6 +66,10 @@ fs2 = { workspace = true }
 # Used for opening URLs in browser
 open = { workspace = true }
 
+# Talia Desktop: the time zone a meeting is booked in (decided 2026-11-30).
+# Already in the build through chrono.
+iana-time-zone = "0.1"
+
 bip138 = { workspace = true }
 
 # Talia: the address book asks the vault's own Electrum server whether a

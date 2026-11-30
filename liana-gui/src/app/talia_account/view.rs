@@ -28,16 +28,14 @@ use liana_ui::{
 
 use super::{
     api::{self, EstateOverview, Membership, Plan},
+    elite_page::EliteAction,
     Account, Action, DeleteAction, DeleteForm, EstateAction, EstatePage, Load, Page, PageKind,
     ProfileAction, ProfileForm, SignInAction, SignInForm, SignInStep, Status,
 };
-use crate::{
-    app::{
-        cache::Cache,
-        menu::Menu,
-        view::{dashboard, Message},
-    },
-    t,
+use crate::app::{
+    cache::Cache,
+    menu::Menu,
+    view::{dashboard, Message},
 };
 
 /// The width an account page reads at: a column of fields and rows.
@@ -125,6 +123,14 @@ pub fn section(account: &Account) -> Vec<Element<'static, Message>> {
                     t!("account-membership"),
                     t!("account-membership-line"),
                     Some(act(Action::Open(PageKind::Membership))),
+                ),
+                // Elite Services, after the plan as on the phone; its line
+                // names what the page holds for this client.
+                row_entry(
+                    Tile::Elite,
+                    t!("account-elite"),
+                    super::elite_page::summary(&account.elite, super::german()),
+                    Some(act(Action::Open(PageKind::Elite))),
                 ),
                 row_entry(
                     Tile::About,
@@ -341,7 +347,10 @@ fn failed<'a>(message: &str) -> Element<'a, Message> {
 pub fn page<'a>(cache: &'a Cache, account: &'a Account, page: &'a Page) -> Element<'a, Message> {
     match page {
         Page::Profile(load) => framed(cache, PageKind::Profile, profile(load)),
-        Page::Support => framed(cache, PageKind::Support, support()),
+        Page::Support => super::elite_view::with_booking(
+            account,
+            framed(cache, PageKind::Support, support(account)),
+        ),
         Page::Delete(form) => {
             let content = framed(cache, PageKind::Delete, delete(form));
             if form.sent {
@@ -351,10 +360,10 @@ pub fn page<'a>(cache: &'a Cache, account: &'a Account, page: &'a Page) -> Eleme
             }
         }
         Page::Membership(load) => framed(cache, PageKind::Membership, membership(load)),
-        Page::Estate(estate_page) => {
-            let _ = account;
-            framed(cache, PageKind::Estate, estate(estate_page))
-        }
+        Page::Estate(estate_page) => framed(cache, PageKind::Estate, estate(estate_page)),
+        Page::Elite => super::elite_view::elite_page(cache, account),
+        Page::Limits(state) => super::elite_view::limits_page(cache, account, state),
+        Page::Owners(state) => super::elite_view::owners_page(cache, account, state),
     }
 }
 
@@ -439,7 +448,7 @@ pub fn profile<'a>(load: &'a Load<ProfileForm>) -> Element<'a, Message> {
 
 /// Support: the phone's way to reach a person, a meeting booked on our
 /// website, and its note on what 21st Capital can and cannot do.
-pub fn support<'a>() -> Element<'a, Message> {
+pub fn support<'a>(account: &Account) -> Element<'a, Message> {
     let head = column![
         Container::new(image::talia_mark().width(64).height(64)).center_x(Length::Fill),
         new::h2_semi(t!("account-support-title"))
@@ -453,12 +462,17 @@ pub fn support<'a>() -> Element<'a, Message> {
     ]
     .spacing(VSpacing::S)
     .align_x(Alignment::Center);
+    // Booked in the app when signed in, as on the phone; otherwise the
+    // website's booking page.
     let meeting = row_entry(
         Tile::Layer,
         t!("account-meeting"),
         t!("account-meeting-line"),
-        Some(Message::OpenUrl(super::meeting_url())),
+        Some(act(Action::Elite(EliteAction::BookSupport))),
     );
+    let booked = account
+        .support_booked
+        .map(super::elite_view::support_booked);
     let footnote = new::caption(t!("account-support-footnote"))
         .style(theme::text::secondary)
         .width(Length::Fill)
@@ -467,6 +481,7 @@ pub fn support<'a>() -> Element<'a, Message> {
         head,
         Space::with_height(VSpacing::S.pixels()),
         meeting,
+        booked,
         footnote
     ]
     .spacing(VSpacing::L)
@@ -753,7 +768,7 @@ mod tests {
         account.expired = true;
         assert_eq!(section(&account).len(), 3);
         account.status = Status::SignedIn(Who::default());
-        // Heading, seven rows, the app's heading.
-        assert_eq!(section(&account).len(), 9);
+        // Heading, eight rows, the app's heading.
+        assert_eq!(section(&account).len(), 10);
     }
 }

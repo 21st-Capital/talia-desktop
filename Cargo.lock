@@ -3413,6 +3413,7 @@ dependencies = [
  "flate2",
  "fs2",
  "hex",
+ "iana-time-zone",
  "iced",
  "iced_aw",
  "iced_runtime",

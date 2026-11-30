@@ -7,6 +7,39 @@ account-active => "Active"
 
 account-app-section => "App"
 
+account-back => "Back"
+
+account-booking-as
+=> "Booked as {$first} {$last} ({$email}). You'll get a confirmation email with the meeting link.";;
+
+account-booking-book => "Book this meeting"
+
+account-booking-booked => "Meeting booked"
+
+account-booking-booked-line
+=> "{$date}. A confirmation email is on its way to {$email}.";;
+
+account-booking-booking => "Booking…"
+
+account-booking-confirm => "Confirm"
+
+account-booking-day-full => "That day just filled up. Pick another."
+
+account-booking-loading => "Loading…"
+
+account-booking-no-days
+=> "No free days in the next month. Please email recovery@21stcapital.com.";;
+
+account-booking-pick-day => "Pick a day"
+
+account-booking-pick-time => "Pick a time · {$zone}"
+
+account-booking-sign-in-again => "Please sign in again to book this meeting."
+
+account-booking-support-line => "Pick a time and we'll send you the meeting link."
+
+account-booking-support-title => "Talk to 21st Capital"
+
 account-check-email => "Check your email"
 
 account-code-label => "Enter the code we emailed you"
@@ -48,6 +81,22 @@ account-delete-title => "Delete your 21st Capital account"
 
 account-done => "Done"
 
+account-elite => "Elite Services"
+
+account-elite-limits => "Co-signing limits"
+
+account-elite-limits-line => "What we co-sign per month and year"
+
+account-elite-list => "{$list} and {$last}"
+
+account-elite-meeting => "Setup meeting"
+
+account-elite-meeting-line => "Book the meeting for the vault that is yours"
+
+account-elite-owners => "Vault owners"
+
+account-elite-owners-line => "Who each vault in your plan is for"
+
 account-email => "Email"
 
 account-email-fixed => "Account email (cannot be changed)"
@@ -56,15 +105,31 @@ account-email-placeholder => "you@example.com"
 
 account-ended => "Ended {$date}"
 
+account-error-assign => "Could not assign the vault ({$status})."
+
+account-error-book => "Could not book the meeting."
+
+account-error-cancel-change => "Could not cancel the change ({$status})."
+
+account-error-change-limits => "Could not change your limits ({$status})."
+
 account-error-check-estate => "Could not check your Estate Plans ({$status})."
 
 account-error-check-plan => "Could not check your plan ({$status})."
 
 account-error-invalid-code => "Invalid or expired code."
 
+account-error-load-days => "Could not load available days."
+
 account-error-load-estate => "Could not load your Estate Plan ({$status})."
 
+account-error-load-limits => "Could not load your limits ({$status})."
+
+account-error-load-owners => "Could not load the vaults of your plan ({$status})."
+
 account-error-load-profile => "Could not load your profile ({$status})."
+
+account-error-load-times => "Could not load times for that day."
 
 account-error-login => "Login failed ({$status})"
 
@@ -81,6 +146,8 @@ account-error-save-details => "Could not save your details ({$status})."
 account-error-save-file => "The file could not be saved."
 
 account-error-save-name => "Could not save your name ({$status})."
+
+account-error-send-code => "Could not send the email code ({$status})."
 
 account-error-start-deletion => "Could not start account deletion ({$status})."
 
@@ -138,6 +205,66 @@ account-last-name => "Last name"
 
 account-lifetime => "Lifetime membership"
 
+account-limits-amount-in => "Amount in {$unit}"
+
+account-limits-authenticator-line
+=> "Not the emailed one. Enter the 6-digit code your authenticator app shows right now.";;
+
+account-limits-cancel-change => "Cancel this change"
+
+account-limits-cancel-failed => "Could not cancel the change"
+
+account-limits-cancelled => "The change is cancelled"
+
+account-limits-change => "Change"
+
+account-limits-change-failed => "Could not change the limits"
+
+account-limits-changed => "Your limits are changed"
+
+account-limits-code-failed => "Could not send the email code"
+
+account-limits-code-sent => "We emailed you a 6-digit code."
+
+account-limits-custom => "Custom amount"
+
+account-limits-elite-only => "Co-signing limits come with an Elite plan."
+
+account-limits-example => "e.g. 0.75"
+
+account-limits-from => "From {$when}"
+
+account-limits-in-24h => "Your new limits take effect in 24 hours"
+
+account-limits-intro
+=> "Each vault has its own limit. Raising one takes 24 hours, and we email you.";;
+
+account-limits-loading => "Loading…"
+
+account-limits-monthly => "Monthly {$limit}"
+
+account-limits-monthly-label => "Monthly co-signing limit"
+
+account-limits-new-code => "Send a new code"
+
+account-limits-no-limit => "No limit"
+
+account-limits-no-vault
+=> "You have no vault with us yet. A limit belongs to a vault, so one appears here for each vault you build.";;
+
+account-limits-none-lower => "no limit"
+
+account-limits-order => "The yearly limit cannot be lower than the monthly limit."
+
+account-limits-sending-code => "Sending the code…"
+
+account-limits-until
+=> "Until {$when} the current limits apply. We emailed you; you can cancel the change here until then.";;
+
+account-limits-yearly => "Yearly {$limit}"
+
+account-limits-yearly-label => "Yearly co-signing limit"
+
 account-log-in => "Log in to 21st Capital"
 
 account-log-in-line => "Co-signing, rescue, inheritance & support"
@@ -150,7 +277,11 @@ account-log-out-title => "Log out?"
 
 account-meeting => "Schedule a meeting"
 
+account-meeting-booked-for => "Setup meeting booked for {$when}"
+
 account-meeting-line => "Pick a time that suits you"
+
+account-meeting-subtitle => "We set your vault up together, step by step."
 
 account-membership => "Membership"
 
@@ -164,11 +295,75 @@ account-mfa-line => "Enter the 6-digit code your authenticator app shows right n
 
 account-mfa-title => "Now a different code"
 
+account-month-short-1 => "Jan"
+
+account-month-short-10 => "Oct"
+
+account-month-short-11 => "Nov"
+
+account-month-short-12 => "Dec"
+
+account-month-short-2 => "Feb"
+
+account-month-short-3 => "Mar"
+
+account-month-short-4 => "Apr"
+
+account-month-short-5 => "May"
+
+account-month-short-6 => "Jun"
+
+account-month-short-7 => "Jul"
+
+account-month-short-8 => "Aug"
+
+account-month-short-9 => "Sep"
+
 account-no-end => "No end date"
 
 account-no-plan => "No plan on this account."
 
 account-not-active => "Not active"
+
+account-owners-assign => "Assign"
+
+account-owners-assign-action => "Assign to someone else"
+
+account-owners-assign-failed => "Could not assign the vault"
+
+account-owners-built => "Built"
+
+account-owners-card => "The vaults in your plan"
+
+account-owners-confirm => "Vault {$n} is for {$email}?"
+
+account-owners-intro
+=> "A vault in your plan can be for someone else: a family member with their own 21st Capital account and their own keys. They build it, ask us to co-sign, write its Estate Plan and set its limits themselves. Your plan pays for it.";;
+
+account-owners-loading => "Loading…"
+
+account-owners-no-slots => "Your plan has no vault yet."
+
+account-owners-not-signed-in => "Not signed in yet"
+
+account-owners-set-up-two-factor => "Set up two-factor"
+
+account-owners-signed-in => "Signed in"
+
+account-owners-team-only => "Only our team can change this."
+
+account-owners-their-email => "Their email"
+
+account-owners-two-factor => "Two-factor is required"
+
+account-owners-two-factor-info
+=> "Turn on two-factor authentication in your 21st Capital account first.";;
+
+account-owners-vault-free => "Vault {$n}: not assigned"
+
+account-owners-vault-of => "Vault {$n}: {$name}"
+
+account-owners-vault-you => "Vault {$n}: you"
 
 account-paid-by => "Paid for by {$name}"
 
@@ -216,6 +411,9 @@ account-sign-in-title => "Sign in to 21st Capital"
 
 account-support => "Support"
 
+account-support-booked
+=> "Your meeting is booked for {$date}. You'll get a confirmation by email.";;
+
 account-support-footnote
 => "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your funds. Only a rescue you request, sharing the descriptor with us, lets us help move them.";;
 
@@ -224,6 +422,8 @@ account-support-line => "Get help from the 21st Capital team"
 account-support-subtitle => "Talk to a real person at 21st Capital."
 
 account-support-title => "We're here to help"
+
+account-test-network => "{$name} (test network)"
 
 account-try-again => "Try again"
 
@@ -236,6 +436,38 @@ account-use-recovery => "Use a recovery code"
 account-verify-sign-in => "Verify & sign in"
 
 account-verifying => "Verifying…"
+
+account-weekday-long-0 => "Sunday"
+
+account-weekday-long-1 => "Monday"
+
+account-weekday-long-2 => "Tuesday"
+
+account-weekday-long-3 => "Wednesday"
+
+account-weekday-long-4 => "Thursday"
+
+account-weekday-long-5 => "Friday"
+
+account-weekday-long-6 => "Saturday"
+
+account-weekday-short-0 => "Sun"
+
+account-weekday-short-1 => "Mon"
+
+account-weekday-short-2 => "Tue"
+
+account-weekday-short-3 => "Wed"
+
+account-weekday-short-4 => "Thu"
+
+account-weekday-short-5 => "Fri"
+
+account-weekday-short-6 => "Sat"
+
+account-when-long => "{$weekday}, {$day} {$month} at {$time}"
+
+account-when-short => "{$day} {$month}, {$time}"
 
 account-your-plan => "Your plan"
 

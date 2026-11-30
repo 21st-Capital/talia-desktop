@@ -1,6 +1,8 @@
 pub mod address;
 pub mod amount;
 pub mod badge;
+/// Talia: booking a meeting with 21st Capital (decided 2026-11-30).
+pub mod booking;
 pub mod button;
 pub mod card;
 pub mod checkbox;

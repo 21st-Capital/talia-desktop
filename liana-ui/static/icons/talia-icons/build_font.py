@@ -15,6 +15,11 @@ added without the Tabler package (decided 2026-11-30):
 
     python3 build_font.py --add-parachute [talia-icons.ttf]
 
+The crown, the iPhone app's Elite Services icon, is added the same way
+(decided 2026-11-30):
+
+    python3 build_font.py --add-crown [talia-icons.ttf]
+
 Needs fontTools. Every glyph is enlarged by SCALE about the middle of the icon
 box, so an icon takes about the room the Bootstrap glyph before it took and no
 layout moves.
@@ -50,6 +55,7 @@ FILLED = {"clock": 0xE010, "alert-triangle": 0xE011}
 
 # Our own marks.
 KEY, VAULT, REFRESH, DOT, RECOVERY, PARACHUTE = 0xE000, 0xE001, 0xE002, 0xE003, 0xE004, 0xE005
+CROWN = 0xE006
 
 
 def codepoints(css):
@@ -230,6 +236,19 @@ def parachute_glyph():
     return d.glyph()
 
 
+def crown_glyph():
+    """Tabler "crown", the iPhone app's Elite Services icon (decided
+    2026-11-30), stroke 2 on the 24 grid: 'M12 6l4 6l5 -4l-2 10h-14l-2 -10l5
+    4z', each side a stroke with round ends, so the corners are round as
+    Tabler's joins are."""
+    d = Draw(24)
+    width = 2.0
+    pts = [(12, 6), (16, 12), (21, 8), (19, 18), (5, 18), (3, 8), (8, 12)]
+    for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+        d.stroke(ax, ay, bx, by, width)
+    return d.glyph()
+
+
 def dot_glyph():
     """A solid dot that fills the em, as Bootstrap's circle-fill did."""
     d = Draw(24)
@@ -297,7 +316,8 @@ def main():
     add(font, "talia-vault", vault_glyph(), VAULT)
     add(font, "talia-recovery", recovery_glyph(), RECOVERY)
     add(font, "talia-parachute", parachute_glyph(), PARACHUTE)
-    for name in ("talia-key", "talia-vault", "talia-recovery", "talia-parachute"):
+    add(font, "talia-crown", crown_glyph(), CROWN)
+    for name in ("talia-key", "talia-vault", "talia-recovery", "talia-parachute", "talia-crown"):
         glyph = glyf[name]
         glyph.coordinates.translate((-MID[0], -MID[1]))
         glyph.coordinates.scale((SCALE, SCALE))
@@ -324,11 +344,20 @@ def main():
 
 def add_parachute():
     """Adds the parachute to a built font, sized as main() sizes our marks."""
+    add_mark("talia-parachute", parachute_glyph(), PARACHUTE)
+
+
+def add_crown():
+    """Adds the crown to a built font, as the parachute is added."""
+    add_mark("talia-crown", crown_glyph(), CROWN)
+
+
+def add_mark(name, drawn, code):
+    """Adds one of our marks to a built font, sized as main() sizes them."""
     path = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).with_name("talia-icons.ttf")
     font = TTFont(path)
-    name = "talia-parachute"
-    assert name not in font.getGlyphOrder(), "the font already holds the parachute"
-    add(font, name, parachute_glyph(), PARACHUTE)
+    assert name not in font.getGlyphOrder(), f"the font already holds {name}"
+    add(font, name, drawn, code)
     glyph = font["glyf"][name]
     glyph.coordinates.translate((-MID[0], -MID[1]))
     glyph.coordinates.scale((SCALE, SCALE))
@@ -344,5 +373,7 @@ def add_parachute():
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--add-parachute":
         add_parachute()
+    elif len(sys.argv) > 1 and sys.argv[1] == "--add-crown":
+        add_crown()
     else:
         main()

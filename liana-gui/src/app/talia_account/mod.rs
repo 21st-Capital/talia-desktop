@@ -15,9 +15,28 @@
 //! The Settings panel owns one [`Account`] and routes [`Action`]s from its
 //! views and [`Event`]s from the network to it.
 
+/// The app's `t!`, without the Unicode isolation marks Fluent sets around
+/// every placeholder: the text layout loses the space after one ("an
+/// ada@example.comgesendet") and the line no longer wraps. Every language
+/// the app offers reads left to right (decided 2026-11-30).
+macro_rules! t {
+    ($($arg:tt)*) => {
+        $crate::app::talia_account::plain($crate::t!($($arg)*))
+    };
+}
+
+/// A translated sentence without its isolation marks.
+pub fn plain(text: String) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
+}
+
 pub mod api;
+pub mod booking;
 pub mod client;
 pub mod countries;
+pub mod elite;
+pub mod elite_page;
+pub mod elite_view;
 pub mod estate;
 pub mod http;
 pub mod store;
@@ -28,6 +47,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+use chrono::{DateTime, Utc};
 use iced::Task;
 use liana::miniscript::bitcoin::Network;
 use liana_i18n::SupportedLocale;
@@ -35,11 +55,12 @@ use liana_i18n::SupportedLocale;
 use crate::{
     app::{message::Message, wallet::Wallet},
     installer::talia_keys::Endpoints,
-    t,
 };
 
 use api::{EstateOverview, Plan, Profile, SaveError};
 use client::{AccountError, Client, SignIn, Stored, Who};
+use elite::EliteInfo;
+use elite_page::{BookingState, EliteAction, EliteEvent, LimitsState, LocalVault, OwnersState};
 
 /// The website's support pages (the phone's src/config.ts).
 pub const SCHEDULE_MEETING_PATH: &str = "/book-appointment/ca663fbb-4e29-4338-9fe2-94a00c07dc5d";
@@ -80,6 +101,10 @@ pub enum PageKind {
     Membership,
     Support,
     Delete,
+    /// Elite Services and the two pages it opens (decided 2026-11-30).
+    Elite,
+    Limits,
+    Owners,
 }
 
 impl PageKind {
@@ -90,6 +115,9 @@ impl PageKind {
             Self::Membership => t!("account-membership"),
             Self::Support => t!("account-support"),
             Self::Delete => t!("account-delete"),
+            Self::Elite => t!("account-elite"),
+            Self::Limits => t!("account-elite-limits"),
+            Self::Owners => t!("account-elite-owners"),
         }
     }
 }
@@ -108,6 +136,7 @@ pub enum Action {
     Profile(ProfileAction),
     Delete(DeleteAction),
     Estate(EstateAction),
+    Elite(EliteAction),
 }
 
 #[derive(Debug, Clone)]
@@ -163,6 +192,7 @@ pub enum Event {
     /// "Set up" or "Change" was pressed and our fingerprints were asked for:
     /// open the form.
     OpenForm,
+    Elite(EliteEvent),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +215,15 @@ pub enum Call {
     CheckPlan,
     CheckEstate,
     LoadEstate,
+    LoadLimits,
+    SendLimitsCode,
+    ChangeLimits,
+    CancelLimits,
+    LoadOwners,
+    Assign,
+    LoadDays,
+    LoadTimes,
+    Book,
 }
 
 /// The sentence a client reads for an error, in the phone's words.
@@ -199,7 +238,12 @@ pub fn error_message(error: &AccountError, call: Call) -> String {
         AccountError::MfaWithoutToken => t!("account-error-mfa-no-token"),
         AccountError::NoAccessToken => t!("account-error-no-access-token"),
         AccountError::Store => t!("account-error-store"),
-        AccountError::Status(status) => {
+        // The backend's own sentence, when it sent one.
+        AccountError::Refused {
+            message: Some(message),
+            ..
+        } => message.clone(),
+        AccountError::Refused { status, .. } | AccountError::Status(status) => {
             let status = status.to_string();
             match call {
                 Call::RequestCode => t!("account-error-request-code", status = status),
@@ -213,6 +257,15 @@ pub fn error_message(error: &AccountError, call: Call) -> String {
                 Call::CheckPlan => t!("account-error-check-plan", status = status),
                 Call::CheckEstate => t!("account-error-check-estate", status = status),
                 Call::LoadEstate => t!("account-error-load-estate", status = status),
+                Call::LoadLimits => t!("account-error-load-limits", status = status),
+                Call::SendLimitsCode => t!("account-error-send-code", status = status),
+                Call::ChangeLimits => t!("account-error-change-limits", status = status),
+                Call::CancelLimits => t!("account-error-cancel-change", status = status),
+                Call::LoadOwners => t!("account-error-load-owners", status = status),
+                Call::Assign => t!("account-error-assign", status = status),
+                Call::LoadDays => t!("account-error-load-days"),
+                Call::LoadTimes => t!("account-error-load-times"),
+                Call::Book => t!("account-error-book"),
             }
         }
     }
@@ -344,11 +397,17 @@ pub enum Page {
     Membership(Load<Vec<Plan>>),
     Support,
     Delete(DeleteForm),
+    Elite,
+    Limits(LimitsState),
+    Owners(OwnersState),
 }
 
 impl Page {
     pub fn kind(&self) -> PageKind {
         match self {
+            Self::Elite => PageKind::Elite,
+            Self::Limits(_) => PageKind::Limits,
+            Self::Owners(_) => PageKind::Owners,
             Self::Profile(_) => PageKind::Profile,
             Self::Estate(_) => PageKind::Estate,
             Self::Membership(_) => PageKind::Membership,
@@ -376,6 +435,16 @@ pub struct Account {
     pub page: Option<Page>,
     pub sign_in: Option<SignInForm>,
     pub ask_log_out: bool,
+    /// What Elite Services holds for this client, as last asked.
+    pub elite: EliteInfo,
+    /// The booking dialog over the page (the setup meeting, Support).
+    pub booking: Option<BookingState>,
+    /// A setup meeting booked here, until the backend reports it: its vault.
+    pub just_booked: Option<(u64, DateTime<Utc>)>,
+    /// A support meeting booked here.
+    pub support_booked: Option<DateTime<Utc>>,
+    /// The open vault as our records name it, when it holds a key of ours.
+    pub local_vault: Option<LocalVault>,
 }
 
 impl Default for Account {
@@ -417,6 +486,11 @@ impl Account {
             page: None,
             sign_in: None,
             ask_log_out: false,
+            elite: EliteInfo::default(),
+            booking: None,
+            just_booked: None,
+            support_booked: None,
+            local_vault: None,
         }
     }
 
@@ -432,12 +506,14 @@ impl Account {
         self.page = None;
         self.sign_in = None;
         self.ask_log_out = false;
+        self.booking = None;
         self.check()
     }
 
     /// Another Settings section opened.
     pub fn close_page(&mut self) {
         self.page = None;
+        self.booking = None;
     }
 
     fn check(&self) -> Task<Message> {
@@ -451,6 +527,8 @@ impl Account {
         self.expired = true;
         self.page = None;
         self.ask_log_out = false;
+        self.booking = None;
+        self.elite = EliteInfo::default();
     }
 
     /// An error for a page: a refused session signs out, anything else is
@@ -507,6 +585,9 @@ impl Account {
                 self.page = Some(Page::Delete(DeleteForm::default()));
                 Task::none()
             }
+            PageKind::Elite | PageKind::Limits | PageKind::Owners => {
+                self.load_elite(kind, wallet, network)
+            }
         }
     }
 
@@ -544,6 +625,8 @@ impl Account {
                 self.status = Status::SignedOut;
                 self.expired = false;
                 self.page = None;
+                self.booking = None;
+                self.elite = EliteInfo::default();
                 run(
                     async {
                         if let Some(client) = shared() {
@@ -557,6 +640,7 @@ impl Account {
             Action::Profile(a) => self.update_profile(a),
             Action::Delete(a) => self.update_delete(a),
             Action::Estate(a) => self.update_estate(a),
+            Action::Elite(a) => self.update_elite(a),
         }
     }
 
@@ -778,7 +862,10 @@ impl Account {
         match event {
             Event::Checked(res) => {
                 match res {
-                    Ok(Stored::SignedIn(who)) => self.status = Status::SignedIn(who),
+                    Ok(Stored::SignedIn(who)) => {
+                        self.status = Status::SignedIn(who);
+                        return self.refresh_elite();
+                    }
                     Ok(Stored::None) => {
                         if self.status != Status::SignedOut {
                             self.page = None;
@@ -814,6 +901,7 @@ impl Account {
                         self.sign_in = None;
                         self.status = Status::SignedIn(who);
                         self.expired = false;
+                        return self.refresh_elite();
                     }
                     Ok(SignIn::NeedsAuthenticator { temp_token }) => {
                         form.step = SignInStep::Authenticator;
@@ -944,6 +1032,7 @@ impl Account {
             // The Settings panel answers it with `refresh_this_vault`: it
             // holds the vault.
             Event::FormReady | Event::OpenForm => Task::none(),
+            Event::Elite(e) => self.update_elite_event(e),
         }
     }
 
@@ -1081,6 +1170,14 @@ mod tests {
         }))));
         assert!(account.sign_in.is_none());
         assert!(account.signed_in().is_some());
+    }
+
+    #[test]
+    fn sentences_keep_the_space_after_a_placeholder() {
+        liana_i18n::set_locale(SupportedLocale::En);
+        let line = t!("account-code-sent-to", email = "ada@example.com");
+        assert_eq!(line, "We emailed a 6-digit code to ada@example.com.");
+        assert!(!line.contains(['\u{2068}', '\u{2069}']));
     }
 
     #[test]

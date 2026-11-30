@@ -31,6 +31,8 @@ pub enum Tile {
     Delete,
     /// Talia: the 21st Capital account's Log out row.
     LogOut,
+    /// Talia: Elite Services, the iPhone app's crown.
+    Elite,
     DeviceMuted,
     Registering,
     RegFailed,
@@ -198,6 +200,7 @@ tile_specs! {
     (Account, person_icon, Neutral, DEFAULT),
     (Delete, trash_icon, Neutral, DEFAULT),
     (LogOut, arrow_right, Neutral, DEFAULT),
+    (Elite, crown_icon, Neutral, DEFAULT),
     (DeviceMuted, usb_icon, Muted, DEFAULT),
     (Registering, usb_icon, Accent, L),
     (RegFailed, warning_icon, Danger, L),

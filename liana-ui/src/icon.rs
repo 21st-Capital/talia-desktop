@@ -88,6 +88,12 @@ pub fn parachute_icon<'a>() -> Text<'a> {
     talia_icon('\u{E005}')
 }
 
+/// Tabler: crown, the iPhone app's Elite Services icon (drawn into our font
+/// by build_font.py; decided 2026-11-30).
+pub fn crown_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E006}')
+}
+
 /// Tabler: plug.
 pub fn plug_icon() -> Text<'static> {
     talia_icon('\u{EBD9}')

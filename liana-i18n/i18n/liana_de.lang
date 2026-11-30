@@ -7,6 +7,50 @@ account-active => "Active" => "Aktiv"
 
 account-app-section => "App" => "App"
 
+account-back => "Back" => "Zurück"
+
+account-booking-as
+=> "Booked as {$first} {$last} ({$email}). You'll get a confirmation email with the meeting link."
+=> "Gebucht auf {$first} {$last} ({$email}). Sie erhalten eine Bestätigungs-E-Mail mit dem Link zum Termin.";;
+
+account-booking-book => "Book this meeting" => "Diesen Termin buchen"
+
+account-booking-booked => "Meeting booked" => "Termin gebucht"
+
+account-booking-booked-line
+=> "{$date}. A confirmation email is on its way to {$email}."
+=> "{$date}. Eine Bestätigungs-E-Mail an {$email} ist unterwegs.";;
+
+account-booking-booking => "Booking…" => "Wird gebucht …"
+
+account-booking-confirm => "Confirm" => "Bestätigen"
+
+account-booking-day-full
+=> "That day just filled up. Pick another."
+=> "Dieser Tag ist gerade ausgebucht. Wählen Sie einen anderen.";;
+
+account-booking-loading => "Loading…" => "Wird geladen …"
+
+account-booking-no-days
+=> "No free days in the next month. Please email recovery@21stcapital.com."
+=> "Im nächsten Monat ist kein Tag frei. Bitte schreiben Sie an recovery@21stcapital.com.";;
+
+account-booking-pick-day => "Pick a day" => "Tag wählen"
+
+account-booking-pick-time => "Pick a time · {$zone}" => "Uhrzeit wählen · {$zone}"
+
+account-booking-sign-in-again
+=> "Please sign in again to book this meeting."
+=> "Bitte melden Sie sich erneut an, um diesen Termin zu buchen.";;
+
+account-booking-support-line
+=> "Pick a time and we'll send you the meeting link."
+=> "Wählen Sie eine Zeit, und wir senden Ihnen den Link zum Meeting.";;
+
+account-booking-support-title
+=> "Talk to 21st Capital"
+=> "Mit 21st Capital sprechen";;
+
 account-check-email => "Check your email" => "E-Mail prüfen"
 
 account-code-label
@@ -63,6 +107,28 @@ account-delete-title
 
 account-done => "Done" => "Fertig"
 
+account-elite => "Elite Services" => "Elite-Services"
+
+account-elite-limits => "Co-signing limits" => "Co-Signing-Limits"
+
+account-elite-limits-line
+=> "What we co-sign per month and year"
+=> "Was wir pro Monat und Jahr mitsignieren";;
+
+account-elite-list => "{$list} and {$last}" => "{$list} und {$last}"
+
+account-elite-meeting => "Setup meeting" => "Einrichtungstermin"
+
+account-elite-meeting-line
+=> "Book the meeting for the vault that is yours"
+=> "Buchen Sie den Termin für Ihren Vault";;
+
+account-elite-owners => "Vault owners" => "Vault-Inhaber"
+
+account-elite-owners-line
+=> "Who each vault in your plan is for"
+=> "Für wen die Vaults Ihres Plans sind";;
+
 account-email => "Email" => "E-Mail"
 
 account-email-fixed
@@ -72,6 +138,22 @@ account-email-fixed
 account-email-placeholder => "you@example.com" => "name@example.com"
 
 account-ended => "Ended {$date}" => "Beendet am {$date}"
+
+account-error-assign
+=> "Could not assign the vault ({$status})."
+=> "Der Vault konnte nicht zugewiesen werden ({$status}).";;
+
+account-error-book
+=> "Could not book the meeting."
+=> "Der Termin konnte nicht gebucht werden.";;
+
+account-error-cancel-change
+=> "Could not cancel the change ({$status})."
+=> "Die Änderung konnte nicht zurückgenommen werden ({$status}).";;
+
+account-error-change-limits
+=> "Could not change your limits ({$status})."
+=> "Ihre Limits konnten nicht geändert werden ({$status}).";;
 
 account-error-check-estate
 => "Could not check your Estate Plans ({$status})."
@@ -85,13 +167,29 @@ account-error-invalid-code
 => "Invalid or expired code."
 => "Ungültiger oder abgelaufener Code.";;
 
+account-error-load-days
+=> "Could not load available days."
+=> "Die freien Tage konnten nicht geladen werden.";;
+
 account-error-load-estate
 => "Could not load your Estate Plan ({$status})."
 => "Ihr Erbschaftsplan konnte nicht geladen werden ({$status}).";;
 
+account-error-load-limits
+=> "Could not load your limits ({$status})."
+=> "Ihre Limits konnten nicht geladen werden ({$status}).";;
+
+account-error-load-owners
+=> "Could not load the vaults of your plan ({$status})."
+=> "Die Vaults Ihres Plans konnten nicht geladen werden ({$status}).";;
+
 account-error-load-profile
 => "Could not load your profile ({$status})."
 => "Ihr Profil konnte nicht geladen werden ({$status}).";;
+
+account-error-load-times
+=> "Could not load times for that day."
+=> "Die Zeiten für diesen Tag konnten nicht geladen werden.";;
 
 account-error-login
 => "Login failed ({$status})"
@@ -124,6 +222,10 @@ account-error-save-file
 account-error-save-name
 => "Could not save your name ({$status})."
 => "Ihr Name konnte nicht gespeichert werden ({$status}).";;
+
+account-error-send-code
+=> "Could not send the email code ({$status})."
+=> "Der E-Mail-Code konnte nicht gesendet werden ({$status}).";;
 
 account-error-start-deletion
 => "Could not start account deletion ({$status})."
@@ -211,6 +313,88 @@ account-last-name => "Last name" => "Nachname"
 
 account-lifetime => "Lifetime membership" => "Lebenslange Mitgliedschaft"
 
+account-limits-amount-in => "Amount in {$unit}" => "Betrag in {$unit}"
+
+account-limits-authenticator-line
+=> "Not the emailed one. Enter the 6-digit code your authenticator app shows right now."
+=> "Nicht der aus der E-Mail. Geben Sie den 6-stelligen Code ein, den Ihre Authenticator-App gerade anzeigt.";;
+
+account-limits-cancel-change => "Cancel this change" => "Diese Änderung abbrechen"
+
+account-limits-cancel-failed
+=> "Could not cancel the change"
+=> "Die Änderung konnte nicht zurückgenommen werden";;
+
+account-limits-cancelled
+=> "The change is cancelled"
+=> "Die Änderung ist abgebrochen";;
+
+account-limits-change => "Change" => "Ändern"
+
+account-limits-change-failed
+=> "Could not change the limits"
+=> "Die Limits konnten nicht geändert werden";;
+
+account-limits-changed => "Your limits are changed" => "Ihre Limits sind geändert"
+
+account-limits-code-failed
+=> "Could not send the email code"
+=> "Der E-Mail-Code konnte nicht gesendet werden";;
+
+account-limits-code-sent
+=> "We emailed you a 6-digit code."
+=> "Wir haben Ihnen einen 6-stelligen Code gesendet.";;
+
+account-limits-custom => "Custom amount" => "Eigener Betrag"
+
+account-limits-elite-only
+=> "Co-signing limits come with an Elite plan."
+=> "Co-Signing-Limits gehören zu einem Elite-Plan.";;
+
+account-limits-example => "e.g. 0.75" => "z. B. 0.75"
+
+account-limits-from => "From {$when}" => "Ab {$when}"
+
+account-limits-in-24h
+=> "Your new limits take effect in 24 hours"
+=> "Ihre neuen Limits gelten in 24 Stunden";;
+
+account-limits-intro
+=> "Each vault has its own limit. Raising one takes 24 hours, and we email you."
+=> "Jeder Vault hat sein eigenes Limit. Eine Erhöhung dauert 24 Stunden, und wir senden Ihnen eine E-Mail.";;
+
+account-limits-loading => "Loading…" => "Wird geladen …"
+
+account-limits-monthly => "Monthly {$limit}" => "Monatlich {$limit}"
+
+account-limits-monthly-label
+=> "Monthly co-signing limit"
+=> "Monatslimit Co-Signing";;
+
+account-limits-new-code => "Send a new code" => "Neuen Code senden"
+
+account-limits-no-limit => "No limit" => "Kein Limit"
+
+account-limits-no-vault
+=> "You have no vault with us yet. A limit belongs to a vault, so one appears here for each vault you build."
+=> "Sie haben noch keinen Vault bei uns. Ein Limit gehört zu einem Vault, daher erscheint hier für jeden Vault, den Sie anlegen, ein Eintrag.";;
+
+account-limits-none-lower => "no limit" => "kein Limit"
+
+account-limits-order
+=> "The yearly limit cannot be lower than the monthly limit."
+=> "Das Jahreslimit darf nicht unter dem Monatslimit liegen.";;
+
+account-limits-sending-code => "Sending the code…" => "Code wird gesendet …"
+
+account-limits-until
+=> "Until {$when} the current limits apply. We emailed you; you can cancel the change here until then."
+=> "Bis {$when} gelten die bisherigen Limits. Wir haben Ihnen eine E-Mail geschickt; bis dahin können Sie die Änderung hier abbrechen.";;
+
+account-limits-yearly => "Yearly {$limit}" => "Jährlich {$limit}"
+
+account-limits-yearly-label => "Yearly co-signing limit" => "Jahreslimit Co-Signing"
+
 account-log-in => "Log in to 21st Capital" => "Bei 21st Capital anmelden"
 
 account-log-in-line
@@ -227,9 +411,17 @@ account-log-out-title => "Log out?" => "Abmelden?"
 
 account-meeting => "Schedule a meeting" => "Meeting vereinbaren"
 
+account-meeting-booked-for
+=> "Setup meeting booked for {$when}"
+=> "Einrichtungstermin gebucht: {$when}";;
+
 account-meeting-line
 => "Pick a time that suits you"
 => "Wählen Sie eine passende Zeit";;
+
+account-meeting-subtitle
+=> "We set your vault up together, step by step."
+=> "Wir richten Ihren Vault gemeinsam ein, Schritt für Schritt.";;
 
 account-membership => "Membership" => "Mitgliedschaft"
 
@@ -249,11 +441,89 @@ account-mfa-line
 
 account-mfa-title => "Now a different code" => "Jetzt ein anderer Code"
 
+account-month-short-1 => "Jan" => "Jan."
+
+account-month-short-10 => "Oct" => "Okt."
+
+account-month-short-11 => "Nov" => "Nov."
+
+account-month-short-12 => "Dec" => "Dez."
+
+account-month-short-2 => "Feb" => "Feb."
+
+account-month-short-3 => "Mar" => "März"
+
+account-month-short-4 => "Apr" => "Apr."
+
+account-month-short-5 => "May" => "Mai"
+
+account-month-short-6 => "Jun" => "Juni"
+
+account-month-short-7 => "Jul" => "Juli"
+
+account-month-short-8 => "Aug" => "Aug."
+
+account-month-short-9 => "Sep" => "Sept."
+
 account-no-end => "No end date" => "Kein Enddatum"
 
 account-no-plan => "No plan on this account." => "Kein Plan auf diesem Konto."
 
 account-not-active => "Not active" => "Nicht aktiv"
+
+account-owners-assign => "Assign" => "Zuweisen"
+
+account-owners-assign-action => "Assign to someone else" => "Jemand anderem zuweisen"
+
+account-owners-assign-failed
+=> "Could not assign the vault"
+=> "Der Vault konnte nicht zugewiesen werden";;
+
+account-owners-built => "Built" => "Eingerichtet"
+
+account-owners-card => "The vaults in your plan" => "Die Vaults Ihres Plans"
+
+account-owners-confirm
+=> "Vault {$n} is for {$email}?"
+=> "Vault {$n} ist für {$email}?";;
+
+account-owners-intro
+=> "A vault in your plan can be for someone else: a family member with their own 21st Capital account and their own keys. They build it, ask us to co-sign, write its Estate Plan and set its limits themselves. Your plan pays for it."
+=> "Ein Vault Ihres Plans kann für jemand anderen sein: ein Familienmitglied mit eigenem Konto bei 21st Capital und eigenen Schlüsseln. Diese Person richtet ihn ein, bittet uns um das Mitsignieren, erstellt seinen Erbschaftsplan und legt seine Limits selbst fest. Ihr Plan bezahlt ihn.";;
+
+account-owners-loading => "Loading…" => "Wird geladen …"
+
+account-owners-no-slots
+=> "Your plan has no vault yet."
+=> "Ihr Plan hat noch keinen Vault.";;
+
+account-owners-not-signed-in => "Not signed in yet" => "Noch nicht angemeldet"
+
+account-owners-set-up-two-factor => "Set up two-factor" => "Zwei-Faktor einrichten"
+
+account-owners-signed-in => "Signed in" => "Angemeldet"
+
+account-owners-team-only
+=> "Only our team can change this."
+=> "Nur unser Team kann das ändern.";;
+
+account-owners-their-email => "Their email" => "E-Mail-Adresse der Person"
+
+account-owners-two-factor
+=> "Two-factor is required"
+=> "Zwei-Faktor ist erforderlich";;
+
+account-owners-two-factor-info
+=> "Turn on two-factor authentication in your 21st Capital account first."
+=> "Aktivieren Sie zuerst die Zwei-Faktor-Authentifizierung in Ihrem Konto bei 21st Capital.";;
+
+account-owners-vault-free
+=> "Vault {$n}: not assigned"
+=> "Vault {$n}: nicht zugewiesen";;
+
+account-owners-vault-of => "Vault {$n}: {$name}" => "Vault {$n}: {$name}"
+
+account-owners-vault-you => "Vault {$n}: you" => "Vault {$n}: Sie"
 
 account-paid-by => "Paid for by {$name}" => "Bezahlt von {$name}"
 
@@ -307,6 +577,10 @@ account-sign-in-title => "Sign in to 21st Capital" => "Bei 21st Capital anmelden
 
 account-support => "Support" => "Support"
 
+account-support-booked
+=> "Your meeting is booked for {$date}. You'll get a confirmation by email."
+=> "Ihr Meeting ist für {$date} gebucht. Sie erhalten eine Bestätigung per E-Mail.";;
+
 account-support-footnote
 => "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your funds. Only a rescue you request, sharing the descriptor with us, lets us help move them."
 => "Talia ist selbstverwahrend. 21st Capital hilft Ihnen bei der Nutzung der App, verwahrt aber nie Ihre Schlüssel oder den Descriptor Ihres Vaults und kann Ihre Coins daher nicht bewegen. Nur eine Rescue, die Sie anfordern und für die Sie uns den Descriptor mitteilen, erlaubt uns, beim Bewegen zu helfen.";;
@@ -321,6 +595,8 @@ account-support-subtitle
 
 account-support-title => "We're here to help" => "Wir helfen Ihnen gern"
 
+account-test-network => "{$name} (test network)" => "{$name} (Testnetzwerk)"
+
 account-try-again => "Try again" => "Erneut versuchen"
 
 account-until => "Until {$date}" => "Bis {$date}"
@@ -334,6 +610,40 @@ account-use-recovery => "Use a recovery code" => "Wiederherstellungscode verwend
 account-verify-sign-in => "Verify & sign in" => "Prüfen und anmelden"
 
 account-verifying => "Verifying…" => "Wird geprüft …"
+
+account-weekday-long-0 => "Sunday" => "Sonntag"
+
+account-weekday-long-1 => "Monday" => "Montag"
+
+account-weekday-long-2 => "Tuesday" => "Dienstag"
+
+account-weekday-long-3 => "Wednesday" => "Mittwoch"
+
+account-weekday-long-4 => "Thursday" => "Donnerstag"
+
+account-weekday-long-5 => "Friday" => "Freitag"
+
+account-weekday-long-6 => "Saturday" => "Samstag"
+
+account-weekday-short-0 => "Sun" => "So."
+
+account-weekday-short-1 => "Mon" => "Mo."
+
+account-weekday-short-2 => "Tue" => "Di."
+
+account-weekday-short-3 => "Wed" => "Mi."
+
+account-weekday-short-4 => "Thu" => "Do."
+
+account-weekday-short-5 => "Fri" => "Fr."
+
+account-weekday-short-6 => "Sat" => "Sa."
+
+account-when-long
+=> "{$weekday}, {$day} {$month} at {$time}"
+=> "{$weekday}, {$day}. {$month} um {$time}";;
+
+account-when-short => "{$day} {$month}, {$time}" => "{$day}. {$month}, {$time}"
 
 account-your-plan => "Your plan" => "Ihr Plan"
 
