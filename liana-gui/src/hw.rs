@@ -380,6 +380,8 @@ impl HardwareWallets {
                 api: None,
                 datadir_path: self.datadir_path.clone(),
                 ledger_asks: Arc::new(std::sync::Mutex::new(HashMap::new())),
+                ledger_busy: Arc::new(std::sync::Mutex::new(HashSet::new())),
+                ledger_notes: HashMap::new(),
                 ledger_opening: Arc::new(std::sync::Mutex::new(HashMap::new())),
             }),
         )
@@ -459,6 +461,99 @@ struct State {
     /// how they were listed (decided 2026-11-30).
     ledger_asks: Arc<std::sync::Mutex<HashMap<String, OpenAsk>>>,
     ledger_opening: Arc<std::sync::Mutex<HashMap<String, HardwareWallet>>>,
+    /// Ledgers asked "get app and version" that have not answered yet, and
+    /// the last thing logged of each Ledger.
+    ledger_busy: Arc<std::sync::Mutex<HashSet<String>>>,
+    ledger_notes: HashMap<String, String>,
+}
+
+/// Talia: what a Ledger says it is running (decided 2026-11-30), asked
+/// with the one question every screen of a Ledger answers, its dashboard
+/// included ("get app and version", B0 01): locked, its own dashboard or
+/// another app, or a Bitcoin app. Only a Bitcoin app is then asked for its
+/// fingerprint: asked of the dashboard or of the PIN screen, that question
+/// left the device poll waiting, so the app never saw the Ledger unlocked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LedgerScreen {
+    Locked,
+    /// The dashboard ("BOLOS") or another app.
+    Other(String),
+    Bitcoin,
+}
+
+/// How long a Ledger has to answer "get app and version": no answer by
+/// then is no answer, and the poll goes on.
+const LEDGER_ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The name in an answer to "get app and version": format 1, then the
+/// name and the version, each after its length.
+fn ledger_app_name(data: &[u8]) -> Option<String> {
+    if data.first() != Some(&0x01) {
+        return None;
+    }
+    let len = *data.get(1)? as usize;
+    let name = data.get(2..2 + len)?;
+    Some(String::from_utf8_lossy(name).to_string())
+}
+
+fn ledger_screen_of(code: u16, data: &[u8]) -> LedgerScreen {
+    if code != 0x9000 {
+        return LedgerScreen::Locked;
+    }
+    match ledger_app_name(data) {
+        Some(name) if name.starts_with("Bitcoin") => LedgerScreen::Bitcoin,
+        Some(name) => LedgerScreen::Other(name),
+        None => LedgerScreen::Locked,
+    }
+}
+
+/// Asks a Ledger what it is running, on a thread of its own so a Ledger
+/// that does not answer cannot hold the poll; `busy` holds its id while the
+/// question is out.
+fn ledger_screen(
+    api: &ledger::HidApi,
+    device: &ledger::DeviceInfo,
+    id: &str,
+    busy: Arc<std::sync::Mutex<HashSet<String>>>,
+) -> Result<LedgerScreen, String> {
+    let transport = ledger_transport_hidapi::TransportNativeHID::open_device(api, device)
+        .map_err(|e| format!("could not open it: {e}"))?;
+    if let Ok(mut busy) = busy.lock() {
+        busy.insert(id.to_string());
+    }
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let thread_id = id.to_string();
+    std::thread::spawn(move || {
+        let command = ledger_apdu::APDUCommand {
+            cla: 0xb0,
+            ins: 0x01,
+            p1: 0x00,
+            p2: 0x00,
+            data: Vec::<u8>::new(),
+        };
+        let answer = transport
+            .exchange(&command)
+            .map(|answer| (answer.retcode(), answer.data().to_vec()))
+            .map_err(|e| e.to_string());
+        drop(transport);
+        if let Ok(mut busy) = busy.lock() {
+            busy.remove(&thread_id);
+        }
+        let _ = sender.send(answer);
+    });
+    match receiver.recv_timeout(LEDGER_ANSWERS_WITHIN) {
+        Ok(Ok((code, data))) => Ok(ledger_screen_of(code, &data)),
+        Ok(Err(e)) => Err(format!("no answer: {e}")),
+        Err(_) => Err(format!("no answer within {LEDGER_ANSWERS_WITHIN:?}")),
+    }
+}
+
+/// Logs what the poll makes of a Ledger, once per change.
+fn note_ledger(notes: &mut HashMap<String, String>, id: &str, what: String) {
+    if notes.get(id) != Some(&what) {
+        info!("Ledger {}: {what}", id.rsplit('-').next().unwrap_or(id));
+        notes.insert(id.to_string(), what);
+    }
 }
 
 /// Talia: a Ledger on its dashboard asked to open the Bitcoin app (decided
@@ -876,6 +971,63 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     hws.push(listed);
                     continue;
                 }
+                // Still answering the last question: left alone.
+                if state
+                    .ledger_busy
+                    .lock()
+                    .is_ok_and(|busy| busy.contains(&id))
+                {
+                    continue;
+                }
+                // Talia: what the Ledger is running, first (decided
+                // 2026-11-30): locked and its dashboard are told apart here,
+                // and only a Bitcoin app is asked more.
+                let unsupported = |reason| HardwareWallet::Unsupported {
+                    id: id.clone(),
+                    kind: DeviceKind::Ledger,
+                    version: None,
+                    reason,
+                };
+                match ledger_screen(api, detected, &id, state.ledger_busy.clone()) {
+                    Ok(LedgerScreen::Bitcoin) => {
+                        note_ledger(&mut state.ledger_notes, &id, "Bitcoin app open".into());
+                    }
+                    Ok(LedgerScreen::Locked) => {
+                        note_ledger(&mut state.ledger_notes, &id, "locked".into());
+                        hws.push(unsupported(UnsupportedReason::DeviceLocked));
+                        continue;
+                    }
+                    Ok(LedgerScreen::Other(name)) => {
+                        note_ledger(
+                            &mut state.ledger_notes,
+                            &id,
+                            format!("unlocked, showing {name}"),
+                        );
+                        on_dashboard.insert(id.clone());
+                        let hw = unsupported(UnsupportedReason::AppIsNotOpen);
+                        let due = state
+                            .ledger_asks
+                            .lock()
+                            .is_ok_and(|asks| open_ask_due(&asks, &id));
+                        if due {
+                            ask_ledger_to_open_app(
+                                api,
+                                detected,
+                                state.network,
+                                id.clone(),
+                                hw.clone(),
+                                state.ledger_opening.clone(),
+                                state.ledger_asks.clone(),
+                            );
+                        }
+                        hws.push(hw);
+                        continue;
+                    }
+                    Err(e) => {
+                        note_ledger(&mut state.ledger_notes, &id, e);
+                        continue;
+                    }
+                }
 
                 match ledger::Ledger::<ledger::TransportHID>::connect(api, detected) {
                     Ok(device) => match handle_ledger_device(
@@ -1257,6 +1409,39 @@ mod open_ask_tests {
     /// Talia: a Ledger on its dashboard is asked, asked again after a
     /// refusal a few times, and left alone once it showed "Open app?"
     /// (decided 2026-11-30).
+    /// Talia: what a Ledger's answer to "get app and version" says
+    /// (decided 2026-11-30).
+    #[test]
+    fn a_ledger_says_what_it_runs() {
+        let answer = |name: &str| {
+            let mut data = vec![0x01, name.len() as u8];
+            data.extend_from_slice(name.as_bytes());
+            data.extend_from_slice(&[5, b'2', b'.', b'4', b'.', b'1', 1, 0]);
+            data
+        };
+        assert_eq!(ledger_screen_of(0x5515, &[]), LedgerScreen::Locked);
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("BOLOS")),
+            LedgerScreen::Other("BOLOS".into())
+        );
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Bitcoin Test")),
+            LedgerScreen::Bitcoin
+        );
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Bitcoin")),
+            LedgerScreen::Bitcoin
+        );
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Ethereum")),
+            LedgerScreen::Other("Ethereum".into())
+        );
+        assert_eq!(
+            ledger_screen_of(0x9000, &[0x02, 0x00]),
+            LedgerScreen::Locked
+        );
+    }
+
     #[test]
     fn a_ledger_is_asked_again_after_a_refusal() {
         let now = std::time::Instant::now();
