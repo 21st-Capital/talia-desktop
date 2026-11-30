@@ -4,73 +4,13 @@ use liana_ui::{
     icon,
     widget::Element,
 };
-use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::t;
 
-/// Talia: how the menu uses its height (decided 2026-11-30). Every layout
-/// spreads the entries over the whole height of the menu, with no empty
-/// stretch between them.
-///
-/// `MENU_LAYOUT` is the one the app draws. The others are kept for the
-/// render rig alone (`render_menu_layout`) until one is chosen: to drop
-/// them, delete their variants here, their arms in this file and in
-/// `view::sidebar`, and `render_menu_layout` with its static.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuLayout {
-    /// Equal tiles, the icon over its label, as the iPhone's tab bar sets
-    /// them. The narrowest menu.
-    Tiles,
-    /// Icon-and-label rows, one group, spread evenly.
-    Rows,
-    /// Icon-and-label rows in their two groups (every day; the vault's own
-    /// pages), a hairline between them, spread evenly.
-    Groups,
-}
-
-/// The layout the app draws.
-pub const MENU_LAYOUT: MenuLayout = MenuLayout::Tiles;
-
-/// 0: none, the app's own layout.
-static RENDER_LAYOUT: AtomicU8 = AtomicU8::new(0);
-
-/// The render rig's hook: draw another layout, to compare. Never called by
-/// the app.
-pub fn render_menu_layout(layout: Option<MenuLayout>) {
-    let code = match layout {
-        None => 0,
-        Some(MenuLayout::Tiles) => 1,
-        Some(MenuLayout::Rows) => 2,
-        Some(MenuLayout::Groups) => 3,
-    };
-    RENDER_LAYOUT.store(code, Ordering::Relaxed);
-}
-
-pub fn menu_layout() -> MenuLayout {
-    match RENDER_LAYOUT.load(Ordering::Relaxed) {
-        1 => MenuLayout::Tiles,
-        2 => MenuLayout::Rows,
-        3 => MenuLayout::Groups,
-        _ => MENU_LAYOUT,
-    }
-}
-
-impl MenuLayout {
-    pub fn shape(self) -> MenuShape {
-        match self {
-            MenuLayout::Tiles => MenuShape::Tile,
-            MenuLayout::Rows | MenuLayout::Groups => MenuShape::Row,
-        }
-    }
-
-    /// The menu's width with its labels.
-    pub fn width(self) -> f32 {
-        match self {
-            MenuLayout::Tiles => MENU_WIDTH_TILES,
-            MenuLayout::Rows | MenuLayout::Groups => MENU_WIDTH_ROWS,
-        }
-    }
-}
+/// Talia: the menu is a column of equal tiles, each icon over its label as
+/// the iPhone's tab bar sets them, spread over the whole height (decided
+/// 2026-11-30; chosen over rows in one or two groups).
+const MENU_SHAPE: MenuShape = MenuShape::Tile;
 
 /// Talia: how the menu is drawn (decided 2026-11-30): with its labels, or
 /// collapsed to a rail of icons. The arrow on its edge collapses it and
@@ -94,8 +34,6 @@ pub const MENU_PADDING: f32 = 8.0;
 /// ("Einstellungen", German) fits its tile with a little air; a test holds
 /// every label to it.
 pub const MENU_WIDTH_TILES: f32 = 112.0;
-/// The menu of rows: the same label beside its icon.
-pub const MENU_WIDTH_ROWS: f32 = 178.0;
 /// The rail.
 pub const MENU_WIDTH_SMALL: f32 = 60.0;
 
@@ -121,7 +59,7 @@ impl MenuWidth {
 impl From<MenuWidth> for f32 {
     fn from(val: MenuWidth) -> Self {
         match val {
-            MenuWidth::Normal => menu_layout().width(),
+            MenuWidth::Normal => MENU_WIDTH_TILES,
             MenuWidth::Small => MENU_WIDTH_SMALL,
         }
     }
@@ -174,26 +112,22 @@ fn menu_entry<'a>(
     } else {
         Message::Menu(menu)
     };
-    let shape = menu_layout().shape();
     let rail = menu_width.is_small();
     let item =
-        button::menu_item(icon, (!rail).then(|| text.clone()), shape, selected).on_press(msg);
-    // A tile is as tall as its share of the menu; a row keeps its height
-    // in the middle of its share. On the rail a tile's box keeps the shape
-    // it has in a small window, in the middle of its share, however tall the
-    // window is (decided 2026-11-30).
-    let item: Element<'a, Message> = match shape {
-        MenuShape::Tile if rail => iced::widget::container(
+        button::menu_item(icon, (!rail).then(|| text.clone()), MENU_SHAPE, selected).on_press(msg);
+    // A tile is as tall as its share of the menu. On the rail a tile's box
+    // keeps the shape it has in a small window, in the middle of its share,
+    // however tall the window is (decided 2026-11-30).
+    let item: Element<'a, Message> = if rail {
+        iced::widget::container(
             iced::widget::container(item.height(iced::Length::Fill))
                 .max_height(RAIL_TILE_MAX_HEIGHT)
                 .height(iced::Length::Fill),
         )
         .center_y(iced::Length::Fill)
-        .into(),
-        MenuShape::Tile => item.height(iced::Length::Fill).into(),
-        MenuShape::Row => iced::widget::container(item)
-            .center_y(iced::Length::Fill)
-            .into(),
+        .into()
+    } else {
+        item.height(iced::Length::Fill).into()
     };
     if rail {
         // On the rail an icon says its name under the pointer.
@@ -287,7 +221,7 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use liana_ui::component::button::{menu_label_width, MENU_ROW_CHROME, MENU_TILE_PADDING};
+    use liana_ui::component::button::{menu_label_width, MENU_TILE_PADDING};
 
     /// The last quoted text of a catalog's one-line entry for `id`.
     fn catalog_label(catalog: &str, id: &str) -> String {
@@ -328,26 +262,20 @@ mod tests {
             include_str!("../../../liana-i18n/i18n/liana_en.lang"),
             include_str!("../../../liana-i18n/i18n/liana_de.lang"),
         ];
-        for layout in [MenuLayout::Tiles, MenuLayout::Rows, MenuLayout::Groups] {
-            let chrome = match layout.shape() {
-                MenuShape::Tile => 2.0 * MENU_TILE_PADDING,
-                MenuShape::Row => MENU_ROW_CHROME,
-            };
-            let room = layout.width() - 2.0 * MENU_PADDING - chrome;
-            let mut widest: f32 = 0.0;
-            for catalog in catalogs {
-                for id in IDS {
-                    let label = catalog_label(catalog, id);
-                    let width = menu_label_width(&label, layout.shape());
-                    assert!(width > 0.0, "{} was measured", label);
-                    assert!(width <= room, "{}: {} over {}", label, width, room);
-                    widest = widest.max(width);
-                }
+        let room = MENU_WIDTH_TILES - 2.0 * MENU_PADDING - 2.0 * MENU_TILE_PADDING;
+        let mut widest: f32 = 0.0;
+        for catalog in catalogs {
+            for id in IDS {
+                let label = catalog_label(catalog, id);
+                let width = menu_label_width(&label, MENU_SHAPE);
+                assert!(width > 0.0, "{} was measured", label);
+                assert!(width <= room, "{}: {} over {}", label, width, room);
+                widest = widest.max(width);
             }
-            // The menu is no wider than its longest label needs, plus a
-            // little air.
-            assert!(room - widest <= 16.0, "{} to spare", room - widest);
         }
+        // The menu is no wider than its longest label needs, plus a little
+        // air.
+        assert!(room - widest <= 16.0, "{} to spare", room - widest);
     }
 
     /// The arrow collapses the menu to its rail of icons and never hides
@@ -360,7 +288,5 @@ mod tests {
         assert_eq!(MenuWidth::from_pane_width(640.0, true), MenuWidth::Small);
         assert!(f32::from(MenuWidth::Small) > 0.0);
         assert!(f32::from(MenuWidth::Small) < f32::from(MenuWidth::Normal));
-        // The app draws the layout it names.
-        assert_eq!(menu_layout(), MENU_LAYOUT);
     }
 }
