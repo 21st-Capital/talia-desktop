@@ -883,6 +883,35 @@ impl SignModal {
     /// Keeps the device each of these keys was just found on, when it is
     /// not what Talia already knows: a device that proved a key writes its
     /// record, as on the iPhone.
+    ///
+    /// Talia: the client's answer to "Which device?" is kept at once
+    /// (decided 2026-11-30): a key whose device the vault did not know is
+    /// asked about once, and never again. A device that later proves the
+    /// key with another model corrects it, as `remember` does.
+    fn keep_answer(
+        &mut self,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+        fingerprint: Fingerprint,
+        model: liana_ui::component::device::Model,
+    ) -> Task<Message> {
+        if self.known.get(&fingerprint) == Some(&model)
+            || !self.wallet.descriptor_keys().contains(&fingerprint)
+        {
+            return Task::none();
+        }
+        self.known.insert(fingerprint, model);
+        Task::perform(
+            crate::app::state::settings::wallet::remember_key_devices(
+                self.datadir.clone(),
+                self.network,
+                self.wallet.clone(),
+                self.known.clone().into_iter().collect(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+            ),
+            Message::WalletUpdated,
+        )
+    }
+
     fn remember(
         &mut self,
         daemon: &Arc<dyn Daemon + Sync + Send>,
@@ -992,6 +1021,8 @@ impl Modal for SignModal {
                         match (self.guide, answer) {
                             (Some(fingerprint), crate::view::device::Message::Pick(model)) => {
                                 self.picked.insert(fingerprint, model);
+                                self.krux = self.krux_for(tx);
+                                return self.keep_answer(&daemon, fingerprint, model);
                             }
                             (Some(fingerprint), crate::view::device::Message::Another) => {
                                 self.picked.remove(&fingerprint);
@@ -1318,5 +1349,73 @@ mod tests {
                 Message::View(view::Message::Select(0)),
             )
             .await;
+    }
+
+    /// "Which device?" is asked once per key (decided 2026-11-30): the
+    /// answer is kept in the vault's settings at once.
+    #[tokio::test]
+    async fn an_answer_to_which_device_is_kept() {
+        use liana_ui::component::device::Model;
+        let root = std::env::temp_dir().join(format!("talia-keep-answer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let network_dir = datadir.network_directory(Network::Signet);
+        std::fs::create_dir_all(network_dir.path()).unwrap();
+        std::fs::write(
+            network_dir
+                .path()
+                .join(crate::app::settings::SETTINGS_FILE_NAME),
+            json!({ "wallets": [{
+                "name": "vault",
+                "alias": null,
+                "descriptor_checksum": wallet.descriptor_checksum,
+                "pinned_at": null,
+                "keys": [],
+                "hardware_wallets": [],
+                "remote_backend_auth": null,
+                "start_internal_bitcoind": null,
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        let mut modal = SignModal::new(
+            HashSet::new(),
+            wallet.clone(),
+            datadir.clone(),
+            Network::Signet,
+            true,
+            None,
+            Default::default(),
+        );
+        let ours = Fingerprint::from_str("f714c228").unwrap();
+        let stranger = Fingerprint::from_str("aabbccdd").unwrap();
+
+        // A key that is not this vault's is never written down.
+        let _ = modal.keep_answer(&daemon, stranger, Model::Jade);
+        assert!(!modal.known.contains_key(&stranger));
+
+        // The vault's key: kept in the window, and in the settings file.
+        let _ = modal.keep_answer(&daemon, ours, Model::BitBoxNova);
+        assert_eq!(modal.known.get(&ours), Some(&Model::BitBoxNova));
+        let saved = crate::app::state::settings::wallet::remember_key_devices(
+            datadir.clone(),
+            Network::Signet,
+            wallet.clone(),
+            modal.known.clone().into_iter().collect(),
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved.key_devices.get(&ours), Some(&Model::BitBoxNova));
+        let settings = crate::app::settings::WalletSettings::from_file(&network_dir, |w| {
+            w.descriptor_checksum == wallet.descriptor_checksum
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(settings.key_devices().get(&ours), Some(&Model::BitBoxNova));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

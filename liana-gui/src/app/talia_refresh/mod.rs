@@ -1201,6 +1201,7 @@ impl State for RefreshPanel {
                 }
             }
             Message::View(app_view::Message::Device(message)) => {
+                let mut answered = None;
                 if let Some(step) = self.sign.as_mut() {
                     match message {
                         app_view::DeviceMessage::Key(fingerprint) => {
@@ -1216,6 +1217,7 @@ impl State for RefreshPanel {
                             match (step.guide, answer) {
                                 (Some(fingerprint), crate::view::device::Message::Pick(model)) => {
                                     step.picked.insert(fingerprint, model);
+                                    answered = Some((fingerprint, model));
                                 }
                                 (Some(fingerprint), crate::view::device::Message::Another) => {
                                     step.picked.remove(&fingerprint);
@@ -1224,6 +1226,9 @@ impl State for RefreshPanel {
                             }
                         }
                     }
+                }
+                if let Some((fingerprint, model)) = answered {
+                    return self.keep_answer(&daemon, fingerprint, model);
                 }
             }
             Message::View(app_view::Message::TaliaRefresh(action)) => {
@@ -1237,6 +1242,35 @@ impl State for RefreshPanel {
 }
 
 impl RefreshPanel {
+    /// Talia: the client's answer to "Which device?" is kept at once, as
+    /// the signing window keeps it (decided 2026-11-30): asked once per
+    /// key, never again.
+    fn keep_answer(
+        &mut self,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+        fingerprint: Fingerprint,
+        model: liana_ui::component::device::Model,
+    ) -> Task<Message> {
+        if self.wallet.key_devices.get(&fingerprint) == Some(&model)
+            || !self.wallet.descriptor_keys().contains(&fingerprint)
+        {
+            return Task::none();
+        }
+        let mut wallet = self.wallet.as_ref().clone();
+        wallet.key_devices.insert(fingerprint, model);
+        self.wallet = Arc::new(wallet);
+        Task::perform(
+            crate::app::state::settings::wallet::remember_key_devices(
+                self.datadir.clone(),
+                self.network,
+                self.wallet.clone(),
+                self.wallet.key_devices.clone().into_iter().collect(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+            ),
+            Message::WalletUpdated,
+        )
+    }
+
     fn act(
         &mut self,
         daemon: Arc<dyn Daemon + Sync + Send>,
