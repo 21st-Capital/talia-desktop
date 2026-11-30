@@ -133,8 +133,15 @@ pub fn wallet_settings<'a>(
     .align_y(Alignment::Center)
     .into();
 
-    let mut col_content: Vec<Element<'a, Message>> =
-        vec![w_alias_title, w_alias_input, k_alias_title, column_titles];
+    let mut col_content: Vec<Element<'a, Message>> = vec![
+        w_alias_title,
+        w_alias_input,
+        // A clear gap between the vault's name and its keys' names
+        // (decided 2026-11-30).
+        Space::with_height(VSpacing::M.pixels() as f32).into(),
+        k_alias_title,
+        column_titles,
+    ];
 
     for (fg, name) in keys_aliases.iter() {
         col_content.push(key_alias_entry(fg, name));
