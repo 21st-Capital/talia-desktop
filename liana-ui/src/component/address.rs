@@ -251,3 +251,138 @@ impl<'a, Message: 'a> From<Address<'a, Message>> for LianaElement<'a, Message> {
         LianaElement::new(address)
     }
 }
+
+/// Talia: a stretch of an address that is all digits or has none (decided
+/// 2026-11-30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DigitRun {
+    pub text: String,
+    pub digit: bool,
+}
+
+/// Talia: an address cut where digits and letters meet, so a list can draw
+/// the digits in gold as the iPhone's Addresses page does (decided
+/// 2026-11-30). The numbers are what the eye compares first.
+pub fn digit_runs(address: &str) -> Vec<DigitRun> {
+    let mut runs: Vec<DigitRun> = Vec::new();
+    for ch in address.chars() {
+        let digit = ch.is_ascii_digit();
+        match runs.last_mut() {
+            Some(last) if last.digit == digit => last.text.push(ch),
+            _ => runs.push(DigitRun {
+                text: ch.to_string(),
+                digit,
+            }),
+        }
+    }
+    runs
+}
+
+/// Talia: an address in groups of `size` characters, the last one shorter
+/// when the address does not divide evenly (decided 2026-11-30).
+pub fn chunks(address: &str, size: usize) -> Vec<String> {
+    address
+        .chars()
+        .collect::<Vec<_>>()
+        .chunks(size.max(1))
+        .map(|chunk| chunk.iter().collect())
+        .collect()
+}
+
+/// The gap between two groups of [`address_chunks`], and between its lines.
+const CHUNK_GAP: f32 = 18.0;
+const CHUNK_LINE_GAP: f32 = 8.0;
+
+/// Talia: the address of a page that is about one address, Receive and an
+/// address's own page (decided 2026-11-30): the large mono face in groups of
+/// four, off-white and gold in turn, as the iPhone's Receive draws it, so it
+/// is easy to compare with a signing device's screen. Nothing here can be
+/// clicked: copying is the page's own button.
+pub fn address_chunks<'a, M: 'a>(address: &str) -> LianaElement<'a, M> {
+    chunks(address, 4)
+        .into_iter()
+        .enumerate()
+        .fold(Row::new().spacing(CHUNK_GAP), |row, (i, chunk)| {
+            let style = if i % 2 == 0 {
+                theme::text::hero
+            } else {
+                theme::text::warning
+            };
+            row.push(new::mono_large(chunk).style(style))
+        })
+        .wrap()
+        .vertical_spacing(CHUNK_LINE_GAP)
+        .into()
+}
+
+/// Talia: an address in a list, whole and in the mono face with its digits
+/// in gold (decided 2026-11-30). `dimmed` draws all of it in grey: a used
+/// address, which should not be handed out again.
+pub fn address_digits<'a, M: 'a>(address: &str, dimmed: bool) -> LianaElement<'a, M> {
+    digit_runs(address)
+        .into_iter()
+        .fold(Row::new(), |row, run| {
+            let style = if dimmed {
+                theme::text::secondary
+            } else if run.digit {
+                theme::text::warning
+            } else {
+                theme::text::hero
+            };
+            row.push(new::mono_small(run.text).style(style))
+        })
+        .wrap()
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(text: &str, digit: bool) -> DigitRun {
+        DigitRun {
+            text: text.to_string(),
+            digit,
+        }
+    }
+
+    #[test]
+    fn digit_runs_split_where_digits_and_letters_meet() {
+        assert_eq!(
+            digit_runs("bc1q9a33qpk"),
+            vec![
+                run("bc", false),
+                run("1", true),
+                run("q", false),
+                run("9", true),
+                run("a", false),
+                run("33", true),
+                run("qpk", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn digit_runs_of_nothing_and_of_one_kind() {
+        assert_eq!(digit_runs(""), vec![]);
+        assert_eq!(digit_runs("2048"), vec![run("2048", true)]);
+        assert_eq!(digit_runs("tbqp"), vec![run("tbqp", false)]);
+    }
+
+    #[test]
+    fn digit_runs_put_the_address_back_together() {
+        let address = "tb1p8lv6c09gsyryzc4lvstd2q5wn0w37krnhphn3rhe7njkhdjwegrqcn3kqk";
+        let joined: String = digit_runs(address).into_iter().map(|r| r.text).collect();
+        assert_eq!(joined, address);
+    }
+
+    #[test]
+    fn chunks_of_four_keep_the_short_tail() {
+        assert_eq!(
+            chunks("tb1p8lv6c0", 4),
+            vec!["tb1p".to_string(), "8lv6".to_string(), "c0".to_string()]
+        );
+        assert_eq!(chunks("", 4), Vec::<String>::new());
+        assert_eq!(chunks("abc", 0), vec!["a", "b", "c"]);
+    }
+}

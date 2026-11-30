@@ -650,6 +650,34 @@ fn expire_compact_units(sequence: u32) -> String {
     format!("~{}", parts.join(","))
 }
 
+/// The chip's width: an amount fits, and a column of chips lines the
+/// addresses up.
+const ADDRESS_CHIP_WIDTH: f32 = 116.0;
+const ADDRESS_CHIP_PADDING: [u16; 2] = [6 /* Top/Bottom */, 8 /* Left/Right */];
+const ADDRESS_CHIP_RADIUS: f32 = 8.0;
+
+/// Talia: the chip in front of an address in a list, as on the iPhone's
+/// Addresses page (decided 2026-11-30): what the address holds, or how many
+/// transactions paid it ("0 TX"). `dimmed` is a used address's grey.
+pub fn address_chip<'a, T: 'a>(label: impl Display, dimmed: bool) -> Container<'a, T> {
+    let style = if dimmed {
+        theme::text::secondary
+    } else {
+        theme::text::hero
+    };
+    Container::new(new::small_caption(label).style(style))
+        .padding(ADDRESS_CHIP_PADDING)
+        .center_x(Length::Fixed(ADDRESS_CHIP_WIDTH))
+        .style(|_| Style {
+            background: Some(iced::Background::Color(crate::color::GLASS_SURFACE_RAISED)),
+            border: iced::Border {
+                radius: ADDRESS_CHIP_RADIUS.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

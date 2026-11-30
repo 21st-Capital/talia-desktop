@@ -3,7 +3,27 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
-addresses-empty => "No addresses to show yet." => NONE
+addresses-chip-tx => "{$count} TX" => NONE
+
+addresses-empty-search => "No address matches your search." => NONE
+
+addresses-empty-unused => "No unused address. Create one on Receive." => NONE
+
+addresses-empty-used
+=> "No used addresses yet. An address appears here once it has received coins."
+=> NONE;;
+
+addresses-loading => "Loading addresses ..." => NONE
+
+addresses-search => "Search" => NONE
+
+addresses-unused => "Unused" => NONE
+
+addresses-used => "Used" => NONE
+
+addresses-used-hint
+=> "This address has already received coins. Use a fresh address for the next payment."
+=> NONE;;
 
 bitcoind-upgrade-hint
 => "Updating your Talia Desktop managed Bitcoin node."
@@ -34,6 +54,8 @@ btn-add-recovery-path => "Add recovery path" => "Adicionar caminho de recuperaç
 btn-add-safety-net => "Add Rescue Key" => NONE # "Adicionar Safety Net"
 
 btn-add-wallet => "Add wallet" => "Adicionar carteira"
+
+btn-all-addresses => "All addresses" => NONE
 
 btn-apply => "Apply" => "Aplicar"
 
@@ -120,6 +142,8 @@ btn-more-backend-node-info
 => "Mais informação sobre opções de backend e de nó";;
 
 btn-new => "New" => "Novo"
+
+btn-new-address => "New address" => NONE
 
 btn-next => "Next" => "Seguinte"
 
@@ -2517,33 +2541,43 @@ psbts-signatures-collected
 => "{ $threshold ->\n    [one] {$count} of {$threshold} signature\n   *[other] {$count} of {$threshold} signatures\n}"
 => NONE;; # "{ $threshold ->\n    [one] {$count}/{$threshold} assinatura recolhida\n   *[other] {$count}/{$threshold} assinaturas recolhidas\n}"
 
+receive-add-note => "Add a note" => NONE
+
 receive-address-label-placeholder
 => "Enter an address label"
 => "Introduza uma etiqueta de endereço";;
 
-receive-derivation-index => "Derivation index:" => "Índice de derivação:"
+receive-derivation-index => "Derivation index {$index}" => NONE # "Índice de derivação:"
 
-receive-generate-new-address-help
-=> "Always generate a new address for each deposit."
-=> "Gere sempre um novo endereço para cada depósito.";;
+receive-empty => "No address is waiting for coins. Create one to receive." => NONE
+
+receive-fresh-address-hint
+=> "A fresh address for each payer improves your privacy."
+=> NONE;;
 
 receive-generating-address => "Generating address ..." => "A gerar endereço ..."
 
 receive-generating-address-title => "Generating address" => "A gerar endereço"
 
-receive-previous-addresses
-=> "Previously generated addresses still awaiting deposit"
-=> "Endereços gerados anteriormente ainda estão à espera de depósito";;
+receive-other-addresses => "Other addresses still waiting for coins" => NONE
+
+receive-previous-addresses => "Earlier addresses still waiting for coins" => NONE # "Endereços gerados anteriormente ainda estão à espera de depósito"
 
 receive-select-device
-=> "Select device to verify address on:"
-=> "Selecione o dispositivo para verificar o endereço:";;
+=> "Pick the signing device. Then compare its screen with this address."
+=> NONE;; # "Selecione o dispositivo para verificar o endereço:"
 
 receive-specter-diy-tooltip
 => "For Specter DIY devices"
 => "Para dispositivos Specter DIY";;
 
-receive-verify-address => "Verify address" => "Verificar endereço"
+receive-verified-generic-device => "signing device" => NONE
+
+receive-verified-on
+=> "Shown on your {$device}. If it showed the same address, this address belongs to your vault and is safe to use."
+=> NONE;;
+
+receive-your-address => "YOUR ADDRESS" => NONE
 
 recovery-coins-total
 => "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}"

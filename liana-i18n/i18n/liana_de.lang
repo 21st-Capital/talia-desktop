@@ -3,7 +3,31 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
-addresses-empty => "No addresses to show yet." => "Noch keine Adressen."
+addresses-chip-tx => "{$count} TX" => "{$count} TX"
+
+addresses-empty-search
+=> "No address matches your search."
+=> "Keine Adresse passt zu Ihrer Suche.";;
+
+addresses-empty-unused
+=> "No unused address. Create one on Receive."
+=> "Keine unbenutzte Adresse. Erstellen Sie eine unter Empfangen.";;
+
+addresses-empty-used
+=> "No used addresses yet. An address appears here once it has received coins."
+=> "Noch keine verwendeten Adressen. Eine Adresse erscheint hier, sobald sie Coins empfangen hat.";;
+
+addresses-loading => "Loading addresses ..." => "Adressen werden geladen ..."
+
+addresses-search => "Search" => "Suchen"
+
+addresses-unused => "Unused" => "Unbenutzt"
+
+addresses-used => "Used" => "Verwendet"
+
+addresses-used-hint
+=> "This address has already received coins. Use a fresh address for the next payment."
+=> "Diese Adresse hat bereits Coins empfangen. Verwenden Sie für die nächste Zahlung eine neue Adresse.";;
 
 bitcoind-upgrade-hint
 => "Updating your Talia Desktop managed Bitcoin node."
@@ -34,6 +58,8 @@ btn-add-recovery-path => "Add recovery path" => "Wiederherstellungspfad hinzufü
 btn-add-safety-net => "Add Rescue Key" => "Rescue-Schlüssel hinzufügen"
 
 btn-add-wallet => "Add wallet" => "Wallet hinzufügen"
+
+btn-all-addresses => "All addresses" => "Alle Adressen"
 
 btn-apply => "Apply" => "Anwenden"
 
@@ -122,6 +148,8 @@ btn-more-backend-node-info
 => "Mehr zu Backend- und Node-Optionen";;
 
 btn-new => "New" => "Neu"
+
+btn-new-address => "New address" => "Neue Adresse"
 
 btn-next => "Next" => "Weiter"
 
@@ -2543,31 +2571,47 @@ psbts-signatures-collected
 => "{ $threshold ->\n    [one] {$count} of {$threshold} signature\n   *[other] {$count} of {$threshold} signatures\n}"
 => "{ $threshold ->\n    [one] {$count} von {$threshold} Signatur\n   *[other] {$count} von {$threshold} Signaturen\n}";;
 
+receive-add-note => "Add a note" => "Notiz hinzufügen"
+
 receive-address-label-placeholder
 => "Enter an address label"
 => "Label für die Adresse eingeben";;
 
-receive-derivation-index => "Derivation index:" => "Ableitungsindex:"
+receive-derivation-index => "Derivation index {$index}" => "Ableitungsindex {$index}"
 
-receive-generate-new-address-help
-=> "Always generate a new address for each deposit."
-=> "Erzeugen Sie für jede Einzahlung immer eine neue Adresse.";;
+receive-empty
+=> "No address is waiting for coins. Create one to receive."
+=> "Keine Adresse wartet auf Coins. Erstellen Sie eine, um Coins zu empfangen.";;
+
+receive-fresh-address-hint
+=> "A fresh address for each payer improves your privacy."
+=> "Eine neue Adresse für jeden Zahler schützt Ihre Privatsphäre.";;
 
 receive-generating-address => "Generating address ..." => "Adresse wird erzeugt ..."
 
 receive-generating-address-title => "Generating address" => "Adresse wird erzeugt"
 
+receive-other-addresses
+=> "Other addresses still waiting for coins"
+=> "Weitere Adressen, die noch auf Coins warten";;
+
 receive-previous-addresses
-=> "Previously generated addresses still awaiting deposit"
-=> "Früher erzeugte Adressen, die noch auf eine Einzahlung warten";;
+=> "Earlier addresses still waiting for coins"
+=> "Frühere Adressen, die noch auf Coins warten";;
 
 receive-select-device
-=> "Select device to verify address on:"
-=> "Gerät zum Prüfen der Adresse wählen:";;
+=> "Pick the signing device. Then compare its screen with this address."
+=> "Wählen Sie das Signiergerät. Vergleichen Sie dann seine Anzeige mit dieser Adresse.";;
 
 receive-specter-diy-tooltip => "For Specter DIY devices" => "Für Specter-DIY-Geräte"
 
-receive-verify-address => "Verify address" => "Adresse prüfen"
+receive-verified-generic-device => "signing device" => "Signiergerät"
+
+receive-verified-on
+=> "Shown on your {$device}. If it showed the same address, this address belongs to your vault and is safe to use."
+=> "Auf Ihrem Gerät ({$device}) angezeigt. Wenn es dieselbe Adresse gezeigt hat, gehört sie zu Ihrem Vault und kann sicher verwendet werden.";;
+
+receive-your-address => "YOUR ADDRESS" => "IHRE ADRESSE"
 
 recovery-coins-total
 => "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}"
