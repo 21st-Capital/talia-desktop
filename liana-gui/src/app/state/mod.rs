@@ -1,3 +1,4 @@
+mod addresses;
 mod coins;
 pub mod export;
 mod label;
@@ -36,6 +37,7 @@ use crate::daemon::{
     Daemon,
 };
 use crate::utils::now;
+pub use addresses::AddressesPanel;
 pub use coins::CoinsPanel;
 use label::LabelsEdited;
 pub use psbts::PsbtsPanel;

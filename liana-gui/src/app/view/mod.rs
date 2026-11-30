@@ -2,6 +2,7 @@ mod label;
 mod message;
 mod warning;
 
+pub mod addresses;
 pub mod coins;
 pub mod export;
 pub mod fiat;
@@ -64,6 +65,7 @@ pub fn sidebar<'a>(
         .push(Menu::Home.entry(active, menu_width))
         .push(Menu::CreateSpendTx.entry(active, menu_width))
         .push(Menu::Receive.entry(active, menu_width))
+        .push(Menu::Addresses.entry(active, menu_width))
         .push(Menu::PSBTs.entry(active, menu_width))
         .height(Length::Fill)
         .spacing(10);

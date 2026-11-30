@@ -36,7 +36,8 @@ pub use config::Config;
 pub use message::Message;
 
 use state::{
-    CoinsPanel, CreateSpendPanel, Home, PsbtsPanel, ReceivePanel, State, TransactionsPanel,
+    AddressesPanel, CoinsPanel, CreateSpendPanel, Home, PsbtsPanel, ReceivePanel, State,
+    TransactionsPanel,
 };
 use wallet::{sync_status, SyncStatus};
 
@@ -62,6 +63,7 @@ struct Panels<S: SettingsTrait> {
     psbts: PsbtsPanel,
     recovery: CreateSpendPanel,
     receive: ReceivePanel,
+    addresses: AddressesPanel,
     create_spend: CreateSpendPanel,
     settings: S::UI,
 }
@@ -116,6 +118,7 @@ impl<S: SettingsTrait> Panels<S> {
             psbts: PsbtsPanel::new(wallet.clone()),
             recovery: new_recovery_panel(wallet.clone(), cache),
             receive: ReceivePanel::new(data_dir, wallet.clone()),
+            addresses: AddressesPanel,
             create_spend: CreateSpendPanel::new(
                 wallet.clone(),
                 cache.coins(),
@@ -132,6 +135,7 @@ impl<S: SettingsTrait> Panels<S> {
         match self.current {
             Menu::Home => &self.home,
             Menu::Receive => &self.receive,
+            Menu::Addresses => &self.addresses,
             Menu::PSBTs => &self.psbts,
             Menu::Transactions => &self.transactions,
             Menu::TransactionPreSelected(_) => &self.transactions,
@@ -148,6 +152,7 @@ impl<S: SettingsTrait> Panels<S> {
         match self.current {
             Menu::Home => &mut self.home,
             Menu::Receive => &mut self.receive,
+            Menu::Addresses => &mut self.addresses,
             Menu::PSBTs => &mut self.psbts,
             Menu::Transactions => &mut self.transactions,
             Menu::TransactionPreSelected(_) => &mut self.transactions,

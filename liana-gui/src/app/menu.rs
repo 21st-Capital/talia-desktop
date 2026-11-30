@@ -48,6 +48,10 @@ use super::view::Message;
 pub enum Menu {
     Home,
     Receive,
+    /// Talia: the vault's addresses, a page of its own as on the iPhone
+    /// (decided 2026-11-30). The entry and an empty page are in place;
+    /// app/state/addresses.rs is where the page is built.
+    Addresses,
     PSBTs,
     Transactions,
     TransactionPreSelected(Txid),
@@ -103,6 +107,7 @@ impl Menu {
         match self {
             Menu::Home => t!("menu-dashboard"),
             Menu::Receive => t!("menu-receive"),
+            Menu::Addresses => t!("menu-addresses"),
             Menu::PSBTs => t!("menu-drafts-approvals"),
             Menu::Transactions => t!("menu-transactions"),
             Menu::Settings => t!("menu-settings"),
@@ -120,6 +125,7 @@ impl Menu {
         match self {
             Menu::Home => icon::home_icon(),
             Menu::Receive => icon::receive_icon(),
+            Menu::Addresses => icon::qr_icon(),
             Menu::PSBTs => icon::edit_icon_padding(),
             Menu::Transactions => icon::collection_icon(),
             Menu::Settings => icon::settings_icon(),
@@ -137,6 +143,7 @@ impl Menu {
         match self {
             Menu::Home
             | Menu::Receive
+            | Menu::Addresses
             | Menu::PSBTs
             | Menu::Transactions
             | Menu::Coins
