@@ -159,9 +159,10 @@ pub enum SettingsOption {
 }
 
 /// The tallest a rail tile's box grows: its height in a small window.
-const RAIL_TILE_MAX_HEIGHT: f32 = 56.0;
+const RAIL_TILE_MAX_HEIGHT: f32 = ROW_SLOT_MAX_HEIGHT;
 /// The most room a row of the menu takes: its share in a small window.
-const ROW_SLOT_MAX_HEIGHT: f32 = 56.0;
+/// Talia: the rows sit close (decided 2026-11-30): 56 spread them apart.
+const ROW_SLOT_MAX_HEIGHT: f32 = 38.0;
 
 /// Talia: a row's slot in a menu of `room` points of height (decided
 /// 2026-11-30): its share of the room while that is no more than a small
@@ -388,7 +389,7 @@ mod tests {
     /// A tall window keeps the rows as close as a small one does.
     #[test]
     fn a_tall_window_does_not_spread_the_rows() {
-        assert_eq!(row_slot(500.0), iced::Length::Fill);
+        assert_eq!(row_slot(300.0), iced::Length::Fill);
         assert_eq!(row_slot(900.0), iced::Length::Fixed(ROW_SLOT_MAX_HEIGHT));
     }
 

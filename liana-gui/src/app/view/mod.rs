@@ -47,19 +47,25 @@ use crate::t;
 pub const DASHBOARD_SCROLLABLE: Id = Id::new("dashboard");
 
 /// The room over the menu's first row, with the logo in it.
-const LOGO_BLOCK_HEIGHT: f32 = 64.0;
+const LOGO_BLOCK_HEIGHT: f32 = 76.0;
 /// The wordmark's height: a little over the menu's labels, so it reads as
 /// the app's name and not as a headline.
-const LOGO_HEIGHT: f32 = 26.0;
+///
+/// Talia: clearly larger than the menu's rows (decided 2026-11-30): it was
+/// 26 and read as one of them. 31 is the most the menu's width holds with
+/// the wordmark starting where the rows' icons start.
+const LOGO_HEIGHT: f32 = 31.0;
 /// The wordmark's drawing is 240.8 by 50.
 const LOGO_WIDTH: f32 = LOGO_HEIGHT * 240.8 / 50.0;
 /// The wordmark over the narrower menu of tiles.
 const LOGO_HEIGHT_TILES: f32 = 20.0;
 const LOGO_WIDTH_TILES: f32 = LOGO_HEIGHT_TILES * 240.8 / 50.0;
 /// The mark alone, over the rail.
-const LOGO_MARK_SIZE: f32 = 24.0;
+const LOGO_MARK_SIZE: f32 = 30.0;
 /// The gap between two rows of the menu.
 const MENU_ROW_GAP: f32 = 2.0;
+/// The room above and under the hairline between the menu's two groups.
+const MENU_GROUP_GAP: f32 = 16.0;
 /// The dark strip over the page, level with the top of the menu.
 const PAGE_TOP_STRIP: f32 = 12.0;
 /// The room between the top of the page and its first line: every page
@@ -129,7 +135,10 @@ pub fn sidebar<'a>(
     let logo = if small || tiles {
         logo.center_x(Length::Fill)
     } else {
-        logo.padding([0, 12])
+        logo.padding(iced::Padding {
+            left: 12.0,
+            ..iced::Padding::ZERO
+        })
     };
 
     // A rescan says how far it is under the logo: the pill where a row's
@@ -160,7 +169,9 @@ pub fn sidebar<'a>(
     // keeps them as groups.
     let divider = (layout == MenuLayout::Groups).then(|| {
         Container::new(iced::widget::rule::horizontal(1).style(theme::rule::separator))
-            .padding([MENU_ROW_GAP * 4.0, 12.0])
+            // Talia: the groups stand apart: more room around the hairline
+            // than between rows (decided 2026-11-30).
+            .padding([MENU_GROUP_GAP, 12.0])
     });
     let entries = column![
         logo,
