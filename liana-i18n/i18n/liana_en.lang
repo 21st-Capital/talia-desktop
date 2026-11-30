@@ -812,6 +812,75 @@ device-unrelated-wallet => "This signing device is not part of this vault."
 device-version-unsupported
 => "Device version not supported, upgrade to version > {$version}";;
 
+devices-address-info
+=> "Check the address on the {$device} against the one above and confirm it there.";;
+
+devices-address-info-bitbox
+=> "Check the address on the {$device} against the one above, swiping along its lower edge to see the rest, then tap the top right edge.";;
+
+devices-address-info-nano
+=> "Check the address on the {$device} against the one above, then press both buttons on “Confirm”.";;
+
+devices-address-info-touch
+=> "Check the address on the {$device} against the one above, then tap Confirm.";;
+
+devices-another => "Another device"
+
+devices-job-address => "Verify the address"
+
+devices-job-register => "Register the vault"
+
+devices-job-sign => "Sign the transaction"
+
+devices-not-connected => "Not connected yet"
+
+devices-password-info
+=> "If the {$device} is already unlocked, this takes just a moment.";;
+
+devices-pin-info-touch
+=> "Press the side button if it is off. The keys change places each time.";;
+
+devices-plug => "Plug the {$device} in first."
+
+devices-plug-bitbox => "Plug the {$device} in first."
+
+devices-register-info => "Check each key on the {$device} and approve it there."
+
+devices-register-info-bitbox
+=> "Check the vault page by page on the {$device}. On its last page, hold the top right edge, then the bottom right edge too.";;
+
+devices-register-info-nano
+=> "Check the vault page by page on the {$device}, then press both buttons on “Register account”.";;
+
+devices-register-info-touch
+=> "Check the vault page by page on the {$device}, then tap Approve.";;
+
+devices-sign-info
+=> "Move through the pages on the {$device}. Approve on the last page.";;
+
+devices-sign-info-bitbox
+=> "Tap the top right edge to move through its pages. Swipe along the lower edge to see the whole address. On the Total page, hold the top right edge, then the bottom right edge too.";;
+
+devices-sign-info-nano
+=> "Press the right button to move through the pages. On “Sign transaction”, press both buttons.";;
+
+devices-sign-info-touch
+=> "Tap the arrow at the bottom to move through the pages. On the last page, hold to sign.";;
+
+devices-step-app => "Open the {$app} app"
+
+devices-step-password => "Enter your password"
+
+devices-step-pin => "Enter your PIN on the {$device}"
+
+devices-step-side => "Tap the side facing you"
+
+devices-which-add => "Which device will hold this key?"
+
+devices-which-key => "Which device holds your key?"
+
+devices-which-using => "Which device are you using?"
+
 download-stalled => "Download failed, check your internet connection"
 
 duration-days => "{ $count ->\n    [one] 1 day\n   *[other] {$count} days\n}"

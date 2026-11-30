@@ -23,7 +23,7 @@ use liana_ui::{
     color,
     component::{
         button, card, form,
-        modal::{self, modal_no_devices_placeholder, KeySourceKind},
+        modal::{self, KeySourceKind},
         pick_list,
         text::{p1_bold, p1_regular},
         tooltip,
@@ -164,6 +164,15 @@ pub enum HwState {
     Unsupported(UnsupportedReason),
 }
 
+/// A plugged-in device as the list shows it: its name, its key's
+/// fingerprint once it is unlocked, its state and its model.
+pub type DetectedHw = (
+    String,
+    Option<Fingerprint>,
+    HwState,
+    Option<liana_ui::component::device::Model>,
+);
+
 #[derive(Debug, Clone)]
 pub enum SelectedKey {
     None,
@@ -212,6 +221,9 @@ pub struct SelectKeySource {
     form_account: Option<ChildNumber>,
 
     options_collapsed: bool,
+    /// Talia: the device the client picked while none is plugged in
+    /// (decided 2026-11-30).
+    picked_device: crate::view::device::Picked,
 }
 
 impl SelectKeySource {
@@ -244,6 +256,7 @@ impl SelectKeySource {
             form_cosigner_token: Default::default(),
             form_account: None,
             options_collapsed: false,
+            picked_device: Default::default(),
         }
     }
     fn already_used_keys(
@@ -272,10 +285,7 @@ impl SelectKeySource {
             })
             .collect()
     }
-    fn detected_hws(
-        &self,
-        hws: &HardwareWallets,
-    ) -> Vec<(String /* alias */, Option<Fingerprint>, HwState)> {
+    fn detected_hws(&self, hws: &HardwareWallets) -> Vec<DetectedHw> {
         hws.list
             .iter()
             .filter_map(|hw| {
@@ -328,8 +338,15 @@ impl SelectKeySource {
                     if let Some(first) = alias.get_mut(0..1) {
                         first.make_ascii_uppercase();
                     }
+                    // Talia: the product's own name where it is known:
+                    // "Ledger Flex 2.4.1" (decided 2026-11-30).
+                    let model = hw.model();
+                    if let Some(model) = model.filter(|model| model.is_exact()) {
+                        let kind = hw.kind().to_string();
+                        out.0 = format!("{}{}", model.name(), &out.0[kind.len()..]);
+                    }
 
-                    Some(out)
+                    Some((out.0, out.1, out.2, model))
                 } else {
                     None
                 }
@@ -893,10 +910,7 @@ impl SelectKeySource {
             _ => Task::none(),
         }
     }
-    fn main_view(
-        &self,
-        hws: Vec<(String /* alias */, Option<Fingerprint>, HwState)>,
-    ) -> Element<'_, Message> {
+    fn main_view(&self, hws: Vec<DetectedHw>) -> Element<'_, Message> {
         let only_safety_net = self.actual_path.manual_only
             || (self.actual_path.token_kind.contains(&KeyKind::SafetyNet)
                 && self.actual_path.token_kind.len() == 1);
@@ -992,13 +1006,25 @@ impl SelectKeySource {
             None,
         )
     }
+    /// Talia: nothing is plugged in: every supported device, then how to
+    /// start the one picked (decided 2026-11-30).
     fn view_no_devices(&self) -> Element<'_, Message> {
-        modal_no_devices_placeholder()
+        crate::view::device::ask(
+            self.picked_device,
+            None,
+            crate::t!("devices-which-add"),
+            liana_ui::component::device::Job::Key,
+            self.device_facts(),
+            Message::Device,
+        )
     }
-    fn view_signing_devices(
-        &self,
-        hws: &[(String /* alias */, Option<Fingerprint>, HwState)],
-    ) -> Element<'_, Message> {
+    fn device_facts(&self) -> liana_ui::component::device::Facts {
+        liana_ui::component::device::Facts {
+            testnet: crate::view::device::testnet(self.network),
+            ..Default::default()
+        }
+    }
+    fn view_signing_devices(&self, hws: &[DetectedHw]) -> Element<'_, Message> {
         let mut col = column![p1_bold(crate::t!("installer-detected-hardware"))]
             .spacing(5)
             .align_x(Alignment::Center)
@@ -1007,7 +1033,7 @@ impl SelectKeySource {
             col = col.push(self.widget_signing_device(hw));
         }
         if hws.is_empty() {
-            col = col.push(modal_no_devices_placeholder());
+            col = col.push(self.view_no_devices());
         }
         col.into()
     }
@@ -1122,10 +1148,7 @@ impl SelectKeySource {
         }
         col.into()
     }
-    fn widget_signing_device(
-        &self,
-        device: &(String /* alias */, Option<Fingerprint>, HwState),
-    ) -> Element<'_, Message> {
+    fn widget_signing_device(&self, device: &DetectedHw) -> Element<'_, Message> {
         let alias = device.0.clone();
         let fg = device.1;
         let state = &device.2;
@@ -1167,9 +1190,24 @@ impl SelectKeySource {
                 msg = Some(Self::route(SelectKeySourceMessage::SelectDevice(fg)));
             }
         }
+        // Talia: a locked device shows its own step (decided 2026-11-30).
+        if let (HwState::Locked { pairing_code }, Some(model)) = (state, device.3) {
+            let note = pairing_code
+                .as_ref()
+                .map(|code| crate::t!("device-locked-check-code", code = code.clone()));
+            return liana_ui::component::device::guide(
+                liana_ui::component::device::Guide::new(
+                    model,
+                    liana_ui::component::device::Job::Key,
+                    liana_ui::component::device::Stage::Unlock,
+                )
+                .facts(self.device_facts())
+                .note(note),
+            );
+        }
         let fingerprint = fg.map(|fg| format!("#{fg}"));
-        modal::key_entry(
-            KeySourceKind::Device,
+        modal::key_entry_marked(
+            liana_ui::component::device::mark(device.3, !matches!(state, HwState::Supported)),
             alias,
             fingerprint,
             None::<String>,
@@ -1235,6 +1273,10 @@ impl super::DescriptorEditModal for SelectKeySource {
             }
         }
         match message {
+            Message::Device(answer) => {
+                self.picked_device.update(answer);
+                Task::none()
+            }
             Message::ImportExport(ImportExportMessage::Close) => {
                 self.modal = None;
                 if self.step == Step::Select {

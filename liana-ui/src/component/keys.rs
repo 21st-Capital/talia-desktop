@@ -26,6 +26,7 @@ use crate::{
     component::{
         badge::{self, Tile},
         button::{self, EntryWidth},
+        device::{self, Model},
         status::{status_text, Status, Tone},
         text::new,
     },
@@ -63,6 +64,8 @@ enum Detail {
 #[derive(Debug, Clone)]
 pub struct Key<M> {
     tile: Tile,
+    /// A signing device's own outline in place of the tile's icon.
+    device: Option<(Option<Model>, bool)>,
     name: String,
     details: Vec<Detail>,
     note: Option<Status>,
@@ -73,11 +76,20 @@ impl<M> Key<M> {
     pub fn new(tile: Tile, name: impl Display) -> Self {
         Self {
             tile,
+            device: None,
             name: name.to_string(),
             details: Vec::new(),
             note: None,
             state: State::Idle,
         }
+    }
+
+    /// The key is on a signing device: its row carries the device's own
+    /// outline (`device::mark`), muted while the device is not connected
+    /// (decided 2026-11-30, as on the iPhone).
+    pub fn device(mut self, model: Option<Model>, muted: bool) -> Self {
+        self.device = Some((model, muted));
+        self
     }
 
     /// A piece of the grey line in the text face: the device's model.
@@ -162,7 +174,11 @@ pub fn row<'a, M: Clone + 'a>(key: Key<M>) -> Element<'a, M> {
         State::Busy(text) => (Some(status_text(text, Tone::Caution).into()), None),
         State::Idle => (None, None),
     };
-    let content = iced::widget::row![badge::tile(key.tile), body, trailing]
+    let mark: Element<'a, M> = match key.device {
+        Some((model, muted)) => device::mark(model, muted),
+        None => badge::tile(key.tile).into(),
+    };
+    let content = iced::widget::row![mark, body, trailing]
         .spacing(HSpacing::L)
         .align_y(Alignment::Center)
         .width(Length::Fill);

@@ -388,6 +388,30 @@ pub fn sign_action<'a>(
     devices: Devices<'a>,
     requests: Requests,
 ) -> Element<'a, Message> {
+    let warning = warning.map(|w| warn(Some(w)));
+    let cancel = dialog::neutral(
+        t!("btn-cancel"),
+        Some(Message::Spend(SpendTxMessage::Cancel)),
+    );
+    // A device is signing: its own step, with what to approve on it.
+    // The client asked about a key whose device is not plugged in: how to
+    // start it, or which device it is (decided 2026-11-30).
+    let guided = signers::signing_guide(aliases, &devices)
+        .map(|(key, guide)| (key, guide, vec![cancel.clone()]))
+        .or_else(|| {
+            signers::start_guide(signers, aliases, &devices).map(|(key, guide)| {
+                let back =
+                    dialog::neutral(t!("btn-back"), Some(Message::Device(DeviceMessage::Back)));
+                (key, guide, vec![back])
+            })
+        });
+    if let Some((key, guide, actions)) = guided {
+        let content = dialog::dialog_wide(key, Some(guide), actions);
+        return column![warning, content]
+            .spacing(VSpacing::S)
+            .width(dialog::WIDTH_WIDE)
+            .into();
+    }
     let (title, line) = keys::heading(signers.progress());
     let rows = Column::with_children(signers::key_rows(
         signers,
@@ -412,15 +436,7 @@ pub fn sign_action<'a>(
         hint
     ]
     .spacing(VSpacing::M);
-    let content = dialog::dialog_wide(
-        title,
-        Some(body.into()),
-        vec![dialog::neutral(
-            t!("btn-cancel"),
-            Some(Message::Spend(SpendTxMessage::Cancel)),
-        )],
-    );
-    let warning = warning.map(|w| warn(Some(w)));
+    let content = dialog::dialog_wide(title, Some(body.into()), vec![cancel]);
 
     column![warning, content]
         .spacing(VSpacing::S)

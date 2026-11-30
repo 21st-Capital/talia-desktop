@@ -330,6 +330,7 @@ impl PsbtState {
                     cache.network,
                     self.saved,
                     self.tx.recovery_timelock(),
+                    crate::view::device::sign_facts(&self.tx),
                 );
                 let cmd = modal.load(daemon);
                 self.modal = Some(PsbtModal::Sign(modal));
@@ -696,6 +697,14 @@ pub struct SignModal {
     /// Talia: which of our two requests the window's last row offers; the
     /// screen keeps it current (decided 2026-11-30).
     requests: Requests,
+    /// Talia: the key whose device the client asked how to start, what the
+    /// client answered in "Which device?" and what a device's review of
+    /// this transaction prints (decided 2026-11-30).
+    guide: Option<Fingerprint>,
+    picked: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    facts: liana_ui::component::device::Facts,
+    /// Always empty: no device's toast while the window shows its step.
+    no_toast: HashSet<Fingerprint>,
 }
 
 impl SignModal {
@@ -706,6 +715,7 @@ impl SignModal {
         network: Network,
         is_saved: bool,
         recovery_timelock: Option<u16>,
+        facts: liana_ui::component::device::Facts,
     ) -> Self {
         Self {
             signing: HashSet::new(),
@@ -718,6 +728,10 @@ impl SignModal {
             display_modal: true,
             recovery_timelock,
             requests: Requests::default(),
+            guide: None,
+            picked: HashMap::new(),
+            facts,
+            no_toast: HashSet::new(),
         }
     }
 
@@ -755,7 +769,9 @@ impl Modal for SignModal {
                     ..
                 }) = self.hws.list.get(i)
                 {
-                    self.display_modal = false;
+                    // Talia: the window stays, on the device's own step
+                    // (decided 2026-11-30).
+                    self.guide = None;
                     self.signing.insert(*fingerprint);
                     let psbt = tx.psbt.clone();
                     let fingerprint = *fingerprint;
@@ -765,6 +781,22 @@ impl Modal for SignModal {
                     );
                 }
             }
+            Message::View(view::Message::Device(message)) => match message {
+                view::DeviceMessage::Key(fingerprint) => self.guide = Some(fingerprint),
+                view::DeviceMessage::Back => self.guide = None,
+                view::DeviceMessage::Guide(answer) => {
+                    if let Some(fingerprint) = self.guide {
+                        match answer {
+                            crate::view::device::Message::Pick(model) => {
+                                self.picked.insert(fingerprint, model);
+                            }
+                            crate::view::device::Message::Another => {
+                                self.picked.remove(&fingerprint);
+                            }
+                        }
+                    }
+                }
+            },
             Message::View(view::Message::Spend(view::SpendTxMessage::SelectHotSigner)) => {
                 return Task::perform(
                     sign_psbt_with_hot_signer(self.wallet.clone(), tx.psbt.clone()),
@@ -782,6 +814,12 @@ impl Modal for SignModal {
                     }
                     Ok(psbt) => {
                         self.error = None;
+                        // A device signed: its window closes, as it did
+                        // before it stayed for the device's step.
+                        if self.wallet.signer.as_ref().map(|s| s.fingerprint()) != Some(fingerprint)
+                        {
+                            self.display_modal = false;
+                        }
                         self.signed.insert(fingerprint);
                         let daemon = daemon.clone();
                         merge_signatures(&mut tx.psbt, &psbt);
@@ -833,7 +871,16 @@ impl Modal for SignModal {
     fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
         let content = toast::Manager::new(
             content,
-            view::psbt::sign_action_toasts(self.error.as_ref(), &self.hws.list, &self.signing),
+            // The window itself shows the device's step while it is open.
+            view::psbt::sign_action_toasts(
+                self.error.as_ref(),
+                &self.hws.list,
+                if self.display_modal {
+                    &self.no_toast
+                } else {
+                    &self.signing
+                },
+            ),
         )
         .into();
         if self.display_modal {
@@ -848,6 +895,9 @@ impl Modal for SignModal {
                         registered: &self.wallet.hardware_wallets,
                         hot_signer: self.wallet.signer.as_ref().map(|s| s.fingerprint()),
                         signing: &self.signing,
+                        guide: self.guide,
+                        picked: &self.picked,
+                        facts: &self.facts,
                     },
                     self.requests,
                 ),

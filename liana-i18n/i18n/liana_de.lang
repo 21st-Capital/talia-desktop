@@ -967,6 +967,104 @@ device-version-unsupported
 => "Device version not supported, upgrade to version > {$version}"
 => "Geräteversion nicht unterstützt, aktualisieren Sie auf eine Version > {$version}";;
 
+devices-address-info
+=> "Check the address on the {$device} against the one above and confirm it there."
+=> "Vergleichen Sie die Adresse auf dem {$device} mit der obigen und bestätigen Sie sie dort.";;
+
+devices-address-info-bitbox
+=> "Check the address on the {$device} against the one above, swiping along its lower edge to see the rest, then tap the top right edge."
+=> "Vergleichen Sie die Adresse auf der {$device} mit der obigen, wischen Sie am unteren Rand entlang, um den Rest zu sehen, und tippen Sie dann auf den oberen rechten Rand.";;
+
+devices-address-info-nano
+=> "Check the address on the {$device} against the one above, then press both buttons on “Confirm”."
+=> "Vergleichen Sie die Adresse auf dem {$device} mit der obigen und drücken Sie dann bei „Confirm“ beide Tasten.";;
+
+devices-address-info-touch
+=> "Check the address on the {$device} against the one above, then tap Confirm."
+=> "Vergleichen Sie die Adresse auf dem {$device} mit der obigen und tippen Sie dann auf „Confirm“.";;
+
+devices-another => "Another device" => "Anderes Gerät"
+
+devices-job-address => "Verify the address" => "Adresse prüfen"
+
+devices-job-register => "Register the vault" => "Vault registrieren"
+
+devices-job-sign => "Sign the transaction" => "Transaktion signieren"
+
+devices-not-connected => "Not connected yet" => "Noch nicht verbunden"
+
+devices-password-info
+=> "If the {$device} is already unlocked, this takes just a moment."
+=> "Ist die {$device} bereits entsperrt, dauert das nur einen Moment.";;
+
+devices-pin-info-touch
+=> "Press the side button if it is off. The keys change places each time."
+=> "Drücken Sie die Seitentaste, falls das Gerät aus ist. Die Tasten wechseln jedes Mal ihren Platz.";;
+
+devices-plug
+=> "Plug the {$device} in first."
+=> "Schliessen Sie Ihr Gerät ({$device}) zuerst an.";;
+
+devices-plug-bitbox
+=> "Plug the {$device} in first."
+=> "Schliessen Sie die {$device} zuerst an.";;
+
+devices-register-info
+=> "Check each key on the {$device} and approve it there."
+=> "Prüfen Sie jeden Schlüssel auf dem {$device} und bestätigen Sie ihn dort.";;
+
+devices-register-info-bitbox
+=> "Check the vault page by page on the {$device}. On its last page, hold the top right edge, then the bottom right edge too."
+=> "Prüfen Sie den Vault Seite für Seite auf der {$device}. Halten Sie auf der letzten Seite den oberen rechten Rand und dann zusätzlich den unteren rechten Rand.";;
+
+devices-register-info-nano
+=> "Check the vault page by page on the {$device}, then press both buttons on “Register account”."
+=> "Prüfen Sie den Vault Seite für Seite auf dem {$device} und drücken Sie dann bei „Register account“ beide Tasten.";;
+
+devices-register-info-touch
+=> "Check the vault page by page on the {$device}, then tap Approve."
+=> "Prüfen Sie den Vault Seite für Seite auf dem {$device} und tippen Sie dann auf „Approve“.";;
+
+devices-sign-info
+=> "Move through the pages on the {$device}. Approve on the last page."
+=> "Gehen Sie auf dem {$device} durch die Seiten. Bestätigen Sie auf der letzten Seite.";;
+
+devices-sign-info-bitbox
+=> "Tap the top right edge to move through its pages. Swipe along the lower edge to see the whole address. On the Total page, hold the top right edge, then the bottom right edge too."
+=> "Tippen Sie auf den oberen rechten Rand, um durch die Seiten zu gehen. Wischen Sie am unteren Rand entlang, um die ganze Adresse zu sehen. Halten Sie auf der Seite „Total“ den oberen rechten Rand und dann zusätzlich den unteren rechten Rand.";;
+
+devices-sign-info-nano
+=> "Press the right button to move through the pages. On “Sign transaction”, press both buttons."
+=> "Drücken Sie die rechte Taste, um durch die Seiten zu gehen. Drücken Sie bei „Sign transaction“ beide Tasten.";;
+
+devices-sign-info-touch
+=> "Tap the arrow at the bottom to move through the pages. On the last page, hold to sign."
+=> "Tippen Sie auf den Pfeil unten, um durch die Seiten zu gehen. Halten Sie auf der letzten Seite gedrückt, um zu signieren.";;
+
+devices-step-app => "Open the {$app} app" => "Öffnen Sie die App {$app}"
+
+devices-step-password => "Enter your password" => "Geben Sie Ihr Passwort ein"
+
+devices-step-pin
+=> "Enter your PIN on the {$device}"
+=> "Geben Sie Ihre PIN auf dem {$device} ein";;
+
+devices-step-side
+=> "Tap the side facing you"
+=> "Tippen Sie auf die Seite, die zu Ihnen zeigt";;
+
+devices-which-add
+=> "Which device will hold this key?"
+=> "Welches Gerät wird diesen Schlüssel halten?";;
+
+devices-which-key
+=> "Which device holds your key?"
+=> "Welches Gerät hält Ihren Schlüssel?";;
+
+devices-which-using
+=> "Which device are you using?"
+=> "Welches Gerät verwenden Sie?";;
+
 download-stalled
 => "Download failed, check your internet connection"
 => "Download fehlgeschlagen, prüfen Sie Ihre Internetverbindung";;

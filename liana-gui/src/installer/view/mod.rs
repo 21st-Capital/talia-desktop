@@ -490,7 +490,8 @@ pub fn hardware_wallet_xpubs<'a>(
             ..
         } => {
             if processing {
-                modal::device_entry(
+                modal::device_entry_marked(
+                    crate::view::device::mark(hw),
                     Some(format!("#{fingerprint}")),
                     Some(kind),
                     alias.as_ref(),
@@ -498,7 +499,8 @@ pub fn hardware_wallet_xpubs<'a>(
                     None,
                 )
             } else {
-                modal::account_device_entry(
+                modal::account_device_entry_marked(
+                    crate::view::device::mark(hw),
                     *fingerprint,
                     Some(kind),
                     alias.as_ref(),
@@ -507,7 +509,13 @@ pub fn hardware_wallet_xpubs<'a>(
                 )
             }
         }
-        _ => crate::view::hw::unusable_device_entry(hw),
+        // Talia: a locked device shows its own step (decided 2026-11-30).
+        _ => crate::view::device::locked(
+            hw,
+            liana_ui::component::device::Job::Key,
+            Default::default(),
+        )
+        .unwrap_or_else(|| crate::view::hw::unusable_device_entry(hw)),
     };
     Container::new(
         Column::new()
@@ -550,6 +558,7 @@ pub fn share_xpubs<'a>(
     network: Network,
     email: Option<&'a str>,
     hws: Vec<Element<'a, Message>>,
+    no_device: Element<'a, Message>,
     signer: Element<'a, Message>,
 ) -> Element<'a, Message> {
     let info = Column::new()
@@ -572,7 +581,7 @@ pub fn share_xpubs<'a>(
         column![
             title,
             if hws.is_empty() {
-                modal::modal_no_devices_placeholder()
+                no_device
             } else {
                 Column::with_children(hws).spacing(10).into()
             },
@@ -614,12 +623,13 @@ pub fn register_descriptor<'a>(
     email: Option<&'a str>,
     descriptor: &'a LianaDescriptor,
     hws: &'a [HardwareWallet],
-    registered: &HashSet<bitcoin::bip32::Fingerprint>,
+    registered: &'a HashSet<bitcoin::bip32::Fingerprint>,
     error: Option<&Error>,
     processing: bool,
     chosen_hw: Option<usize>,
     done: bool,
     created_desc: bool,
+    picked: crate::view::device::Picked,
 ) -> Element<'a, Message> {
     let descriptor_str = descriptor.to_string();
     let displayed_descriptor =
@@ -640,10 +650,13 @@ pub fn register_descriptor<'a>(
         new::b5_bold(t!("installer-select-device-register-if-needed"))
     })
     .width(Length::Fill);
-    let devices: Element<'a, Message> = if hws.is_empty() {
-        modal::modal_no_devices_placeholder()
-    } else {
-        Column::with_children(hws.iter().enumerate().map(|(i, hw)| {
+    // Talia: nothing plugged in asks which device, a device registering
+    // shows its own step (decided 2026-11-30).
+    let devices_title = (!hws.is_empty()).then_some(devices_title);
+    let devices = crate::view::device::station(
+        hws,
+        |i, _| processing && Some(i) == chosen_hw,
+        move |i, hw| {
             let entry = crate::view::hw::device_list_entry(
                 hw,
                 crate::view::hw::HwRowMode::Registration {
@@ -659,10 +672,13 @@ pub fn register_descriptor<'a>(
                 move || Message::Select(i),
             );
             Container::new(entry).width(EntryWidth::Standard).into()
-        }))
-        .spacing(10)
-        .into()
-    };
+        },
+        picked,
+        t!("devices-which-using"),
+        liana_ui::component::device::Job::Register,
+        crate::view::device::register_facts(descriptor, network),
+        Message::Device,
+    );
     let signing_devices = column![devices_title, devices]
         .align_x(Alignment::Center)
         .spacing(10)

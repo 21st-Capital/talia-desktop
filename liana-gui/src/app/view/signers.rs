@@ -16,6 +16,7 @@ use liana::{descriptors::PathInfo, miniscript::bitcoin::bip32::Fingerprint};
 use liana_ui::{
     component::{
         badge::Tile,
+        device::{Facts, Guide, Job, Model, Stage},
         keys::{self, Key, Progress, State},
         status::{Status, Tone},
     },
@@ -25,10 +26,11 @@ use liana_ui::{
 use crate::{
     app::{
         talia_cosign, talia_rescue,
-        view::message::{Message, SpendTxMessage},
+        view::message::{DeviceMessage, Message, SpendTxMessage},
     },
     hw::{HardwareWallet, HardwareWalletConfig, UnsupportedReason},
     t,
+    view::device,
 };
 
 /// Whose key a row is.
@@ -143,6 +145,31 @@ pub struct Devices<'a> {
     /// The key kept on this computer, if the vault has one.
     pub hot_signer: Option<Fingerprint>,
     pub signing: &'a HashSet<Fingerprint>,
+    /// The key whose device the client asked how to start (decided
+    /// 2026-11-30).
+    pub guide: Option<Fingerprint>,
+    /// What the client answered in "Which device?", by key, for as long as
+    /// the window is open.
+    pub picked: &'a HashMap<Fingerprint, Model>,
+    /// What a device's review of this transaction prints.
+    pub facts: &'a Facts,
+}
+
+impl Devices<'_> {
+    fn connected(&self, fp: Fingerprint) -> Option<(usize, &HardwareWallet)> {
+        self.connected
+            .iter()
+            .enumerate()
+            .find(|(_, hw)| hw.is_supported() && hw.fingerprint() == Some(fp))
+    }
+
+    /// The device the vault recorded for a key: a brand, never a model.
+    fn recorded(&self, fp: Fingerprint) -> Option<Model> {
+        self.registered
+            .iter()
+            .find(|device| device.fingerprint == fp)
+            .and_then(|device| Model::of_kind(&device.kind))
+    }
 }
 
 /// A device's model as a row writes it: "Ledger", not the "ledger" the
@@ -228,47 +255,101 @@ fn client_row(
                 State::Ready(Message::Spend(SpendTxMessage::SelectHotSigner))
             });
     }
-    let connected = devices
-        .connected
-        .iter()
-        .enumerate()
-        .find_map(|(i, hw)| match hw {
-            HardwareWallet::Supported {
-                fingerprint,
-                kind,
-                registered,
-                ..
-            } if *fingerprint == fp => Some((i, model_name(&kind.to_string()), *registered)),
-            _ => None,
-        });
-    let Some((index, kind, registered)) = connected else {
-        let model = devices
-            .registered
-            .iter()
-            .find(|device| device.fingerprint == fp)
-            .map(|device| model_name(&device.kind));
+    let Some((index, hw)) = devices.connected(fp) else {
+        // Not plugged in. The row is the way to its device: how to start
+        // the one the vault knows, or which one it is (decided 2026-11-30:
+        // the list of every device only when the hardware is not known).
+        let model = devices.picked.get(&fp).copied().or(devices.recorded(fp));
+        let key = key(Tile::DeviceMuted).device(model, true);
         let key = match model {
-            Some(model) => key(Tile::DeviceMuted).text(model),
-            None => key(Tile::DeviceMuted),
+            Some(model) => key.text(model.name()),
+            None => key.text(t!("devices-not-connected")),
         };
         return key.mono(print).state(if signer.signed {
             State::Signed
+        } else if devices.signing.is_empty() {
+            State::Ready(Message::Device(DeviceMessage::Key(fp)))
         } else {
             State::Waiting
         });
     };
-    let key = key(Tile::Device).text(kind).mono(print);
+    let HardwareWallet::Supported {
+        kind, registered, ..
+    } = hw
+    else {
+        unreachable!("`connected` returns supported devices")
+    };
+    let model = hw.model();
+    let name = model.map_or_else(
+        || model_name(&kind.to_string()),
+        |model| model.name().to_string(),
+    );
+    let key = key(Tile::Device)
+        .device(model, false)
+        .text(name)
+        .mono(print);
     if signer.signed {
         return key.state(State::Signed);
     }
     let key = key.text(t!("keys-connected"));
     if devices.signing.contains(&fp) {
         key.state(State::Busy(t!("keys-check-device")))
-    } else if registered == Some(false) {
+    } else if *registered == Some(false) {
         key.note(Status::new(t!("keys-not-registered"), Tone::Caution))
     } else {
         key.state(State::Ready(Message::SelectHardwareWallet(index)))
     }
+}
+
+/// The device that is signing now, on its own step: what to approve on it.
+/// `None` when no device is signing, or it is one Talia cannot name.
+pub fn signing_guide<'a>(
+    aliases: &HashMap<Fingerprint, String>,
+    devices: &Devices<'_>,
+) -> Option<(String, Element<'a, Message>)> {
+    let (fp, hw) = devices.connected.iter().find_map(|hw| {
+        let fp = hw.fingerprint()?;
+        devices.signing.contains(&fp).then_some((fp, hw))
+    })?;
+    let guide = device::working(hw, Job::Sign, devices.facts.clone())?;
+    Some((name(&fp, aliases, false), guide))
+}
+
+/// The key the client asked about, while its device is not plugged in: how
+/// to start the device the vault knows, or "Which device?" when it knows
+/// none (a Ledger is asked for its model once). `None` as soon as the
+/// device answers: its row is then the next step.
+pub fn start_guide<'a>(
+    signers: &Signers,
+    aliases: &HashMap<Fingerprint, String>,
+    devices: &Devices<'_>,
+) -> Option<(String, Element<'a, Message>)> {
+    let fp = devices.guide?;
+    let waiting = signers
+        .keys
+        .iter()
+        .any(|key| key.fingerprint == fp && !key.signed && key.owner == Owner::Client);
+    if !waiting || devices.connected(fp).is_some() || devices.hot_signer == Some(fp) {
+        return None;
+    }
+    let on = |message| Message::Device(DeviceMessage::Guide(message));
+    let recorded = devices.recorded(fp);
+    let picked = devices.picked.get(&fp).copied();
+    let guide = match (picked, recorded) {
+        // The vault knows the very model: nothing to ask.
+        (None, Some(model)) if model.is_exact() => liana_ui::component::device::guide(
+            Guide::new(model, Job::Sign, Stage::Start).facts(devices.facts.clone()),
+        ),
+        _ => device::ask(
+            device::Picked(picked),
+            recorded.map(Model::brand),
+            t!("devices-which-key"),
+            Job::Sign,
+            devices.facts.clone(),
+            on,
+        ),
+    };
+    Some((name(&fp, aliases, false), guide))
 }
 
 /// One row per key, 21st Capital's last.
@@ -346,7 +427,8 @@ pub fn other_devices<'a>(
                     (kind, None)
                 }
             };
-            let key = Key::new(Tile::DeviceMuted, model_name(&kind.to_string()));
+            let key =
+                Key::new(Tile::DeviceMuted, model_name(&kind.to_string())).device(hw.model(), true);
             let key = match fingerprint {
                 Some(fingerprint) => key.mono(keys::fingerprint(fingerprint)),
                 None => key,

@@ -144,6 +144,15 @@ Use these; do not build equivalents.
     dimmed, msg)` and `address_list(heading, rows, footer)`, the list of addresses. A row has no copy
     button: it opens the address's page.
   - **button**: `btn_verify_address`, `btn_new_address`, `btn_all_addresses`, `btn_back_to(list, msg)`.
+  - **device** (decided 2026-11-30, the iPhone app's device-first screens): the signing device wherever
+    a window adds a key, signs, registers the vault or checks an address. `device::picker(question,
+    &device::MODELS, on_pick)` is "Which device?" and shows only while the device is not known;
+    `device::guide(Guide::new(model, job, stage))` is that device's numbered steps with the iPhone's
+    drawing of it and what its screen shows at the step (a model without a drawing gets the same card
+    in words); `device::mark(model, muted)` is its outline in a row's tile. Names, drawings, steps and
+    their words live in `device::model`; the products' colours in `device::palette`, the one exception
+    to theme colours. In `liana-gui`, `view::device::station` puts the three together for a window
+    that works with whatever is plugged in. Never ask which fingerprint is which device.
   - **facts**: the "Details" card. `facts::card(Some(title), vec![facts::text(label, value).under(quiet_line),
     facts::mono(label, facts::short_txid(&id)).copy(msg), ..])`: a grey label at the left, the value at
     the right. An address, an ID or a fingerprint is a `mono` fact, shortened in the middle

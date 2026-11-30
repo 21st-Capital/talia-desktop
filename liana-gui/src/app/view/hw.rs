@@ -30,7 +30,8 @@ pub fn hw_list_view_verify_address(
     } else {
         (DeviceStatus::None, Some(Message::SelectHardwareWallet(i)))
     };
-    modal::device_entry(
+    modal::device_entry_marked(
+        crate::view::device::mark(hw),
         Some(format!("#{fingerprint}")),
         Some(kind),
         alias.as_ref(),

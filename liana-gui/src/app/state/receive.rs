@@ -472,6 +472,10 @@ pub struct VerifyAddressModal {
     derivation_index: ChildNumber,
     /// Whether the "Other options" (specter DIY QR code) section is open.
     qr_section_open: bool,
+    /// Talia: the device the client picked while none is plugged in, and
+    /// what a device's check of this address prints (decided 2026-11-30).
+    picked: crate::view::device::Picked,
+    facts: liana_ui::component::device::Facts,
 }
 
 impl VerifyAddressModal {
@@ -486,6 +490,12 @@ impl VerifyAddressModal {
             warning: None,
             chosen_hws: HashSet::new(),
             hws: HardwareWallets::new(data_dir, network).with_wallet(wallet),
+            picked: Default::default(),
+            facts: liana_ui::component::device::Facts {
+                testnet: crate::view::device::testnet(network),
+                address: Some(address.to_string()),
+                ..Default::default()
+            },
             address,
             derivation_index,
             qr_section_open: false,
@@ -526,6 +536,8 @@ impl VerifyAddressModal {
             &self.address,
             self.derivation_index,
             self.qr_section_open,
+            self.picked,
+            &self.facts,
         )
     }
 
@@ -547,6 +559,10 @@ impl VerifyAddressModal {
                     Task::none()
                 }
             },
+            Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
+                self.picked.update(answer);
+                Task::none()
+            }
             Message::Verified(fg, res) => {
                 self.chosen_hws.remove(&fg);
                 if let Err(e) = res {

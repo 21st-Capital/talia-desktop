@@ -345,6 +345,28 @@ pub fn key_entry<'a, M: 'a + Clone>(
     fingerprint: Option<String>,
     tooltip_str: Option<impl Into<String>>,
     error: Option<String>,
+    message: Option<String>,
+    on_press: Option<M>,
+) -> Element<'a, M> {
+    key_entry_marked(
+        badge::tile(kind.into()).into(),
+        name,
+        fingerprint,
+        tooltip_str,
+        error,
+        message,
+        on_press,
+    )
+}
+
+/// Talia: [`key_entry`] with the row's mark given: a signing device's own
+/// outline (`component::device::mark`; decided 2026-11-30).
+pub fn key_entry_marked<'a, M: 'a + Clone>(
+    mark: Element<'a, M>,
+    name: String,
+    fingerprint: Option<String>,
+    tooltip_str: Option<impl Into<String>>,
+    error: Option<String>,
     mut message: Option<String>,
     on_press: Option<M>,
 ) -> Element<'a, M> {
@@ -361,17 +383,10 @@ pub fn key_entry<'a, M: 'a + Clone>(
     ]
     .align_x(Horizontal::Left)
     .width(list::KEY_ALIAS_WIDTH);
-    let row = row![
-        badge::tile(kind.into()),
-        designation,
-        message,
-        error,
-        Space::fill_width(),
-        tt
-    ]
-    .align_y(Vertical::Center)
-    .spacing(list::ENTRY_H_SPACING)
-    .width(Length::Fill);
+    let row = row![mark, designation, message, error, Space::fill_width(), tt]
+        .align_y(Vertical::Center)
+        .spacing(list::ENTRY_H_SPACING)
+        .width(Length::Fill);
     button::list_entry(row, None, button::EntryWidth::Standard, on_press)
 }
 
@@ -443,14 +458,33 @@ where
     K: Display + 'a,
     A: Display + 'a,
 {
-    let tile = device_tile(kind.is_some());
+    let mark = badge::tile(device_tile(kind.is_some())).into();
+    device_entry_marked(mark, fingerprint, kind, alias, status, on_press)
+}
+
+/// Talia: [`device_entry`] with the row's mark given: a signing device's own
+/// outline (`component::device::mark`; decided 2026-11-30).
+pub fn device_entry_marked<'a, M, F, K, A>(
+    mark: Element<'a, M>,
+    fingerprint: Option<F>,
+    kind: Option<K>,
+    alias: Option<A>,
+    status: DeviceStatus,
+    on_press: Option<M>,
+) -> Element<'a, M>
+where
+    M: 'static + Clone,
+    F: Display + 'a,
+    K: Display + 'a,
+    A: Display + 'a,
+{
     let designation = device_designation(kind, alias, fingerprint);
     let trailing = Option::<Element<'a, M>>::from(status).map(|status| {
         Container::new(status)
             .width(Length::Fill)
             .align_x(Horizontal::Right)
     });
-    let row = row![badge::tile(tile), designation, trailing]
+    let row = row![mark, designation, trailing]
         .align_y(Vertical::Center)
         .spacing(list::ENTRY_H_SPACING)
         .width(Length::Fill);
@@ -490,12 +524,30 @@ where
     K: Display + 'a,
     A: Display + 'a,
 {
+    let mark = badge::tile(device_tile(kind.is_some())).into();
+    account_device_entry_marked(mark, fingerprint, kind, alias, selected, on_press)
+}
+
+/// Talia: [`account_device_entry`] with the row's mark given (decided
+/// 2026-11-30).
+pub fn account_device_entry_marked<'a, M, K, A>(
+    mark: Element<'a, M>,
+    fingerprint: Fingerprint,
+    kind: Option<K>,
+    alias: Option<A>,
+    selected: Option<ChildNumber>,
+    on_press: Option<M>,
+) -> Element<'a, M>
+where
+    M: 'static + Clone + From<(Fingerprint, ChildNumber)>,
+    K: Display + 'a,
+    A: Display + 'a,
+{
     let picker = account_pick_list(fingerprint, selected, |a: Account| {
         (a.fingerprint, a.index).into()
     });
-    let tile = device_tile(kind.is_some());
     let designation = device_designation(kind, alias, Some(format!("#{fingerprint}")));
-    let row = row![badge::tile(tile), designation, Space::fill_width(), picker]
+    let row = row![mark, designation, Space::fill_width(), picker]
         .align_y(Vertical::Center)
         .spacing(list::ENTRY_H_SPACING)
         .width(Length::Fill);

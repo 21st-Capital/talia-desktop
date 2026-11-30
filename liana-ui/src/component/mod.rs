@@ -6,6 +6,7 @@ pub mod card;
 pub mod checkbox;
 pub mod collapse;
 pub mod combobox;
+pub mod device;
 pub mod dialog;
 pub mod empty;
 pub mod facts;
