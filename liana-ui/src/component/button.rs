@@ -610,8 +610,10 @@ pub fn btn_save<'a, T: Clone + 'a>(msg: Option<T>, primary: bool) -> Button<'a, 
 }
 
 /// Cancel button: destructive. Width M.
+// Talia: red is kept for the button that itself deletes or discards. Backing
+// out of a dialog is a neutral, outlined button (decided 2026-11-30).
 pub fn btn_cancel<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_destructive(None, t!("btn-cancel"), BtnWidth::M, msg)
+    btn_secondary(None, t!("btn-cancel"), BtnWidth::M, msg)
 }
 
 /// OK button: primary. Width M.
@@ -647,13 +649,17 @@ pub fn btn_generate<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
 }
 
 /// Clear button: destructive. Width M.
+// Talia: emptying a form deletes nothing that was saved, so it is neutral
+// like `btn_clear_all` (decided 2026-11-30).
 pub fn btn_clear<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_destructive(None, t!("btn-clear"), BtnWidth::M, msg)
+    btn_tertiary(None, t!("btn-clear"), BtnWidth::M, msg)
 }
 
 /// Retry button: secondary. Width M.
+// Talia: after a failure, trying again is the one white action
+// (decided 2026-11-30).
 pub fn btn_retry<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_secondary(None, t!("btn-retry"), BtnWidth::M, msg)
+    btn_primary(None, t!("btn-retry"), BtnWidth::M, msg)
 }
 
 pub fn btn_try_other_paths<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
@@ -684,8 +690,10 @@ pub fn btn_go_to_rescan<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_secondary(None, t!("btn-go-to-rescan"), BtnWidth::XL, msg)
 }
 
+// Talia: closing a notice deletes nothing, so it is neutral and quiet
+// (decided 2026-11-30).
 pub fn btn_dismiss<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_destructive(
+    btn_tertiary(
         Some(icon::big_cross_icon()),
         t!("btn-dismiss"),
         BtnWidth::L,
@@ -1127,8 +1135,10 @@ pub fn btn_chevron<'a, T: Clone + 'a>(unfolded: bool, msg: T) -> Button<'a, T> {
     .on_press(msg)
 }
 
+// Talia: the only action of its dialog, so it is the white one
+// (decided 2026-11-30).
 pub fn btn_confirm<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_secondary(None, t!("btn-confirm"), BtnWidth::Modal, msg)
+    btn_primary(None, t!("btn-confirm"), BtnWidth::Modal, msg)
 }
 
 pub fn btn_go_to_replacement<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {

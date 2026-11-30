@@ -322,7 +322,7 @@ fn node_info<'a>(
 
 fn edit_actions<'a>(processing: bool) -> Row<'a, SettingsEditMessage> {
     let cancel_button = btn_cancel((!processing).then_some(SettingsEditMessage::Cancel));
-    let confirm_button = btn_save((!processing).then_some(SettingsEditMessage::Confirm), false);
+    let confirm_button = btn_save((!processing).then_some(SettingsEditMessage::Confirm), true);
     row![Space::fill_width(), cancel_button, confirm_button]
         .spacing(HSpacing::M)
         .align_y(Alignment::Center)
