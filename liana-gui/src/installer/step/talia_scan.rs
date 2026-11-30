@@ -320,8 +320,14 @@ mod tests {
 
     const BACKUP: &str = include_str!("../../../test_assets/liana-backup-2025-06-23T13-23-54.json");
 
+    /// The tests that read a code write scratch files under this process's
+    /// name, so they take turns: one test counting what is left must not see
+    /// another's file still in use (decided 2026-11-30).
+    static SCRATCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     #[tokio::test]
     async fn a_scanned_backup_goes_through_liana_s_own_import() {
+        let _turn = SCRATCH.lock().await;
         // As Talia on the iPhone shows it: the wallet backup, in frames.
         let frames = bbqr::encode(BACKUP.as_bytes(), bbqr::FileType::Json).unwrap();
         let mut window = ScanWindow {
@@ -361,6 +367,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_iphone_apps_export_to_talia_code_is_read() {
+        let _turn = SCRATCH.lock().await;
         // As the iPhone app's "Export to Talia" page shows it: 300-byte
         // frames, and a mark of its own among the backup's extras.
         let mut backup: serde_json::Value = serde_json::from_str(BACKUP).unwrap();
@@ -393,6 +400,7 @@ mod tests {
 
     #[tokio::test]
     async fn on_the_liana_connect_path_the_descriptor_is_taken() {
+        let _turn = SCRATCH.lock().await;
         // The same backup code, read where Liana's "Import a descriptor" is.
         let progress = read(
             BACKUP.as_bytes().to_vec(),
@@ -426,6 +434,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_plain_code_that_is_no_vault_is_refused() {
+        let _turn = SCRATCH.lock().await;
         assert!(read(b"hello".to_vec(), Network::Signet, Importer::Backup)
             .await
             .is_err());
