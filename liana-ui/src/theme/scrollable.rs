@@ -21,11 +21,23 @@ impl Catalog for Theme {
 }
 
 pub fn primary(theme: &Theme, status: Status) -> Style {
+    let handle = match status {
+        Status::Hovered {
+            is_vertical_scrollbar_hovered: true,
+            ..
+        }
+        | Status::Hovered {
+            is_horizontal_scrollbar_hovered: true,
+            ..
+        }
+        | Status::Dragged { .. } => theme.colors.general.scrollable_hovered,
+        _ => theme.colors.general.scrollable,
+    };
     let rail = Rail {
         background: None,
         border: Border::default(),
         scroller: Scroller {
-            background: Background::Color(theme.colors.general.scrollable),
+            background: Background::Color(handle),
             border: Border {
                 radius: 8.0.into(),
                 width: 0.0,

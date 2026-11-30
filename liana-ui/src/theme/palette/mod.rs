@@ -65,6 +65,9 @@ pub struct General {
     pub menu_background: iced::Color,
     pub foreground: iced::Color,
     pub scrollable: iced::Color,
+    /// Talia: the scroll handle under the pointer or being dragged
+    /// (decided 2026-11-30).
+    pub scrollable_hovered: iced::Color,
     pub accent: iced::Color,
     pub form_field_background: iced::Color,
 }

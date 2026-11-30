@@ -86,7 +86,12 @@ impl Palette {
                 background: color::LIGHT_BLACK,
                 menu_background: MENU_BGD,
                 foreground: MENU_BGD,
-                scrollable: color::GREY_7,
+                // Talia: a scroll handle that can be seen and grabbed by
+                // whoever has no wheel: the fields' own edge, brighter under
+                // the pointer (decided 2026-11-30). It was GREY_7, nearly the
+                // page itself.
+                scrollable: FIELD_EDGE,
+                scrollable_hovered: color::GREY_3,
                 accent: color::GREEN,
                 form_field_background: FIELD_BGD,
             },

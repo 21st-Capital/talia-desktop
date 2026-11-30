@@ -62,6 +62,7 @@ impl Palette {
                 menu_background: color::WHITE,
                 foreground: color::LIGHT_BG_SECONDARY,
                 scrollable: color::LIGHT_BORDER,
+                scrollable_hovered: color::LIGHT_BORDER,
                 accent: color::BUSINESS_BLUE,
                 form_field_background: color::BUSINESS_LIGHT_BLUE,
             },
