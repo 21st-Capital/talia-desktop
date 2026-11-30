@@ -187,11 +187,13 @@ impl Devices<'_> {
 
     /// The model the guide of the key asked about is for: the answer just
     /// given, or the one the vault knows, unless the list was asked for.
+    /// Until there is one, no connected device is looked at for this key
+    /// (decided 2026-11-30).
     pub fn guided(&self, fp: Fingerprint) -> Option<Model> {
         let kept = || self.recorded(fp).filter(|model| model.is_exact());
         self.picking
             .model
-            .or_else(|| (!self.picking.listing).then(kept).flatten())
+            .or_else(|| (!self.picking.asked).then(kept).flatten())
     }
 }
 
@@ -344,29 +346,15 @@ pub fn signing_guide<'a>(
 
 /// The device of the key asked about, once it is on its cable and before it
 /// has started: locked, or its app closed. Liana cannot read its key yet,
-/// so it is known by its brand; with no brand to go by, it is the one
-/// device that has not started.
+/// so it is known by the model the client picked or the vault kept; with
+/// no model to go by, no device is looked at (decided 2026-11-30).
 pub fn starting<'a>(devices: &'a Devices<'_>, fp: Fingerprint) -> Option<&'a HardwareWallet> {
-    let brand = devices
-        .picking
-        .model
-        .or_else(|| {
-            (!devices.picking.listing)
-                .then(|| devices.recorded(fp))
-                .flatten()
-        })
-        .map(Model::brand);
-    let mut waiting = devices
-        .connected
-        .iter()
-        .filter(|hw| !hw.is_supported() && device::state_of(hw, device::Phase::Idle).is_some());
-    match brand {
-        Some(brand) => waiting.find(|hw| hw.model().map(Model::brand) == Some(brand)),
-        None => {
-            let first = waiting.next();
-            first.filter(|_| waiting.next().is_none())
-        }
-    }
+    let expected = devices.guided(fp)?;
+    devices.connected.iter().find(|hw| {
+        !hw.is_supported()
+            && device::is_picked(hw, Some(expected))
+            && device::state_of(hw, device::Phase::Idle).is_some()
+    })
 }
 
 /// The key the client asked about, while its device is not plugged in: how
@@ -383,7 +371,13 @@ pub fn start_guide<'a>(
         .keys
         .iter()
         .any(|key| key.fingerprint == fp && !key.signed && key.owner == Owner::Client);
-    if !waiting || devices.connected(fp).is_some() || devices.hot_signer == Some(fp) {
+    if !waiting || devices.hot_signer == Some(fp) {
+        return None;
+    }
+    // The key's device answered: its row is the next step. Not while the
+    // list is still asked: a device that is plugged in does not answer for
+    // the client.
+    if devices.connected(fp).is_some() && devices.guided(fp).is_some() {
         return None;
     }
     // On its cable and not started yet: the drawing follows the device
@@ -395,7 +389,7 @@ pub fn start_guide<'a>(
     }
     let on = |message| Message::Device(DeviceMessage::Guide(message));
     // A Ledger whose model was never kept is asked among the Ledgers.
-    let among = (!devices.picking.listing)
+    let among = (!devices.picking.asked)
         .then(|| devices.recorded(fp))
         .flatten()
         .filter(|model| !model.is_exact())
@@ -482,24 +476,18 @@ fn other_device_note(hw: &HardwareWallet) -> String {
     note.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The connected devices that hold no key of this transaction's path, each
-/// with what Liana says about it (locked, another vault's, old firmware).
-pub fn other_devices<'a>(
-    signers: &Signers,
-    connected: &[HardwareWallet],
-) -> Vec<Element<'a, Message>> {
+/// The connected devices that cannot sign here for a reason the client has
+/// to know (another vault's key, the wrong network, old firmware), each
+/// with what Liana says about it. A device that is merely another one, or
+/// that has not started, is passed over (decided 2026-11-30): the keys of
+/// this transaction say which device is wanted.
+pub fn other_devices<'a>(connected: &[HardwareWallet]) -> Vec<Element<'a, Message>> {
     connected
         .iter()
+        .filter(|hw| device::state_of(hw, device::Phase::Idle).is_none())
         .filter_map(|hw| {
             let (kind, fingerprint) = match hw {
-                HardwareWallet::Supported {
-                    fingerprint, kind, ..
-                } => {
-                    if signers.contains(fingerprint) {
-                        return None;
-                    }
-                    (kind, Some(*fingerprint))
-                }
+                HardwareWallet::Supported { .. } => return None,
                 HardwareWallet::Unsupported {
                     kind,
                     reason: UnsupportedReason::NotPartOfWallet(fingerprint),
@@ -656,6 +644,48 @@ mod tests {
 
         let done = Signers::new(&path(), &signed(&["aaaaaaaa", "c0c0c0c0"]), Some(&ours));
         assert!(row(&done, both, true).contains("Signed"));
+    }
+
+    /// Signing a key whose device is not known (decided 2026-11-30): no
+    /// plugged-in device is looked at before the client has said which
+    /// one it is, and then only one of that model.
+    #[test]
+    fn a_key_looks_at_no_device_before_its_model_is_picked() {
+        let fp = Fingerprint::from_str("a0a0a0a0").unwrap();
+        let waiting = |kind, id: &str| HardwareWallet::Unsupported {
+            id: id.to_string(),
+            kind,
+            version: None,
+            reason: UnsupportedReason::DeviceLocked,
+        };
+        let connected = [
+            waiting(async_hwi::DeviceKind::BitBox02, "made-up-nova"),
+            waiting(async_hwi::DeviceKind::Ledger, "made-up-28689"),
+        ];
+        let (signing, picked, known, facts) = Default::default();
+        let devices = |picking| Devices {
+            connected: &connected,
+            registered: &[],
+            hot_signer: None,
+            signing: &signing,
+            guide: Some(fp),
+            picked: &picked,
+            known: &known,
+            picking,
+            krux: None,
+            facts: &facts,
+            ended: None,
+        };
+        let of = |model| device::Picked {
+            model: Some(model),
+            ..Default::default()
+        };
+        assert!(starting(&devices(Default::default()), fp).is_none());
+        let seen = |model| starting(&devices(of(model)), fp).and_then(|hw| hw.model());
+        assert_eq!(seen(Model::LedgerFlex), Some(Model::LedgerFlex));
+        assert_eq!(seen(Model::BitBoxNova), Some(Model::BitBoxNova));
+        assert_eq!(seen(Model::Jade), None);
+        assert_eq!(seen(Model::LedgerNanoX), None);
     }
 
     #[test]

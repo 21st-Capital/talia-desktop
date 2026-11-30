@@ -164,7 +164,7 @@ Use these; do not build equivalents.
     while it is on screen; `art::hold_at` stills every drawing for an offscreen picture. In
     `liana-gui`, `view::device::state_of` is the ONE place that reads a device's state from what
     Liana knows, `view::device::station` puts the pieces together for a window that works with
-    whatever is plugged in, `talia_krux` is the Krux by QR codes both ways, and a key's device is kept
+    a plugged-in device (the model is picked first, then only a device of that model counts), `talia_krux` is the Krux by QR codes both ways, and a key's device is kept
     in Talia's own settings (`KeySetting::device`). Never ask which fingerprint is which device.
   - **facts**: the "Details" card. `facts::card(Some(title), vec![facts::text(label, value).under(quiet_line),
     facts::mono(label, facts::short_txid(&id)).copy(msg), ..])`: a grey label at the left, the value at

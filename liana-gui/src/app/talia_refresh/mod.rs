@@ -1215,7 +1215,6 @@ impl State for RefreshPanel {
                                 }
                                 (Some(fingerprint), crate::view::device::Message::Another) => {
                                     step.picked.remove(&fingerprint);
-                                    step.picking.listing = true;
                                 }
                                 _ => {}
                             }

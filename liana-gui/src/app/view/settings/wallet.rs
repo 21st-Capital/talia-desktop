@@ -527,7 +527,7 @@ pub fn register_wallet_modal<'a>(
     krux: &'a crate::talia_krux::Krux,
     ended: crate::view::device::Ended,
 ) -> Element<'a, Message> {
-    // Talia: nothing plugged in asks which device, a device registering
+    // Talia: the model is asked first. Then its own device registering
     // shows its own step (decided 2026-11-30).
     let signers = crate::view::device::station(
         hws,
@@ -570,7 +570,7 @@ pub fn register_wallet_modal<'a>(
         ),
     );
 
-    let title = (!hws.is_empty() && !picked.listing)
+    let title = crate::view::device::any_picked(hws, picked)
         .then(|| new::h3_semi(t!("settings-select-device")).width(Length::Fill));
     let devices = column![title, signers]
         .spacing(VSpacing::S)
