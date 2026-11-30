@@ -175,8 +175,9 @@ pub enum DeleteAction {
 pub enum EstateAction {
     /// Save a filed plan's PDF and open it: its id and a name for the file.
     Read(u64, String),
-    /// The website's form, filled in from the open vault.
-    Form,
+    /// The website's form: for the vault of the list's row that was pressed
+    /// (its account number), or for the open vault (None).
+    Form(Option<u64>),
 }
 
 /// What comes back from the network.
@@ -194,9 +195,9 @@ pub enum Event {
     EstateSaved(Result<Option<PathBuf>, PdfError>),
     /// Our key fingerprints are known (or could not be fetched): open the form.
     FormReady,
-    /// "Set up" or "Change" was pressed and our fingerprints were asked for:
-    /// open the form.
-    OpenForm,
+    /// A row's button, "Set up" or "Change" was pressed and our fingerprints
+    /// were asked for: open the form, for that row's vault or the open one.
+    OpenForm(Option<u64>),
     Elite(EliteEvent),
     /// What Renew and Upgrade asked of the backend.
     Billing(MembershipEvent),
@@ -876,7 +877,7 @@ impl Account {
                 let file_name = format!("{} - {}.pdf", t!("account-estate"), name);
                 run(save_pdf(id, file_name), Event::EstateSaved)
             }
-            EstateAction::Form => {
+            EstateAction::Form(account) => {
                 // Our keys must be known before the vault is described, or
                 // they would travel as the client's.
                 run(
@@ -885,7 +886,7 @@ impl Account {
                             crate::app::talia_cosign::fetch_cosigners().await;
                         }
                     },
-                    |_| Event::OpenForm,
+                    move |_| Event::OpenForm(account),
                 )
             }
         }
@@ -1066,7 +1067,7 @@ impl Account {
             }
             // The Settings panel answers it with `refresh_this_vault`: it
             // holds the vault.
-            Event::FormReady | Event::OpenForm => Task::none(),
+            Event::FormReady | Event::OpenForm(_) => Task::none(),
             Event::Elite(e) => self.update_elite_event(e),
             Event::Billing(e) => self.update_membership_event(e),
         }
@@ -1116,19 +1117,22 @@ fn fetch_our_keys() -> Task<Message> {
 }
 
 /// The website's Estate Plan form, filled in from the open vault. Without
-/// our fingerprints (offline) the bare form opens: the app cannot tell our
-/// keys from the client's then.
-pub fn form_url(wallet: &Wallet, network: Network) -> String {
-    if !our_keys_known() {
-        return estate::form_url(&site(), german(), None);
+/// our fingerprints (offline) nothing of the vault travels: the app cannot
+/// tell our keys from the client's then. A row of the list names its own
+/// vault (`account`), and the website picks that vault (decided 2026-11-30).
+pub fn form_url(wallet: &Wallet, network: Network, account: Option<u64>) -> String {
+    let payload = our_keys_known().then(|| {
+        estate::payload(
+            &wallet.main_descriptor,
+            network,
+            &wallet.keys_aliases,
+            &our_keys(),
+        )
+    });
+    match account {
+        Some(account) => estate::vault_form_url(&site(), german(), account, payload.as_ref()),
+        None => estate::form_url(&site(), german(), payload.as_ref()),
     }
-    let payload = estate::payload(
-        &wallet.main_descriptor,
-        network,
-        &wallet.keys_aliases,
-        &our_keys(),
-    );
-    estate::form_url(&site(), german(), Some(&payload))
 }
 
 /// The website's meeting booking page.

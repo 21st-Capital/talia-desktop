@@ -59,9 +59,9 @@ impl State for ServicesPanel {
                 self.account.refresh_this_vault(&self.wallet, cache.network);
                 Task::none()
             }
-            Message::TaliaAccount(Event::OpenForm) => {
+            Message::TaliaAccount(Event::OpenForm(account)) => {
                 self.account.refresh_this_vault(&self.wallet, cache.network);
-                let url = super::form_url(&self.wallet, cache.network);
+                let url = super::form_url(&self.wallet, cache.network, account);
                 Task::done(Message::View(view::Message::OpenUrl(url)))
             }
             Message::TaliaAccount(event) => self.account.update_event(event),
