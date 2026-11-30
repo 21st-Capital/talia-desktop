@@ -81,17 +81,16 @@ pub fn verify_address_modal<'a>(
         .push(receive::modal::verify_address_modal(
             address,
             &derivation_index,
-            Message::Clipboard(address.to_string()),
         ))
         .push(text(t!("receive-select-device")).width(Length::Fill))
         .push(devices)
         .spacing(20)
         .width(Length::Fill);
     modal::modal_view(
-        Some(t!("receive-verify-address")),
+        Some(t!("btn-verify-on-device")),
         None,
         Some(Message::Close),
-        modal::ModalWidth::XXL,
+        modal::ModalWidth::L,
         content,
     )
 }
@@ -134,16 +133,6 @@ pub fn new_address_label_modal<'a>(value: &'a form::Value<String>) -> Element<'a
         Message::NewAddress(NewAddressMessage::Confirm),
         Message::NewAddress(NewAddressMessage::Close),
         true,
-    )
-}
-
-pub fn new_address_show_modal<'a>(address: &Address) -> Element<'a, Message> {
-    receive::modal::show_address_modal(
-        address,
-        Message::NewAddress(NewAddressMessage::Close),
-        Message::NewAddress(NewAddressMessage::Verify),
-        Message::NewAddress(NewAddressMessage::ShowQr),
-        Message::Clipboard(address.to_string()),
     )
 }
 

@@ -54,6 +54,9 @@ pub enum Message {
     Info(Result<GetInfoResult, Error>),
     ReceiveAddress(Result<(Address, ChildNumber), Error>),
     /// Revealed addresses. The second element contains the start index used for the request.
+    /// Talia: every address the vault has given out, for the Addresses page
+    /// (decided 2026-11-30).
+    AddressList(Result<Vec<ListRevealedAddressesEntry>, Error>),
     RevealedAddresses(
         Result<ListRevealedAddressesResult, Error>,
         Option<ChildNumber>, // start_index

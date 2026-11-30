@@ -1,7 +1,16 @@
+//! Talia: Receive in the iPhone app's shape (decided 2026-11-30). The page
+//! shows one address: its QR code on a white tile, the address in large
+//! mono groups, its note, and "Verify on signing device". It is the newest
+//! address still waiting for coins, or the one picked from the short list
+//! under it; the whole list lives on the Addresses page.
+//!
+//! What Liana's Receive did stays: a new address asks for its note first and
+//! is only then revealed, every address is checked against the vault's
+//! descriptor before it is shown, and a signing device can display it.
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use iced::{widget::qr_code, Length, Subscription, Task};
+use iced::{widget::qr_code, Subscription, Task};
 use liana::miniscript::bitcoin::{
     bip32::{ChildNumber, Fingerprint},
     Address, Network,
@@ -16,7 +25,11 @@ use crate::{
         error::Error,
         menu::Menu,
         message::Message,
-        state::{label::LabelsEdited, State},
+        state::{
+            addresses::{address_qr, device_name},
+            label::LabelsEdited,
+            State,
+        },
         view,
         wallet::Wallet,
     },
@@ -67,13 +80,19 @@ impl Labelled for Addresses {
 pub struct ReceivePanel {
     data_dir: LianaDirectory,
     wallet: Arc<Wallet>,
+    /// The addresses still waiting for coins, newest first.
     prev_addresses: Addresses,
     prev_continue_from: Option<ChildNumber>,
-    show_prev_addresses: bool,
+    /// The address the page shows, when it is not the newest: one picked
+    /// from the list under it.
+    selected: Option<ChildNumber>,
+    /// The shown address's QR code, and the address it was made for.
+    hero_qr: Option<(Address, qr_code::Data)>,
+    /// The addresses a signing device has shown, and on which device.
+    verified: HashMap<String, String>,
     labels_edited: LabelsEdited,
     modal: Modal,
     warning: Option<Error>,
-    processing: bool,
 }
 
 impl ReceivePanel {
@@ -83,11 +102,12 @@ impl ReceivePanel {
             wallet,
             prev_addresses: Addresses::default(),
             prev_continue_from: None,
-            show_prev_addresses: false,
+            selected: None,
+            hero_qr: None,
+            verified: HashMap::new(),
             labels_edited: LabelsEdited::default(),
             modal: Modal::None,
             warning: None,
-            processing: false,
         }
     }
 
@@ -98,21 +118,71 @@ impl ReceivePanel {
     pub fn derivation_index(&self, i: usize) -> Option<&ChildNumber> {
         self.prev_addresses.derivation_indexes.get(i)
     }
+
+    /// Where in the list the shown address is: the picked one, or the
+    /// newest. `None` while the vault has no address waiting for coins.
+    fn hero_position(&self) -> Option<usize> {
+        hero_position(&self.prev_addresses.derivation_indexes, self.selected)
+    }
+
+    /// Make the QR code of the address the page now shows.
+    fn refresh_hero(&mut self) {
+        let address = self.hero_position().and_then(|i| self.address(i)).cloned();
+        if self.hero_qr.as_ref().map(|(a, _)| a) == address.as_ref() {
+            return;
+        }
+        self.hero_qr = address.and_then(|a| address_qr(&a).map(|qr| (a, qr)));
+    }
+
+    fn update_labels(
+        &mut self,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        message: Message,
+    ) -> Task<Message> {
+        match self.labels_edited.update(
+            daemon,
+            message,
+            std::iter::once(&mut self.prev_addresses as &mut dyn LabelsLoader),
+        ) {
+            Ok(cmd) => cmd,
+            Err(e) => {
+                self.warning = Some(e);
+                Task::none()
+            }
+        }
+    }
+}
+
+/// The place of the address a page of one address shows, in a list ordered
+/// newest first: the picked index if the list still has it, else the newest.
+pub fn hero_position(indexes: &[ChildNumber], selected: Option<ChildNumber>) -> Option<usize> {
+    selected
+        .and_then(|s| indexes.iter().position(|i| *i == s))
+        .or(if indexes.is_empty() { None } else { Some(0) })
 }
 
 impl State for ReceivePanel {
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
+        let position = self.hero_position();
+        let hero = match (position, &self.hero_qr) {
+            (Some(i), Some((address, qr))) => Some(view::receive::Shown {
+                address,
+                index: self.prev_addresses.derivation_indexes[i],
+                qr,
+                verified_on: self.verified.get(&address.to_string()).map(String::as_str),
+                is_newest: i == 0,
+            }),
+            _ => None,
+        };
         let content = view::dashboard(
             &Menu::Receive,
             cache,
             self.warning.as_ref(),
             view::receive::receive(
+                hero,
                 &self.prev_addresses.list,
+                &self.prev_addresses.derivation_indexes,
                 &self.prev_addresses.labels,
-                self.show_prev_addresses,
-                self.labels_edited.cache(),
-                self.prev_continue_from.is_none(),
-                self.processing,
             ),
         );
 
@@ -149,10 +219,6 @@ impl State for ReceivePanel {
     fn subscription(&self) -> Subscription<Message> {
         match &self.modal {
             Modal::VerifyAddress(modal) => modal.subscription(),
-            Modal::NewAddress(m) => m
-                .verify_sub()
-                .map(VerifyAddressModal::subscription)
-                .unwrap_or_else(Subscription::none),
             _ => Subscription::none(),
         }
     }
@@ -179,51 +245,33 @@ impl State for ReceivePanel {
             Message::View(view::Message::Label(_, view::LabelMessage::Confirm))
             | Message::View(view::Message::Label(_, view::LabelMessage::Cancel)) => {
                 self.modal = Modal::None;
-                match self.labels_edited.update(
-                    daemon,
-                    message,
-                    std::iter::once(&mut self.prev_addresses as &mut dyn LabelsLoader),
-                ) {
-                    Ok(cmd) => cmd,
-                    Err(e) => {
-                        self.warning = Some(e);
-                        Task::none()
-                    }
-                }
+                self.update_labels(daemon, message)
             }
             Message::View(view::Message::Label(_, _)) | Message::LabelsUpdated(_) => {
-                match self.labels_edited.update(
-                    daemon,
-                    message,
-                    std::iter::once(&mut self.prev_addresses as &mut dyn LabelsLoader),
-                ) {
-                    Ok(cmd) => cmd,
-                    Err(e) => {
-                        self.warning = Some(e);
-                        Task::none()
-                    }
-                }
+                self.update_labels(daemon, message)
             }
             Message::ReceiveAddress(res) => {
-                // Reveal-and-label completed: record the revealed address and switch the
-                // modal to its show step.
+                // Reveal-and-label completed: the new address is recorded
+                // and becomes the one the page shows.
                 match res {
                     Ok((address, index)) => {
                         self.warning = None;
                         if let Modal::NewAddress(m) = &mut self.modal {
-                            if let Some(label) = m.revealed(address.clone(), index) {
+                            if let Some(label) = m.revealed() {
                                 let key = LabelItem::Address(address.clone()).to_string();
                                 self.prev_addresses.list.insert(0, address);
                                 self.prev_addresses.derivation_indexes.insert(0, index);
                                 self.prev_addresses.labels.insert(key, label);
+                                self.selected = None;
+                                self.refresh_hero();
                             }
                         }
                     }
                     Err(e) => {
                         self.warning = Some(e);
-                        self.modal = Modal::None;
                     }
                 }
+                self.modal = Modal::None;
                 Task::none()
             }
             Message::View(view::Message::NewAddress(msg)) => match msg {
@@ -274,76 +322,46 @@ impl State for ReceivePanel {
                         Task::none()
                     }
                 }
-                view::NewAddressMessage::Verify => {
-                    let verify = if let Modal::NewAddress(m) = &self.modal {
-                        m.shown().map(|(address, index)| {
-                            VerifyAddressModal::new(
-                                self.data_dir.clone(),
-                                self.wallet.clone(),
-                                cache.network,
-                                address.clone(),
-                                index,
-                            )
-                        })
-                    } else {
-                        None
-                    };
-                    if let (Modal::NewAddress(m), Some(verify)) = (&mut self.modal, verify) {
-                        m.set_sub(NewAddressSubModal::Verify(verify));
-                    }
-                    Task::none()
-                }
-                view::NewAddressMessage::ShowQr => {
-                    let qr = if let Modal::NewAddress(m) = &self.modal {
-                        m.shown()
-                            .and_then(|(address, _)| ShowQrCodeModal::new(address, None))
-                    } else {
-                        None
-                    };
-                    if let (Modal::NewAddress(m), Some(qr)) = (&mut self.modal, qr) {
-                        m.set_sub(NewAddressSubModal::Qr(qr));
-                    }
-                    Task::none()
-                }
                 view::NewAddressMessage::Close => {
                     self.modal = Modal::None;
                     Task::none()
                 }
             },
             Message::View(view::Message::Close) => {
-                // Closing a stacked sub-modal returns to the show-address modal.
-                if let Modal::NewAddress(m) = &mut self.modal {
-                    if m.close_sub() {
-                        return Task::none();
-                    }
-                }
                 self.modal = Modal::None;
                 Task::none()
             }
-            Message::View(view::Message::Select(i)) => {
-                let (address, index) = (
-                    self.address(i).expect("Must be present"),
-                    self.derivation_index(i).expect("Must be present"),
-                );
-                self.modal = Modal::VerifyAddress(VerifyAddressModal::new(
-                    self.data_dir.clone(),
-                    self.wallet.clone(),
-                    cache.network,
-                    address.clone(),
-                    *index,
-                ));
+            Message::View(view::Message::Addresses(msg)) => {
+                match msg {
+                    // An address of the list under the shown one takes its place.
+                    view::AddressesMessage::Open(index) => {
+                        self.selected = Some(index);
+                        self.refresh_hero();
+                    }
+                    view::AddressesMessage::Back => {
+                        self.selected = None;
+                        self.refresh_hero();
+                    }
+                    view::AddressesMessage::Verify => {
+                        if let Some(i) = self.hero_position() {
+                            self.modal = Modal::VerifyAddress(VerifyAddressModal::new(
+                                self.data_dir.clone(),
+                                self.wallet.clone(),
+                                cache.network,
+                                self.prev_addresses.list[i].clone(),
+                                self.prev_addresses.derivation_indexes[i],
+                            ));
+                        }
+                    }
+                    view::AddressesMessage::Tab(_) | view::AddressesMessage::Search(_) => {}
+                }
                 Task::none()
             }
             Message::View(view::Message::NextReceiveAddress) => {
                 self.modal = Modal::NewAddress(NewAddressModal::new());
                 Task::none()
             }
-            Message::View(view::Message::ToggleShowPreviousAddresses) => {
-                self.show_prev_addresses = !self.show_prev_addresses;
-                Task::none()
-            }
             Message::RevealedAddresses(res, start_index) => {
-                self.processing = false;
                 match res {
                     Ok(revealed) => {
                         self.warning = None;
@@ -379,6 +397,7 @@ impl State for ReceivePanel {
                                 }
                             }
                             self.prev_continue_from = revealed.continue_from;
+                            self.refresh_hero();
                         }
                     }
                     Err(e) => {
@@ -387,38 +406,14 @@ impl State for ReceivePanel {
                 };
                 Task::none()
             }
-            Message::View(view::Message::Next) => {
-                if self.prev_continue_from.is_some() {
-                    self.processing = true;
-                    let start_index = self.prev_continue_from;
-                    Task::perform(
-                        async move {
-                            (
-                                daemon
-                                    .list_revealed_addresses(
-                                        false,
-                                        true,
-                                        PREV_ADDRESSES_PAGE_SIZE,
-                                        start_index,
-                                    )
-                                    .await
-                                    .map_err(|e| e.into()),
-                                start_index,
-                            )
-                        },
-                        |(res, start_index)| Message::RevealedAddresses(res, start_index),
-                    )
-                } else {
-                    Task::none()
+            Message::Verified(fingerprint, Ok(())) => {
+                // The device has shown the address: the page says so, and
+                // the window that asked for the device has done its work.
+                if let Modal::VerifyAddress(m) = &self.modal {
+                    self.verified
+                        .insert(m.address().to_string(), m.device_name(fingerprint));
                 }
-            }
-            Message::View(view::Message::ShowAddressQrCode(view::AddressQrSource::Row(i))) => {
-                // The address QR code does not encode the derivation index.
-                if let Some(address) = self.address(i) {
-                    if let Some(modal) = ShowQrCodeModal::new(address, None) {
-                        self.modal = Modal::ShowQrCode(modal);
-                    }
-                }
+                self.modal = Modal::None;
                 Task::none()
             }
             Message::View(view::Message::ShowAddressQrCode(view::AddressQrSource::WithIndex(
@@ -427,34 +422,18 @@ impl State for ReceivePanel {
             ))) => {
                 // Specter DIY devices need the derivation index in the QR code.
                 if let Some(qr) = ShowQrCodeModal::new(&address, Some(i)) {
-                    // From the generate flow's verify sub-modal, stack the QR so closing it
-                    // returns to the show-address step. From a standalone verify modal, replace.
-                    if let Modal::NewAddress(m) = &mut self.modal {
-                        m.set_sub(NewAddressSubModal::Qr(qr));
-                    } else {
-                        self.modal = Modal::ShowQrCode(qr);
-                    }
+                    self.modal = Modal::ShowQrCode(qr);
                 }
                 Task::none()
             }
             Message::View(view::Message::ShowQrOptSection(open)) => {
-                // The verify modal can be standalone or stacked on the new-address modal.
-                let modal = match &mut self.modal {
-                    Modal::VerifyAddress(m) => Some(m),
-                    Modal::NewAddress(m) => m.verify_sub_mut(),
-                    _ => None,
-                };
-                if let Some(modal) = modal {
-                    modal.qr_section_open = open;
+                if let Modal::VerifyAddress(m) = &mut self.modal {
+                    m.set_qr_section_open(open);
                 }
                 Task::none()
             }
             _ => match &mut self.modal {
                 Modal::VerifyAddress(m) => m.update(daemon, cache, message),
-                Modal::NewAddress(m) => m
-                    .verify_sub_mut()
-                    .map(|v| v.update(daemon, cache, message))
-                    .unwrap_or_else(Task::none),
                 _ => Task::none(),
             },
         }
@@ -512,10 +491,34 @@ impl VerifyAddressModal {
             qr_section_open: false,
         }
     }
-}
 
-impl VerifyAddressModal {
-    fn view(&self) -> Element<'_, view::Message> {
+    /// The address this window shows on a device.
+    pub fn address(&self) -> &Address {
+        &self.address
+    }
+
+    pub fn set_qr_section_open(&mut self, open: bool) {
+        self.qr_section_open = open;
+    }
+
+    /// What to call the connected device with this fingerprint: its maker's
+    /// name, or "signing device" when it is no longer in the list.
+    pub fn device_name(&self, fingerprint: Fingerprint) -> String {
+        self.hws
+            .list
+            .iter()
+            .find_map(|hw| match hw {
+                HardwareWallet::Supported {
+                    kind,
+                    fingerprint: fg,
+                    ..
+                } if *fg == fingerprint => Some(device_name(kind)),
+                _ => None,
+            })
+            .unwrap_or_else(|| crate::t!("receive-verified-generic-device"))
+    }
+
+    pub fn view(&self) -> Element<'_, view::Message> {
         view::receive::verify_address_modal(
             self.warning.as_ref(),
             &self.hws.list,
@@ -526,11 +529,11 @@ impl VerifyAddressModal {
         )
     }
 
-    fn subscription(&self) -> Subscription<Message> {
+    pub fn subscription(&self) -> Subscription<Message> {
         self.hws.refresh().map(Message::HardwareWallets)
     }
 
-    fn update(
+    pub fn update(
         &mut self,
         _daemon: Arc<dyn Daemon + Sync + Send>,
         _cache: &Cache,
@@ -574,6 +577,8 @@ impl VerifyAddressModal {
     }
 }
 
+/// The QR code a Specter DIY reads to show an address: plain, without the
+/// Talia mark, because a device's small camera reads only a small code.
 pub struct ShowQrCodeModal {
     qr_code: qr_code::Data,
     address: String,
@@ -590,45 +595,23 @@ impl ShowQrCodeModal {
             })
     }
 
-    fn view(&self) -> Element<'_, view::Message> {
+    pub fn view(&self) -> Element<'_, view::Message> {
         view::receive::qr_modal(&self.qr_code, &self.address)
     }
 }
 
-/// A modal stacked on top of the show-address step (verify on hardware, or QR code).
-#[allow(clippy::large_enum_variant)]
-enum NewAddressSubModal {
-    Verify(VerifyAddressModal),
-    Qr(ShowQrCodeModal),
-}
-
-impl NewAddressSubModal {
-    fn view(&self) -> Element<'_, view::Message> {
-        match self {
-            NewAddressSubModal::Verify(m) => m.view(),
-            NewAddressSubModal::Qr(m) => m.view(),
-        }
-    }
-}
-
 /// Modal for a freshly generated address. The user enters a label, then the address
-/// is revealed and its label stored. The address is never shown before it is revealed.
+/// is revealed and its label stored. The address is never shown before it is revealed;
+/// once it is, the modal closes and the page shows it.
 pub struct NewAddressModal {
     step: Step,
 }
 
-#[allow(clippy::large_enum_variant)]
 enum Step {
     /// Entering the label. No address is revealed or displayed at this step.
     Label { label: form::Value<String> },
     /// Revealing the address and storing its label.
     Processing { label: String },
-    /// Address revealed and displayed, with an optional stacked verify/QR sub-modal.
-    Show {
-        address: Address,
-        index: ChildNumber,
-        sub: Option<NewAddressSubModal>,
-    },
 }
 
 impl NewAddressModal {
@@ -669,67 +652,10 @@ impl NewAddressModal {
         Some(label)
     }
 
-    /// Complete the reveal: switch to the show step, returning the stored label. None
-    /// if not awaiting a reveal.
-    fn revealed(&mut self, address: Address, index: ChildNumber) -> Option<String> {
+    /// Complete the reveal, returning the stored label. None if not awaiting a reveal.
+    fn revealed(&mut self) -> Option<String> {
         if let Step::Processing { label } = &mut self.step {
-            let label = std::mem::take(label);
-            self.step = Step::Show {
-                address,
-                index,
-                sub: None,
-            };
-            Some(label)
-        } else {
-            None
-        }
-    }
-
-    /// The revealed address and its index, if at the show step.
-    fn shown(&self) -> Option<(&Address, ChildNumber)> {
-        if let Step::Show { address, index, .. } = &self.step {
-            Some((address, *index))
-        } else {
-            None
-        }
-    }
-
-    fn set_sub(&mut self, new_sub: NewAddressSubModal) {
-        if let Step::Show { sub, .. } = &mut self.step {
-            *sub = Some(new_sub);
-        }
-    }
-
-    /// Pop a stacked sub-modal, returning to the show step. True if one was open.
-    fn close_sub(&mut self) -> bool {
-        if let Step::Show { sub, .. } = &mut self.step {
-            if sub.is_some() {
-                *sub = None;
-                return true;
-            }
-        }
-        false
-    }
-
-    fn verify_sub(&self) -> Option<&VerifyAddressModal> {
-        if let Step::Show {
-            sub: Some(NewAddressSubModal::Verify(m)),
-            ..
-        } = &self.step
-        {
-            Some(m)
-        } else {
-            None
-        }
-    }
-
-    fn verify_sub_mut(&mut self) -> Option<&mut VerifyAddressModal> {
-        if let Step::Show {
-            sub: Some(NewAddressSubModal::Verify(m)),
-            ..
-        } = &mut self.step
-        {
-            Some(m)
+            Some(std::mem::take(label))
         } else {
             None
         }
@@ -743,25 +669,11 @@ impl NewAddressModal {
         match &self.step {
             Step::Label { label, .. } => view::receive::new_address_label_modal(label),
             Step::Processing { .. } => view::receive::new_address_processing_modal(),
-            Step::Show { address, sub, .. } => {
-                let base = view::receive::new_address_show_modal(address);
-                // A nested sub-modal stacks on top of the show-address modal: it becomes
-                // an overlay over the (full-screen) base, so the base stays rendered behind
-                // and reappears once the sub-modal is closed.
-                if let Some(sub) = sub {
-                    modal::Modal::new(Container::new(base).center(Length::Fill), sub.view())
-                        .on_blur(Some(view::Message::Close))
-                        .into()
-                } else {
-                    base
-                }
-            }
         }
     }
 }
 
-/// Reject a daemon-provided address that the wallet descriptor does not derive at `index`.
-fn check_receive_address(
+pub(super) fn check_receive_address(
     wallet: &Wallet,
     address: &Address,
     index: ChildNumber,
@@ -876,17 +788,134 @@ mod tests {
             )
             .await;
 
-        // After the reveal, the address is recorded with its label and shown.
+        // After the reveal, the address is recorded with its label, the
+        // window closes and the page shows the address with its QR code.
         let panel = sandbox.state();
         assert_eq!(panel.prev_addresses.list, vec![addr.clone()]);
         assert_eq!(
             panel.prev_addresses.labels.get(&addr.to_string()),
             Some(&"test".to_string())
         );
-        assert!(matches!(
-            &panel.modal,
-            Modal::NewAddress(m) if matches!(m.step, Step::Show { .. })
+        assert!(matches!(&panel.modal, Modal::None));
+        assert_eq!(panel.hero_position(), Some(0));
+        assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&addr));
+    }
+
+    #[test]
+    fn the_page_shows_the_newest_address_unless_another_is_picked() {
+        let idx = |i: u32| ChildNumber::from_normal_idx(i).unwrap();
+        let indexes = [idx(7), idx(5), idx(2)];
+        assert_eq!(hero_position(&[], None), None);
+        assert_eq!(hero_position(&[], Some(idx(5))), None);
+        assert_eq!(hero_position(&indexes, None), Some(0));
+        assert_eq!(hero_position(&indexes, Some(idx(5))), Some(1));
+        // A picked address that has left the list (it was paid) gives way
+        // to the newest.
+        assert_eq!(hero_position(&indexes, Some(idx(4))), Some(0));
+    }
+
+    #[tokio::test]
+    async fn picking_an_earlier_address_shows_it_and_a_new_one_takes_over() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let secp = secp256k1::Secp256k1::verification_only();
+        let derive = |i: u32| {
+            wallet
+                .main_descriptor
+                .receive_descriptor()
+                .derive(ChildNumber::from_normal_idx(i).unwrap(), &secp)
+                .address(Network::Bitcoin)
+        };
+        let entry = |index: u32| ListRevealedAddressesEntry {
+            index: ChildNumber::from_normal_idx(index).unwrap(),
+            address: derive(index),
+            label: None,
+            used_count: 0,
+        };
+        let daemon = Daemon::new(vec![
+            (
+                Some(
+                    json!({"method": "listrevealedaddresses", "params": [false, true, 20, Option::<ChildNumber>::None]}),
+                ),
+                Ok(json!(ListRevealedAddressesResult {
+                    addresses: vec![entry(3), entry(2), entry(0)],
+                    continue_from: None,
+                })),
+            ),
+            (
+                Some(json!({"method": "getnewaddress", "params": Option::<Request>::None})),
+                Ok(json!(GetAddressResult::new(
+                    derive(4),
+                    ChildNumber::from_normal_idx(4).unwrap()
+                ))),
+            ),
+            (None, Ok(json!(null))),
+        ]);
+        let sandbox: Sandbox<ReceivePanel> = Sandbox::new(ReceivePanel::new(
+            LianaDirectory::new(PathBuf::new()),
+            wallet.clone(),
         ));
+        let client = Arc::new(Lianad::new(daemon.run()));
+        let cache = Cache::default();
+        let sandbox = sandbox.load(client.clone(), &cache, wallet.clone()).await;
+
+        // The newest waiting address is shown; index 0 was never asked for.
+        let panel = sandbox.state();
+        assert_eq!(panel.prev_addresses.list, vec![derive(3), derive(2)]);
+        assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&derive(3)));
+
+        let sandbox = sandbox
+            .update(
+                client.clone(),
+                &cache,
+                Message::View(viewMessage::Addresses(view::AddressesMessage::Open(
+                    ChildNumber::from_normal_idx(2).unwrap(),
+                ))),
+            )
+            .await;
+        let panel = sandbox.state();
+        assert_eq!(panel.hero_position(), Some(1));
+        assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&derive(2)));
+
+        // "Verify on signing device" opens the window for the shown address.
+        let sandbox = sandbox
+            .update(
+                client.clone(),
+                &cache,
+                Message::View(viewMessage::Addresses(view::AddressesMessage::Verify)),
+            )
+            .await;
+        assert!(matches!(
+            &sandbox.state().modal,
+            Modal::VerifyAddress(m) if m.address() == &derive(2)
+        ));
+        // The device has shown it: the window closes and the page remembers.
+        let fingerprint = Fingerprint::from_str("ffd63c8d").unwrap();
+        let sandbox = sandbox
+            .update(
+                client.clone(),
+                &cache,
+                Message::Verified(fingerprint, Ok(())),
+            )
+            .await;
+        let panel = sandbox.state();
+        assert!(matches!(&panel.modal, Modal::None));
+        assert!(panel.verified.contains_key(&derive(2).to_string()));
+        assert!(!panel.verified.contains_key(&derive(3).to_string()));
+
+        // A new address becomes the one the page shows.
+        let mut sandbox = sandbox;
+        for message in [
+            viewMessage::NextReceiveAddress,
+            viewMessage::NewAddress(view::NewAddressMessage::LabelEdited("rent".to_string())),
+            viewMessage::NewAddress(view::NewAddressMessage::Confirm),
+        ] {
+            sandbox = sandbox
+                .update(client.clone(), &cache, Message::View(message))
+                .await;
+        }
+        let panel = sandbox.state();
+        assert_eq!(panel.hero_position(), Some(0));
+        assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&derive(4)));
     }
 
     #[tokio::test]

@@ -117,8 +117,8 @@ impl<S: SettingsTrait> Panels<S> {
             transactions: TransactionsPanel::new(wallet.clone()),
             psbts: PsbtsPanel::new(wallet.clone()),
             recovery: new_recovery_panel(wallet.clone(), cache),
-            receive: ReceivePanel::new(data_dir, wallet.clone()),
-            addresses: AddressesPanel,
+            receive: ReceivePanel::new(data_dir.clone(), wallet.clone()),
+            addresses: AddressesPanel::new(data_dir, wallet.clone()),
             create_spend: CreateSpendPanel::new(
                 wallet.clone(),
                 cache.coins(),
