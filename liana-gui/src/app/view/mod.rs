@@ -65,7 +65,7 @@ const LOGO_MARK_SIZE: f32 = 30.0;
 /// The gap between two rows of the menu.
 const MENU_ROW_GAP: f32 = 2.0;
 /// The room above and under the hairline between the menu's two groups.
-const MENU_GROUP_GAP: f32 = 16.0;
+const MENU_GROUP_GAP: f32 = 28.0;
 /// The dark strip over the page, level with the top of the menu.
 const PAGE_TOP_STRIP: f32 = 12.0;
 /// The room between the top of the page and its first line: every page
@@ -173,9 +173,7 @@ pub fn sidebar<'a>(
             // than between rows (decided 2026-11-30).
             .padding([MENU_GROUP_GAP, 12.0])
     });
-    let entries = column![
-        logo,
-        rescan,
+    let rows = column![
         entry(Menu::Home),
         entry(Menu::CreateSpendTx),
         entry(Menu::Receive),
@@ -190,9 +188,15 @@ pub fn sidebar<'a>(
         // Talia: the 21st Capital account, above Settings (decided 2026-11-30).
         entry(Menu::Services),
         entry(Menu::Settings),
-        Space::with_height(MENU_PADDING),
     ]
     .spacing(MENU_ROW_GAP);
+    // Talia: the rows sit in the middle of the room under the logo
+    // (decided 2026-11-30); a window too short for their own height
+    // stretches them to fill it, as before.
+    let rows = Container::new(rows)
+        .height(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center);
+    let entries = column![logo, rescan, rows, Space::with_height(MENU_PADDING)];
 
     Container::new(entries)
         .style(theme::container::sidebar)
