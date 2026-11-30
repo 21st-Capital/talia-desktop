@@ -37,7 +37,10 @@ use bitcoin::Network;
 use liana_i18n::t;
 pub use tooltip::{tooltip, tooltip_custom};
 
-use iced::{widget::row, Alignment, Length, Padding};
+use iced::{
+    widget::{column, row},
+    Alignment, Length, Padding,
+};
 
 use crate::{icon, spacing::HSpacing, theme, widget::*};
 
@@ -80,8 +83,14 @@ pub fn network_banner<'a, T: 'a>(network: Network) -> Container<'a, T> {
 pub fn third_party_node_warning<'a, M: 'a>() -> Element<'a, M> {
     row![
         icon::warning_icon().style(theme::text::warning),
-        text::new::caption_semi(t!("node-third-party-warning-title")).style(theme::text::warning),
-        text::new::caption(t!("node-third-party-warning-body")).style(theme::text::warning),
+        // The sentence under its heading: side by side they squeeze each
+        // other in German (decided 2026-11-30).
+        column![
+            text::new::caption_semi(t!("node-third-party-warning-title"))
+                .style(theme::text::warning),
+            text::new::caption(t!("node-third-party-warning-body")).style(theme::text::warning),
+        ]
+        .width(Length::Fill),
     ]
     .spacing(HSpacing::XS)
     .align_y(Alignment::Center)

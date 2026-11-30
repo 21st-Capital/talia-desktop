@@ -756,12 +756,10 @@ fn example_xpub(network: Network) -> String {
     )
 }
 
+/// Talia: no signing device is connected: one grey line, as the signing
+/// window says it, and no large symbol (decided 2026-11-30).
 pub fn modal_no_devices_placeholder<'a, M: 'a>() -> Element<'a, M> {
-    column![
-        icon::usb_icon().size(100),
-        caption(t!("business-no-hardware-wallets")),
-    ]
-    .align_x(Horizontal::Center)
-    .spacing(20)
-    .into()
+    caption(t!("keys-connect-hint"))
+        .style(theme::text::secondary)
+        .into()
 }

@@ -1036,7 +1036,8 @@ pub fn btn_select<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
 }
 
 pub fn btn_share_xpubs<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_tertiary(None, t!("btn-share-xpubs"), BtnWidth::XL, msg)
+    // Wide enough for the German line (decided 2026-11-30).
+    btn_tertiary(None, t!("btn-share-xpubs"), BtnWidth::XXL, msg)
 }
 
 pub fn btn_add_wallet<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {

@@ -72,7 +72,8 @@ Use these; do not build equivalents.
 - **combobox**: `combobox`, `editable_combobox`, `email_entry`; `State`, `Tag`.
 - **form**: `Form::new / new_disabled / new_trimmed / new_amount_btc`, `.label`, `.padding`; `Value`;
   `FormSize`.
-- **amount**: `amount(..)`, `amount_with_font(..)`, `amount_with_fiat(..)`.
+- **amount**: `amount(..)`, `amount_with_font(..)`, `amount_with_fiat(..)`. All of them write the amount
+  as `btc_plain` does (decided 2026-11-30): one weight, no digit grouping, no dimmed zeros.
 - **tab**: `tab_header(items, active, on_select)`; `Dot`.
 - **timeline**: `spending_timeline(Template::..)`, the installer's wallet-template diagram.
 - **Talia shared pieces** (decided 2026-11-30, the iPhone app's shapes; each module's header says how
@@ -131,7 +132,8 @@ Use these; do not build equivalents.
     facts::mono(label, facts::short_txid(&id)).copy(msg), ..])`: a grey label at the left, the value at
     the right. An address, an ID or a fingerprint is a `mono` fact, shortened in the middle
     (`short_address`, `short_txid`) with the whole value behind its copy button. `card_with_footer` keeps
-    a field under the rows (a note being edited). Never a "Label: value" line of its own.
+    a field under the rows (a note being edited); `facts::rows(..)` is the rows alone, for a card that
+    already exists (a coin's unfolded row). Never a "Label: value" line of its own.
   - **keys**: the "Sign with the next key" list. `keys::list(title, Some(line), rows)` with one
     `keys::row(keys::Key::new(Tile::Device, name).text(model).mono(keys::fingerprint(fp)).state(..))` per
     key: `State::Signed` (green), `Waiting` (grey), `Ready(msg)` (the row is a button with a chevron),
@@ -146,6 +148,8 @@ Use these; do not build equivalents.
     sentence behind an info dot beside the title; `dialog_wide` holds a list; a dialog with nothing to
     press yet (a request on its way) passes no actions. Its buttons are `button::btn_forward` and its
     companions (see above), so a page's white button and a dialog's match.
+  - `modal::modal_no_devices_placeholder()`: no signing device connected is one grey line, never a
+    large symbol.
   - `amount::sats_plain`: a network fee as the phone writes it, "1,830 sats".
   - **Words** (decided 2026-11-30): the catalogs say what the iPhone app says. "vault" (a "wallet" is
     someone else's), "coins", "note" (a "label" only names the BIP 329 file), "Network fee", "Priority",

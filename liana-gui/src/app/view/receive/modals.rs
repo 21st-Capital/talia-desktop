@@ -1,9 +1,6 @@
 use std::collections::HashSet;
 
-use iced::{
-    widget::{qr_code, row, Space},
-    Length,
-};
+use iced::{widget::qr_code, Length};
 
 use liana::miniscript::bitcoin::{
     bip32::{ChildNumber, Fingerprint},
@@ -42,11 +39,7 @@ pub fn verify_address_modal<'a>(
 ) -> Element<'a, Message> {
     let mut devices = Column::new().spacing(10);
     if hws.is_empty() {
-        devices = devices.push(row![
-            Space::fill_width(),
-            modal_no_devices_placeholder(),
-            Space::fill_width()
-        ]);
+        devices = devices.push(modal_no_devices_placeholder());
     } else {
         for (i, hw) in hws.iter().enumerate() {
             devices = devices.push(hw::hw_list_view_verify_address(

@@ -38,7 +38,7 @@ use liana::{
 };
 use liana_ui::{
     component::{
-        amount::DisplayAmount,
+        amount::btc_plain,
         badge::Tile,
         keys::{self, Key},
         status::{Status, Tone},
@@ -88,7 +88,7 @@ impl LayerError {
         match self {
             Self::NotEnough { available } => t!(
                 "psbt-talia-layers-not-enough",
-                amount = format!("{} BTC", available.to_formatted_string())
+                amount = btc_plain(available)
             ),
             Self::NotRebuildable => t!("psbt-talia-layers-not-rebuildable"),
             Self::Daemon(e) => format!("{}: {}", t!("psbt-talia-layers-failed"), e),

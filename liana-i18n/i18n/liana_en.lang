@@ -614,6 +614,8 @@ coins-address-label => "Address note"
 
 coins-block-height => "Block"
 
+coins-empty => "No coins yet. Receive some to start."
+
 coins-first-recovery-in-blocks => "A recovery path opens in about {$units}"
 
 coins-not-in-block => "Waiting for confirmation"
@@ -916,7 +918,7 @@ home-no-transactions => "No transactions yet. Receive some coins to start."
 home-recovery-left => "A recovery path opens in about {$units}. Nothing to do now."
 
 home-recovery-warning
-=> "A recovery path is open, or opens soon, for {$count} coin(s).";;
+=> "{ $count ->\n    [one] A recovery path is open, or opens soon, for 1 coin.\n   *[other] A recovery path is open, or opens soon, for {$count} coins.\n}";;
 
 home-rescan-warning-backup
 => "This vault was restored from a backup. To see its past transactions, you may need to rescan the blockchain.";;
@@ -1255,7 +1257,7 @@ installer-register-descriptor-optional
 installer-register-descriptor-title => "Register on your signing device"
 
 installer-registered-descriptor-checkbox
-=> "I have registered the vault on my device(s)";;
+=> "I have registered the vault on my signing devices";;
 
 installer-remote-backend-description
 => "Use our service to be ready to transact at once. Wizardsardine runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead.";;
@@ -1862,11 +1864,11 @@ pill-xpub-not-set => "Not set"
 
 pill-xpub-set => "✓ Set"
 
-policy-block-duration => "{$blocks} blocks (~{$duration})"
+policy-block-duration => "about {$duration}"
 
 policy-by => "by"
 
-policy-inactive-for => "can spend coins inactive for"
+policy-inactive-for => "can spend coins that have not moved for"
 
 policy-out-of-by => "out of {$count} by"
 

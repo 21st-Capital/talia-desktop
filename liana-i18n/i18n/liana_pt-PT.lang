@@ -761,6 +761,8 @@ coins-address-label => "Address note" => NONE # "Etiqueta do endereço:"
 
 coins-block-height => "Block" => NONE # "Altura do bloco:"
 
+coins-empty => "No coins yet. Receive some to start." => NONE
+
 coins-first-recovery-in-blocks => "A recovery path opens in about {$units}" => NONE # "O primeiro caminho de recuperação estará disponível em {$blocks} blocos"
 
 coins-not-in-block => "Waiting for confirmation" => NONE # "Não está num bloco"
@@ -1148,7 +1150,7 @@ home-recovery-left
 => NONE;; # "≈ Faltam {$units} até a primeira opção de recuperação ficar disponível."
 
 home-recovery-warning
-=> "A recovery path is open, or opens soon, for {$count} coin(s)."
+=> "{ $count ->\n    [one] A recovery path is open, or opens soon, for 1 coin.\n   *[other] A recovery path is open, or opens soon, for {$count} coins.\n}"
 => NONE;; # "O caminho de recuperação está ou estará em breve disponível para {$count} moeda(s)."
 
 home-rescan-warning-backup
@@ -1590,7 +1592,7 @@ installer-register-descriptor-optional
 installer-register-descriptor-title => "Register on your signing device" => NONE # "Registar descriptor"
 
 installer-registered-descriptor-checkbox
-=> "I have registered the vault on my device(s)"
+=> "I have registered the vault on my signing devices"
 => NONE;; # "Registei o descriptor no(s) meu(s) dispositivo(s)"
 
 installer-remote-backend-description
@@ -2315,15 +2317,11 @@ pill-xpub-not-set => "Not set" => "A definir"
 
 pill-xpub-set => "✓ Set" => "✓ Definida"
 
-policy-block-duration
-=> "{$blocks} blocks (~{$duration})"
-=> "{$blocks} blocos (~{$duration})";;
+policy-block-duration => "about {$duration}" => NONE # "{$blocks} blocos (~{$duration})"
 
 policy-by => "by" => "por"
 
-policy-inactive-for
-=> "can spend coins inactive for"
-=> "podem gastar moedas inativas durante";;
+policy-inactive-for => "can spend coins that have not moved for" => NONE # "podem gastar moedas inativas durante"
 
 policy-out-of-by => "out of {$count} by" => "de {$count} por"
 

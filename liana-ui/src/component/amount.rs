@@ -1,10 +1,7 @@
 use std::num::ParseFloatError;
 
 pub use bitcoin::Amount;
-use iced::{
-    widget::{row, Space},
-    Alignment,
-};
+use iced::{widget::row, Alignment};
 use liana_i18n::t;
 
 use crate::{component::text::*, theme::amount, widget::*};
@@ -58,21 +55,16 @@ pub fn amount<'a, T: 'a>(a: &Amount) -> Row<'a, T> {
     amount_with_font(a, crate::component::text::legacy::P1_REGULAR_SPEC)
 }
 
-/// Amount with default colors.
+/// Amount with default colors. Talia: written as the iPhone app writes it,
+/// every digit in one weight and colour and no trailing zeros
+/// ([`btc_plain`]), on every page (decided 2026-11-30).
 pub fn amount_with_font<'a, T: 'a>(a: &Amount, font: TextSpec) -> Row<'a, T> {
-    render_amount(a.to_formatted_string(), font, false)
+    render_amount(a, font, false)
 }
 
-/// Amount with the given size and colors.
-///
-/// `color_before` is the color to use before the first non-zero
-/// value in `a`.
-///
-/// `color_after` is the color to use from the first non-zero
-/// value in `a` onwards. If `None`, the default theme value
-/// will be used.
+/// The same amount, pulsing while the vault syncs.
 pub fn amount_with_font_blink<'a, T: 'a>(a: &Amount, font: TextSpec) -> Row<'a, T> {
-    render_amount(a.to_formatted_string(), font, true)
+    render_amount(a, font, true)
 }
 
 //
@@ -131,41 +123,9 @@ fn format_amount_number_part(s: &str, sep: &str) -> String {
     part.join(sep)
 }
 
-// Helper functions split a string at the first occurrence of a non-zero integer (where
-// the amount starts).
-fn split_at_first_non_zero(s: String) -> Option<(String, String)> {
-    for (index, c) in s.char_indices() {
-        if c.is_ascii_digit() && c != '0' {
-            let (before, after) = s.split_at(index);
-            return Some((before.to_string(), after.to_string()));
-        }
-    }
-    None
-}
-
-// Build the rendering elements for displaying a Bitcoin amount.
-// The text should be bolded beginning where the BTC amount is non-zero.
-fn render_amount<'a, T: 'a>(amount: String, font: TextSpec, blink: bool) -> Row<'a, T> {
-    let size = font.size.unwrap_or(P1_SIZE);
-    let spacing = btc_spacing(size);
-
-    let (zeroes, after) = match split_at_first_non_zero(amount) {
-        Some((b, a)) => (b, a),
-        None => (String::from("0.00 000 000"), String::from("")),
-    };
-
-    let sats = apply(after, font).style(move |theme| amount::sats(theme, blink));
-    let zeroes = apply(zeroes, font).style(move |theme| amount::zeroes(theme, blink));
-    let btc = apply("BTC", font).style(move |theme| amount::zeroes(theme, blink));
-    row![zeroes, sats, Space::with_width(spacing), btc].align_y(iced::Alignment::Center)
-}
-
-fn btc_spacing(size: u32) -> u32 {
-    if size > P1_SIZE {
-        10
-    } else {
-        5
-    }
+fn render_amount<'a, T: 'a>(a: &Amount, font: TextSpec, blink: bool) -> Row<'a, T> {
+    row![apply(btc_plain(a), font).style(move |theme| amount::sats(theme, blink))]
+        .align_y(iced::Alignment::Center)
 }
 
 macro_rules! currency_enum {
@@ -374,10 +334,8 @@ impl AmountSize {
 pub fn amount_column_width(size: AmountSize) -> f32 {
     let spec = size.amount_spec();
     let font_size = spec.size.unwrap_or(P1_SIZE);
-    let widest = Amount::from_sat(9_999_999_999_999).to_formatted_string();
+    let widest = btc_exact(&Amount::from_sat(9_999_999_999_999));
     crate::component::text::width(&widest, spec.font, font_size)
-        + btc_spacing(font_size) as f32
-        + crate::component::text::width("BTC", spec.font, font_size)
 }
 
 /// A BTC amount with an optional fiat value beside it and an optional trailing

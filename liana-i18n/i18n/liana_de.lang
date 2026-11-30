@@ -243,7 +243,7 @@ btn-set => "Set" => "Wählen"
 
 btn-set-keys => "Set keys" => "Schlüssel festlegen"
 
-btn-share-xpubs => "Share my public keys" => "Meine öffentlichen Schlüssel teilen"
+btn-share-xpubs => "Share my public keys" => "Öffentliche Schlüssel teilen"
 
 btn-show-qr => "Show QR code" => "QR-Code anzeigen"
 
@@ -711,6 +711,10 @@ coins-address-label => "Address note" => "Notiz zur Adresse"
 
 coins-block-height => "Block" => "Block"
 
+coins-empty
+=> "No coins yet. Receive some to start."
+=> "Noch keine Coins. Empfangen Sie welche, um zu beginnen.";;
+
 coins-first-recovery-in-blocks
 => "A recovery path opens in about {$units}"
 => "Noch etwa {$units}, bis sich ein Wiederherstellungspfad öffnet";;
@@ -1124,8 +1128,8 @@ home-recovery-left
 => "In etwa {$units} öffnet sich ein Wiederherstellungspfad. Jetzt ist nichts zu tun.";;
 
 home-recovery-warning
-=> "A recovery path is open, or opens soon, for {$count} coin(s)."
-=> "Ein Wiederherstellungspfad ist offen oder öffnet sich bald, für {$count} Coin(s).";;
+=> "{ $count ->\n    [one] A recovery path is open, or opens soon, for 1 coin.\n   *[other] A recovery path is open, or opens soon, for {$count} coins.\n}"
+=> "{ $count ->\n    [one] Wiederherstellungspfad offen oder bald offen, für 1 Coin.\n   *[other] Wiederherstellungspfad offen oder bald offen, für {$count} Coins.\n}";;
 
 home-rescan-warning-backup
 => "This vault was restored from a backup. To see its past transactions, you may need to rescan the blockchain."
@@ -1634,8 +1638,8 @@ installer-register-descriptor-title
 => "Auf dem Signiergerät registrieren";;
 
 installer-registered-descriptor-checkbox
-=> "I have registered the vault on my device(s)"
-=> "Ich habe den Vault auf meinen Geräten registriert";;
+=> "I have registered the vault on my signing devices"
+=> "Ich habe den Vault auf meinen Signiergeräten registriert";;
 
 installer-remote-backend-description
 => "Use our service to be ready to transact at once. Wizardsardine runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead."
@@ -2455,14 +2459,12 @@ pill-xpub-not-set => "Not set" => "Nicht festgelegt"
 
 pill-xpub-set => "✓ Set" => "✓ Festgelegt"
 
-policy-block-duration
-=> "{$blocks} blocks (~{$duration})"
-=> "{$blocks} Blöcke (~{$duration})";;
+policy-block-duration => "about {$duration}" => "etwa {$duration}"
 
 policy-by => "by" => "von"
 
 policy-inactive-for
-=> "can spend coins inactive for"
+=> "can spend coins that have not moved for"
 => "→ Coins ausgeben, die so lange unbewegt sind:";;
 
 policy-out-of-by => "out of {$count} by" => "von {$count} durch"

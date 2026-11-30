@@ -141,6 +141,15 @@ pub fn short_address(address: &str) -> String {
     shorten(address, 12, 6)
 }
 
+/// The facts alone, for a card that already exists (a coin's unfolded row).
+pub fn rows<'a, M: Clone + 'a>(facts: Vec<Fact<'a, M>>) -> Column<'a, M> {
+    facts
+        .into_iter()
+        .fold(Column::new().spacing(VSpacing::SM), |col, fact| {
+            col.push(fact.view())
+        })
+}
+
 /// The card: an optional title, the facts, and whatever follows them inside
 /// the same card (a note being edited).
 pub fn card_with_footer<'a, M: Clone + 'a>(
@@ -149,12 +158,7 @@ pub fn card_with_footer<'a, M: Clone + 'a>(
     footer: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
     let title = title.map(|title| new::h3_semi(title).style(theme::text::hero));
-    let rows = facts
-        .into_iter()
-        .fold(Column::new().spacing(VSpacing::SM), |col, fact| {
-            col.push(fact.view())
-        });
-    Container::new(column![title, rows, footer].spacing(VSpacing::M))
+    Container::new(column![title, rows(facts), footer].spacing(VSpacing::M))
         .padding(CardPadding::Soft)
         .width(Length::Fill)
         .style(theme::card::simple)

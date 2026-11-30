@@ -15,7 +15,6 @@ use liana_ui::{
         card, form,
         list::STANDARD_ENTRY_WIDTH,
         panels::setting::{descriptor_card, header, SectionKind},
-        scrollable,
         text::new,
         tooltip_custom,
     },
@@ -165,9 +164,12 @@ fn display_policy<'a>(
         primary_signers,
         new::caption(t!("policy-primary-path"))
     ]
-    .spacing(HSpacing::S);
+    .spacing(HSpacing::S)
+    .wrap();
 
-    let mut paths = column![primary_path];
+    // Each path wraps inside the card instead of running out of it at the
+    // right (decided 2026-11-30).
+    let mut paths = column![primary_path].spacing(VSpacing::S);
     for (i, (sequence, recovery_path)) in recovery_paths.iter().enumerate() {
         let (threshold, recovery_keys) = recovery_path.thresh_origins();
 
@@ -185,7 +187,7 @@ fn display_policy<'a>(
         let duration = new::b5_bold(t!(
             "policy-block-duration",
             blocks = sequence,
-            duration = expire_message_units(*sequence as u32).join(",")
+            duration = expire_message_units(*sequence as u32).join(", ")
         ));
         let path_name = new::caption(
             // If max timelock and all keys are from provider, then it's a safety net path.
@@ -209,15 +211,14 @@ fn display_policy<'a>(
                 duration,
                 path_name
             ]
-            .spacing(HSpacing::S),
+            .spacing(HSpacing::S)
+            .wrap(),
         );
     }
 
     let title = new::h3_semi(t!("policy-wallet-policy"));
 
-    column![title, scrollable::horizontal_thin(paths)]
-        .spacing(VSpacing::S)
-        .into()
+    column![title, paths].spacing(VSpacing::S).into()
 }
 
 fn signers_row<'a>(

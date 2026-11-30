@@ -4,7 +4,7 @@ use iced::{widget::column, Alignment, Length};
 
 use liana_ui::{
     component::{
-        form,
+        empty, form,
         label::{display_label, LABEL_DISPLAY_MAX_CHARS},
         panels::coins,
         text::new,
@@ -52,7 +52,12 @@ pub fn coins_view<'a>(
                 ))
             });
 
-    column![title, list]
+    // A page with nothing on it says so in one grey line (decided 2026-11-30).
+    let empty = coins
+        .is_empty()
+        .then(|| empty::empty_state(crate::t!("coins-empty")));
+
+    column![title, list, empty]
         .align_x(Alignment::Center)
         .spacing(VSpacing::XL)
         .into()
