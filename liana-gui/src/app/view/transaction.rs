@@ -2,26 +2,26 @@ use std::collections::{HashMap, HashSet};
 
 use iced::{
     widget::{column, row, Space},
-    Alignment, Length, Pixels,
+    Alignment, Length,
 };
 
-use liana::descriptors::LianaPolicy;
+use liana::{
+    descriptors::LianaPolicy,
+    label::Label,
+    miniscript::bitcoin::{Address, Amount, Network, Transaction},
+};
 use liana_ui::{
     component::{
-        button::{
-            self, btn_bump_fee, btn_cancel_transaction, btn_confirm, btn_delete,
-            btn_go_to_replacement, btn_previous, btn_save,
-        },
-        form,
-        modal::{modal_view, ModalWidth},
-        panels::{self, fees_row, psbts, transactions},
-        pill,
-        text::new,
+        amount::{btc_plain, sats_plain},
+        button::{self, btn_bump_fee, btn_cancel_transaction, btn_delete, btn_previous, btn_save},
+        dialog, facts, form, keys, ledger, notice,
+        panels::{psbts, transactions, READING_WIDTH},
+        status::{Status, Tone},
+        text::{format_datetime, new},
     },
-    icon,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Column, Element, SpaceExt},
+    widget::{Column, Container, Element, SpaceExt},
 };
 
 use crate::{
@@ -29,10 +29,11 @@ use crate::{
         cache::Cache,
         error::Error,
         menu::Menu,
+        talia_cosign,
         view::{
-            self,
-            label::{self, LabelSize},
-            message::{CreateRbfMessage, Message, SpendTxMessage},
+            self, label,
+            message::{CreateRbfMessage, LabelMessage, Message, SpendTxMessage},
+            signers::{self, Requests, Signers},
             warning::warn,
             FiatAmountConverter,
         },
@@ -41,10 +42,16 @@ use crate::{
     t,
 };
 
-/// Return the modal view for a new RBF transaction.
+/// The window that replaces an unconfirmed transaction: a speed-up (a higher
+/// fee) or a cancel (the coins back to the vault).
 ///
 /// `descendant_txids` contains the IDs of any transactions from this wallet that are
 /// direct descendants of the transaction to be replaced.
+///
+/// Talia: the iPhone app's dialog (decided 2026-11-30). The title is the
+/// question, what a replacement is sits behind the info dot, and the buttons
+/// are stacked: the white one speeds up, the red one cancels the payment,
+/// the neutral one backs out.
 pub fn create_rbf_modal<'a>(
     is_cancel: bool,
     descendant_txids: &HashSet<Txid>,
@@ -53,97 +60,88 @@ pub fn create_rbf_modal<'a>(
     warning: Option<&'a Error>,
     processing: bool,
 ) -> Element<'a, Message> {
-    let confirm_msg =
-        (feerate.valid || is_cancel).then_some(Message::CreateRbf(CreateRbfMessage::Confirm));
-    let confirm_button = btn_confirm(confirm_msg);
-    let help_text = if is_cancel {
-        t!("transactions-rbf-cancel-help")
-    } else {
-        t!("transactions-rbf-bump-help")
-    };
+    let close = (!processing).then_some(Message::CreateRbf(CreateRbfMessage::Cancel));
+    if let Some(id) = replacement_txid {
+        return dialog::dialog(
+            t!("transactions-rbf-created"),
+            None::<String>,
+            vec![
+                dialog::primary(
+                    t!("btn-go-to-replacement"),
+                    Some(Message::Menu(Menu::PsbtPreSelected(id))),
+                ),
+                dialog::neutral(t!("btn-close-tab"), close),
+            ],
+        );
+    }
+    let confirm = ((feerate.valid || is_cancel) && !processing)
+        .then_some(Message::CreateRbf(CreateRbfMessage::Confirm));
     let descendants = (!descendant_txids.is_empty()).then(|| {
-        let invalidates = if descendant_txids.len() > 1 {
-            t!("transactions-rbf-invalidates-some")
+        let (invalidates, descendants) = if descendant_txids.len() > 1 {
+            (
+                t!("transactions-rbf-invalidates-some"),
+                t!("transactions-rbf-descendants-some"),
+            )
         } else {
-            t!("transactions-rbf-invalidates-one")
+            (
+                t!("transactions-rbf-invalidates-one"),
+                t!("transactions-rbf-descendants-one"),
+            )
         };
-        let descendants = if descendant_txids.len() > 1 {
-            t!("transactions-rbf-descendants-some")
-        } else {
-            t!("transactions-rbf-descendants-one")
-        };
-
         let txids =
             descendant_txids
                 .iter()
                 .fold(Column::new().spacing(VSpacing::XS), |col, txid| {
                     col.push(
                         row![
-                            new::caption(txid.to_string()),
+                            new::mono_small(facts::short_txid(&txid.to_string()))
+                                .style(theme::text::secondary),
                             button::btn_copy(Some(Message::Clipboard(txid.to_string())))
                         ]
                         .spacing(HSpacing::S)
                         .align_y(Alignment::Center),
                     )
                 });
-        (invalidates, descendants, txids)
-    });
-    let descendants = descendants.map(|(invalidates, descendants, txids)| {
         column![
-            row![icon::warning_icon(), new::caption(invalidates)].spacing(HSpacing::S),
-            row![
-                Space::with_width(HSpacing::XL),
-                column![new::caption(descendants), txids].spacing(VSpacing::XS)
-            ],
+            notice::banner(notice::warning(), invalidates, None, None),
+            new::small_caption(descendants).style(theme::text::secondary),
+            txids
         ]
-        .spacing(VSpacing::XS)
+        .spacing(VSpacing::S)
     });
-    let feerate_form = (!is_cancel).then(|| {
-        if replacement_txid.is_none() {
+    let feerate = (!is_cancel).then(|| {
+        column![
+            new::caption(t!("transactions-rbf-feerate")).style(theme::text::secondary),
             form::Form::new_trimmed("", feerate, move |msg| {
                 Message::CreateRbf(CreateRbfMessage::FeerateEdited(msg))
             })
             .warning(t!("transactions-rbf-feerate-warning"))
-        } else {
-            form::Form::new_disabled("", feerate)
-        }
-    });
-    let feerate = feerate_form.map(|form| {
-        row![new::caption(t!("common-feerate")), form]
-            .spacing(HSpacing::S)
-            .align_y(Alignment::Center)
-    });
-    let status = if replacement_txid.is_none() {
-        row![confirm_button]
-    } else {
-        row![
-            icon::circle_check_icon().style(theme::text::secondary),
-            new::caption(t!("transactions-rbf-created")).style(theme::text::success)
         ]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center)
-    };
-    let replacement = replacement_txid
-        .map(|id| btn_go_to_replacement(Some(Message::Menu(Menu::PsbtPreSelected(id)))));
-
-    let close = (!processing).then_some(Message::CreateRbf(CreateRbfMessage::Cancel));
-    let content = column![
-        new::caption(help_text),
-        descendants,
-        feerate,
-        warn(warning),
-        status,
-        replacement,
-    ]
-    .spacing(VSpacing::S);
-
-    modal_view(
-        Some(t!("transactions-replacement")),
-        None,
-        close,
-        ModalWidth::XXL,
-        content,
-    )
+        .spacing(VSpacing::XS)
+    });
+    let warning = warning.map(|w| warn(Some(w)));
+    let body = column![descendants, feerate, warning].spacing(VSpacing::S);
+    if is_cancel {
+        dialog::dialog_with_info(
+            t!("transactions-rbf-cancel-title"),
+            t!("transactions-rbf-cancel-help"),
+            Some(body.into()),
+            vec![
+                dialog::destructive(t!("btn-cancel-transaction"), confirm),
+                dialog::neutral(t!("transactions-rbf-keep"), close),
+            ],
+        )
+    } else {
+        dialog::dialog_with_info(
+            t!("transactions-rbf-bump-title"),
+            t!("transactions-rbf-bump-help"),
+            Some(body.into()),
+            vec![
+                dialog::primary(t!("btn-bump-fee"), confirm),
+                dialog::neutral(t!("btn-cancel"), close),
+            ],
+        )
+    }
 }
 
 pub enum TxDetail<'a> {
@@ -166,6 +164,105 @@ pub enum TxDetail<'a> {
         /// (app/talia_rescue).
         talia_rescue: bool,
     },
+}
+
+/// From this width of the window on, the keys sit beside the transaction's
+/// facts instead of under them.
+const TWO_COLUMNS_FROM: f32 = 1700.0;
+/// The room the two columns share.
+const TWO_COLUMNS_WIDTH: f32 = 1400.0;
+const COLUMN_GAP: u32 = 40;
+
+/// The addresses a transaction pays: the outputs that are not ours when we
+/// send, the ones that are ours when we receive.
+fn paid_addresses(
+    tx: &Transaction,
+    network: Network,
+    owned: &[usize],
+    is_incoming: bool,
+) -> Vec<Option<String>> {
+    tx.output
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| owned.contains(i) == is_incoming)
+        .map(|(_, output)| {
+            Address::from_script(&output.script_pubkey, network)
+                .ok()
+                .map(|address| address.to_string())
+        })
+        .collect()
+}
+
+/// The "To" row: one address shortened, with the whole of it behind the copy
+/// button, or how many payments there are.
+fn to_fact<'a>(paid: Vec<Option<String>>) -> Option<facts::Fact<'a, Message>> {
+    match paid.as_slice() {
+        [] => None,
+        [Some(address)] => Some(
+            facts::mono(t!("tx-to"), facts::short_address(address))
+                .copy(Message::Clipboard(address.clone())),
+        ),
+        [None] => Some(facts::text(t!("tx-to"), t!("tx-unrecognised-destination"))),
+        many => Some(facts::text(
+            t!("tx-to"),
+            t!("psbt-payments", count = many.len()),
+        )),
+    }
+}
+
+/// The "Network fee" row: the fee in sats, its value in money, and the rate
+/// as the quiet line under it.
+pub(crate) fn fee_fact<'a>(
+    fee: Option<Amount>,
+    rate: Option<String>,
+    fiat_converter: Option<FiatAmountConverter>,
+) -> Option<facts::Fact<'a, Message>> {
+    let fee = fee?;
+    let value = match fiat_converter {
+        Some(converter) => format!(
+            "{} / {}",
+            sats_plain(&fee),
+            converter.convert(fee).to_display_string()
+        ),
+        None => sats_plain(&fee),
+    };
+    let fact = facts::text(t!("tx-network-fee"), value);
+    Some(match rate {
+        Some(rate) => fact.under(rate),
+        None => fact,
+    })
+}
+
+/// The "Note" row and, while the note is edited, its field under the rows.
+/// `txid` is what the note is kept under: a transaction's ID, or a payment's
+/// outpoint.
+pub(crate) fn note_fact<'a>(
+    txid: &str,
+    label: &Label,
+    editing: Option<&'a form::Value<String>>,
+) -> (facts::Fact<'a, Message>, Option<Element<'a, Message>>) {
+    let note = ledger::note(label);
+    let own = match label {
+        Label::Own(own) => own.clone(),
+        _ => String::new(),
+    };
+    let word = if own.is_empty() {
+        t!("tx-note-add")
+    } else {
+        t!("tx-note-edit")
+    };
+    let edit = editing
+        .is_none()
+        .then(|| Message::Label(vec![txid.to_string()], LabelMessage::Edited(own)));
+    let fact = facts::text(t!("tx-note"), note.unwrap_or_default()).link(word, edit);
+    let field = editing.map(|value| label::label_editing(vec![txid.to_string()], value));
+    (fact, field)
+}
+
+/// The white button of a page at the width of its column, and its neutral
+/// companions: the dialog's own buttons, so a page and a dialog match.
+fn wide_button<'a>(action: dialog::Action<Message>) -> Element<'a, Message> {
+    dialog::action_button(action).into()
 }
 
 pub fn tx_view<'a>(
@@ -194,38 +291,95 @@ pub fn tx_view<'a>(
         ),
     };
     let txid = txid.to_string();
-
-    let label = label::label_field(
-        vec![txid.clone()],
-        labels_editing.get(&txid),
-        &label,
-        LabelSize::Display,
-    );
-    let pills = match &detail {
-        TxDetail::Transaction(tx) if tx.time.is_some() => row![pill::confirmed()],
-        TxDetail::Transaction(_) => row![pill::unconfirmed()],
-        TxDetail::Psbt { tx, .. } => {
-            let recovery = (!tx.sigs.recovery_paths().is_empty()).then_some(pill::recovery());
-            row![recovery, psbts::status_pill(tx.status)]
-        }
-    };
-    let label_row = row![label, pills.spacing(VSpacing::L).align_y(Alignment::Center)]
-        .spacing(VSpacing::L)
-        .align_y(Alignment::Center);
-    let amount_row = transactions::amount_row(wallet_tx.kind().payment_kind(), wallet_tx.amount());
-    let feerate = match &detail {
-        TxDetail::Transaction(tx) => tx
-            .feerate()
-            .map(|rate| t!("common-feerate-value", rate = rate)),
-        TxDetail::Psbt { tx, .. } => tx
-            .min_feerate_vb()
-            .map(|rate| t!("common-approx-feerate-value", rate = rate)),
-    };
     if matches!(detail, TxDetail::Psbt { .. }) && wallet_tx.fee().is_none() {
         log::error!("Spend {} has an unknown fee", txid);
     }
-    let to_fiat = fiat_converter.map(|c| move |a| c.convert(a));
-    let miner_fee = fees_row(wallet_tx.fee(), feerate, to_fiat);
+
+    let (is_incoming, owned_indexes, owned_default_labels) = match &detail {
+        TxDetail::Transaction(tx) => (
+            tx.is_incoming(),
+            tx.owned_output_indexes(),
+            tx.owned_outputs.clone(),
+        ),
+        TxDetail::Psbt { tx, .. } => (
+            false,
+            tx.change_indexes(),
+            tx.owned_outputs_default_labels(),
+        ),
+    };
+    let is_send_to_self = wallet_tx.kind().is_send_to_self();
+
+    // The hero: what it is and its note, the amount, where it stands.
+    let kind = match &detail {
+        TxDetail::Transaction(_) if is_send_to_self => t!("common-self-transfer"),
+        TxDetail::Transaction(_) if is_incoming => t!("ledger-received"),
+        TxDetail::Transaction(_) => t!("ledger-sent"),
+        TxDetail::Psbt { tx, .. } => psbts::entry_title(tx.status, is_send_to_self),
+    };
+    let statuses = match &detail {
+        TxDetail::Transaction(tx) if tx.time.is_some() => {
+            vec![Status::new(t!("pill-confirmed"), Tone::Positive)]
+        }
+        TxDetail::Transaction(_) => vec![Status::quiet(t!("ledger-waiting"))],
+        TxDetail::Psbt { tx, desc_info, .. } => draft_statuses(tx, desc_info),
+    };
+    let note = ledger::note(&label);
+    let amount = wallet_tx.amount();
+    let (kicker, figure) = if is_send_to_self {
+        (note.clone(), kind)
+    } else {
+        (
+            Some(transactions::hero_kicker(kind, note.as_deref())),
+            btc_plain(&amount),
+        )
+    };
+    let fiat = fiat_converter
+        .filter(|_| !is_send_to_self)
+        .map(|converter| converter.convert(amount).to_display_string());
+    let hero = transactions::hero(kicker, figure, fiat, statuses);
+
+    // "Details": to, network fee, date, ID, note.
+    let rate = match &detail {
+        TxDetail::Transaction(tx) => tx.feerate().map(|rate| t!("tx-fee-rate", rate = rate)),
+        TxDetail::Psbt { tx, .. } => tx
+            .min_feerate_vb()
+            .map(|rate| t!("tx-fee-rate-approx", rate = rate)),
+    };
+    let date = match &detail {
+        TxDetail::Transaction(tx) => tx
+            .datetime()
+            .map(|time| facts::text(t!("tx-date"), format_datetime(time))),
+        TxDetail::Psbt { .. } => None,
+    };
+    let (note_row, note_field) = note_fact(&txid, &label, labels_editing.get(&txid));
+    let rows: Vec<facts::Fact<'a, Message>> = vec![
+        to_fact(paid_addresses(
+            unsigned_tx,
+            cache.network,
+            &owned_indexes,
+            is_incoming,
+        )),
+        fee_fact(wallet_tx.fee(), rate, fiat_converter),
+        date,
+        Some(facts::mono(t!("tx-id"), facts::short_txid(&txid)).copy(Message::Clipboard(txid))),
+        Some(note_row),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let details = facts::card_with_footer(Some(t!("tx-details")), rows, note_field);
+
+    let warnings = match &detail {
+        TxDetail::Psbt { warnings, .. } if !warnings.is_empty() => Some(
+            warnings
+                .iter()
+                .fold(Column::new().spacing(VSpacing::S), |col, text| {
+                    col.push(notice::banner(notice::warning(), text, None, None))
+                }),
+        ),
+        _ => None,
+    };
+
     // If unconfirmed, give option to use RBF.
     // Check fee amount is some as otherwise we may be missing coins for this transaction.
     // If the replacement candidate fails the daemon sanity check, the actions are disabled
@@ -269,23 +423,8 @@ pub fn tx_view<'a>(
         }
         TxDetail::Psbt { .. } => None,
     };
-    let summary = column![label_row, amount_row, miner_fee, rbf].spacing(VSpacing::L);
 
-    let overview = overview(&detail, txid);
-    let transaction = column![summary, overview].spacing(VSpacing::XL);
-
-    let (is_incoming, owned_indexes, owned_default_labels) = match &detail {
-        TxDetail::Transaction(tx) => (
-            tx.is_incoming(),
-            tx.owned_output_indexes(),
-            tx.owned_outputs.clone(),
-        ),
-        TxDetail::Psbt { tx, .. } => (
-            false,
-            tx.change_indexes(),
-            tx.owned_outputs_default_labels(),
-        ),
-    };
+    // "Advanced": the coins it spends and the payments it makes, folded.
     // We do not need to display inputs for external incoming transactions
     let inputs =
         (!is_incoming).then(|| view::psbt::inputs_view(coins, unsigned_tx, labels, labels_editing));
@@ -298,6 +437,9 @@ pub fn tx_view<'a>(
         is_incoming,
         &owned_default_labels,
     );
+    let advanced = column![keys::kicker(t!("tx-advanced")), inputs, outputs].spacing(VSpacing::M);
+
+    let signing = signing_section(&detail);
     let footer = match detail {
         TxDetail::Transaction(_) => None,
         TxDetail::Psbt {
@@ -319,128 +461,207 @@ pub fn tx_view<'a>(
             )
         }
     };
-    let details = column![
-        column![inputs, outputs, footer].spacing(VSpacing::L),
-        Space::with_height(VSpacing::S)
-    ];
 
-    let spacing: Pixels = match detail {
-        TxDetail::Transaction(_) => 80.into(),
-        TxDetail::Psbt { .. } => VSpacing::XXL.into(),
+    let facts = column![hero, warnings, details, rbf].spacing(VSpacing::XL);
+    let rest = column![advanced, footer, Space::with_height(VSpacing::S)].spacing(VSpacing::L);
+    let content: Element<'a, Message> = match signing {
+        Some(signing) if cache.pane_size.get().width >= TWO_COLUMNS_FROM => {
+            let left = column![facts, rest].spacing(VSpacing::XXL);
+            Container::new(
+                row![
+                    Container::new(left).width(Length::FillPortion(1)),
+                    Container::new(signing).width(Length::FillPortion(1)),
+                ]
+                .spacing(COLUMN_GAP),
+            )
+            .max_width(TWO_COLUMNS_WIDTH)
+            .into()
+        }
+        signing => Container::new(column![facts, signing, rest].spacing(VSpacing::XXL))
+            .max_width(READING_WIDTH)
+            .into(),
     };
-
-    column![transaction, details].spacing(spacing).into()
+    Container::new(content).center_x(Length::Fill).into()
 }
 
-fn overview<'a>(detail: &TxDetail<'a>, txid: String) -> Element<'a, Message> {
-    let date = match detail {
-        TxDetail::Transaction(tx) => Some(transactions::date_row(tx.datetime())),
-        TxDetail::Psbt { .. } => None,
-    };
-    let ids = column![
-        date,
-        panels::txid_row(txid.clone(), Message::Clipboard(txid))
-    ]
-    .spacing(VSpacing::SM);
-    let warnings = match detail {
-        TxDetail::Psbt { warnings, .. } if !warnings.is_empty() => {
-            let rows = warnings.iter().map(|text| {
-                let warn_icon = icon::warning_icon().style(theme::text::warning);
-                let warn_text = new::caption(text.clone()).style(theme::text::warning);
-                row![warn_icon, warn_text].spacing(HSpacing::S).into()
-            });
-            Some(Column::with_children(rows).spacing(VSpacing::XS))
-        }
-        _ => None,
-    };
-    let signatures = match detail {
-        TxDetail::Transaction(_) => None,
-        TxDetail::Psbt {
-            tx,
-            desc_info,
-            key_aliases,
-            saved,
-            currently_signing,
-            ..
-        } => {
-            let signatures = match tx.sigs.signed_path() {
-                Some(sigs) => psbts::Signatures::Ready(sigs),
-                None if tx.sigs.recovery_paths().is_empty() => {
-                    psbts::Signatures::Missing(desc_info.primary_path(), tx.sigs.primary_path())
-                }
-                None => {
-                    let (seq, sigs) = tx
-                        .sigs
-                        .recovery_paths()
-                        .last_key_value()
-                        .expect("not empty");
-                    psbts::Signatures::Missing(&desc_info.recovery_paths()[seq], sigs)
-                }
-            };
-            let enabled = *saved && !currently_signing;
-            Some(psbts::signatures_card(
-                signatures,
-                key_aliases,
-                *saved,
-                enabled.then_some(Message::ExportPsbt),
-                enabled.then_some(Message::ImportPsbt),
-                (tx.status == SpendStatus::Unsigned)
-                    .then_some(Message::Spend(SpendTxMessage::Sign)),
-                (tx.status == SpendStatus::Broadcastable)
-                    .then_some(Message::Spend(SpendTxMessage::Broadcast)),
-            ))
-        }
-    };
-    // Talia: under the signatures, the way to our co-signature (decided
-    // 2026-11-28).
-    let talia_cosign = match detail {
-        TxDetail::Psbt {
-            talia_cosign: true, ..
-        } => Some(row![
-            Space::fill_width(),
-            button::btn_secondary(
-                None,
-                t!("psbt-talia-cosign-ask"),
-                button::BtnWidth::Auto,
-                Some(Message::TaliaCosign(crate::app::talia_cosign::Action::Ask)),
-            )
-        ]),
-        _ => None,
-    };
-    // Talia: a rescue on the Rescue Key's layer goes to our website, where
-    // our recovery team signs it (decided 2026-11-29).
-    let talia_rescue = match detail {
-        TxDetail::Psbt {
-            talia_rescue: true, ..
-        } => Some(row![
-            Space::fill_width(),
-            button::btn_secondary(
-                None,
-                t!("psbt-talia-rescue-ask"),
-                button::BtnWidth::Auto,
-                Some(Message::TaliaRescue(crate::app::talia_rescue::Action::Ask)),
-            )
-        ]),
-        _ => None,
-    };
-    // Talia: the vault's later layers, under the signatures (decided
-    // 2026-11-29).
-    let talia_layers = match detail {
-        TxDetail::Psbt {
-            talia_layers: Some(card),
-            key_aliases,
-            ..
-        } => Some(crate::app::talia_layers::card_view(card, key_aliases)),
-        _ => None,
-    };
-    column![
-        ids,
-        warnings,
-        signatures,
+/// Where a draft stands, as the lines under its amount: its signatures while
+/// it waits for them, then its own state, and whether it is a recovery.
+fn draft_statuses(tx: &SpendTx, policy: &LianaPolicy) -> Vec<Status> {
+    let mut statuses = Vec::new();
+    let sent = matches!(tx.status, SpendStatus::Broadcast | SpendStatus::Confirmed);
+    if !sent {
+        let signers = draft_signers(tx, policy, None);
+        let (count, threshold) = (signers.signed().min(signers.needed), signers.needed);
+        statuses.push(Status::new(
+            t!(
+                "psbts-signatures-collected",
+                count = count,
+                threshold = threshold
+            ),
+            if count >= threshold {
+                Tone::Positive
+            } else {
+                Tone::Caution
+            },
+        ));
+    }
+    statuses.extend(psbts::status_text(tx.status));
+    if !tx.sigs.recovery_paths().is_empty() {
+        statuses.push(Status::quiet(t!("common-recovery")));
+    }
+    statuses
+}
+
+/// The keys of the path a draft is on: the layer its coins wait for, or the
+/// everyday keys.
+pub fn draft_signers(
+    tx: &SpendTx,
+    policy: &LianaPolicy,
+    ours: Option<&signers::OurKeys>,
+) -> Signers {
+    let signed: HashSet<Fingerprint> = tx.signers();
+    match tx.recovery_timelock() {
+        Some(timelock) => match policy.recovery_paths().get(&timelock) {
+            Some(path) => Signers::new(path, &signed, ours),
+            None => Signers::new(policy.primary_path(), &signed, ours),
+        },
+        None => Signers::new(policy.primary_path(), &signed, ours),
+    }
+}
+
+/// Talia: a draft's keys as the iPhone app's "Sign with the next key" list,
+/// 21st Capital's key last with its request as its own step, then the page's
+/// buttons and the vault's later layers (decided 2026-11-30).
+fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
+    let TxDetail::Psbt {
+        tx,
+        desc_info,
+        key_aliases,
+        saved,
+        currently_signing,
         talia_cosign,
+        talia_layers,
         talia_rescue,
-        talia_layers
+        ..
+    } = detail
+    else {
+        return None;
+    };
+    let ours = talia_cosign::our_keys();
+    let signers = draft_signers(tx, desc_info, ours.as_ref());
+    let progress = signers.progress();
+    let waiting = tx.status == SpendStatus::Unsigned;
+    let requests = Requests {
+        cosign: *talia_cosign && !currently_signing,
+        rescue: *talia_rescue && !currently_signing,
+    };
+    let (title, line) = if waiting || tx.status == SpendStatus::Broadcastable {
+        let (title, line) = keys::heading(progress);
+        (title, Some(line))
+    } else {
+        (t!("psbt-signatures"), None)
+    };
+    let rows = signers::key_rows(&signers, key_aliases, None, requests);
+    let list = keys::list(title, line, rows);
+
+    let enabled = *saved && !currently_signing;
+    // The white button is the next step. When only 21st Capital is left to
+    // sign, its row is the next step and Sign steps back to a neutral button.
+    let sign = waiting.then(|| {
+        let msg = Some(Message::Spend(SpendTxMessage::Sign));
+        wide_button(
+            if progress.ours_next && (requests.cosign || requests.rescue) {
+                dialog::neutral(t!("btn-sign"), msg)
+            } else {
+                dialog::primary(t!("btn-sign"), msg)
+            },
+        )
+    });
+    let send = (tx.status == SpendStatus::Broadcastable).then(|| {
+        wide_button(dialog::primary(
+            t!("btn-broadcast"),
+            Some(Message::Spend(SpendTxMessage::Broadcast)),
+        ))
+    });
+    let export = wide_button(dialog::neutral(
+        t!("tx-export-file"),
+        enabled.then_some(Message::ExportPsbt),
+    ));
+    let export: Element<'a, Message> = if *saved {
+        export
+    } else {
+        liana_ui::component::tooltip_custom(
+            liana_ui::component::tooltip::help_text(t!("psbt-sign-save-before-export")),
+            export,
+            iced::widget::tooltip::Position::Top,
+        )
+        .width(Length::Fill)
+        .into()
+    };
+    let import = wide_button(dialog::neutral(
+        t!("tx-import-file"),
+        enabled.then_some(Message::ImportPsbt),
+    ));
+    let files = row![
+        Container::new(export).width(Length::FillPortion(1)),
+        Container::new(import).width(Length::FillPortion(1)),
     ]
-    .spacing(VSpacing::L)
-    .into()
+    .spacing(HSpacing::M);
+    let layers = talia_layers
+        .as_ref()
+        .map(|card| crate::app::talia_layers::card_view(card, key_aliases));
+    Some(
+        column![
+            list,
+            column![sign, send, files].spacing(VSpacing::S),
+            layers
+        ]
+        .spacing(VSpacing::L)
+        .into(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use liana::miniscript::bitcoin::{absolute::LockTime, transaction::Version, ScriptBuf, TxOut};
+
+    fn tx(outputs: &[&str]) -> Transaction {
+        Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: Vec::new(),
+            output: outputs
+                .iter()
+                .map(|script| TxOut {
+                    value: Amount::from_sat(1_000),
+                    script_pubkey: ScriptBuf::from_hex(script).unwrap(),
+                })
+                .collect(),
+        }
+    }
+
+    const A: &str = "00140707070707070707070707070707070707070707";
+    const B: &str = "00140808080808080808080808080808080808080808";
+
+    #[test]
+    fn a_payment_names_the_addresses_that_are_not_ours() {
+        // Output 1 is our change: sending pays output 0 only.
+        let paid = paid_addresses(&tx(&[A, B]), Network::Testnet, &[1], false);
+        assert_eq!(paid.len(), 1);
+        assert!(paid[0].as_deref().unwrap().starts_with("tb1q"));
+        // Receiving, the address paid is ours.
+        let received = paid_addresses(&tx(&[A, B]), Network::Testnet, &[1], true);
+        assert_eq!(received.len(), 1);
+        assert_ne!(received, paid);
+        // A self-transfer pays nobody else.
+        assert!(paid_addresses(&tx(&[A]), Network::Testnet, &[0], false).is_empty());
+    }
+
+    #[test]
+    fn an_output_without_an_address_is_still_counted() {
+        // OP_RETURN: no address, but a destination all the same.
+        let paid = paid_addresses(&tx(&["6a0548656c6c6f"]), Network::Testnet, &[], false);
+        assert_eq!(paid, [None]);
+    }
 }

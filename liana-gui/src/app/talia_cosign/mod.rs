@@ -17,21 +17,13 @@ pub mod trim;
 
 use std::{str::FromStr, sync::RwLock, time::Duration};
 
-use iced::{
-    widget::{column, row, Space},
-    Subscription, Task,
-};
+use iced::{Subscription, Task};
 use liana::miniscript::bitcoin::{bip32::Fingerprint, psbt::Psbt};
 use liana_i18n::SupportedLocale;
 use liana_ui::{
-    component::{
-        button::{self, BtnWidth},
-        modal::{modal_view, ModalWidth},
-        text::new,
-    },
-    spacing::{HSpacing, VSpacing},
+    component::{dialog, text::new},
     theme,
-    widget::{modal, Element, SpaceExt},
+    widget::{modal, Element},
 };
 use serde::Deserialize;
 
@@ -215,15 +207,25 @@ pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
     } else {
         None
     };
-    if let Some(rescue) = rescue_keys_of(rescue, known, &fingerprints) {
+    remember(
+        fingerprints.clone(),
+        rescue_keys_of(rescue, known, &fingerprints),
+    );
+    Some(fingerprints)
+}
+
+/// Keep our keys for this run: the co-signers, and the Rescue Keys when they
+/// are known. The fetch above ends here; an offscreen render of the screens
+/// uses it with made-up keys.
+pub fn remember(cosigners: Vec<Fingerprint>, rescue: Option<Vec<Fingerprint>>) {
+    if let Some(rescue) = rescue {
         if let Ok(mut cache) = RESCUE_KEYS.write() {
             *cache = Some(rescue);
         }
     }
     if let Ok(mut cache) = COSIGNERS.write() {
-        *cache = Some(fingerprints.clone());
+        *cache = Some(cosigners);
     }
-    Some(fingerprints)
 }
 
 fn fetch_once() -> impl iced::futures::Stream<Item = Event> {
@@ -431,48 +433,31 @@ impl CosignModal {
         // Not closed while the request is on its way: its answer is what opens
         // the website.
         let close_msg = (!matches!(self, Self::Sending)).then(|| close.clone());
-        let (title, body): (String, Element<'a, view::Message>) = match self {
-            Self::Sending => (
-                t!("psbt-talia-cosign-title"),
-                new::caption(t!("psbt-talia-cosign-sending"))
-                    .style(theme::text::secondary)
-                    .into(),
-            ),
-            Self::Open { .. } => (
+        // Talia: the iPhone app's dialog (decided 2026-11-30): the title says
+        // where things stand, the buttons are stacked, and while the request
+        // is on its way there is nothing to press.
+        let panel = match self {
+            Self::Sending => {
+                dialog::dialog(t!("psbt-talia-cosign-sending"), None::<String>, Vec::new())
+            }
+            Self::Open { .. } => dialog::dialog(
                 t!("psbt-talia-cosign-continue"),
-                column![
-                    new::caption(t!("psbt-talia-cosign-by-email")).style(theme::text::secondary),
-                    row![
-                        Space::fill_width(),
-                        button::btn_secondary(
-                            None,
-                            t!("psbt-talia-cosign-open-again"),
-                            BtnWidth::Auto,
-                            Some(view::Message::TaliaCosign(Action::OpenAgain)),
-                        ),
-                        button::btn_ok(Some(close.clone())),
-                    ]
-                    .spacing(HSpacing::S),
-                ]
-                .spacing(VSpacing::M)
-                .into(),
+                Some(t!("psbt-talia-cosign-by-email")),
+                vec![
+                    dialog::primary(t!("btn-ok"), Some(close.clone())),
+                    dialog::neutral(
+                        t!("psbt-talia-cosign-open-again"),
+                        Some(view::Message::TaliaCosign(Action::OpenAgain)),
+                    ),
+                ],
             ),
-            Self::Failed(e) => (
+            Self::Failed(e) => dialog::dialog_with_body(
                 t!("psbt-talia-cosign-title"),
-                column![
-                    new::caption(e.message()).style(theme::text::warning),
-                    row![Space::fill_width(), button::btn_ok(Some(close.clone()))],
-                ]
-                .spacing(VSpacing::M)
-                .into(),
+                Some(new::caption(e.message()).style(theme::text::warning).into()),
+                vec![dialog::primary(t!("btn-ok"), Some(close.clone()))],
             ),
         };
-        modal::Modal::new(
-            content,
-            modal_view(Some(title), None, close_msg.clone(), ModalWidth::S, body),
-        )
-        .on_blur(close_msg)
-        .into()
+        modal::Modal::new(content, panel).on_blur(close_msg).into()
     }
 }
 

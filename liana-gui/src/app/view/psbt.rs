@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use iced::{
-    widget::{column, row, Space},
-    Alignment, Length,
+    widget::{column, row},
+    Alignment,
 };
 
 use liana::{
-    descriptors::{LianaDescriptor, LianaPolicy},
+    descriptors::LianaPolicy,
     label::Label,
     miniscript::bitcoin::{
         bip32::Fingerprint, blockdata::transaction::TxOut, Address, Network, OutPoint, Transaction,
@@ -16,17 +16,11 @@ use liana::{
 
 use liana_ui::{
     component::{
-        button::{self, btn_broadcast},
-        dialog, form,
-        list::DeviceStatus,
-        modal::{self, modal_view, ModalWidth},
-        notification,
-        panels::psbts,
-        text::new,
+        button, dialog, facts, form, keys, notice, notification, panels::psbts, text::new,
     },
-    icon,
     spacing::{HSpacing, VSpacing},
-    widget::{Column, Container, Element, SpaceExt},
+    theme,
+    widget::{Column, Element},
 };
 
 use crate::{
@@ -38,6 +32,7 @@ use crate::{
             dashboard,
             label::{self, LabelSize},
             message::*,
+            signers::{self, Devices, Requests, Signers},
             transaction::{tx_view, TxDetail},
             warning::warn,
             FiatAmountConverter,
@@ -46,11 +41,7 @@ use crate::{
     daemon::model::{Coin, SpendTx},
     hw::HardwareWallet,
     t,
-    view::hw::{device_list_entry, HwRowMode},
 };
-
-/// Indent of the conflicting transactions listed under the broadcast warning.
-const CONFLICT_INDENT: [u16; 2] = [0 /* Top/Bottom */, 30 /* Left/Right */];
 
 #[allow(clippy::too_many_arguments)]
 pub fn psbt_view<'a>(
@@ -83,41 +74,60 @@ pub fn psbt_view<'a>(
     dashboard(&Menu::PSBTs, cache, warning, content)
 }
 
+/// Talia: saving a draft asks in the iPhone app's dialog (decided
+/// 2026-11-30): the title is the question, Save is the white button, and
+/// Cancel closes the dialog and stays on the transaction.
 pub fn save_action<'a>(warning: Option<&Error>, saved: bool) -> Element<'a, Message> {
-    let content: Element<'a, Message> = if saved {
-        Container::new(new::caption(t!("psbt-transaction-saved")))
-            .align_x(iced::alignment::Horizontal::Center)
-            .into()
+    let warning = warning.map(|w| warn(Some(w)).into());
+    if saved {
+        dialog::dialog_with_body(
+            t!("psbt-transaction-saved"),
+            warning,
+            vec![dialog::primary(
+                t!("btn-ok"),
+                Some(Message::Spend(SpendTxMessage::Cancel)),
+            )],
+        )
     } else {
-        let ignore = button::btn_ignore(Some(Message::Close));
-        let save = button::btn_save(Some(Message::Spend(SpendTxMessage::Confirm)), true);
-        let buttons = row![Space::fill_width(), ignore, save].spacing(HSpacing::M);
-
-        column![
-            warning.map(|w| warn(Some(w))),
-            new::caption(t!("psbt-save-transaction")),
-            buttons
-        ]
-        .spacing(VSpacing::S)
-        .into()
-    };
-
-    modal_view(None::<String>, None, None, ModalWidth::S, content)
+        dialog::dialog_with_body(
+            t!("psbt-save-transaction"),
+            warning,
+            vec![
+                dialog::primary(
+                    t!("btn-save"),
+                    Some(Message::Spend(SpendTxMessage::Confirm)),
+                ),
+                dialog::neutral(
+                    t!("btn-cancel"),
+                    Some(Message::Spend(SpendTxMessage::Cancel)),
+                ),
+            ],
+        )
+    }
 }
 
 /// Return the modal view to broadcast a transaction.
 ///
 /// `conflicting_txids` contains the IDs of any directly conflicting transactions
 /// of the transaction to be broadcast.
+///
+/// Talia: the iPhone app's dialog (decided 2026-11-30). The title is the
+/// question and Send the white button; a payment this one would undo is
+/// named in a gold notice above the buttons.
 pub fn broadcast_action<'a>(
     conflicting_txids: &HashSet<Txid>,
     warning: Option<&Error>,
     saved: bool,
 ) -> Element<'a, Message> {
     if saved {
-        let content = Container::new(new::caption(t!("psbt-transaction-broadcast")))
-            .align_x(iced::alignment::Horizontal::Center);
-        return modal_view(None::<String>, None, None, ModalWidth::S, content);
+        return dialog::dialog(
+            t!("psbt-transaction-broadcast"),
+            None::<String>,
+            vec![dialog::primary(
+                t!("btn-ok"),
+                Some(Message::Spend(SpendTxMessage::Cancel)),
+            )],
+        );
     }
 
     let conflicts = (!conflicting_txids.is_empty()).then(|| {
@@ -132,44 +142,46 @@ pub fn broadcast_action<'a>(
                 t!("psbt-broadcast-conflicts-one"),
             )
         };
-
-        let warning = row![icon::warning_icon(), new::caption(invalidates)].spacing(HSpacing::M);
-        let explanation = row![new::caption(conflicts)].padding(CONFLICT_INDENT);
-
-        conflicting_txids.iter().fold(
-            column![warning, explanation].spacing(VSpacing::XS),
-            |col, txid| {
-                let copy = button::btn_copy(Some(Message::Clipboard(txid.to_string())));
-                col.push(
-                    row![new::caption(txid.to_string()), copy]
-                        .padding(CONFLICT_INDENT)
+        let txids =
+            conflicting_txids
+                .iter()
+                .fold(Column::new().spacing(VSpacing::XS), |col, txid| {
+                    let copy = button::btn_copy(Some(Message::Clipboard(txid.to_string())));
+                    col.push(
+                        row![
+                            new::mono_small(facts::short_txid(&txid.to_string()))
+                                .style(theme::text::secondary),
+                            copy
+                        ]
                         .spacing(HSpacing::S)
                         .align_y(Alignment::Center),
-                )
-            },
-        )
+                    )
+                });
+        column![
+            notice::banner(notice::warning(), invalidates, None, None),
+            new::small_caption(conflicts).style(theme::text::secondary),
+            txids
+        ]
+        .spacing(VSpacing::S)
     });
+    let warning = warning.map(|w| warn(Some(w)));
+    let body = (conflicts.is_some() || warning.is_some())
+        .then(|| column![warning, conflicts].spacing(VSpacing::S).into());
 
-    let confirm = row![
-        Space::fill_width(),
-        btn_broadcast(Some(Message::Spend(SpendTxMessage::Confirm)))
-    ];
-
-    let content = column![
-        warning.map(|w| warn(Some(w))),
-        Container::new(new::h3_semi(t!("psbt-broadcast-transaction"))).width(Length::Fill),
-        conflicts,
-        confirm
-    ]
-    .spacing(VSpacing::S);
-
-    let width = if conflicting_txids.is_empty() {
-        ModalWidth::S
-    } else {
-        ModalWidth::XXL
-    };
-
-    modal_view(None::<String>, None, None, width, content)
+    dialog::dialog_with_body(
+        t!("psbt-broadcast-transaction"),
+        body,
+        vec![
+            dialog::primary(
+                t!("btn-broadcast"),
+                Some(Message::Spend(SpendTxMessage::Confirm)),
+            ),
+            dialog::neutral(
+                t!("btn-cancel"),
+                Some(Message::Spend(SpendTxMessage::Cancel)),
+            ),
+        ],
+    )
 }
 
 /// Talia: the iPhone app's dialog (decided 2026-11-30). The title is the
@@ -362,72 +374,57 @@ fn change_view<'a>(
     psbts::change_row(label, output.value, addr.clone(), Message::Clipboard(addr))
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Talia: the signing window is the iPhone app's "Sign with the next key"
+/// list (decided 2026-11-30): one row per key of the path the transaction is
+/// on, with its device, its fingerprint and where it stands. A connected
+/// device (or the key on this computer) is pressed to sign; a key whose
+/// device is not plugged in waits; 21st Capital's key is the last row and
+/// its request is its own step. Devices that hold no key of this path are
+/// listed under it with what Liana says about them.
 pub fn sign_action<'a>(
     warning: Option<&Error>,
-    hws: &'a [HardwareWallet],
-    descriptor: &LianaDescriptor,
-    signer: Option<Fingerprint>,
-    signer_alias: Option<&'a String>,
-    signed: &HashSet<Fingerprint>,
-    signing: &HashSet<Fingerprint>,
-    recovery_timelock: Option<u16>,
+    signers: &Signers,
+    aliases: &HashMap<Fingerprint, String>,
+    devices: Devices<'a>,
+    requests: Requests,
 ) -> Element<'a, Message> {
-    let title = t!("psbt-select-signing-device");
-
-    let mut signers: Vec<Element<'a, Message>> = if hws.is_empty() {
-        vec![modal::modal_no_devices_placeholder()]
-    } else {
-        hws.iter()
-            .enumerate()
-            .map(|(i, hw)| {
-                let (signed, signing, can_sign) =
-                    hw.fingerprint().map_or((false, false, false), |f| {
-                        (
-                            signed.contains(&f),
-                            signing.contains(&f),
-                            descriptor.contains_fingerprint_in_path(f, recovery_timelock),
-                        )
-                    });
-                device_list_entry(
-                    hw,
-                    HwRowMode::Signing {
-                        signed,
-                        signing,
-                        can_sign,
-                    },
-                    move || Message::SelectHardwareWallet(i),
-                )
-            })
-            .collect()
-    };
-
-    signers.extend(signer.map(|fingerprint| {
-        let can_sign = descriptor.contains_fingerprint_in_path(fingerprint, recovery_timelock);
-        let select_msg = can_sign.then_some(Message::Spend(SpendTxMessage::SelectHotSigner));
-        let fp = Some(format!("#{fingerprint}"));
-        let alias = signer_alias;
-        if signed.contains(&fingerprint) {
-            modal::device_entry(fp, None::<&str>, alias, DeviceStatus::Signed, None)
-        } else if !can_sign {
-            modal::device_entry(fp, None::<&str>, alias, DeviceStatus::NotInPath, None)
-        } else {
-            modal::device_entry(fp, None::<&str>, alias, DeviceStatus::None, select_msg)
-        }
-    }));
-
-    let signers = Column::from_vec(signers)
-        .align_x(Alignment::Center)
+    let (title, line) = keys::heading(signers.progress());
+    let rows = Column::with_children(signers::key_rows(
+        signers,
+        aliases,
+        Some(&devices),
+        requests,
+    ))
+    .spacing(VSpacing::S);
+    let others = signers::other_devices(signers, devices.connected);
+    let others = (!others.is_empty()).then(|| {
+        column![
+            keys::kicker(t!("keys-other-devices")),
+            Column::with_children(others).spacing(VSpacing::S)
+        ]
         .spacing(VSpacing::S)
-        .width(Length::Fill);
-
-    let modal_width = ModalWidth::XL;
-    let content = modal_view(Some(title), None, None, modal_width, signers);
+    });
+    let hint = new::small_caption(t!("keys-connect-hint")).style(theme::text::secondary);
+    let body = column![
+        new::caption(line).style(theme::text::secondary),
+        rows,
+        others,
+        hint
+    ]
+    .spacing(VSpacing::M);
+    let content = dialog::dialog_wide(
+        title,
+        Some(body.into()),
+        vec![dialog::neutral(
+            t!("btn-cancel"),
+            Some(Message::Spend(SpendTxMessage::Cancel)),
+        )],
+    );
     let warning = warning.map(|w| warn(Some(w)));
 
     column![warning, content]
         .spacing(VSpacing::S)
-        .width(modal_width as u32 + 50)
+        .width(dialog::WIDTH_WIDE)
         .into()
 }
 

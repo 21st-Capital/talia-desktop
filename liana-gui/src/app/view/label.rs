@@ -17,7 +17,6 @@ use crate::{app::view, t};
 pub enum LabelSize {
     Body,
     Entry,
-    Display,
 }
 
 impl LabelSize {
@@ -25,7 +24,6 @@ impl LabelSize {
         match self {
             LabelSize::Body => new::CAPTION_SPEC,
             LabelSize::Entry => new::H2_SPEC,
-            LabelSize::Display => new::B0_SPEC,
         }
     }
 }
