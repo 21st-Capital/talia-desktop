@@ -152,6 +152,12 @@ pub enum CreateSpendMessage {
     SelectCoin(usize),
     RecipientEdited(usize, &'static str, String),
     RecipientFiatAmountEdited(usize, String, FiatAmountConverter),
+    /// Talia: ⇅ on the amount chip, money to BTC and back (decided
+    /// 2026-11-30).
+    SwapAmountUnit(usize),
+    /// Talia: a payment request's amount, which is in BTC, shows in BTC
+    /// (decided 2026-11-30).
+    ShowAmountInBtc(usize),
     FeerateEdited(String),
     FeeModeManual,
     FeeModeSmart,

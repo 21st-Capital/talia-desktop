@@ -10,6 +10,22 @@ const LIANA_BRAND_GREY: &[u8] = include_bytes!("../static/logos/LIANA_BRAND_Gray
 const LIANA_WALLET_LOGO: &[u8] = include_bytes!("../static/logos/talia_logo.svg");
 const LIANA_BUSINESS_LOGO: &[u8] = include_bytes!("../static/logos/liana_business.svg");
 const WIZARDSARDINE_LETTERING: &[u8] = include_bytes!("../static/logos/logo-wizardsardine.svg");
+/// Talia: 21st Capital's logo, white with its gold "CAPITAL": the iPhone
+/// app's assets/21c_logo_white.png, trimmed to its letters (decided
+/// 2026-11-30).
+const TWENTY_FIRST_CAPITAL_LOGO: &[u8] = include_bytes!("../static/logos/21c_logo_white.png");
+/// The logo's own width over its height (688 x 258 pixels).
+pub const TWENTY_FIRST_CAPITAL_LOGO_RATIO: f32 = 688.0 / 258.0;
+
+/// Talia: 21st Capital's logo, for the company's own pages such as
+/// Support (decided 2026-11-30). Set its height; the width follows.
+pub fn twenty_first_capital_logo(height: f32) -> iced::widget::Image {
+    iced::widget::image(iced::widget::image::Handle::from_bytes(
+        TWENTY_FIRST_CAPITAL_LOGO,
+    ))
+    .height(height)
+    .width(height * TWENTY_FIRST_CAPITAL_LOGO_RATIO)
+}
 
 pub fn liana_app_icon() -> icon::Icon {
     icon::from_file_data(LIANA_APP_ICON, None).unwrap()

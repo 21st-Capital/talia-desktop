@@ -151,6 +151,9 @@ where
             input: default_styled(
                 text_input::TextInput::new(placeholder, &value.value)
                     .on_input(move |s| {
+                        // Talia: a comma is read as the point, as on the
+                        // iPhone (decided 2026-11-30).
+                        let s = s.replace(',', ".");
                         if bitcoin::Amount::from_str_in(&s, Denomination::Bitcoin).is_ok()
                         || s.is_empty()
                         // In order to allow the user to fix an invalid pasted value, we allow deletion

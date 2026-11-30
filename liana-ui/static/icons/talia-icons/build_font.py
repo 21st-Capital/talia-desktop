@@ -26,8 +26,9 @@ same way (decided 2026-11-30):
     python3 build_font.py --add-address-book [talia-icons.ttf]
 
 The iPhone app's account and Elite Services icons (users-group, star,
-diamond, headset, phone, logout and its limit gauge) are drawn from the app's own SVG paths
-and added the same way (decided 2026-11-30):
+diamond, headset, phone, logout and its limit gauge) and Send's ⇅ between
+money and BTC (arrows-sort) are drawn from the app's own SVG paths and added
+the same way (decided 2026-11-30):
 
     python3 build_font.py --add-phone-icons [talia-icons.ttf]
 
@@ -71,6 +72,8 @@ ADDRESS_BOOK = 0xE007
 # The iPhone app's account and Elite Services icons (decided 2026-11-30).
 USERS_GROUP, STAR, HEADSET, LOGOUT, LIMIT_GAUGE = 0xE008, 0xE009, 0xE00A, 0xE00B, 0xE00C
 DIAMOND, PHONE = 0xE00D, 0xE00E
+# Send's ⇅ between money and BTC (decided 2026-11-30).
+ARROWS_SORT = 0xE00F
 
 
 def codepoints(css):
@@ -538,6 +541,10 @@ PHONE_ICONS = {
     ]),
     "talia-phone": (PHONE, [
         "M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2",
+    ]),
+    "talia-arrows-sort": (ARROWS_SORT, [
+        "M3 9l4 -4l4 4m-4 -4v14",
+        "M21 15l-4 4l-4 -4m4 4v-14",
     ]),
     "talia-limit-gauge": (LIMIT_GAUGE, [
         "M5.636 19.364a9 9 0 1 1 12.728 0",

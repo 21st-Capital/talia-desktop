@@ -5,7 +5,6 @@
 
 use chrono::Utc;
 use iced::{
-    alignment::Horizontal,
     widget::{column, row, Space},
     Alignment, Length,
 };
@@ -479,20 +478,16 @@ pub fn profile<'a>(load: &'a Load<ProfileForm>) -> Element<'a, Message> {
 
 /// Support: the phone's way to reach a person, a meeting booked on our
 /// website, and its note on what 21st Capital can and cannot do.
+/// Support, set to the left as every page is, under 21st Capital's own logo
+/// (decided 2026-11-30).
 pub fn support<'a>(account: &Account) -> Element<'a, Message> {
     let head = column![
-        Container::new(image::talia_mark().width(64).height(64)).center_x(Length::Fill),
-        new::h2_semi(t!("account-support-title"))
-            .style(theme::text::hero)
-            .width(Length::Fill)
-            .align_x(Horizontal::Center),
-        new::caption(t!("account-support-subtitle"))
-            .style(theme::text::secondary)
-            .width(Length::Fill)
-            .align_x(Horizontal::Center),
+        image::twenty_first_capital_logo(SUPPORT_LOGO_HEIGHT),
+        Space::with_height(VSpacing::S.pixels()),
+        new::h2_semi(t!("account-support-title")).style(theme::text::hero),
+        new::caption(t!("account-support-subtitle")).style(theme::text::secondary),
     ]
-    .spacing(VSpacing::S)
-    .align_x(Alignment::Center);
+    .spacing(VSpacing::S);
     // Booked in the app when signed in, as on the phone; otherwise the
     // website's booking page.
     let meeting = row_entry(
@@ -504,10 +499,7 @@ pub fn support<'a>(account: &Account) -> Element<'a, Message> {
     let booked = account
         .support_booked
         .map(super::elite_view::support_booked);
-    let footnote = new::caption(t!("account-support-footnote"))
-        .style(theme::text::secondary)
-        .width(Length::Fill)
-        .align_x(Horizontal::Center);
+    let footnote = new::caption(t!("account-support-footnote")).style(theme::text::secondary);
     column![
         head,
         Space::with_height(VSpacing::S.pixels()),
@@ -518,6 +510,9 @@ pub fn support<'a>(account: &Account) -> Element<'a, Message> {
     .spacing(VSpacing::L)
     .into()
 }
+
+/// The logo's height on Support: about the headline's two lines.
+const SUPPORT_LOGO_HEIGHT: f32 = 48.0;
 
 fn delete_msg(action: DeleteAction) -> Message {
     act(Action::Delete(action))

@@ -3067,6 +3067,12 @@ settings-export-wallet => "Export vault"
 settings-export-wallet-description
 => "File (not encrypted) with the vault's details, to bring notes and data to other devices.";;
 
+settings-fiat-currency => "Fiat currency"
+
+settings-fiat-currency-off => "Bitcoin Only: amounts in BTC and sats only."
+
+settings-fiat-currency-on => "The currency Send uses, with BTC one click away."
+
 settings-fiat-price => "Fiat price"
 
 settings-fiat-price-tooltip

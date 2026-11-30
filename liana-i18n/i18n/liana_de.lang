@@ -4113,6 +4113,16 @@ settings-export-wallet-description
 => "File (not encrypted) with the vault's details, to bring notes and data to other devices."
 => "Datei (nicht verschlüsselt) mit den Angaben des Vaults, um Notizen und Daten auf andere Geräte zu bringen.";;
 
+settings-fiat-currency => "Fiat currency" => "Fiat-Währung"
+
+settings-fiat-currency-off
+=> "Bitcoin Only: amounts in BTC and sats only."
+=> "Nur Bitcoin: Beträge nur in BTC und sats.";;
+
+settings-fiat-currency-on
+=> "The currency Send uses, with BTC one click away."
+=> "Die Währung beim Senden, BTC ist einen Klick entfernt.";;
+
 settings-fiat-price => "Fiat price" => "Fiat-Preis"
 
 settings-fiat-price-tooltip

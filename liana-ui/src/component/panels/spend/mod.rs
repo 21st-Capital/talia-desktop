@@ -35,15 +35,37 @@ pub enum CoinStatus {
     Sequence(u32),
 }
 
-/// The optional fiat column shown beside a recipient's BTC amount. `to_fiat`
-/// converts a BTC amount to fiat, `summary` is the price-source tooltip content
-/// (built by the caller), and `on_edit` maps an edited fiat string to a message.
+/// The money side of a recipient's amount, when the vault shows money.
+/// `to_fiat` converts a BTC amount to fiat, `summary` is the price-source
+/// tooltip content (built by the caller), and `on_edit` maps an edited fiat
+/// string to a message. Talia: `unit` is the one the card's figure is in and
+/// `on_swap` switches it (decided 2026-11-30).
 pub struct RecipientFiat<'a, M> {
     pub currency: Currency,
     pub to_fiat: Box<dyn Fn(Amount) -> FiatAmount + 'a>,
     pub form_value: Option<&'a form::Value<String>>,
     pub summary: Element<'a, M>,
     pub on_edit: Box<dyn Fn(String) -> M + 'static>,
+    pub unit: AmountUnit,
+    pub on_swap: M,
+}
+
+/// Talia: the unit an amount is typed in on Send (decided 2026-11-30).
+/// Money first, as on the iPhone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AmountUnit {
+    #[default]
+    Fiat,
+    Btc,
+}
+
+impl AmountUnit {
+    pub fn other(self) -> Self {
+        match self {
+            Self::Fiat => Self::Btc,
+            Self::Btc => Self::Fiat,
+        }
+    }
 }
 
 /// Why the recipient cannot send its maximum amount: it would be below the dust limit.
@@ -78,9 +100,10 @@ pub type UnderAddress<'a, M> = Option<Element<'a, M>>;
 
 /// Talia: one payment as Talia for iPhone asks for it (decided 2026-11-30):
 /// the address field, the note, and the amount card. The amount card holds
-/// the coin, the figure in the headline face, where the coins come from and
-/// the green "Use all", which replaces the MAX tick box and does what it
-/// did. Typing a figure while "Use all" is on turns it off.
+/// the unit chip (money or BTC, ⇅ to switch), the figure in the headline
+/// face, where the coins come from and the green "Use all", which replaces
+/// the MAX tick box and does what it did. Typing a figure while "Use all" is
+/// on turns it off.
 #[allow(clippy::too_many_arguments)]
 pub fn recipient_card<'a, M: Clone + 'static>(
     title: impl Display,
@@ -134,37 +157,105 @@ pub fn recipient_card<'a, M: Clone + 'static>(
         .warning(t!("label-invalid-length"))
         .into();
 
-    // The figure. A rescue or recovery payment always takes everything, so
-    // its figure is read only.
+    // Talia: the amount card of Talia for iPhone (decided 2026-11-30). The
+    // chip names the unit the figure is in, money or BTC, and ⇅ switches
+    // between them; the other unit is the equivalent under the card. With
+    // money off (BTC only) the chip shows BTC and switches nothing. A rescue
+    // or recovery payment always takes everything, so its figure is read
+    // only; the chip still switches what it is shown in.
     let read_only = is_max_selected && on_max.is_none();
-    let figure: Element<'a, M> = if read_only || (is_max_selected && dust_warning.is_some()) {
-        let shown = btc_amt
-            .map(|a| figure_text(&a))
-            .unwrap_or_else(|| amount.value.clone());
+    let fixed = read_only || (is_max_selected && dust_warning.is_some());
+    // A read-only figure is set as the typed one is.
+    let hero_text = |shown: String| -> Element<'a, M> {
         Container::new(
             new::d2(shown)
+                .size(crate::component::text::scale::HERO)
+                .font(font::MANROPE_BOLD)
                 .style(theme::text::hero)
                 .wrapping(iced::widget::text::Wrapping::None),
         )
         .align_x(Horizontal::Right)
         .width(Length::Fill)
         .into()
-    } else {
-        form::Form::new_amount_btc("0", amount, on_amount_edit)
-            .hero()
-            .into()
     };
-    let coin = Container::new(
-        icon::bitcoin_icon()
-            .size(COIN_ICON_SIZE)
-            .color(color::ORANGE),
-    )
-    .center_x(COIN_DISC)
-    .center_y(COIN_DISC)
-    .style(theme::container::coin_disc);
-    let figure_row = row![coin, new::h3_semi("BTC").style(theme::text::hero), figure]
-        .spacing(12)
-        .align_y(Alignment::Center);
+    let btc_figure = |on_amount_edit| -> Element<'a, M> {
+        if fixed {
+            hero_text(
+                btc_amt
+                    .map(|a| figure_text(&a))
+                    .unwrap_or_else(|| amount.value.clone()),
+            )
+        } else {
+            form::Form::new_amount_btc("0", amount, on_amount_edit)
+                .hero()
+                .into()
+        }
+    };
+
+    let (chip, figure, fiat_row) = match fiat {
+        None => (unit_chip(None, None), btc_figure(on_amount_edit), None),
+        Some(RecipientFiat {
+            currency,
+            to_fiat,
+            form_value,
+            summary,
+            on_edit,
+            unit,
+            on_swap,
+        }) => {
+            let chip = unit_chip(Some((currency, unit)), Some(on_swap));
+            let shown = btc_amt.unwrap_or(Amount::ZERO);
+            let (figure, equivalent) = match unit {
+                AmountUnit::Btc => (
+                    btc_figure(on_amount_edit),
+                    format!("≈ {} {currency}", to_fiat(shown).to_formatted_string()),
+                ),
+                AmountUnit::Fiat => {
+                    let figure = if fixed {
+                        hero_text(
+                            btc_amt
+                                .map(|a| to_fiat(a).to_formatted_string())
+                                .unwrap_or_default(),
+                        )
+                    } else {
+                        // The figure as typed while the price holds, or the
+                        // payment's BTC amount in money.
+                        let derived = form::Value {
+                            value: btc_amt
+                                .map(|a| to_fiat(a).to_rounded_string())
+                                .unwrap_or_default(),
+                            warning: None,
+                            valid: true,
+                        };
+                        form::Form::new("0", form_value.unwrap_or(&derived), on_edit)
+                            .hero()
+                            .into()
+                    };
+                    (figure, format!("≈ {}", btc_exact(&shown)))
+                }
+            };
+            let info = iced::widget::tooltip::Tooltip::new(
+                icon::tooltip_icon(),
+                summary,
+                iced::widget::tooltip::Position::Bottom,
+            );
+            let label = row![
+                new::caption(t!("spend-equivalent-value")).style(theme::text::secondary),
+                info
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center);
+            let fiat_row = row![
+                label,
+                Space::fill_width(),
+                new::caption_semi(equivalent).style(theme::text::hero)
+            ]
+            .align_y(Alignment::Center)
+            .padding([0, 4]);
+            (chip, figure, Some(fiat_row))
+        }
+    };
+    let figure_row = row![chip, figure].spacing(12).align_y(Alignment::Center);
 
     let from = from.map(|name| {
         new::caption(t!("spend-from-vault", name = name))
@@ -192,60 +283,6 @@ pub fn recipient_card<'a, M: Clone + 'static>(
         .padding(AMOUNT_CARD_PADDING)
         .width(Length::Fill)
         .style(theme::card::simple);
-
-    // The value in money: a field of its own, as Liana has it, so an amount
-    // can be entered in either.
-    let fiat_row = fiat.map(|fiat| {
-        let RecipientFiat {
-            currency,
-            to_fiat,
-            form_value,
-            summary,
-            on_edit,
-        } = fiat;
-        let info = iced::widget::tooltip::Tooltip::new(
-            icon::tooltip_icon(),
-            summary,
-            iced::widget::tooltip::Position::Bottom,
-        );
-        let label = row![
-            new::caption(t!("spend-equivalent-value")).style(theme::text::secondary),
-            info
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center);
-        let value: Element<'a, M> = if read_only || is_max_selected {
-            let shown = btc_amt
-                .map(|a| format!("≈ {} {currency}", to_fiat(a).to_formatted_string()))
-                .unwrap_or_default();
-            new::caption_semi(shown).style(theme::text::hero).into()
-        } else {
-            let fiat_form = if let Some(val) = form_value {
-                val
-            } else if let Some(btc_amt) = btc_amt {
-                let fa = to_fiat(btc_amt);
-                &form::Value {
-                    value: fa.to_rounded_string(), // required decimal places for currency
-                    warning: None,
-                    valid: true,
-                }
-            } else {
-                &form::Value::default()
-            };
-            let input = Container::new(form::Form::new("0", fiat_form, on_edit).compact())
-                .width(FIAT_INPUT_WIDTH);
-            row![
-                input,
-                new::caption_semi(currency.to_string()).style(theme::text::hero)
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .into()
-        };
-        row![label, Space::fill_width(), value]
-            .align_y(Alignment::Center)
-            .padding([0, 4])
-    });
 
     // Show dust warning, if any, or otherwise any amount warning.
     let warning = dust_warning
@@ -289,11 +326,64 @@ pub fn figure_text(amount: &Amount) -> String {
     btc_exact(amount).trim_end_matches(" BTC").to_string()
 }
 
+/// Talia: the chip at the left of the amount card, as on the iPhone
+/// (decided 2026-11-30): the disc with the coin or the currency's sign, the
+/// unit, and ⇅ when there is another unit to switch to. `unit` is None when
+/// the vault shows BTC only.
+fn unit_chip<'a, M: Clone + 'a>(
+    unit: Option<(Currency, AmountUnit)>,
+    on_swap: Option<M>,
+) -> Element<'a, M> {
+    let (sign, name): (Element<'a, M>, String) = match unit {
+        Some((currency, AmountUnit::Fiat)) => {
+            let sign = currency.sign();
+            let size = match sign.chars().count() {
+                1 => COIN_SIGN_SIZE,
+                2 => COIN_SIGN_SIZE - 4,
+                _ => COIN_SIGN_SIZE - 8,
+            };
+            (
+                new::h3_semi(sign)
+                    .size(size)
+                    .font(font::MANROPE_BOLD)
+                    .color(color::ORANGE)
+                    .into(),
+                currency.to_string(),
+            )
+        }
+        _ => (
+            icon::bitcoin_icon()
+                .size(COIN_ICON_SIZE)
+                .color(color::ORANGE)
+                .into(),
+            "BTC".to_string(),
+        ),
+    };
+    let disc = Container::new(sign)
+        .center_x(COIN_DISC)
+        .center_y(COIN_DISC)
+        .style(theme::container::coin_disc);
+    let swap = unit.is_some().then(|| {
+        icon::arrows_sort_icon()
+            .size(SWAP_ICON_SIZE)
+            .style(theme::text::secondary)
+    });
+    let face = row![disc, new::h3_semi(name).style(theme::text::hero), swap]
+        .spacing(10)
+        .align_y(Alignment::Center);
+    Button::new(face)
+        .padding(0)
+        .style(theme::button::bare)
+        .on_press_maybe(unit.and(on_swap))
+        .into()
+}
+
 const COIN_DISC: f32 = 44.0;
 const COIN_ICON_SIZE: u32 = 22;
+const COIN_SIGN_SIZE: u32 = 22;
+const SWAP_ICON_SIZE: u32 = 16;
 const USE_ALL_CHECK_SIZE: u32 = 14;
 const AMOUNT_CARD_PADDING: [u16; 2] = [18 /* Top/Bottom */, 20 /* Left/Right */];
-const FIAT_INPUT_WIDTH: f32 = 150.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FeeLevel {
