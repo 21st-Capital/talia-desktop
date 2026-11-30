@@ -15,7 +15,10 @@ use crate::{
 use super::text::new;
 
 const PILL_PADDING: [u16; 2] = [6, 15];
-const PILL_PADDING_COMPACT: [u16; 2] = [4, 6];
+// Talia: the small pills (a key's name on Rescue, a coin's time left in Coin
+// Control, the rescan progress) leave the text room on every side, as the
+// iPhone's chips do (decided 2026-11-30).
+const PILL_PADDING_COMPACT: [u16; 2] = [6, 12];
 const PILL_FONT_SIZE: u32 = new::B4_MEDIUM_SPEC.size.unwrap();
 const PILL_FONT_SIZE_COMPACT: u32 = new::CAPTION_SPEC.size.unwrap();
 const PILL_FONT: Font = new::B4_MEDIUM_SPEC.font;
