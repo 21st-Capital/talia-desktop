@@ -153,6 +153,9 @@ pub struct Devices<'a> {
     pub picked: &'a HashMap<Fingerprint, Model>,
     /// The device each key is known to be on (Talia's own settings).
     pub known: &'a HashMap<Fingerprint, Model>,
+    /// The device each key is on as this computer's other vaults keep it
+    /// (`settings::key_devices_everywhere`), for a vault that knows none.
+    pub elsewhere: &'a HashMap<Fingerprint, Model>,
     /// The list of the key asked about: the model answered, the brand whose
     /// models show, and whether the whole list was asked for again.
     pub picking: device::Picked,
@@ -173,16 +176,23 @@ impl Devices<'_> {
     }
 
     /// The device the vault knows for a key: the one Talia kept for it,
-    /// or the brand it was registered on.
+    /// or the brand it was registered on; failing both, the device the
+    /// same key is on in another vault of this computer (decided
+    /// 2026-11-30), so a vault made before Talia kept devices is not asked
+    /// about a key the app already knows.
     pub fn recorded(&self, fp: Fingerprint) -> Option<Model> {
-        self.known.get(&fp).copied().or_else(|| {
-            self.registered
-                .iter()
-                .find(|device| device.fingerprint == fp)
-                .and_then(|device| Model::of_kind(&device.kind.to_lowercase()))
-                // A BitBox of unknown model is not one or the other.
-                .filter(|model| *model != Model::BitBox02)
-        })
+        self.known
+            .get(&fp)
+            .copied()
+            .or_else(|| {
+                self.registered
+                    .iter()
+                    .find(|device| device.fingerprint == fp)
+                    .and_then(|device| Model::of_kind(&device.kind.to_lowercase()))
+                    // A BitBox of unknown model is not one or the other.
+                    .filter(|model| *model != Model::BitBox02)
+            })
+            .or_else(|| self.elsewhere.get(&fp).copied())
     }
 
     /// The model the guide of the key asked about is for: the answer just
@@ -663,6 +673,7 @@ mod tests {
             waiting(async_hwi::DeviceKind::Ledger, "made-up-28689"),
         ];
         let (signing, picked, known, facts) = Default::default();
+        let elsewhere = HashMap::new();
         let devices = |picking| Devices {
             connected: &connected,
             registered: &[],
@@ -671,6 +682,7 @@ mod tests {
             guide: Some(fp),
             picked: &picked,
             known: &known,
+            elsewhere: &elsewhere,
             picking,
             krux: None,
             facts: &facts,

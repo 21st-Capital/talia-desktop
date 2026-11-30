@@ -58,6 +58,7 @@ pub fn field(theme: &Theme) -> container::Style {
 pub fn menu(theme: &Theme) -> MenuStyle {
     MenuStyle {
         selected_background: theme.colors.combobox.selected.into(),
+        selected_text_color: theme.colors.combobox.selected_text,
         shadow: MENU_SHADOW,
         ..super::pick_list::menu(theme)
     }

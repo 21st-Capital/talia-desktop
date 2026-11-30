@@ -740,6 +740,7 @@ impl Palette {
             },
             combobox: Combobox {
                 selected: LIGHT_BLUE_TINT,
+                selected_text: color::BLACK,
                 header: color::LIGHT_BORDER,
             },
             checkboxes: Checkboxes {

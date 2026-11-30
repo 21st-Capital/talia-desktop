@@ -5,7 +5,7 @@ pub mod ui;
 
 pub use ui::SettingsUI;
 
-use liana_ui::component::device::Model;
+use liana_ui::component::device::{Brand, Model};
 
 use std::collections::HashMap;
 
@@ -117,6 +117,59 @@ pub trait WalletSettingsTrait: Clone + Serialize + DeserializeOwned + Send + 'st
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct LianaSettings {
     pub wallets: Vec<LianaWalletSettings>,
+}
+
+/// Talia: the signing device each key is on, as this computer's vaults
+/// keep it, every network's (decided 2026-11-30). A vault made before
+/// Talia kept devices knows none of its own; the same key in another vault
+/// may. Talia's own record first, then the brand a vault was registered
+/// on. Two records that disagree say nothing, but for two Ledgers: a
+/// Ledger then, its model asked.
+pub fn key_devices_everywhere(datadir: &LianaDirectory) -> HashMap<Fingerprint, Model> {
+    let mut kept: HashMap<Fingerprint, Vec<Model>> = HashMap::new();
+    let mut registered: HashMap<Fingerprint, Vec<Model>> = HashMap::new();
+    for network in [
+        bitcoin::Network::Bitcoin,
+        bitcoin::Network::Testnet4,
+        bitcoin::Network::Testnet,
+        bitcoin::Network::Signet,
+        bitcoin::Network::Regtest,
+    ] {
+        let Ok(settings) = LianaSettings::from_file(&datadir.network_directory(network)) else {
+            continue;
+        };
+        for wallet in &settings.wallets {
+            for (fingerprint, model) in wallet.key_devices() {
+                kept.entry(fingerprint).or_default().push(model);
+            }
+            for (fingerprint, model) in wallet.registered_devices() {
+                registered.entry(fingerprint).or_default().push(model);
+            }
+        }
+    }
+    let agreed = |models: Vec<Model>| -> Option<Model> {
+        let first = *models.first()?;
+        if models.iter().all(|model| *model == first) {
+            Some(first)
+        } else if models.iter().all(|model| model.brand() == Brand::Ledger) {
+            Some(Model::Ledger)
+        } else {
+            None
+        }
+    };
+    let mut devices: HashMap<Fingerprint, Model> = HashMap::new();
+    for (fingerprint, models) in registered {
+        if let Some(model) = agreed(models) {
+            devices.insert(fingerprint, model);
+        }
+    }
+    // Talia's own record names the model: it wins over a brand alone.
+    for (fingerprint, models) in kept {
+        if let Some(model) = agreed(models) {
+            devices.insert(fingerprint, model);
+        }
+    }
+    devices
 }
 
 impl LianaSettings {
@@ -319,6 +372,19 @@ impl LianaWalletSettings {
         self.keys
             .iter()
             .filter_map(|key| Some((key.master_fingerprint, key.device.as_ref()?.model()?)))
+            .collect()
+    }
+
+    /// Talia: the brand each key was registered on (Liana's record of the
+    /// devices the vault was shown to). A BitBox of unknown model is not
+    /// one or the other.
+    pub fn registered_devices(&self) -> HashMap<Fingerprint, Model> {
+        self.hardware_wallets
+            .iter()
+            .filter_map(|device| {
+                let model = Model::of_kind(&device.kind.to_lowercase())?;
+                (model != Model::BitBox02).then_some((device.fingerprint, model))
+            })
             .collect()
     }
 
@@ -1088,6 +1154,97 @@ mod test {
 #[cfg(test)]
 mod key_device_tests {
     use super::*;
+
+    /// A vault's keys (fingerprint, model Talia kept) and registrations
+    /// (fingerprint, kind as Liana writes it).
+    type Vault<'a> = (&'a [(&'a str, Option<Model>)], &'a [(&'a str, &'a str)]);
+
+    /// A settings file for `network` holding these wallets, each a list of
+    /// keys (fingerprint, model as Talia keeps it) and registrations
+    /// (fingerprint, kind as Liana writes it).
+    fn write_vaults(datadir: &LianaDirectory, network: bitcoin::Network, vaults: &[Vault]) {
+        let wallets: Vec<serde_json::Value> = vaults
+            .iter()
+            .enumerate()
+            .map(|(i, (keys, registered))| {
+                serde_json::json!({
+                    "name": format!("vault {i}"),
+                    "alias": null,
+                    "descriptor_checksum": format!("checksum{i}"),
+                    "pinned_at": null,
+                    "keys": keys.iter().map(|(fp, model)| serde_json::json!({
+                        "name": "",
+                        "master_fingerprint": fp,
+                        "provider_key": null,
+                        "device": model.map(KeyDevice::of),
+                    })).collect::<Vec<_>>(),
+                    "hardware_wallets": registered.iter().map(|(fp, kind)| serde_json::json!({
+                        "kind": kind, "fingerprint": fp, "token": "00",
+                    })).collect::<Vec<_>>(),
+                    "remote_backend_auth": null,
+                    "start_internal_bitcoind": null,
+                })
+            })
+            .collect();
+        let dir = datadir.network_directory(network);
+        std::fs::create_dir_all(dir.path()).unwrap();
+        std::fs::write(
+            dir.path().join(SETTINGS_FILE_NAME),
+            serde_json::json!({ "wallets": wallets }).to_string(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_key_known_in_another_vault_is_known_everywhere() {
+        let root = std::env::temp_dir().join(format!("talia-key-devices-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let fp = |s: &str| Fingerprint::from_hex(s).unwrap();
+        write_vaults(
+            &datadir,
+            bitcoin::Network::Testnet4,
+            &[
+                // The old vault: nothing kept, nothing registered.
+                (&[("4a3725e0", None), ("4ab61c65", None)], &[]),
+                // A newer vault with the same Ledger key, registered only.
+                (&[("4ab61c65", None)], &[("4ab61c65", "ledger")]),
+                // A BitBox registered: not one model or the other.
+                (&[], &[("11111111", "bitbox02")]),
+                // Two vaults that disagree.
+                (&[("22222222", Some(Model::Coldcard))], &[]),
+                (&[("22222222", Some(Model::Jade))], &[]),
+                // Two Ledger models for one key: a Ledger.
+                (&[("33333333", Some(Model::LedgerFlex))], &[]),
+            ],
+        );
+        write_vaults(
+            &datadir,
+            bitcoin::Network::Bitcoin,
+            &[
+                (&[("33333333", Some(Model::LedgerNanoX))], &[]),
+                // Talia's record names the model; a registration only the
+                // brand.
+                (
+                    &[("44444444", Some(Model::LedgerGen5))],
+                    &[("44444444", "ledger")],
+                ),
+                (&[("55555555", Some(Model::BitBoxNova))], &[]),
+            ],
+        );
+        let devices = key_devices_everywhere(&datadir);
+        assert_eq!(devices.get(&fp("4ab61c65")), Some(&Model::Ledger));
+        assert_eq!(devices.get(&fp("4a3725e0")), None);
+        assert_eq!(devices.get(&fp("11111111")), None);
+        assert_eq!(devices.get(&fp("22222222")), None);
+        assert_eq!(devices.get(&fp("33333333")), Some(&Model::Ledger));
+        assert_eq!(devices.get(&fp("44444444")), Some(&Model::LedgerGen5));
+        assert_eq!(devices.get(&fp("55555555")), Some(&Model::BitBoxNova));
+        // A computer with no vaults knows nothing, and says so quietly.
+        let empty = LianaDirectory::new(root.join("none"));
+        assert!(key_devices_everywhere(&empty).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     const OLD: &str = r#"{"name":"Ledger","master_fingerprint":"aabbccdd","provider_key":null}"#;
 

@@ -754,6 +754,9 @@ pub struct SignModal {
     picking: crate::view::device::Picked,
     krux: Option<crate::talia_krux::Krux>,
     known: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    /// The device each key is on in this computer's other vaults, read when
+    /// the window opens.
+    elsewhere: HashMap<Fingerprint, liana_ui::component::device::Model>,
     datadir: LianaDirectory,
     network: Network,
     /// The key whose device just signed or refused, while its last word
@@ -777,6 +780,7 @@ impl SignModal {
             picking: Default::default(),
             krux: None,
             known: wallet.key_devices.clone(),
+            elsewhere: crate::app::settings::key_devices_everywhere(&datadir_path),
             datadir: datadir_path,
             network,
             ended: None,
@@ -818,6 +822,7 @@ impl SignModal {
             guide: self.guide,
             picked: &self.picked,
             known: &self.known,
+            elsewhere: &self.elsewhere,
             picking: self.picking,
             krux: self.krux.as_ref(),
             facts: &self.facts,

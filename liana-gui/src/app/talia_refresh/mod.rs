@@ -307,6 +307,9 @@ pub struct RefreshPanel {
     pub menu: Menu,
     store_path: PathBuf,
     datadir: crate::dir::LianaDirectory,
+    /// The device each key is on in this computer's other vaults
+    /// (`settings::key_devices_everywhere`), read when the page opens.
+    pub elsewhere: HashMap<Fingerprint, liana_ui::component::device::Model>,
     pub coins: Vec<(Coin, bool)>,
     pub labels: HashMap<String, String>,
     pub tip_height: u32,
@@ -350,6 +353,7 @@ impl RefreshPanel {
             network,
             menu: Menu::RefreshCoins(Vec::new()),
             store_path: store::path_in(datadir.path()),
+            elsewhere: crate::app::settings::key_devices_everywhere(&datadir),
             datadir,
             coins: Vec::new(),
             labels: HashMap::new(),

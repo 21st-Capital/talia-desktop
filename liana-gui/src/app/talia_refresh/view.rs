@@ -453,6 +453,7 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
             guide: step.guide,
             picked: &step.picked,
             known: &panel.wallet.key_devices,
+            elsewhere: &panel.elsewhere,
             picking: step.picking,
             // A device that signs by QR signs each refresh in Drafts.
             krux: None,

@@ -267,6 +267,9 @@ pub struct TextInputPalette {
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct Combobox {
     pub selected: iced::Color,
+    /// Talia: the words on the row under the pointer (decided 2026-11-30):
+    /// light on Talia's dark `selected`, never the pick list's black.
+    pub selected_text: iced::Color,
     pub header: iced::Color,
 }
 

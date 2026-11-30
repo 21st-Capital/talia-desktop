@@ -813,6 +813,7 @@ impl Palette {
             },
             combobox: Combobox {
                 selected: color::FINGERPRINT_BACKGROUND,
+                selected_text: color::WHITE,
                 header: color::GREY_7,
             },
             checkboxes: Checkboxes {
