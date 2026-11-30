@@ -3,6 +3,264 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
+account-active => "Active" => NONE
+
+account-app-section => "App" => NONE
+
+account-check-email => "Check your email" => NONE
+
+account-code-label => "Enter the code we emailed you" => NONE
+
+account-code-sent-to => "We emailed a 6-digit code to {$email}." => NONE
+
+account-continue => "Continue" => NONE
+
+account-country => "Country" => NONE
+
+account-country-placeholder => "Start typing, e.g. Germany" => NONE
+
+account-delete => "Delete account" => NONE
+
+account-delete-body
+=> "This deletes your account, your plan and your Estate Plan. Your bitcoin is not touched."
+=> NONE;;
+
+account-delete-consent
+=> "I understand my account, plan and Estate Plan will be deleted, and that my on-chain funds are unaffected."
+=> NONE;;
+
+account-delete-info
+=> "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your bitcoin: your vaults are on-chain, not in the account, and they stay in this app."
+=> NONE;;
+
+account-delete-keep => "Keep my account" => NONE
+
+account-delete-line => "Confirmed by email. Your funds are unaffected." => NONE
+
+account-delete-link
+=> "We email you a link. The deletion happens only when you open it, and the link expires in 24 hours."
+=> NONE;;
+
+account-delete-send => "Send confirmation email" => NONE
+
+account-delete-sent => "Confirmation email sent" => NONE
+
+account-delete-sent-info
+=> "Check your inbox and open the link to finish deleting your account. The link expires in 24 hours. If you change your mind, just ignore it."
+=> NONE;;
+
+account-delete-title => "Delete your 21st Capital account" => NONE
+
+account-done => "Done" => NONE
+
+account-email => "Email" => NONE
+
+account-email-fixed => "Account email (cannot be changed)" => NONE
+
+account-email-placeholder => "you@example.com" => NONE
+
+account-ended => "Ended {$date}" => NONE
+
+account-error-check-estate
+=> "Could not check your Estate Plans ({$status})."
+=> NONE;;
+
+account-error-check-plan => "Could not check your plan ({$status})." => NONE
+
+account-error-invalid-code => "Invalid or expired code." => NONE
+
+account-error-load-estate => "Could not load your Estate Plan ({$status})." => NONE
+
+account-error-load-profile => "Could not load your profile ({$status})." => NONE
+
+account-error-login => "Login failed ({$status})" => NONE
+
+account-error-mfa-no-token
+=> "Two-factor is required but the server sent no token."
+=> NONE;;
+
+account-error-no-access-token
+=> "Login succeeded but no access token was returned."
+=> NONE;;
+
+account-error-recover => "Recovery failed ({$status})." => NONE
+
+account-error-request-code => "Could not request a code ({$status})" => NONE
+
+account-error-save-details => "Could not save your details ({$status})." => NONE
+
+account-error-save-file => "The file could not be saved." => NONE
+
+account-error-save-name => "Could not save your name ({$status})." => NONE
+
+account-error-start-deletion
+=> "Could not start account deletion ({$status})."
+=> NONE;;
+
+account-error-store => "Your sign-in could not be kept on this computer." => NONE
+
+account-error-too-many => "Too many attempts. Please try again later." => NONE
+
+account-error-unreachable
+=> "Could not reach 21st Capital. Check the connection and try again."
+=> NONE;;
+
+account-error-verify => "Verification failed ({$status})." => NONE
+
+account-error-wrong-authenticator
+=> "That code is not right. Check your authenticator and try again."
+=> NONE;;
+
+account-error-wrong-recovery => "That recovery code is not valid." => NONE
+
+account-estate => "Estate Plan" => NONE
+
+account-estate-account => "Account {$account}" => NONE
+
+account-estate-all => "Estate Plan for all vaults" => NONE
+
+account-estate-change => "Change my Estate Plan" => NONE
+
+account-estate-covered => "Covered by your plan for all vaults" => NONE
+
+account-estate-empty
+=> "Your Estate Plan is written for a vault secured with 21st Capital keys. Set that vault up first."
+=> NONE;;
+
+account-estate-filed => "Estate Plan filed. Click to read" => NONE
+
+account-estate-held
+=> "For {$name}, who files its Estate Plan from their own account"
+=> NONE;;
+
+account-estate-line => "Set up, read or export your plan" => NONE
+
+account-estate-loading => "Loading your services…" => NONE
+
+account-estate-none => "No plan yet. Click to file one" => NONE
+
+account-estate-plans => "Estate Plans" => NONE
+
+account-estate-read => "Read your Estate Plan" => NONE
+
+account-estate-set-up => "Set up my Estate Plan" => NONE
+
+account-estate-waiting => "Waiting for 21st Capital" => NONE
+
+account-expired => "Your session has expired. Please log in again." => NONE
+
+account-first-name => "First name" => NONE
+
+account-last-name => "Last name" => NONE
+
+account-lifetime => "Lifetime membership" => NONE
+
+account-log-in => "Log in to 21st Capital" => NONE
+
+account-log-in-line => "Co-signing, rescue, inheritance & support" => NONE
+
+account-log-out => "Log out" => NONE
+
+account-log-out-line => "Your vaults stay on this computer" => NONE
+
+account-log-out-title => "Log out?" => NONE
+
+account-meeting => "Schedule a meeting" => NONE
+
+account-meeting-line => "Pick a time that suits you" => NONE
+
+account-membership => "Membership" => NONE
+
+account-membership-line => "Your 21st Capital plan" => NONE
+
+account-mfa-info
+=> "Not the emailed one. This account has two-factor sign-in."
+=> NONE;;
+
+account-mfa-label => "Code from your authenticator app" => NONE
+
+account-mfa-line
+=> "Enter the 6-digit code your authenticator app shows right now."
+=> NONE;;
+
+account-mfa-title => "Now a different code" => NONE
+
+account-no-end => "No end date" => NONE
+
+account-no-plan => "No plan on this account." => NONE
+
+account-not-active => "Not active" => NONE
+
+account-paid-by => "Paid for by {$name}" => NONE
+
+account-phone => "Phone" => NONE
+
+account-plan-fallback => "21st Capital plan" => NONE
+
+account-plan-vault => "Vault {$n}" => NONE
+
+account-plans-loading => "Loading your plans…" => NONE
+
+account-profile => "Profile" => NONE
+
+account-profile-line => "Name, phone, country" => NONE
+
+account-profile-loading => "Loading your profile…" => NONE
+
+account-recovery-label => "Recovery code" => NONE
+
+account-recovery-line => "Enter one of your saved recovery codes." => NONE
+
+account-renews => "Renews {$date}" => NONE
+
+account-rescue => "Rescue" => NONE
+
+account-rescue-line => "Recover a vault via its rescue key" => NONE
+
+account-resend => "Resend code" => NONE
+
+account-save-changes => "Save changes" => NONE
+
+account-saved => "Saved." => NONE
+
+account-saving => "Saving…" => NONE
+
+account-section => "21st Capital" => NONE
+
+account-sending => "Sending…" => NONE
+
+account-sending-code => "Sending code…" => NONE
+
+account-sign-in-info => "No password. We email you a 6-digit code." => NONE
+
+account-sign-in-title => "Sign in to 21st Capital" => NONE
+
+account-support => "Support" => NONE
+
+account-support-footnote
+=> "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your funds. Only a rescue you request, sharing the descriptor with us, lets us help move them."
+=> NONE;;
+
+account-support-line => "Get help from the 21st Capital team" => NONE
+
+account-support-subtitle => "Talk to a real person at 21st Capital." => NONE
+
+account-support-title => "We're here to help" => NONE
+
+account-try-again => "Try again" => NONE
+
+account-until => "Until {$date}" => NONE
+
+account-use-authenticator => "Use my authenticator instead" => NONE
+
+account-use-recovery => "Use a recovery code" => NONE
+
+account-verify-sign-in => "Verify & sign in" => NONE
+
+account-verifying => "Verifying…" => NONE
+
+account-your-plan => "Your plan" => NONE
+
 address-book-add-address => "Add address" => NONE
 
 address-book-already-saved => "This address is already saved" => NONE

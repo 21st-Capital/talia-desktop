@@ -61,7 +61,7 @@ pub fn arrow_down<'a>() -> Text<'a> {
 }
 
 /// Tabler: arrow-right.
-pub fn arrow_right() -> Text<'static> {
+pub fn arrow_right<'a>() -> Text<'a> {
     talia_icon('\u{EA1F}')
 }
 

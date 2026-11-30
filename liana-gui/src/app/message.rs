@@ -40,6 +40,8 @@ pub enum Message {
     FeePresetsUpdated,
     /// Talia: a new payment's draft saved by itself (app/talia_autosave).
     TaliaAutoSave(crate::app::talia_autosave::Event),
+    /// Talia: the 21st Capital account in Settings (app/talia_account).
+    TaliaAccount(crate::app::talia_account::Event),
     /// Talia: "Ask 21st Capital to co-sign" (app/talia_cosign).
     TaliaCosign(crate::app::talia_cosign::Event),
     /// Talia: a payment built again for a later layer (app/talia_layers).

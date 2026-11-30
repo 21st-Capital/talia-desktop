@@ -27,6 +27,10 @@ pub enum Tile {
     KeyHot,
     Device,
     Account,
+    /// Talia: the 21st Capital account's Delete account row.
+    Delete,
+    /// Talia: the 21st Capital account's Log out row.
+    LogOut,
     DeviceMuted,
     Registering,
     RegFailed,
@@ -41,7 +45,8 @@ pub enum Tile {
     Network,
     Block,
     Backup,
-    /// Talia: the Rescue Key and a rescue: the parachute (decided 2026-11-30).
+    /// Talia: the Rescue Key, a rescue and the account's Rescue row: the
+    /// parachute (decided 2026-11-30).
     Rescue,
     /// Talia: a timelocked layer that is open.
     Layer,
@@ -191,6 +196,8 @@ tile_specs! {
     (KeyHot, round_key_icon, Danger, DEFAULT),
     (Device, usb_icon, Neutral, DEFAULT),
     (Account, person_icon, Neutral, DEFAULT),
+    (Delete, trash_icon, Neutral, DEFAULT),
+    (LogOut, arrow_right, Neutral, DEFAULT),
     (DeviceMuted, usb_icon, Muted, DEFAULT),
     (Registering, usb_icon, Accent, L),
     (RegFailed, warning_icon, Danger, L),
