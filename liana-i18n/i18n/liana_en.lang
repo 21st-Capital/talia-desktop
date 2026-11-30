@@ -187,6 +187,10 @@ btn-previous-arrow => "< Previous"
 
 btn-processing => "Processing..."
 
+btn-reconnect => "Reconnect"
+
+btn-reconnecting => "Reconnecting…"
+
 btn-register-on-device => "Register on device"
 
 btn-reload => "Reload"
@@ -1770,6 +1774,9 @@ network-this-is-a => "THIS IS A{ \" \" }"
 
 network-wallet => "{$network} VAULT"
 
+node-offline-notice
+=> "Connection to your node is lost. Coins and history may be out of date.";;
+
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions.";;
 
@@ -2439,6 +2446,9 @@ warning-http-error-code => "HTTP error {$code}: {$error}"
 warning-internal-error => "Internal error"
 
 warning-invalid-fields => "Some fields are invalid"
+
+warning-node-unreachable
+=> "Talia Desktop cannot reach the node. Check that it is running and that its address is right.";;
 
 warning-not-implemented => "This is not available with this connection"
 

@@ -9,6 +9,7 @@ pub mod export;
 pub mod fiat;
 pub mod home;
 pub mod hw;
+pub mod node_offline;
 pub mod psbt;
 pub mod psbts;
 pub mod receive;

@@ -57,6 +57,9 @@ pub enum Message {
     /// Talia: the Addresses page, and the address Receive shows (decided
     /// 2026-11-30).
     Addresses(AddressesMessage),
+    /// Talia: Reconnect on the notice of a vault open without its node (decided
+    /// 2026-11-30).
+    ReconnectNode,
 }
 
 /// Talia: the two lists of the Addresses page, as on the iPhone (decided

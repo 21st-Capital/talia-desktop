@@ -24,7 +24,7 @@ use super::{
     menu::Menu,
     message::Message,
     view,
-    wallet::{sync_status, SyncStatus, Wallet},
+    wallet::{SyncStatus, Wallet},
 };
 
 pub const HISTORY_EVENT_PAGE_SIZE: u64 = 20;
@@ -311,13 +311,7 @@ impl State for Home {
             },
             Message::UpdatePanelCache(is_current) => {
                 let wallet_was_syncing = !self.sync_status.is_synced();
-                self.sync_status = sync_status(
-                    daemon.backend(),
-                    cache.blockheight(),
-                    cache.sync_progress(),
-                    cache.last_poll_timestamp(),
-                    cache.last_poll_at_startup,
-                );
+                self.sync_status = cache.sync_status(daemon.backend());
                 // If this is the current panel, reload it if wallet is no longer syncing.
                 if is_current && wallet_was_syncing && self.sync_status.is_synced() {
                     return self.reload(daemon, self.wallet.clone());

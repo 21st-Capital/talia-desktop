@@ -31,6 +31,7 @@ use liana_ui::{
     component::{network_banner, panels::home::WalletOrigin},
     widget::{Column, Element},
 };
+use lianad::config::{BitcoinBackend, BitcoindConfig};
 pub use lianad::{commands::CoinStatus, config::Config as DaemonConfig};
 
 pub use config::Config;
@@ -40,7 +41,7 @@ use state::{
     AddressesPanel, CoinsPanel, CreateSpendPanel, Home, PsbtsPanel, ReceivePanel, State,
     TransactionsPanel,
 };
-use wallet::{sync_status, SyncStatus};
+use wallet::SyncStatus;
 
 use crate::{
     app::{
@@ -51,7 +52,10 @@ use crate::{
         settings::{LianaSettings, SettingsTrait, SettingsUI, WalletId},
         wallet::Wallet,
     },
-    daemon::{embedded::EmbeddedDaemon, Daemon, DaemonBackend, DaemonError, FeerateEstimate},
+    daemon::{
+        embedded::{node_error, EmbeddedDaemon},
+        Daemon, DaemonBackend, DaemonError, FeerateEstimate,
+    },
     dir::LianaDirectory,
     node::{bitcoind::Bitcoind, NodeType},
 };
@@ -90,12 +94,14 @@ impl<S: SettingsTrait> Panels<S> {
                     .unwrap_or(true)
         });
 
+        // Talia: a managed node that did not start is still the managed node.
+        let managed_node = internal_bitcoind.is_some() || daemon.managed_node();
         let (settings_ui, settings_task) = S::UI::new(
             data_dir.clone(),
             wallet.clone(),
             daemon,
             daemon_backend.clone(),
-            internal_bitcoind.is_some(),
+            managed_node,
             config.clone(),
         );
 
@@ -104,13 +110,7 @@ impl<S: SettingsTrait> Panels<S> {
             home: Home::new(
                 wallet.clone(),
                 cache.coins(),
-                sync_status(
-                    daemon_backend,
-                    cache.blockheight(),
-                    cache.sync_progress(),
-                    cache.last_poll_timestamp(),
-                    cache.last_poll_at_startup,
-                ),
+                cache.sync_status(daemon_backend),
                 cache.blockheight(),
                 rescan_warning,
             ),
@@ -184,11 +184,20 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     mempool_feerate: Option<FeerateEstimate>,
     mempool_feerate_asked: Option<std::time::Instant>,
     backend_feerate: Option<FeerateEstimate>,
+
+    /// Talia: the node is being tried again, and when it last was (decided
+    /// 2026-11-30).
+    node_reconnecting: bool,
+    node_retried_at: std::time::Instant,
 }
 
 /// Talia: how often the fee presets are asked for again while a Send screen is open
 /// (the iPhone app keeps them for a minute too).
 const FEE_PRESETS_REFRESH: Duration = Duration::from_secs(60);
+
+/// Talia: how often a vault open without its node tries the node again on its
+/// own, as the iPhone app keeps trying its server (decided 2026-11-30).
+const NODE_RETRY_EVERY: Duration = Duration::from_secs(30);
 
 /// Type alias for the standard Liana application.
 pub type LianaApp = App<LianaSettings>;
@@ -241,6 +250,8 @@ impl<S: SettingsTrait> App<S> {
                 mempool_feerate: None,
                 mempool_feerate_asked: None,
                 backend_feerate: None,
+                node_reconnecting: false,
+                node_retried_at: std::time::Instant::now(),
             },
             cmd,
         )
@@ -382,63 +393,33 @@ impl<S: SettingsTrait> App<S> {
                 .update(self.daemon.clone(), &self.cache, Message::Tick)];
 
         // Check if we need to update the daemon cache.
-        let duration = Duration::from_secs(
-            match sync_status(
-                self.daemon.backend(),
-                self.cache.blockheight(),
-                self.cache.sync_progress(),
-                self.cache.last_poll_timestamp(),
-                self.cache.last_poll_at_startup,
-            ) {
-                SyncStatus::BlockchainSync(_) => 5, // Only applies to local backends
-                SyncStatus::WalletFullScan
-                    if self.daemon.backend() == DaemonBackend::RemoteBackend =>
-                {
+        let duration = Duration::from_secs(match self.cache.sync_status(self.daemon.backend()) {
+            SyncStatus::BlockchainSync(_) => 5, // Only applies to local backends
+            SyncStatus::WalletFullScan if self.daemon.backend() == DaemonBackend::RemoteBackend => {
+                10
+            } // If remote backend, don't ping too often
+            SyncStatus::WalletFullScan | SyncStatus::LatestWalletSync => 3,
+            SyncStatus::Synced => {
+                if self.daemon.backend() == DaemonBackend::RemoteBackend {
+                    // Remote backend has no rescan feature. For a synced wallet,
+                    // cache refresh is only used to warn user about recovery availability.
+                    120
+                } else {
+                    // For the rescan feature, we refresh more often in order
+                    // to give user an up-to-date view of the rescan progress.
                     10
-                } // If remote backend, don't ping too often
-                SyncStatus::WalletFullScan | SyncStatus::LatestWalletSync => 3,
-                SyncStatus::Synced => {
-                    if self.daemon.backend() == DaemonBackend::RemoteBackend {
-                        // Remote backend has no rescan feature. For a synced wallet,
-                        // cache refresh is only used to warn user about recovery availability.
-                        120
-                    } else {
-                        // For the rescan feature, we refresh more often in order
-                        // to give user an up-to-date view of the rescan progress.
-                        10
-                    }
                 }
-            },
-        );
+            }
+        });
         if self.cache.daemon_cache.last_tick + duration <= tick {
-            tracing::debug!("Updating daemon cache");
+            tasks.push(self.refresh_daemon_cache(tick));
+        }
 
-            // We have to update here the last_tick to prevent that during a burst of events
-            // there is a race condition with the Task and too much tasks are triggered.
-            self.cache.daemon_cache.last_tick = tick;
-
-            let daemon = self.daemon.clone();
-            let datadir_path = self.cache.datadir_path.clone();
-            let network = self.cache.network;
-            tasks.push(Task::perform(
-                async move {
-                    // we check every 10 second if the daemon poller is alive
-                    // or if the access token is not expired.
-                    daemon.is_alive(&datadir_path, network).await?;
-
-                    let info = daemon.get_info().await?;
-                    let coins = cache::coins_to_cache(daemon).await?;
-                    Ok(DaemonCache {
-                        blockheight: info.block_height,
-                        coins: coins.coins,
-                        rescan_progress: info.rescan_progress,
-                        sync_progress: info.sync,
-                        last_poll_timestamp: info.last_poll_timestamp,
-                        last_tick: tick,
-                    })
-                },
-                Message::UpdateDaemonCache,
-            ));
+        if self.cache.node_unreachable().is_some()
+            && !self.node_reconnecting
+            && self.node_retried_at.elapsed() >= NODE_RETRY_EVERY
+        {
+            tasks.push(self.reconnect_node(false));
         }
 
         // Talia: Send fee presets from mempool.space while a Send or recovery screen is
@@ -537,8 +518,101 @@ impl<S: SettingsTrait> App<S> {
         Task::batch(tasks)
     }
 
+    fn refresh_daemon_cache(&mut self, tick: std::time::Instant) -> Task<Message> {
+        tracing::debug!("Updating daemon cache");
+
+        // We have to update here the last_tick to prevent that during a burst of events
+        // there is a race condition with the Task and too much tasks are triggered.
+        self.cache.daemon_cache.last_tick = tick;
+
+        let daemon = self.daemon.clone();
+        let datadir_path = self.cache.datadir_path.clone();
+        let network = self.cache.network;
+        Task::perform(
+            async move {
+                // Talia: first make sure the node still answers. One that went away
+                // leaves the vault open without it before anything waits on the node
+                // (decided 2026-11-30).
+                daemon.check_node().await?;
+
+                // we check every 10 second if the daemon poller is alive
+                // or if the access token is not expired.
+                daemon.is_alive(&datadir_path, network).await?;
+
+                let info = daemon.get_info().await?;
+                let coins = cache::coins_to_cache(daemon.clone()).await?;
+                Ok(DaemonCache {
+                    blockheight: info.block_height,
+                    coins: coins.coins,
+                    rescan_progress: info.rescan_progress,
+                    sync_progress: info.sync,
+                    last_poll_timestamp: info.last_poll_timestamp,
+                    last_tick: tick,
+                    node_unreachable: daemon.node_unreachable(),
+                })
+            },
+            Message::UpdateDaemonCache,
+        )
+    }
+
+    /// Talia: try the vault's node again. Reconnect, the user's, also starts the
+    /// managed node again if it stopped (decided 2026-11-30).
+    fn reconnect_node(&mut self, by_user: bool) -> Task<Message> {
+        if self.node_reconnecting {
+            return Task::none();
+        }
+        self.node_reconnecting = true;
+        self.node_retried_at = std::time::Instant::now();
+        let daemon = self.daemon.clone();
+        let managed = (by_user && (daemon.managed_node() || self.internal_bitcoind.is_some()))
+            .then(|| {
+                (
+                    self.cache.datadir_path.clone(),
+                    self.cache.network,
+                    self.internal_bitcoind.take(),
+                )
+            });
+        Task::perform(
+            async move {
+                let bitcoind = match managed {
+                    Some((datadir, network, previous)) => {
+                        let config = match daemon.config().and_then(|c| c.bitcoin_backend.clone()) {
+                            Some(BitcoinBackend::Bitcoind(config)) => Some(config),
+                            _ => None,
+                        };
+                        tokio::task::spawn_blocking(move || {
+                            restart_managed_node(config, &datadir, network, previous)
+                        })
+                        .await
+                        .unwrap_or(None)
+                    }
+                    None => None,
+                };
+                let res = daemon.reconnect_node().await.map_err(Error::from);
+                (bitcoind, res)
+            },
+            |(bitcoind, res)| Message::NodeReconnected(bitcoind, res),
+        )
+    }
+
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::View(view::Message::ReconnectNode) => self.reconnect_node(true),
+            Message::NodeReconnected(bitcoind, res) => {
+                self.node_reconnecting = false;
+                self.node_retried_at = std::time::Instant::now();
+                if bitcoind.is_some() {
+                    self.internal_bitcoind = bitcoind;
+                }
+                if let Err(e) = res {
+                    warn!("The vault's node still cannot be reached: {}", e);
+                }
+                self.cache.daemon_cache.node_unreachable = self.daemon.node_unreachable();
+                Task::batch([
+                    self.refresh_daemon_cache(std::time::Instant::now()),
+                    Task::perform(async {}, |_| Message::CacheUpdated),
+                ])
+            }
             Message::TaliaFees(est) => {
                 // A failed refresh keeps the last presets that arrived.
                 if est.is_some() {
@@ -621,7 +695,12 @@ impl<S: SettingsTrait> App<S> {
             }
             Message::LoadDaemonConfig(cfg) => {
                 let res = self.load_daemon_config(self.cache.datadir_path.clone(), *cfg);
-                self.update(Message::DaemonConfigLoaded(res))
+                // Talia: the notice follows the node at once (decided 2026-11-30).
+                self.cache.daemon_cache.node_unreachable = self.daemon.node_unreachable();
+                Task::batch([
+                    self.update(Message::DaemonConfigLoaded(res)),
+                    self.refresh_daemon_cache(std::time::Instant::now()),
+                ])
             }
             Message::WalletUpdated(Ok(wallet)) => {
                 self.wallet = wallet.clone();
@@ -659,10 +738,39 @@ impl<S: SettingsTrait> App<S> {
         datadir_path: LianaDirectory,
         cfg: DaemonConfig,
     ) -> Result<(), Error> {
+        let previous = self.daemon.config().cloned();
+        let managed_node = self.daemon.managed_node();
+        let unreachable = self.daemon.node_unreachable();
         Handle::current().block_on(async { self.daemon.stop().await })?;
         let network = cfg.bitcoin_config.network;
-        let daemon = EmbeddedDaemon::start(cfg)?;
-        self.daemon = Arc::new(daemon);
+        let daemon = match EmbeddedDaemon::start(cfg) {
+            Ok(daemon) => daemon,
+            Err(e) => {
+                // Talia: settings whose node cannot be reached are not saved, and the
+                // vault stays open on the ones it had, with or without their node
+                // (decided 2026-11-30).
+                if let Some(previous) = previous {
+                    let reopened = match unreachable {
+                        Some(reason) => EmbeddedDaemon::start_offline(previous, reason),
+                        None => EmbeddedDaemon::start_or_offline(previous),
+                    };
+                    match reopened {
+                        Ok(reopened) => {
+                            self.daemon = Arc::new(reopened.with_managed_node(managed_node));
+                        }
+                        Err(e) => error!("Reopening the vault on its previous settings: {}", e),
+                    }
+                }
+                return Err(match e {
+                    DaemonError::Start(e) if node_error(&e) => {
+                        DaemonError::NodeUnreachable(e.to_string())
+                    }
+                    e => e,
+                }
+                .into());
+            }
+        };
+        self.daemon = Arc::new(daemon.with_managed_node(managed_node));
         let mut daemon_config_path = datadir_path
             .network_directory(network)
             .lianad_data_directory(&self.wallet.id())
@@ -687,8 +795,20 @@ impl<S: SettingsTrait> App<S> {
 
     pub fn view(&self) -> Element<'_, Message> {
         let content = self.panels.current().view(&self.cache).map(Message::View);
-        if self.cache.network != bitcoin::Network::Bitcoin {
-            Column::with_children(vec![network_banner(self.cache.network).into(), content]).into()
+        // Talia: every page carries the notice while the vault is open without its
+        // node (decided 2026-11-30).
+        let node_offline = self.cache.node_unreachable().map(|reason| {
+            view::node_offline::banner(reason, self.node_reconnecting).map(Message::View)
+        });
+        if self.cache.network != bitcoin::Network::Bitcoin || node_offline.is_some() {
+            Column::new()
+                .push(
+                    (self.cache.network != bitcoin::Network::Bitcoin)
+                        .then(|| network_banner(self.cache.network)),
+                )
+                .push(node_offline)
+                .push(content)
+                .into()
         } else {
             content
         }
@@ -696,6 +816,29 @@ impl<S: SettingsTrait> App<S> {
 
     pub fn datadir_path(&self) -> &LianaDirectory {
         &self.cache.datadir_path
+    }
+}
+
+/// Talia: the managed node, running again (decided 2026-11-30). One that still
+/// answers is kept; one that stopped is started again.
+fn restart_managed_node(
+    config: Option<BitcoindConfig>,
+    datadir: &LianaDirectory,
+    network: bitcoin::Network,
+    previous: Option<Bitcoind>,
+) -> Option<Bitcoind> {
+    if let Some(previous) = previous {
+        if lianad::BitcoinD::new(&previous.config, "talia_node_check".to_string()).is_ok() {
+            return Some(previous);
+        }
+        previous.stop();
+    }
+    match Bitcoind::maybe_start(network, config?, datadir) {
+        Ok(bitcoind) => Some(bitcoind),
+        Err(e) => {
+            warn!("The managed node did not start: {}", e);
+            None
+        }
     }
 }
 
