@@ -35,7 +35,7 @@ use crate::{
         view::{
             self, label,
             message::{CreateRbfMessage, LabelMessage, Message, SpendTxMessage},
-            signers::{self, Requests, Signers},
+            signers::{self, Owner, Requests, Signers},
             warning::warn,
             FiatAmountConverter,
         },
@@ -607,9 +607,6 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
     } else {
         (t!("psbt-signatures"), None)
     };
-    let rows = signers::key_rows(&signers, key_aliases, None, requests, Some(*kept));
-    let list = keys::list(title, line, rows);
-
     let enabled = *saved && !currently_signing;
     // Each of the client's keys has its own Sign in its row (decided
     // 2026-11-30): there is no Sign under the list.
@@ -619,38 +616,64 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
             Some(Message::Spend(SpendTxMessage::Broadcast)),
         ))
     });
-    let export = wide_button(dialog::neutral(
-        t!("tx-export-file"),
-        enabled.then_some(Message::ExportPsbt),
-    ));
-    let export: Element<'a, Message> = if *saved {
-        export
-    } else {
-        liana_ui::component::tooltip_custom(
-            liana_ui::component::tooltip::help_text(t!("psbt-sign-save-before-export")),
-            export,
-            iced::widget::tooltip::Position::Top,
-        )
-        .width(Length::Fill)
+    // Talia: the file is no longer a way to sign from the page (decided
+    // 2026-11-30): each key signs from its own row. Export and Import stay
+    // only under the rows that sign by file: a Krux key while it has to
+    // sign (its SD card), and 21st Capital's co-signer from the moment it
+    // is the next step (as its row turns from waiting), for the rare
+    // client who sends us the draft by hand, next to the request online.
+    let files = || -> Element<'a, Message> {
+        let export = wide_button(dialog::neutral(
+            t!("tx-export-file"),
+            enabled.then_some(Message::ExportPsbt),
+        ));
+        let export: Element<'a, Message> = if *saved {
+            export
+        } else {
+            liana_ui::component::tooltip_custom(
+                liana_ui::component::tooltip::help_text(t!("psbt-sign-save-before-export")),
+                export,
+                iced::widget::tooltip::Position::Top,
+            )
+            .width(Length::Fill)
+            .into()
+        };
+        let import = wide_button(dialog::neutral(
+            t!("tx-import-file"),
+            enabled.then_some(Message::ImportPsbt),
+        ));
+        row![
+            Container::new(export).width(Length::FillPortion(1)),
+            Container::new(import).width(Length::FillPortion(1)),
+        ]
+        .spacing(HSpacing::M)
         .into()
     };
-    let import = wide_button(dialog::neutral(
-        t!("tx-import-file"),
-        enabled.then_some(Message::ImportPsbt),
-    ));
-    let files = row![
-        Container::new(export).width(Length::FillPortion(1)),
-        Container::new(import).width(Length::FillPortion(1)),
-    ]
-    .spacing(HSpacing::M);
+    let client_signed = signers.client_signed();
+    let by_file = |key: &signers::Signer| {
+        waiting
+            && !key.signed
+            && match key.owner {
+                Owner::Client => {
+                    kept.recorded(key.fingerprint) == Some(liana_ui::component::device::Model::Krux)
+                }
+                Owner::Cosigner => client_signed,
+                Owner::Rescue => false,
+            }
+    };
+    let rows = signers::key_rows(&signers, key_aliases, None, requests, Some(*kept));
+    let rows = signers
+        .keys
+        .iter()
+        .zip(rows)
+        .flat_map(|(key, row)| [Some(row), by_file(key).then(files)])
+        .flatten()
+        .collect();
+    let list = keys::list(title, line, rows);
     let layers = talia_layers
         .as_ref()
         .map(|card| crate::app::talia_layers::card_view(card, key_aliases));
-    Some(
-        column![list, column![send, files].spacing(VSpacing::S), layers]
-            .spacing(VSpacing::L)
-            .into(),
-    )
+    Some(column![list, send, layers].spacing(VSpacing::L).into())
 }
 
 #[cfg(test)]
