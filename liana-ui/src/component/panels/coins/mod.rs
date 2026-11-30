@@ -74,9 +74,11 @@ pub fn coin_entry<'a, M: Clone + 'static>(
         (None, Some(_)) if seq == 0 => {
             Some(new::b2_medium(t!("coins-recovery-active")).style(theme::text::warning))
         }
+        // Time in words, as on the iPhone, never a count of blocks
+        // (decided 2026-11-30).
         (None, Some(_)) => Some(new::b2_medium(t!(
             "coins-first-recovery-in-blocks",
-            blocks = seq
+            units = pill::expire_words(seq)
         ))),
         _ => None,
     };

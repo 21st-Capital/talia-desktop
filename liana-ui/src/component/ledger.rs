@@ -83,7 +83,7 @@ pub fn mark<'a, M: 'a>(direction: Direction) -> Container<'a, M> {
         .style(style)
 }
 
-/// The headline of a row: "Received", "Sent" or "Self-transfer".
+/// The headline of a row: "Received", "Sent" or "To this vault".
 pub fn title(direction: Direction) -> String {
     match direction {
         Direction::In => t!("ledger-received"),
@@ -463,7 +463,7 @@ mod tests {
         assert_eq!(draft.lines(), ["Rent", "1 of 2 signatures"]);
         assert_eq!(draft.amount_text(), None);
 
-        assert_eq!(title(Direction::Refresh), "Self-transfer");
+        assert_eq!(title(Direction::Refresh), "To this vault");
     }
 
     #[test]

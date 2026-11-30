@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(entry_title(SpendStatus::Broadcastable, false), "Draft");
         assert_eq!(entry_title(SpendStatus::Broadcast, false), "Sent");
         assert_eq!(entry_title(SpendStatus::Confirmed, false), "Sent");
-        assert_eq!(entry_title(SpendStatus::Unsigned, true), "Self-transfer");
+        assert_eq!(entry_title(SpendStatus::Unsigned, true), "To this vault");
 
         // The signature count already says an unsigned draft is unsigned.
         assert_eq!(status_text(SpendStatus::Unsigned), None);

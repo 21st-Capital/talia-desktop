@@ -642,6 +642,13 @@ fn expire_message_units(sequence: u32) -> Vec<String> {
         .collect()
 }
 
+/// Talia: a wait in words, its two largest units ("1 year, 5 months"), for a
+/// sentence (decided 2026-11-30).
+pub fn expire_words(sequence: u32) -> String {
+    let units = expire_message_units(sequence);
+    units[..units.len().min(2)].join(", ")
+}
+
 fn expire_compact_units(sequence: u32) -> String {
     let parts: Vec<String> = expire_units(sequence)
         .into_iter()
@@ -657,8 +664,9 @@ const ADDRESS_CHIP_PADDING: [u16; 2] = [6 /* Top/Bottom */, 6 /* Left/Right */];
 const ADDRESS_CHIP_RADIUS: f32 = 8.0;
 
 /// Talia: the chip in front of an address in a list, as on the iPhone's
-/// Addresses page (decided 2026-11-30): what the address holds, or how many
-/// transactions paid it ("0 TX"). `dimmed` is a used address's grey.
+/// Addresses page (decided 2026-11-30): what the address holds, "0 TX" for
+/// one never paid, "EMPTY" for a used one with no coins. `dimmed` is a used
+/// address's grey.
 pub fn address_chip<'a, T: 'a>(label: impl Display, dimmed: bool) -> Container<'a, T> {
     let style = if dimmed {
         theme::text::secondary

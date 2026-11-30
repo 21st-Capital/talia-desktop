@@ -51,6 +51,8 @@ address-book-unreadable
 => "The address book could not be read"
 => "Das Adressbuch konnte nicht gelesen werden";;
 
+addresses-chip-empty => "EMPTY" => "LEER"
+
 addresses-chip-tx => "{$count} TX" => "{$count} TX"
 
 addresses-empty-search
@@ -86,12 +88,12 @@ bitcoind-upgrade-title
 => "Bitcoin Core wird auf {$version} aktualisiert";;
 
 bitcoind-upgrade-verified
-=> "The downloaded binary is verified before it is installed."
-=> "Die heruntergeladene Software wird vor der Installation geprüft.";;
+=> "The download is checked before it is installed."
+=> "Der Download wird vor der Installation geprüft.";;
 
 bitcoind-upgrade-waiting
-=> "Waiting for another wallet to finish the Bitcoin Core upgrade"
-=> "Warten, bis eine andere Wallet das Bitcoin-Core-Update abgeschlossen hat";;
+=> "Waiting for another vault to finish the Bitcoin Core upgrade"
+=> "Warten, bis ein anderer Vault das Bitcoin-Core-Update abgeschlossen hat";;
 
 btn-accept => "Accept" => "Akzeptieren"
 
@@ -105,7 +107,7 @@ btn-add-recovery-path => "Add recovery path" => "Wiederherstellungspfad hinzufü
 
 btn-add-safety-net => "Add Rescue Key" => "Rescue-Schlüssel hinzufügen"
 
-btn-add-wallet => "Add wallet" => "Wallet hinzufügen"
+btn-add-wallet => "Add vault" => "Vault hinzufügen"
 
 btn-all-addresses => "All addresses" => "Alle Adressen"
 
@@ -137,7 +139,7 @@ btn-clear => "Clear" => "Leeren"
 
 btn-clear-all => "Clear all" => "Alles leeren"
 
-btn-close-tab => "Close" => "Schließen"
+btn-close-tab => "Close" => "Schliessen"
 
 btn-confirm => "Confirm" => "Bestätigen"
 
@@ -151,7 +153,7 @@ btn-delete => "Delete" => "Löschen"
 
 btn-delete-wallet => "Delete vault" => "Vault löschen"
 
-btn-dismiss => "Dismiss" => "Schließen"
+btn-dismiss => "Dismiss" => "Schliessen"
 
 btn-edit => "Edit" => "Ändern"
 
@@ -169,7 +171,7 @@ btn-fee-level-medium => "Medium" => "Mittel"
 
 btn-generate => "Generate" => "Erzeugen"
 
-btn-generate-address => "Generate address" => "Adresse erzeugen"
+btn-generate-address => "New address" => "Neue Adresse"
 
 btn-go-back => "Go back" => "Zurück"
 
@@ -185,15 +187,15 @@ btn-import => "Import" => "Importieren"
 
 btn-keep-my-changes => "Keep my changes" => "Meine Änderungen behalten"
 
-btn-login => "Login" => "Anmelden"
+btn-login => "Sign in" => "Anmelden"
 
 btn-manage-keys => "Manage keys" => "Schlüssel verwalten"
 
 btn-mark-keys-ready => "Mark keys as ready" => "Schlüssel als bereit markieren"
 
 btn-more-backend-node-info
-=> "More information about backend and node options"
-=> "Mehr zu Backend- und Node-Optionen";;
+=> "More about the connection and node options"
+=> "Mehr zu Verbindungs- und Node-Optionen";;
 
 btn-new => "New" => "Neu"
 
@@ -219,9 +221,9 @@ btn-reload => "Reload" => "Neu laden"
 
 btn-replace => "Replace" => "Ersetzen"
 
-btn-resend-token => "Resend token" => "Code erneut senden"
+btn-resend-token => "Resend code" => "Code erneut senden"
 
-btn-reset-timelock => "Reset timelock" => "Timelock zurücksetzen"
+btn-reset-timelock => "Refresh" => "Auffrischen"
 
 btn-retry => "Retry" => "Wiederholen"
 
@@ -235,7 +237,7 @@ btn-send-for-approval => "Send for approval" => "Zur Freigabe senden"
 
 btn-send-invitation => "Send invitation" => "Einladung senden"
 
-btn-send-token => "Send token" => "Code senden"
+btn-send-token => "Send code" => "Code senden"
 
 btn-set => "Set" => "Wählen"
 
@@ -527,7 +529,7 @@ business-no-devices-to-register => "You have no devices to register." => NONE
 
 business-no-hardware-wallets
 => "No signing device detected. Connect one and unlock it."
-=> "Kein Signiergerät erkannt. Schließen Sie eines an und entsperren Sie es.";;
+=> "Kein Signiergerät erkannt. Schliessen Sie eines an und entsperren Sie es.";;
 
 business-no-keys-assigned => "No keys assigned to you." => NONE
 
@@ -705,31 +707,31 @@ business-xpub-replace-existing-help
 
 business-your-keys => "Your keys" => NONE
 
-coins-address-label => "Address label:" => "Adress-Label:"
+coins-address-label => "Address note" => "Notiz zur Adresse"
 
-coins-block-height => "Block height:" => "Blockhöhe:"
+coins-block-height => "Block" => "Block"
 
 coins-first-recovery-in-blocks
-=> "First recovery path will be available in {$blocks} blocks"
-=> "Der erste Wiederherstellungspfad ist in {$blocks} Blöcken verfügbar";;
+=> "A recovery path opens in about {$units}"
+=> "Noch etwa {$units}, bis sich ein Wiederherstellungspfad öffnet";;
 
-coins-not-in-block => "Not in a block" => "Noch in keinem Block"
+coins-not-in-block => "Waiting for confirmation" => "Wartet auf Bestätigung"
 
-coins-outpoint => "Outpoint:" => "Outpoint:"
+coins-outpoint => "Coin ID" => "Coin-ID"
 
 coins-recovery-active
-=> "Recovery path is active"
-=> "Wiederherstellungspfad ist aktiv";;
+=> "A recovery path is open"
+=> "Ein Wiederherstellungspfad ist offen";;
 
-coins-spend-block-height => "Spend block height:" => "Blockhöhe der Ausgabe:"
+coins-spend-block-height => "Spent in block" => "Ausgegeben in Block"
 
-coins-spend-txid => "Spend txid:" => "Txid der Ausgabe:"
+coins-spend-txid => "Spent in transaction" => "Ausgegeben in Transaktion"
 
 combobox-already-signer => "already a signer" => "bereits ein Signierer"
 
 common-address => "Address" => "Adresse"
 
-common-address-label => "Address:" => "Adresse:"
+common-address-label => "Address" => "Adresse"
 
 common-and => "and" => "und"
 
@@ -743,7 +745,7 @@ common-copy => "Copy" => "Kopieren"
 
 common-descriptor => "Descriptor" => "Descriptor"
 
-common-descriptor-label => "Descriptor:" => "Descriptor:"
+common-descriptor-label => "Descriptor" => "Descriptor"
 
 common-email => "Email" => "E-Mail"
 
@@ -757,11 +759,11 @@ common-learn-more => "Learn more" => "Mehr erfahren"
 
 common-loading => "Loading..." => "Wird geladen..."
 
-common-login => "Login" => "Anmelden"
+common-login => "Sign in" => "Anmelden"
 
-common-no-label => "No label" => "Kein Label"
+common-no-label => "No note" => "Keine Notiz"
 
-common-no-label-parenthesized => "(No label)" => "(Kein Label)"
+common-no-label-parenthesized => "Add a note" => "Notiz hinzufügen"
 
 common-not-available => "N/A" => "k. A."
 
@@ -783,13 +785,13 @@ common-select-account
 => "Select an account to continue"
 => "Wählen Sie ein Konto, um fortzufahren";;
 
-common-self-transfer => "Self-transfer" => "Eigenüberweisung"
+common-self-transfer => "To this vault" => "An diesen Vault"
 
-common-something-wrong => "Something wrong happened" => "Etwas ist schiefgelaufen"
+common-something-wrong => "Something went wrong" => "Etwas ist schiefgelaufen"
 
-common-token => "Token" => "Code"
+common-token => "Code" => "Code"
 
-common-wallet => "Wallet" => "Wallet"
+common-wallet => "Vault" => "Vault"
 
 connect-account-missing-from-cache
 => "Account must be in cache"
@@ -834,33 +836,35 @@ decrypt-airgap-help
 decrypt-backup-file => "Decrypt backup file" => "Backup-Datei entschlüsseln"
 
 decrypt-device-description
-=> "Plug in and unlock a signing device belonging to this setup to automatically decrypt the backup"
-=> "Schließen Sie ein Signiergerät dieses Setups an und entsperren Sie es, um das Backup automatisch zu entschlüsseln";;
+=> "Plug in and unlock a signing device of this vault to open the backup"
+=> "Schliessen Sie ein Signiergerät dieses Vaults an und entsperren Sie es, um das Backup zu öffnen";;
 
 decrypt-device-failed
 => "Failed to decrypt file with this device"
 => "Die Datei konnte mit diesem Gerät nicht entschlüsselt werden";;
 
 decrypt-enter-mnemonic-unsafe
-=> "UNSAFE: Enter the seed phrase of one of the keys"
-=> "UNSICHER: Geben Sie die Seed-Phrase eines der Schlüssel ein";;
+=> "UNSAFE: Enter the seed words of one of the keys"
+=> "UNSICHER: Geben Sie die Seed-Wörter eines der Schlüssel ein";;
 
 decrypt-enter-mnemonic-warning
-=> "This option is not secure. I understand that entering a seed phrase on a computer may result in theft of my funds."
-=> "Diese Option ist nicht sicher. Mir ist bewusst, dass die Eingabe einer Seed-Phrase auf einem Computer zum Diebstahl meiner Coins führen kann.";;
+=> "This option is not secure. I understand that entering seed words on a computer may lead to my coins being stolen."
+=> "Diese Option ist nicht sicher. Mir ist bewusst, dass die Eingabe von Seed-Wörtern auf einem Computer zum Diebstahl meiner Coins führen kann.";;
 
 decrypt-invalid-descriptor
-=> "The file has been decrypted but the descriptor is not a valid Liana descriptor."
-=> "Die Datei wurde entschlüsselt, aber der Descriptor ist kein gültiger Liana-Descriptor.";;
+=> "The file was decrypted, but it holds no descriptor Talia Desktop can use."
+=> "Die Datei wurde entschlüsselt, enthält aber keinen Descriptor, den Talia Desktop verwenden kann.";;
 
 decrypt-invalid-encoding
-=> "The file cannot be decoded properly, it seems not to be an encrypted backup."
+=> "The file cannot be read. It does not seem to be an encrypted backup."
 => "Die Datei kann nicht richtig gelesen werden. Sie scheint kein verschlüsseltes Backup zu sein.";;
 
-decrypt-invalid-mnemonic => "Invalid seed phrase" => "Ungültige Seed-Phrase"
+decrypt-invalid-mnemonic
+=> "These seed words are not valid"
+=> "Diese Seed-Wörter sind ungültig";;
 
 decrypt-invalid-type
-=> "The file has been decrypted but the content type is not supported."
+=> "The file was decrypted, but this kind of content is not supported."
 => "Die Datei wurde entschlüsselt, aber dieser Inhaltstyp wird nicht unterstützt.";;
 
 decrypt-invalid-xpub
@@ -868,10 +872,10 @@ decrypt-invalid-xpub
 => "Ungültiger erweiterter öffentlicher Schlüssel";;
 
 decrypt-mnemonic-cannot-decrypt
-=> "Seed phrase is valid but cannot decrypt the file"
-=> "Die Seed-Phrase ist gültig, kann die Datei aber nicht entschlüsseln";;
+=> "The seed words are valid but cannot decrypt the file"
+=> "Die Seed-Wörter sind gültig, können die Datei aber nicht entschlüsseln";;
 
-decrypt-mnemonic-source => "Seed phrase" => "Seed-Phrase"
+decrypt-mnemonic-source => "Seed words" => "Seed-Wörter"
 
 decrypt-other-paths-confirm-on-device
 => "You will have to accept some of these derivation paths on the device."
@@ -892,8 +896,8 @@ decrypt-paste-xpub
 => "Erweiterten öffentlichen Schlüssel (xpub) einfügen";;
 
 decrypt-provide-xpub
-=> "Provide one of the extended public keys used in this wallet."
-=> "Geben Sie einen der erweiterten öffentlichen Schlüssel dieser Wallet an.";;
+=> "Provide one of the extended public keys of this vault."
+=> "Geben Sie einen der erweiterten öffentlichen Schlüssel dieses Vaults an.";;
 
 decrypt-try-device
 => "Try to decrypt with this device..."
@@ -911,15 +915,15 @@ device-already-used => "Already used" => "Bereits verwendet"
 
 device-check-device => "Please check your device" => "Bitte prüfen Sie Ihr Gerät"
 
-device-enter-cosigner-token => "Enter a Cosigner token" => "Co-Signer-Code eingeben"
+device-enter-cosigner-token => "Enter a Cosigner code" => "Co-Signer-Code eingeben"
 
 device-enter-safety-net-token
-=> "Enter a Safety Net token"
+=> "Enter a Safety Net code"
 => "Sicherheitsnetz-Code eingeben";;
 
 device-generate-hot-key
-=> "Generate hot key stored on this computer"
-=> "Hot Key auf diesem Computer erzeugen";;
+=> "Create a key kept on this computer"
+=> "Schlüssel auf diesem Computer erzeugen";;
 
 device-hot-key-test-only
 => "We recommend using this option only for test purposes"
@@ -950,8 +954,8 @@ device-signed => "Signed" => "Signiert"
 device-unlock => "Please unlock the device" => "Bitte entsperren Sie das Gerät"
 
 device-unrelated-wallet
-=> "This signing device is not related to this Talia Desktop wallet."
-=> "Dieses Signiergerät gehört nicht zu dieser Talia-Desktop-Wallet.";;
+=> "This signing device is not part of this vault."
+=> "Dieses Signiergerät gehört nicht zu diesem Vault.";;
 
 device-version-unsupported
 => "Device version not supported, upgrade to version > {$version}"
@@ -998,8 +1002,8 @@ duration-years-compact => "{$count}y" => "{$count} J."
 error-unknown => "Unknown error occurred" => "Ein unbekannter Fehler ist aufgetreten"
 
 export-aliases-conflict
-=> "Aliases conflict, what do you want to do?"
-=> "Die Namen widersprechen sich. Wie möchten Sie fortfahren?";;
+=> "The key names differ. What do you want to do?"
+=> "Die Schlüsselnamen widersprechen sich. Wie möchten Sie fortfahren?";;
 
 export-canceled => "Export canceled" => "Export abgebrochen"
 
@@ -1013,14 +1017,14 @@ export-choose-location
 
 export-encrypted-descriptor-include-paths
 => "Include derivation paths"
-=> "Ableitungspfade einschließen";;
+=> "Ableitungspfade einschliessen";;
 
 export-encrypted-descriptor-include-paths-tooltip
 => "Including them makes recovery faster. Leaving them out is more private, but recovering from this file can take several minutes on some signing devices."
 => "Mit ihnen geht eine Wiederherstellung schneller. Ohne sie ist die Datei privater, aber die Wiederherstellung kann auf manchen Signiergeräten einige Minuten dauern.";;
 
 export-labels-conflict
-=> "Labels conflict, what do you want to do?"
+=> "The labels differ. What do you want to do?"
 => "Die Labels widersprechen sich. Wie möchten Sie fortfahren?";;
 
 export-progress => "Progress: {$progress}%" => "Fortschritt: {$progress} %"
@@ -1060,8 +1064,8 @@ export-title-import-psbt
 => "Signierte Transaktion importieren";;
 
 export-title-import-wallet-backup
-=> "Import existing wallet from backup"
-=> "Bestehende Wallet aus einem Backup importieren";;
+=> "Add an existing vault from a backup"
+=> "Bestehenden Vault aus einem Backup hinzufügen";;
 
 export-title-import-xpub
 => "Import extended public key (xpub)"
@@ -1098,15 +1102,13 @@ fiat-price-positive
 fiat-source => "Source: {$source}" => "Quelle: {$source}"
 
 fiat-source-timestamp
-=> "Default price at the time the transaction has been confirmed"
+=> "Default price at the time the transaction was confirmed"
 => "Standardpreis zum Zeitpunkt der Bestätigung der Transaktion";;
 
-fiat-source-user
-=> "Price you have filled yourself"
-=> "Von Ihnen eingetragener Preis";;
+fiat-source-user => "Price you entered yourself" => "Von Ihnen eingetragener Preis"
 
 fiat-source-wizardsardine
-=> "Price automatically processed by WS when you crafted the transaction"
+=> "Price set automatically by WS when you created the transaction"
 => "Automatisch von WS ermittelter Preis zum Zeitpunkt der Erstellung der Transaktion";;
 
 home-checking-transactions
@@ -1136,7 +1138,7 @@ home-rescan-warning-descriptor
 home-syncing => "Syncing" => "Synchronisierung"
 
 home-syncing-blockchain
-=> "Syncing blockchain ({$progress}%)"
+=> "Syncing the blockchain ({$progress}%)"
 => "Blockchain wird synchronisiert ({$progress} %)";;
 
 home-unconfirmed-amount
@@ -1144,8 +1146,8 @@ home-unconfirmed-amount
 => "{$amount} warten auf Bestätigung";;
 
 hw-descriptor-not-registered
-=> "The wallet descriptor is not registered on the device.\n You can register it in the settings."
-=> "Der Wallet-Descriptor ist nicht auf dem Gerät registriert.\n Sie können ihn in den Einstellungen registrieren.";;
+=> "This vault is not registered on the device.\n You can register it in Settings."
+=> "Dieser Vault ist nicht auf dem Gerät registriert.\n Sie können ihn in den Einstellungen registrieren.";;
 
 hw-display-address-unavailable
 => "Talia Desktop cannot request the device to display the address. \n Verify it with the QR code in the options below."
@@ -1166,16 +1168,16 @@ hw-taproot-firmware-outdated
 import-success => "Import successful" => "Import erfolgreich"
 
 installer-able-to-move-any-time
-=> "Able to move the funds at any time."
+=> "Can move the coins at any time."
 => "Kann die Coins jederzeit bewegen.";;
 
 installer-accept-invitation-for
-=> "Accept invitation for wallet:"
-=> "Einladung annehmen für Wallet:";;
+=> "Accept invitation for vault:"
+=> "Einladung annehmen für Vault:";;
 
 installer-accepted-wallet-not-found
-=> "Wallet of accepted invitation not found"
-=> "Wallet der angenommenen Einladung nicht gefunden";;
+=> "The vault of the accepted invitation was not found"
+=> "Vault der angenommenen Einladung nicht gefunden";;
 
 installer-add-key => "Add key" => "Schlüssel hinzufügen"
 
@@ -1192,7 +1194,7 @@ installer-already-used-sources
 => "Bereits verwendete Quellen";;
 
 installer-auth-token-emailed-to
-=> "An authentication token has been emailed to"
+=> "A sign-in code was emailed to"
 => "Ein Anmeldecode wurde gesendet an";;
 
 installer-auto-install-node
@@ -1216,40 +1218,40 @@ installer-backed-up-descriptor-checkbox
 => "Ich habe meinen Descriptor gesichert";;
 
 installer-backed-up-mnemonic-checkbox
-=> "I have backed up my seed phrase"
-=> "Ich habe meine Seed-Phrase gesichert";;
+=> "I have backed up my seed words"
+=> "Ich habe meine Seed-Wörter gesichert";;
 
 installer-backed-up-mnemonic-show-xpub
-=> "I have backed up the seed phrase, show the extended public key"
-=> "Ich habe die Seed-Phrase gesichert, erweiterten öffentlichen Schlüssel anzeigen";;
+=> "I have backed up the seed words, show the extended public key"
+=> "Ich habe die Seed-Wörter gesichert, erweiterten öffentlichen Schlüssel anzeigen";;
 
 installer-backup-descriptor-help
-=> "In Bitcoin, to spend from a wallet that isn't a standard single-key setup, you need both your private keys (usually stored as seed phrases) to sign transactions, and your wallet descriptor to locate your coins - like a map of your addresses.\nWithout the descriptor, your wallet may not find your coins - even if you still have the keys.\nWhen you click \"Back up descriptor\", Talia Desktop creates an encrypted file that can only be decrypted using one of your wallet's extended public keys.\nTalia Desktop handles this automatically during the restore of a wallet process by asking you to connect a device or enter a key.\nThis file is safer and more private than copying the descriptor manually."
-=> "Um bei Bitcoin aus einer Wallet auszugeben, die kein einfaches Ein-Schlüssel-Setup ist, brauchen Sie zwei Dinge: Ihre privaten Schlüssel (meist als Seed-Phrasen gespeichert), um Transaktionen zu signieren, und Ihren Wallet-Descriptor, um Ihre Coins zu finden. Er ist wie eine Karte Ihrer Adressen.\nOhne den Descriptor findet Ihre Wallet Ihre Coins womöglich nicht, selbst wenn Sie die Schlüssel noch haben.\nWenn Sie auf „Descriptor sichern“ klicken, erstellt Talia Desktop eine verschlüsselte Datei, die sich nur mit einem der erweiterten öffentlichen Schlüssel Ihrer Wallet entschlüsseln lässt.\nTalia Desktop erledigt das beim Wiederherstellen einer Wallet automatisch, indem es Sie bittet, ein Gerät anzuschließen oder einen Schlüssel einzugeben.\nDiese Datei ist sicherer und privater, als den Descriptor von Hand zu kopieren.";;
+=> "In Bitcoin, to spend from a vault with more than one key, you need two things: your private keys (usually kept as seed words) to sign transactions, and your descriptor to find your coins. The descriptor is like a map of your addresses.\nWithout the descriptor, your coins may not be found, even if you still have the keys.\nWhen you click \"Back up descriptor\", Talia Desktop creates an encrypted file that can only be decrypted with one of your vault's extended public keys.\nWhen you restore a vault, Talia Desktop handles this for you by asking you to connect a device or enter a key.\nThis file is safer and more private than copying the descriptor by hand."
+=> "Um bei Bitcoin aus einem Vault mit mehr als einem Schlüssel auszugeben, brauchen Sie zwei Dinge: Ihre privaten Schlüssel (meist als Seed-Wörter aufbewahrt), um Transaktionen zu signieren, und Ihren Descriptor, um Ihre Coins zu finden. Der Descriptor ist wie eine Karte Ihrer Adressen.\nOhne den Descriptor werden Ihre Coins womöglich nicht gefunden, selbst wenn Sie die Schlüssel noch haben.\nWenn Sie auf „Descriptor sichern“ klicken, erstellt Talia Desktop eine verschlüsselte Datei, die sich nur mit einem der erweiterten öffentlichen Schlüssel Ihres Vaults entschlüsseln lässt.\nBeim Wiederherstellen eines Vaults erledigt Talia Desktop das für Sie und bittet Sie, ein Gerät anzuschliessen oder einen Schlüssel einzugeben.\nDiese Datei ist sicherer und privater, als den Descriptor von Hand zu kopieren.";;
 
 installer-backup-descriptor-message
-=> "This backup is required to recover your funds.\nClick \"Back up descriptor\" to download an encrypted file of your wallet configuration and store it in safe, accessible places.\nYou can also copy the plain-text descriptor string, but it's less private.\nWARNING: This file does not include your seed phrase(s). Back those up separately."
-=> "Dieses Backup brauchen Sie, um Ihre Coins wiederherzustellen.\nKlicken Sie auf „Descriptor sichern“, um eine verschlüsselte Datei Ihrer Wallet-Konfiguration herunterzuladen, und bewahren Sie sie an sicheren, erreichbaren Orten auf.\nSie können auch den Descriptor als Klartext kopieren, das ist aber weniger privat.\nACHTUNG: Diese Datei enthält Ihre Seed-Phrase(n) nicht. Sichern Sie diese separat.";;
+=> "You need this backup to recover your coins.\nClick \"Back up descriptor\" to save an encrypted file of your vault configuration, and keep it in safe places you can reach.\nYou can also copy the descriptor as plain text, but that is less private.\nWARNING: This file does not include your seed words. Back those up separately."
+=> "Dieses Backup brauchen Sie, um Ihre Coins wiederherzustellen.\nKlicken Sie auf „Descriptor sichern“, um eine verschlüsselte Datei Ihrer Vault-Konfiguration zu speichern, und bewahren Sie sie an sicheren, erreichbaren Orten auf.\nSie können den Descriptor auch als Klartext kopieren, das ist aber weniger privat.\nACHTUNG: Diese Datei enthält Ihre Seed-Wörter nicht. Sichern Sie diese separat.";;
 
 installer-backup-descriptor-missing
 => "Backup imported but descriptor missing!"
 => "Backup importiert, aber der Descriptor fehlt!";;
 
 installer-backup-descriptor-title
-=> "Back up your wallet configuration (descriptor)"
-=> "Sichern Sie Ihre Wallet-Konfiguration (Descriptor)";;
+=> "Back up your vault configuration (descriptor)"
+=> "Sichern Sie Ihre Vault-Konfiguration (Descriptor)";;
 
 installer-backup-imported
 => "Backup successfully imported!"
 => "Backup erfolgreich importiert!";;
 
 installer-backup-mnemonic-title
-=> "Back up your seed phrase"
-=> "Sichern Sie Ihre Seed-Phrase";;
+=> "Back up your seed words"
+=> "Sichern Sie Ihre Seed-Wörter";;
 
 installer-backup-mnemonic-warning
-=> "Beware to back up the seed phrase as it will NOT be stored on the computer."
-=> "Sichern Sie die Seed-Phrase unbedingt, denn sie wird NICHT auf dem Computer gespeichert.";;
+=> "Back up the seed words: they are NOT stored on this computer."
+=> "Sichern Sie die Seed-Wörter unbedingt: Sie werden NICHT auf dem Computer gespeichert.";;
 
 installer-backup-network-mismatch
 => "The backup network does not match the selected network."
@@ -1260,32 +1262,32 @@ installer-bitcoin-node-management
 => "Verwaltung des Bitcoin-Nodes";;
 
 installer-bitcoind-already-installed
-=> "Talia Desktop managed bitcoind already installed"
-=> "Von Talia Desktop verwaltetes bitcoind ist bereits installiert";;
+=> "The Bitcoin Core managed by Talia Desktop is already installed"
+=> "Das von Talia Desktop verwaltete Bitcoin Core ist bereits installiert";;
 
 installer-bitcoind-canonicalize-datadir-error
-=> "Failed to canonicalize datadir: {$error}"
-=> "Datenverzeichnis konnte nicht aufgelöst werden: {$error}";;
+=> "The data folder could not be found: {$error}"
+=> "Der Datenordner konnte nicht gefunden werden: {$error}";;
 
 installer-bitcoind-command-error
-=> "Command to start bitcoind returned an error: {$error}"
-=> "Der Befehl zum Starten von bitcoind meldete einen Fehler: {$error}";;
+=> "The command to start Bitcoin Core returned an error: {$error}"
+=> "Der Befehl zum Starten von Bitcoin Core meldete einen Fehler: {$error}";;
 
 installer-bitcoind-connection-error
-=> "bitcoind connection check failed: {$error}"
-=> "Verbindungsprüfung zu bitcoind fehlgeschlagen: {$error}";;
+=> "The connection check to Bitcoin Core failed: {$error}"
+=> "Verbindungsprüfung zu Bitcoin Core fehlgeschlagen: {$error}";;
 
 installer-bitcoind-executable-not-found
-=> "bitcoind executable not found."
-=> "Programmdatei von bitcoind nicht gefunden.";;
+=> "The Bitcoin Core program was not found."
+=> "Das Programm Bitcoin Core wurde nicht gefunden.";;
 
 installer-bitcoind-lock-error
-=> "lock file error: {$error}"
+=> "Lock file error: {$error}"
 => "Fehler bei der Sperrdatei: {$error}";;
 
 installer-bitcoind-process-exited
-=> "bitcoind process exited with status '{$status}'."
-=> "Der bitcoind-Prozess wurde mit Status „{$status}“ beendet.";;
+=> "Bitcoin Core stopped with status '{$status}'."
+=> "Bitcoin Core wurde mit Status „{$status}“ beendet.";;
 
 installer-build-your-own => "Build your own" => "Selbst zusammenstellen"
 
@@ -1294,24 +1296,26 @@ installer-build-your-own-description
 => "Erstellen Sie ein eigenes Setup, das genau zu Ihnen passt.";;
 
 installer-canonicalize-cookie-failed
-=> "Failed to canonicalize cookie path: {$error}"
-=> "Cookie-Pfad konnte nicht aufgelöst werden: {$error}";;
+=> "The cookie path could not be found: {$error}"
+=> "Der Cookie-Pfad konnte nicht gefunden werden: {$error}";;
 
 installer-canonicalize-datadir-failed
-=> "Failed to canonicalize datadir path: {$error}"
-=> "Pfad des Datenverzeichnisses konnte nicht aufgelöst werden: {$error}";;
+=> "The data folder could not be found: {$error}"
+=> "Der Datenordner konnte nicht gefunden werden: {$error}";;
 
 installer-change-alias-later
-=> "You will be able to change it later in Settings > Wallet"
-=> "Sie können ihn später unter Einstellungen > Wallet ändern";;
+=> "You can change it later in Settings > Vault"
+=> "Sie können ihn später unter Einstellungen > Vault ändern";;
 
 installer-checking-connection
 => "Checking connection..."
 => "Verbindung wird geprüft...";;
 
-installer-choose-backend => "Choose backend" => "Backend wählen"
+installer-choose-backend => "Choose how to connect" => "Verbindung wählen"
 
-installer-choose-wallet-type => "Choose wallet type" => "Wallet-Typ wählen"
+installer-choose-wallet-type
+=> "Which vault are you building?"
+=> "Welchen Vault richten Sie ein?";;
 
 installer-connected-to => "Connected to" => "Verbunden mit"
 
@@ -1320,50 +1324,50 @@ installer-connection-checked => "Connection checked" => "Verbindung geprüft"
 installer-cookie-path => "Cookie path" => "Cookie-Pfad"
 
 installer-cosigner-token-disallowed
-=> "Cosigner tokens are not allowed for this path"
+=> "Cosigner codes are not allowed for this path"
 => "Co-Signer-Codes sind für diesen Pfad nicht erlaubt";;
 
 installer-create-datadir-path-failed
-=> "Failed to create datadir path: {$error}"
-=> "Pfad des Datenverzeichnisses konnte nicht erstellt werden: {$error}";;
+=> "The data folder could not be created: {$error}"
+=> "Der Datenordner konnte nicht erstellt werden: {$error}";;
 
 installer-create-random-key
 => "Or create a new random key:"
 => "Oder einen neuen zufälligen Schlüssel erzeugen:";;
 
 installer-custom-template-description-1
-=> "For this setup you will need to define your primary and recovery spending paths. For security reasons, we suggest you use a separate signing device for each key belonging to them."
-=> "Für dieses Setup legen Sie Ihren Hauptpfad und Ihre Wiederherstellungspfade fest. Aus Sicherheitsgründen empfehlen wir für jeden Schlüssel ein eigenes Signiergerät.";;
+=> "For this setup you choose your primary path and your recovery paths. For safety, we suggest a separate signing device for each key."
+=> "Für dieses Setup legen Sie Ihren Hauptpfad und Ihre Wiederherstellungspfade fest. Zur Sicherheit empfehlen wir für jeden Schlüssel ein eigenes Signiergerät.";;
 
 installer-custom-template-description-2
-=> "The keys belonging to your primary path can always spend. Those belonging to the recovery paths will be able to spend only after a defined time of wallet inactivity, allowing for secure recovery and advanced spending policies."
-=> "Die Schlüssel des Hauptpfads können jederzeit ausgeben. Die Schlüssel der Wiederherstellungspfade können erst ausgeben, wenn die Wallet eine festgelegte Zeit unbenutzt war. Das ermöglicht eine sichere Wiederherstellung und fortgeschrittene Ausgaberegeln.";;
+=> "The keys of your primary path can always spend. The keys of a recovery path can spend only coins that have not moved for a set time. That allows a safe recovery."
+=> "Die Schlüssel des Hauptpfads können jederzeit ausgeben. Die Schlüssel eines Wiederherstellungspfads können nur Coins ausgeben, die eine festgelegte Zeit nicht bewegt wurden. Das ermöglicht eine sichere Wiederherstellung.";;
 
 installer-descriptor-generating
-=> "Generating and validating your wallet descriptor. This can take a few seconds."
-=> "Ihr Wallet-Descriptor wird erstellt und geprüft. Das kann einige Sekunden dauern.";;
+=> "Building and checking your vault. This can take a few seconds."
+=> "Ihr Vault wird erstellt und geprüft. Das kann einige Sekunden dauern.";;
 
 installer-descriptor-invalid
-=> "Either descriptor is invalid or incompatible with network"
+=> "The descriptor is not valid or is for another network"
 => "Der Descriptor ist ungültig oder passt nicht zum Netzwerk";;
 
 installer-descriptor-missing => "Descriptor missing" => "Descriptor fehlt"
 
 installer-descriptor-read-failed
-=> "Failed to read the descriptor"
+=> "The descriptor could not be read"
 => "Der Descriptor konnte nicht gelesen werden";;
 
 installer-descriptor-template => "Descriptor template" => "Descriptor-Vorlage"
 
-installer-descriptor-type => "Descriptor type" => "Descriptor-Typ"
+installer-descriptor-type => "Address type" => "Adresstyp"
 
 installer-descriptor-type-segwit => "Segwit" => "Segwit"
 
 installer-descriptor-type-taproot => "Taproot (recommended)" => "Taproot (empfohlen)"
 
 installer-descriptor-type-tooltip
-=> "The type of addresses your wallet uses. Taproot lowers fees and improves privacy when spending."
-=> "Die Art der Adressen Ihrer Wallet. Taproot senkt die Gebühren und verbessert die Privatsphäre beim Ausgeben.";;
+=> "The type of addresses your vault uses. Taproot lowers fees and improves privacy when spending."
+=> "Die Art der Adressen Ihres Vaults. Taproot senkt die Gebühren und verbessert die Privatsphäre beim Ausgeben.";;
 
 installer-descriptor-wrong-network
 => "The descriptor is for another network"
@@ -1393,7 +1397,7 @@ installer-downloading-bitcoin-core-progress
 => "Downloading Bitcoin Core {$version}... {$progress}%"
 => "Bitcoin Core {$version} wird heruntergeladen... {$progress} %";;
 
-installer-duplicate-token => "Duplicate token" => "Doppelter Code"
+installer-duplicate-token => "Duplicate code" => "Doppelter Code"
 
 installer-electrum-address-notes
 => "Note: include \"ssl://\" as a prefix for SSL connections."
@@ -1402,23 +1406,23 @@ installer-electrum-address-notes
 installer-email-invalid => "Email is not valid" => "Die E-Mail-Adresse ist ungültig"
 
 installer-enter-correct-address
-=> "Please enter correct address"
+=> "Please enter a valid address"
 => "Bitte geben Sie eine gültige Adresse ein";;
 
 installer-enter-correct-electrum-address
-=> "Please enter correct address (including port), optionally prefixed with tcp:// or ssl://"
+=> "Please enter a valid address (with its port), optionally starting with tcp:// or ssl://"
 => "Bitte geben Sie eine gültige Adresse ein (mit Port), optional mit tcp:// oder ssl:// davor";;
 
 installer-enter-correct-password
-=> "Please enter correct password"
+=> "Please enter a valid password"
 => "Bitte geben Sie ein gültiges Passwort ein";;
 
 installer-enter-correct-path
-=> "Please enter correct path"
+=> "Please enter a valid path"
 => "Bitte geben Sie einen gültigen Pfad ein";;
 
 installer-enter-correct-user
-=> "Please enter correct user"
+=> "Please enter a valid user"
 => "Bitte geben Sie einen gültigen Benutzer ein";;
 
 installer-existing-node-description
@@ -1426,36 +1430,32 @@ installer-existing-node-description
 => "Wählen Sie diese Option, wenn Sie bereits einen Bitcoin-Node lokal oder entfernt betreiben. Talia Desktop verbindet sich damit.";;
 
 installer-export-backup-failed
-=> "Failed to export backup"
+=> "The backup could not be exported"
 => "Backup konnte nicht exportiert werden";;
 
-installer-finalize-installation
-=> "Finalize installation"
-=> "Installation abschließen";;
+installer-finalize-installation => "Finish setup" => "Einrichtung abschliessen"
 
-installer-generate-mnemonic
-=> "Generate a new seed phrase"
-=> "Neue Seed-Phrase erzeugen";;
+installer-generate-mnemonic => "Create new seed words" => "Neue Seed-Wörter erzeugen"
 
 installer-give-wallet-alias
-=> "Give your wallet an alias"
-=> "Geben Sie Ihrer Wallet einen Namen";;
+=> "Name your vault"
+=> "Geben Sie Ihrem Vault einen Namen";;
 
-installer-hot-signer => "Hot signer" => "Hot Signer"
+installer-hot-signer => "This computer" => "Dieser Computer"
 
 installer-import-backup => "Import a backup" => "Backup importieren"
 
 installer-import-descriptor => "Import a descriptor" => "Descriptor importieren"
 
-installer-import-mnemonic => "Import seed phrase" => "Seed-Phrase importieren"
+installer-import-mnemonic => "Import seed words" => "Seed-Wörter importieren"
 
-installer-import-mnemonic-title => "Import seed phrase" => "Seed-Phrase importieren"
+installer-import-mnemonic-title => "Import seed words" => "Seed-Wörter importieren"
 
 installer-import-wallet-rescan-help
-=> "If you are using a Bitcoin Core node, you will need to perform a rescan of the blockchain after creating the wallet in order to see your coins and past transactions. This can be done in Settings > Node."
-=> "Wenn Sie einen Bitcoin-Core-Node nutzen, müssen Sie die Blockchain nach dem Erstellen der Wallet erneut scannen, um Ihre Coins und früheren Transaktionen zu sehen. Das geht unter Einstellungen > Node.";;
+=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Node."
+=> "Wenn Sie einen Bitcoin-Core-Node nutzen, müssen Sie die Blockchain nach dem Hinzufügen des Vaults erneut scannen, um Ihre Coins und früheren Transaktionen zu sehen. Das geht unter Einstellungen > Node.";;
 
-installer-import-wallet-title => "Import the wallet" => "Wallet importieren"
+installer-import-wallet-title => "Import the vault" => "Vault importieren"
 
 installer-import-xpub-device
 => "Import an extended public key by selecting a signing device:"
@@ -1478,27 +1478,27 @@ installer-installed => "Installed" => "Installiert"
 installer-installing => "Installing..." => "Wird installiert..."
 
 installer-installing-bitcoind
-=> "Installing bitcoind..."
-=> "bitcoind wird installiert...";;
+=> "Installing Bitcoin Core..."
+=> "Bitcoin Core wird installiert...";;
 
 installer-introduction => "Introduction" => "Einführung"
 
 installer-invalid-descriptor => "Invalid descriptor" => "Ungültiger Descriptor"
 
-installer-invalid-token => "Invalid token!" => "Ungültiger Code!"
+installer-invalid-token => "Invalid code" => "Ungültiger Code"
 
 installer-invitation-invalid
-=> "Invitation token is invalid or expired"
+=> "The invitation code is not valid or has expired"
 => "Der Einladungscode ist ungültig oder abgelaufen";;
 
-installer-invitation-token => "Invitation token" => "Einladungscode"
+installer-invitation-token => "Invitation code" => "Einladungscode"
 
 installer-invitation-token-help
-=> "Type the invitation token you received by email"
+=> "Type the invitation code you received by email"
 => "Geben Sie den Einladungscode aus Ihrer E-Mail ein";;
 
 installer-key-alias-already-used
-=> "This alias is already used for another key"
+=> "This name is already used for another key"
 => "Dieser Name wird bereits für einen anderen Schlüssel verwendet";;
 
 installer-key-alias-placeholder
@@ -1506,8 +1506,8 @@ installer-key-alias-placeholder
 => "Z. B. Mein Signiergerät";;
 
 installer-key-already-in-wallet
-=> "Fetched key has already been added to the wallet."
-=> "Der abgerufene Schlüssel ist bereits in der Wallet.";;
+=> "This key is already in the vault."
+=> "Dieser Schlüssel ist bereits im Vault.";;
 
 installer-key-already-used
 => "Key already used"
@@ -1523,33 +1523,33 @@ installer-key-fetch-wrong-network
 
 installer-key-index => "Key @{$index}:" => "Schlüssel @{$index}:"
 
-installer-key-name-alias => "Key name (alias):" => "Name des Schlüssels:"
+installer-key-name-alias => "Key name" => "Schlüsselname"
 
 installer-key-name-help
-=> "Give this key a friendly name. It will help you identify it later:"
+=> "Give this key a name you will recognise later:"
 => "Geben Sie diesem Schlüssel einen Namen. So erkennen Sie ihn später wieder:";;
 
-installer-key-path-account => "Key path account:" => "Konto im Schlüsselpfad:"
+installer-key-path-account => "Key path account" => "Konto im Schlüsselpfad"
 
 installer-key-wrong-network
 => "Fetched key does not have the correct network"
 => "Der abgerufene Schlüssel gehört zum falschen Netzwerk";;
 
 installer-keys-inactivity
-=> "Keys can move the funds after inactivity of:"
+=> "Keys can move the coins after inactivity of:"
 => "Schlüssel können die Coins bewegen nach einer Inaktivität von:";;
 
 installer-load-previous-wallet
-=> "Load a previously used wallet"
-=> "Eine früher genutzte Wallet laden";;
+=> "Load a vault used before"
+=> "Einen früher genutzten Vault laden";;
 
 installer-load-shared-wallet
-=> "Load a shared wallet"
-=> "Eine geteilte Wallet laden";;
+=> "Load a shared vault"
+=> "Einen geteilten Vault laden";;
 
 installer-local-wallet-description
-=> "Use your already existing Bitcoin node or automatically install one. The Talia Desktop wallet will not connect to any external server.\n\nThis is the most private option, but the data is locally stored on this computer, only. You must perform your own backups, and share the descriptor with other people you want to be able to access the wallet."
-=> "Nutzen Sie Ihren bestehenden Bitcoin-Node oder lassen Sie automatisch einen installieren. Die Talia-Desktop-Wallet verbindet sich mit keinem externen Server.\n\nDas ist die privateste Option, aber die Daten liegen nur auf diesem Computer. Sie müssen selbst Backups erstellen und den Descriptor mit allen teilen, die auf die Wallet zugreifen sollen.";;
+=> "Use your own Bitcoin node or let Talia Desktop install one. Talia Desktop will not connect to any outside server.\n\nThis is the most private option, but the data is kept on this computer only. You must make your own backups, and share the descriptor with the people you want to be able to open the vault."
+=> "Nutzen Sie Ihren eigenen Bitcoin-Node oder lassen Sie Talia Desktop einen installieren. Talia Desktop verbindet sich mit keinem fremden Server.\n\nDas ist die privateste Option, aber die Daten liegen nur auf diesem Computer. Sie müssen selbst Backups erstellen und den Descriptor mit allen teilen, die den Vault öffnen sollen.";;
 
 installer-managed-node-description
 => "Talia Desktop will install a pruned node on your computer. You won't need to do anything except have some disk space available (~30GB required on mainnet) and wait for the initial synchronization with the network (it can take some days depending on your internet connection speed)."
@@ -1560,30 +1560,30 @@ installer-manual-xpub-taproot-note
 => "Mit einem Taproot-fähigen Gerät verwenden";;
 
 installer-mnemonic-backup-help
-=> "A hot key generated on this computer was used for creating this wallet. Its seed phrase needs to be backed up. \n Keep it in a safe place. Never share it with anyone."
-=> "Für diese Wallet wurde ein Hot Key verwendet, der auf diesem Computer erzeugt wurde. Seine Seed-Phrase muss gesichert werden. \n Bewahren Sie sie sicher auf. Geben Sie sie niemals weiter.";;
+=> "A key created on this computer was used for this vault. Its seed words need to be backed up. \n Keep them in a safe place. Never share them with anyone."
+=> "Für diesen Vault wurde ein Schlüssel verwendet, der auf diesem Computer erzeugt wurde. Seine Seed-Wörter müssen gesichert werden. \n Bewahren Sie sie sicher auf. Geben Sie sie niemals weiter.";;
 
 installer-mnemonic-recovery-help
-=> "If you were using a hot key (a key stored on the computer) in your wallet, you will need to recover it from its seed phrase to be able to sign transactions again. Otherwise you can directly go the next step."
-=> "Wenn Ihre Wallet einen Hot Key (einen auf dem Computer gespeicherten Schlüssel) nutzte, müssen Sie ihn aus seiner Seed-Phrase wiederherstellen, um wieder Transaktionen signieren zu können. Sonst können Sie direkt zum nächsten Schritt gehen.";;
+=> "If your vault used a key stored on this computer, restore it from its seed words to sign transactions again. Otherwise go straight to the next step."
+=> "Wenn Ihr Vault einen auf diesem Computer gespeicherten Schlüssel nutzte, stellen Sie ihn aus seinen Seed-Wörtern wieder her, um wieder Transaktionen signieren zu können. Sonst gehen Sie direkt zum nächsten Schritt.";;
 
 installer-no-current-wallets
-=> "You have no current wallets"
-=> "Sie haben derzeit keine Wallets";;
+=> "You have no vaults yet"
+=> "Sie haben noch keine Vaults";;
 
 installer-node-setup-title
 => "Set up connection to the Bitcoin node"
 => "Verbindung zum Bitcoin-Node einrichten";;
 
-installer-node-type => "Node type:" => "Node-Typ:"
+installer-node-type => "Node type" => "Node-Typ"
 
 installer-password => "Password" => "Passwort"
 
 installer-paste-descriptor => "Paste a descriptor" => "Descriptor einfügen"
 
 installer-paste-descriptor-description
-=> "Creates a new wallet from the pasted descriptor"
-=> "Erstellt eine neue Wallet aus dem eingefügten Descriptor";;
+=> "Creates a new vault from the pasted descriptor"
+=> "Erstellt einen neuen Vault aus dem eingefügten Descriptor";;
 
 installer-path-duplicate-sequence
 => "No two recovery paths may become available at the very same date."
@@ -1604,52 +1604,52 @@ installer-port-attempts-exhausted
 installer-primary-key => "Primary key" => "Hauptschlüssel"
 
 installer-primary-spending-option
-=> "Primary spending path:"
-=> "Hauptpfad zum Ausgeben:";;
+=> "Primary spending path"
+=> "Hauptpfad zum Ausgeben";;
 
 installer-read-cookie-file-failed
-=> "Failed to read cookie file: {$error}"
+=> "The cookie file could not be read: {$error}"
 => "Cookie-Datei konnte nicht gelesen werden: {$error}";;
 
 installer-recovery-key => "Recovery key" => "Wiederherstellungsschlüssel"
 
 installer-recovery-option
-=> "Recovery path #{$number}:"
-=> "Wiederherstellungspfad Nr. {$number}:";;
+=> "Recovery path #{$number}"
+=> "Wiederherstellungspfad Nr. {$number}";;
 
 installer-register-descriptor-failed
-=> "Failed to register descriptor"
-=> "Descriptor konnte nicht registriert werden";;
+=> "The vault could not be registered"
+=> "Der Vault konnte nicht registriert werden";;
 
 installer-register-descriptor-help
-=> "To be used with the wallet, a signing device needs the descriptor. If the descriptor contains one or more keys imported from an external signing device, the descriptor must be registered on it. Registration confirms that the device is able to handle the policy. Registration on a device is not a substitute for backing up the descriptor."
-=> "Ein Signiergerät braucht den Descriptor, um mit der Wallet zu arbeiten. Enthält der Descriptor Schlüssel von einem externen Signiergerät, muss er darauf registriert werden. Die Registrierung bestätigt, dass das Gerät mit dem Setup umgehen kann. Sie ersetzt nicht das Backup des Descriptors.";;
+=> "A signing device needs to know the vault before it can sign for it. If the vault has one or more keys from a signing device, register the vault on that device. Registering confirms that the device can handle this vault. It does not replace backing up the descriptor."
+=> "Ein Signiergerät muss den Vault kennen, bevor es für ihn signieren kann. Enthält der Vault Schlüssel von einem Signiergerät, registrieren Sie den Vault auf diesem Gerät. Die Registrierung bestätigt, dass das Gerät mit diesem Vault umgehen kann. Sie ersetzt nicht das Backup des Descriptors.";;
 
 installer-register-descriptor-optional
 => "This step is only necessary if you are using a signing device."
 => "Dieser Schritt ist nur nötig, wenn Sie ein Signiergerät nutzen.";;
 
 installer-register-descriptor-title
-=> "Register descriptor"
-=> "Descriptor registrieren";;
+=> "Register on your signing device"
+=> "Auf dem Signiergerät registrieren";;
 
 installer-registered-descriptor-checkbox
-=> "I have registered the descriptor on my device(s)"
-=> "Ich habe den Descriptor auf meinen Geräten registriert";;
+=> "I have registered the vault on my device(s)"
+=> "Ich habe den Vault auf meinen Geräten registriert";;
 
 installer-remote-backend-description
-=> "Use our service to instantly be ready to transact. Wizardsardine runs the infrastructure, allowing multiple computers or participants to connect and synchronize.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You are still in control of your keys, and Wizardsardine does not have any control over your funds, but it will be able to see your wallet's information, associated to an email address. Privacy focused users should run their own infrastructure instead."
-=> "Nutzen Sie unseren Dienst und sind Sie sofort bereit für Transaktionen. Wizardsardine betreibt die Infrastruktur, sodass sich mehrere Computer oder Beteiligte verbinden und synchronisieren können.\n\nDas ist eine einfachere und sicherere Option für alle, die möchten, dass Wizardsardine ein Backup ihres Descriptors aufbewahrt. Sie behalten die Kontrolle über Ihre Schlüssel, und Wizardsardine hat keine Kontrolle über Ihre Coins, kann aber die Informationen Ihrer Wallet sehen, verknüpft mit einer E-Mail-Adresse. Wer viel Wert auf Privatsphäre legt, sollte eine eigene Infrastruktur betreiben.";;
+=> "Use our service to be ready to transact at once. Wizardsardine runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead."
+=> "Nutzen Sie unseren Dienst und sind Sie sofort bereit für Transaktionen. Wizardsardine betreibt die Infrastruktur, sodass sich mehrere Computer oder Beteiligte verbinden und synchron bleiben können.\n\nDas ist eine einfachere und sicherere Option für alle, die möchten, dass Wizardsardine ein Backup ihres Descriptors aufbewahrt. Sie behalten die Kontrolle über Ihre Schlüssel, und Wizardsardine hat keine Kontrolle über Ihre Coins, kann aber die Informationen Ihres Vaults sehen, verknüpft mit einer E-Mail-Adresse. Wer viel Wert auf Privatsphäre legt, sollte eine eigene Infrastruktur betreiben.";;
 
 installer-remote-bitcoin-node-warning
 => "Connection to a remote Bitcoin node is not supported. Insert an IP address bound to the same machine running Talia Desktop (ignore this warning if that's already the case)"
 => "Eine Verbindung zu einem entfernten Bitcoin-Node wird nicht unterstützt. Geben Sie eine IP-Adresse des Rechners ein, auf dem Talia Desktop läuft (ignorieren Sie diesen Hinweis, wenn das bereits der Fall ist)";;
 
-installer-rpc-auth => "RPC authentication:" => "RPC-Anmeldung:"
+installer-rpc-auth => "RPC authentication" => "RPC-Anmeldung"
 
 installer-rpc-user-password => "User and password" => "Benutzer und Passwort"
 
-installer-safety-net => "Rescue:" => "Rescue:"
+installer-safety-net => "Rescue" => "Rescue"
 
 installer-safety-net-description
 => "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for 15 months."
@@ -1660,62 +1660,62 @@ installer-safety-net-key
 => "21st Capital Rescue-Schlüssel";;
 
 installer-safety-net-token-disallowed
-=> "Safety Net tokens are not allowed for this path"
+=> "Safety Net codes are not allowed for this path"
 => "Sicherheitsnetz-Codes sind für diesen Pfad nicht erlaubt";;
 
 installer-seed-key-not-in-descriptor
-=> "The descriptor does not use a key derived from this seed phrase"
-=> "Der Descriptor nutzt keinen Schlüssel aus dieser Seed-Phrase";;
+=> "The descriptor uses no key from these seed words"
+=> "Der Descriptor nutzt keinen Schlüssel aus diesen Seed-Wörtern";;
 
 installer-select-device-register
-=> "Select signing device to register descriptor on:"
-=> "Wählen Sie das Signiergerät, auf dem der Descriptor registriert werden soll:";;
+=> "Pick the signing device to register the vault on:"
+=> "Wählen Sie das Signiergerät, auf dem der Vault registriert werden soll:";;
 
 installer-select-device-register-if-needed
-=> "If necessary, please select the signing device to register descriptor on:"
-=> "Wählen Sie bei Bedarf das Signiergerät, auf dem der Descriptor registriert werden soll:";;
+=> "If needed, pick the signing device to register the vault on:"
+=> "Wählen Sie bei Bedarf das Signiergerät, auf dem der Vault registriert werden soll:";;
 
 installer-select-key-source => "Select key source" => "Schlüsselquelle wählen"
 
 installer-sequence-value-warning
 => "Value must be greater than 0 and lower than 65535"
-=> "Der Wert muss größer als 0 und kleiner als 65535 sein";;
+=> "Der Wert muss grösser als 0 und kleiner als 65535 sein";;
 
 installer-serialize-daemon-config-failed
-=> "Failed to serialize daemon config: {$error}"
-=> "Daemon-Konfiguration konnte nicht gespeichert werden: {$error}";;
+=> "The vault's settings could not be saved: {$error}"
+=> "Die Einstellungen des Vaults konnten nicht gespeichert werden: {$error}";;
 
 installer-serialize-gui-config-failed
-=> "Failed to serialize GUI config: {$error}"
-=> "GUI-Konfiguration konnte nicht gespeichert werden: {$error}";;
+=> "The app's settings could not be saved: {$error}"
+=> "Die Einstellungen der App konnten nicht gespeichert werden: {$error}";;
 
 installer-share-xpubs-title
-=> "Share your extended public keys (xpubs)"
-=> "Teilen Sie Ihre erweiterten öffentlichen Schlüssel (xpubs)";;
+=> "Share your public keys (xpubs)"
+=> "Teilen Sie Ihre öffentlichen Schlüssel (xpubs)";;
 
 installer-shared-wallet-help
-=> "If you received an invitation to join a shared wallet"
-=> "Wenn Sie eine Einladung zu einer geteilten Wallet erhalten haben";;
+=> "If you received an invitation to join a shared vault"
+=> "Wenn Sie eine Einladung zu einem geteilten Vault erhalten haben";;
 
 installer-start-bitcoin-node
 => "Start Bitcoin full node"
 => "Bitcoin Full Node starten";;
 
 installer-start-daemon-failed
-=> "Failed to start Liana daemon: {$error}"
-=> "Liana-Daemon konnte nicht gestartet werden: {$error}";;
+=> "The vault could not be opened: {$error}"
+=> "Der Vault konnte nicht geöffnet werden: {$error}";;
 
 installer-started => "Started" => "Gestartet"
 
 installer-starting => "Starting..." => "Wird gestartet..."
 
 installer-stop-daemon-failed
-=> "Failed to stop Liana daemon: {$error}"
-=> "Liana-Daemon konnte nicht gestoppt werden: {$error}";;
+=> "The vault could not be closed: {$error}"
+=> "Der Vault konnte nicht geschlossen werden: {$error}";;
 
 installer-store-mnemonic-failed
-=> "Failed to store seed phrase: {$error}"
-=> "Seed-Phrase konnte nicht gespeichert werden: {$error}";;
+=> "The seed words could not be stored: {$error}"
+=> "Die Seed-Wörter konnten nicht gespeichert werden: {$error}";;
 
 installer-switch-account-help
 => "Switch account if you already use the same device in other configurations"
@@ -1765,7 +1765,7 @@ installer-talia-backup-yes
 
 installer-talia-browser-done
 => "Your keys are on their way to Talia Desktop. You can close this tab."
-=> "Ihre Schlüssel sind auf dem Weg zu Talia Desktop. Sie können diesen Tab schließen.";;
+=> "Ihre Schlüssel sind auf dem Weg zu Talia Desktop. Sie können diesen Tab schliessen.";;
 
 installer-talia-browser-title => "Talia Desktop" => "Talia Desktop"
 
@@ -1901,11 +1901,11 @@ installer-talia-keys-vault-changed
 
 installer-talia-keys-waiting
 => "Finish on the 21st Capital website. Talia Desktop is waiting for your keys."
-=> "Schließen Sie den Vorgang auf der Website von 21st Capital ab. Talia Desktop wartet auf Ihre Schlüssel.";;
+=> "Schliessen Sie den Vorgang auf der Website von 21st Capital ab. Talia Desktop wartet auf Ihre Schlüssel.";;
 
 installer-talia-keys-wrong-network
-=> "These keys are for {$theirs}, but this wallet is on {$ours}."
-=> "Diese Schlüssel sind für {$theirs}, diese Wallet ist aber auf {$ours}.";;
+=> "These keys are for {$theirs}, but this vault is on {$ours}."
+=> "Diese Schlüssel sind für {$theirs}, dieser Vault ist aber auf {$ours}.";;
 
 installer-talia-lane-heir => "Heir" => "Erbe"
 
@@ -1941,7 +1941,7 @@ installer-talia-primary-keys => "Primary keys" => "Hauptschlüssel"
 
 installer-talia-rescue-caption
 => "21st Capital holds the Rescue Key. We can use it only when you ask for a rescue and send us your vault's backup file."
-=> "21st Capital hält den Rescue-Schlüssel. Wir können ihn nur nutzen, wenn Sie eine Rettung anfordern und uns die Backup-Datei Ihres Vaults senden.";;
+=> "21st Capital hält den Rescue-Schlüssel. Wir können ihn nur nutzen, wenn Sie eine Rescue anfordern und uns die Backup-Datei Ihres Vaults senden.";;
 
 installer-talia-rescue-key
 => "21st Capital Rescue Key"
@@ -2007,15 +2007,15 @@ installer-template-custom-recovery
 => "Recovery keys"
 => "Wiederherstellungsschlüssel";;
 
-installer-template-event-receipt => "Receipt of funds" => "Eingang der Coins"
+installer-template-event-receipt => "Coins received" => "Coins empfangen"
 
 installer-template-event-timelock
-=> "After some time* of wallet inactivity"
-=> "Nach einer gewissen Zeit* ohne Wallet-Aktivität";;
+=> "After some time* with no coins moved"
+=> "Nach einer gewissen Zeit* ohne Bewegung";;
 
 installer-template-footnote
-=> "*The time range (timelock) for the activation of keys can be configured in the next step."
-=> "*Den Zeitraum (Timelock), nach dem die Schlüssel gelten, legen Sie im nächsten Schritt fest.";;
+=> "*The waiting time (timelock) before the keys work is set in the next step."
+=> "*Die Wartezeit (Sperrfrist), nach der die Schlüssel gelten, legen Sie im nächsten Schritt fest.";;
 
 installer-template-policy-primary
 => "Primary spending path"
@@ -2027,16 +2027,16 @@ installer-template-policy-recovery
 
 installer-the-descriptor => "The descriptor" => "Der Descriptor"
 
-installer-the-descriptor-label => "The descriptor:" => "Der Descriptor:"
+installer-the-descriptor-label => "The descriptor" => "Der Descriptor"
 
-installer-threshold => "Threshold:" => "Schwelle:"
+installer-threshold => "Threshold" => "Schwelle"
 
 installer-threshold-keys
 => "{ $total ->\n    [one] {$threshold} out of 1 key\n   *[other] {$threshold} out of {$total} keys\n}"
 => "{ $total ->\n    [one] {$threshold} von 1 Schlüssel\n   *[other] {$threshold} von {$total} Schlüsseln\n}";;
 
 installer-token-type-disallowed
-=> "Token type not allowed in this path"
+=> "This kind of code is not allowed in this path"
 => "Diese Code-Art ist in diesem Pfad nicht erlaubt";;
 
 installer-use-liana-connect => "Use Liana Connect" => "Liana Connect nutzen"
@@ -2045,11 +2045,11 @@ installer-use-own-node => "Use your own node" => "Eigenen Node nutzen"
 
 installer-user => "User" => "Benutzer"
 
-installer-wallet-alias => "Wallet alias" => "Name der Wallet"
+installer-wallet-alias => "Vault name" => "Name des Vaults"
 
 installer-wallet-alias-too-long
-=> "Wallet alias is too long."
-=> "Der Name der Wallet ist zu lang.";;
+=> "The vault name is too long."
+=> "Der Name des Vaults ist zu lang.";;
 
 installer-xpub-invalid
 => "Invalid extended public key"
@@ -2073,7 +2073,7 @@ keys-check-device => "Check your signing device" => "Prüfen Sie Ihr Signierger�
 
 keys-connect-hint
 => "No signing device connected? Plug it in and unlock it. It shows up here."
-=> "Kein Signiergerät verbunden? Schließen Sie es an und entsperren Sie es. Es erscheint dann hier.";;
+=> "Kein Signiergerät verbunden? Schliessen Sie es an und entsperren Sie es. Es erscheint dann hier.";;
 
 keys-connected => "connected" => "verbunden"
 
@@ -2111,7 +2111,7 @@ keys-ours-request-online
 
 keys-ours-rescue-online
 => "21st Capital · rescue request online"
-=> "21st Capital · Rettungsanfrage online";;
+=> "21st Capital · Rescue-Anfrage online";;
 
 keys-ours-sign-first
 => "21st Capital · sign your own key first"
@@ -2129,31 +2129,31 @@ keys-vault-key => "Vault key" => "Vault-Schlüssel"
 
 keys-waiting => "Waiting" => "Wartet"
 
-label-edit => "Edit label" => "Label bearbeiten"
+label-edit => "Edit note" => "Notiz bearbeiten"
 
-label-external-output => "(External output)" => "(Externer Ausgang)"
+label-external-output => "(Outside this vault)" => "(Ausserhalb dieses Vaults)"
 
 label-inherited-address
-=> "This label was inherited from the one assigned to its address. You can change it anytime."
-=> "Dieses Label stammt von seiner Adresse. Sie können es jederzeit ändern.";;
+=> "This note comes from its address. You can change it anytime."
+=> "Diese Notiz stammt von der Adresse. Sie können sie jederzeit ändern.";;
 
 label-inherited-funding
-=> "This label was inherited from the coin spent to create it. You can change it anytime."
-=> "Dieses Label stammt von dem Coin, mit dem er erstellt wurde. Sie können es jederzeit ändern.";;
+=> "This note comes from the coin that was spent to create it. You can change it anytime."
+=> "Diese Notiz stammt von dem Coin, der dafür ausgegeben wurde. Sie können sie jederzeit ändern.";;
 
 label-inherited-payment
-=> "This label was inherited from the one assigned to its payment. You can change it anytime."
-=> "Dieses Label stammt von seiner Zahlung. Sie können es jederzeit ändern.";;
+=> "This note comes from its payment. You can change it anytime."
+=> "Diese Notiz stammt von der Zahlung. Sie können sie jederzeit ändern.";;
 
 label-inherited-transaction
-=> "This label was inherited from the transaction that created this change. You can change it anytime."
-=> "Dieses Label stammt von der Transaktion, die dieses Wechselgeld erzeugt hat. Sie können es jederzeit ändern.";;
+=> "This note comes from the transaction that created this change. You can change it anytime."
+=> "Diese Notiz stammt von der Transaktion, die dieses Wechselgeld erzeugt hat. Sie können sie jederzeit ändern.";;
 
 label-invalid-length
-=> "Invalid label length, must be 80 bytes or less"
-=> "Ungültige Länge des Labels, höchstens 80 Bytes";;
+=> "The note is too long: 80 bytes at most"
+=> "Die Notiz ist zu lang: höchstens 80 Bytes";;
 
-label-label => "Label" => "Label"
+label-label => "Note" => "Notiz"
 
 launcher-add-a-vault => "Add a vault" => "Vault hinzufügen"
 
@@ -2166,8 +2166,8 @@ launcher-add-existing-wallet-line
 => "Aus einer Backup-Datei oder aus Talia auf Ihrem iPhone.";;
 
 launcher-config-descriptor-origin-error
-=> "There is an issue with the configuration for this network. You most likely use a descriptor containing one or more extended public key(s) without origin. Liana v0.2 and later only support extended public keys with origins. Please migrate your funds using Liana v0.1."
-=> "Mit der Konfiguration für dieses Netzwerk stimmt etwas nicht. Wahrscheinlich nutzen Sie einen Descriptor mit erweiterten öffentlichen Schlüsseln ohne Herkunft. Liana ab v0.2 unterstützt nur erweiterte öffentliche Schlüssel mit Herkunft. Bitte übertragen Sie Ihre Coins mit Liana v0.1.";;
+=> "Something is wrong with the configuration for this network. Most likely the descriptor holds one or more extended public keys without an origin. Liana v0.2 and later only support extended public keys with origins. Please move your coins using Liana v0.1."
+=> "Mit der Konfiguration für dieses Netzwerk stimmt etwas nicht. Wahrscheinlich enthält der Descriptor erweiterte öffentliche Schlüssel ohne Herkunft. Liana ab v0.2 unterstützt nur erweiterte öffentliche Schlüssel mit Herkunft. Bitte übertragen Sie Ihre Coins mit Liana v0.1.";;
 
 launcher-create-new-wallet => "Set up a new vault" => "Neuen Vault einrichten"
 
@@ -2182,12 +2182,12 @@ launcher-delete-all-data-confirmation
 => "Die Konfiguration des Vaults und alle seine Daten auf diesem Computer werden gelöscht.";;
 
 launcher-delete-connect-all-members
-=> "Also permanently delete this wallet from Liana Connect (for all members)."
-=> "Diese Wallet auch dauerhaft aus Liana Connect löschen (für alle Mitglieder).";;
+=> "Also permanently delete this vault from Liana Connect (for all members)."
+=> "Diesen Vault auch dauerhaft aus Liana Connect löschen (für alle Mitglieder).";;
 
 launcher-delete-connect-disassociate
-=> "Also disassociate {$email} from this Liana Connect wallet."
-=> "{$email} auch von dieser Liana-Connect-Wallet trennen.";;
+=> "Also remove {$email} from this vault on Liana Connect."
+=> "{$email} auch von diesem Vault in Liana Connect trennen.";;
 
 launcher-delete-local-config-confirmation
 => "This deletes the vault's configuration on this computer."
@@ -2214,14 +2214,16 @@ launcher-footer
 => "Talia verwahrt Ihre Schlüssel nie. Signiert wird auf Ihrem Signiergerät.";;
 
 launcher-read-daemon-config-failed
-=> "Failed to read daemon configuration file in the directory: {$path}"
-=> "Daemon-Konfigurationsdatei im Verzeichnis konnte nicht gelesen werden: {$path}";;
+=> "The vault's settings file could not be read in this folder: {$path}"
+=> "Die Einstellungsdatei des Vaults in diesem Ordner konnte nicht gelesen werden: {$path}";;
 
 launcher-read-gui-config-failed
-=> "Failed to read GUI configuration file in the directory: {$path}"
-=> "GUI-Konfigurationsdatei im Verzeichnis konnte nicht gelesen werden: {$path}";;
+=> "The app's settings file could not be read in this folder: {$path}"
+=> "Die Einstellungsdatei der App in diesem Ordner konnte nicht gelesen werden: {$path}";;
 
-launcher-unexpected-error => "Unexpected {$error}" => "Unerwarteter Fehler: {$error}"
+launcher-unexpected-error
+=> "Unexpected error: {$error}"
+=> "Unerwarteter Fehler: {$error}";;
 
 launcher-vault-keys
 => "{ $count ->\n    [one] 1 key\n   *[other] {$count} keys\n}"
@@ -2230,10 +2232,10 @@ launcher-vault-keys
 launcher-wallet-deleted => "Vault deleted" => "Vault gelöscht"
 
 launcher-wallet-id-not-found
-=> "Wallet {$wallet_id} not found"
-=> "Wallet {$wallet_id} nicht gefunden";;
+=> "Vault {$wallet_id} not found"
+=> "Vault {$wallet_id} nicht gefunden";;
 
-launcher-wallet-not-found => "Wallet not found" => "Wallet nicht gefunden"
+launcher-wallet-not-found => "Vault not found" => "Vault nicht gefunden"
 
 launcher-welcome => "Welcome" => "Willkommen"
 
@@ -2252,40 +2254,42 @@ ledger-sent => "Sent" => "Gesendet"
 ledger-waiting => "Waiting for confirmation" => "Wartet auf Bestätigung"
 
 lianalite-auth-sent
-=> "An authentication was sent to your email:"
-=> "Eine Anmeldung wurde an Ihre E-Mail gesendet:";;
+=> "A sign-in code was sent to your email:"
+=> "Ein Anmeldecode wurde an Ihre E-Mail gesendet:";;
 
 lianalite-token-expired
-=> "Token is expired or is invalid"
+=> "The code has expired or is not valid"
 => "Der Code ist abgelaufen oder ungültig";;
 
 lianalite-token-has-expired-or-invalid
-=> "Token has expired or is invalid"
+=> "The code has expired or is not valid"
 => "Der Code ist abgelaufen oder ungültig";;
 
-lianalite-token-invalid => "Token is not valid" => "Der Code ist ungültig"
+lianalite-token-invalid => "The code is not valid" => "Der Code ist ungültig"
 
 lianalite-wallet-deleted
-=> "This wallet was deleted by its creator for all participants and cannot be opened. To access it again, restore it using a backup file or the wallet descriptor."
-=> "Diese Wallet wurde von ihrem Ersteller für alle Beteiligten gelöscht und lässt sich nicht öffnen. Um wieder darauf zuzugreifen, stellen Sie sie aus einer Backup-Datei oder dem Wallet-Descriptor wieder her.";;
+=> "This vault was deleted by its creator for all participants and cannot be opened. To open it again, restore it from a backup file or its descriptor."
+=> "Dieser Vault wurde von seinem Ersteller für alle Beteiligten gelöscht und lässt sich nicht öffnen. Um ihn wieder zu öffnen, stellen Sie ihn aus einer Backup-Datei oder seinem Descriptor wieder her.";;
 
-loader-connecting-daemon => "Connecting to daemon..." => "Verbindung zum Daemon..."
+loader-connecting-daemon
+=> "Connecting to your vault..."
+=> "Verbindung zu Ihrem Vault...";;
 
 loader-failed
 => "Talia Desktop failed to start"
 => "Talia Desktop konnte nicht starten";;
 
 loader-failed-bitcoind
-=> "Talia Desktop failed to start, please check if bitcoind is running"
-=> "Talia Desktop konnte nicht starten. Bitte prüfen Sie, ob bitcoind läuft";;
+=> "Talia Desktop failed to start. Please check that Bitcoin Core is running"
+=> "Talia Desktop konnte nicht starten. Bitte prüfen Sie, ob Bitcoin Core läuft";;
 
 loader-internal-daemon-error
-=> "Error while starting the internal daemon"
-=> "Fehler beim Starten des internen Daemons";;
+=> "Talia Desktop could not open the vault"
+=> "Talia Desktop konnte den Vault nicht öffnen";;
 
 loader-progress => "Progress {$progress}%" => "Fortschritt {$progress} %"
 
-loader-starting-daemon => "Starting daemon..." => "Daemon wird gestartet..."
+loader-starting-daemon => "Opening your vault..." => "Ihr Vault wird geöffnet..."
 
 loader-sync-progress-1
 => "Bitcoin Core is synchronising the blockchain. A full synchronisation typically takes a few days and is resource-intensive. Once the initial synchronisation is done, the next ones will be much faster."
@@ -2305,7 +2309,7 @@ menu-coins-utxos => "Coins" => "Coins"
 
 menu-dashboard => "Vault" => "Vault"
 
-menu-drafts-approvals => "Drafts & approvals" => "Entwürfe & Freigaben"
+menu-drafts-approvals => "Drafts" => "Entwürfe"
 
 menu-receive => "Receive" => "Empfangen"
 
@@ -2319,9 +2323,9 @@ network-coins-have => ", COINS HAVE{ \" \" }" => ", COINS HABEN{ \" \" }"
 
 network-no-value => "NO VALUE" => "KEINEN WERT"
 
-network-this-is-a => "THIS IS A{ \" \" }" => "DIES IST EINE{ \" \" }"
+network-this-is-a => "THIS IS A{ \" \" }" => "DIES IST EIN{ \" \" }"
 
-network-wallet => "{$network} WALLET" => "{$network}-WALLET"
+network-wallet => "{$network} VAULT" => "{$network}-VAULT"
 
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions."
@@ -2342,30 +2346,30 @@ pill-available-compact => "Avail." => "Verf."
 pill-batch => "Batch" => "Sammel"
 
 pill-batch-tooltip
-=> "This transaction contains multiple payments"
+=> "This transaction holds several payments"
 => "Diese Transaktion enthält mehrere Zahlungen";;
 
 pill-confirmed => "Confirmed" => "Bestätigt"
 
 pill-confirmed-tooltip
-=> "This transaction has been included in a block"
+=> "This transaction is in a block"
 => "Diese Transaktion ist in einem Block enthalten";;
 
-pill-deprecated => "Deprecated" => "Veraltet"
+pill-deprecated => "Dropped" => "Verworfen"
 
 pill-deprecated-tooltip
-=> "This transaction cannot be included in the blockchain anymore."
-=> "Diese Transaktion kann nicht mehr in die Blockchain aufgenommen werden.";;
+=> "This transaction can no longer confirm."
+=> "Diese Transaktion kann nicht mehr bestätigt werden.";;
 
 pill-draft => "Draft" => "Entwurf"
 
 pill-first-recovery-in
-=> "First recovery path available in {$units}"
-=> "Noch {$units} bis zum ersten Wiederherstellungspfad";;
+=> "A recovery path opens in {$units}"
+=> "Noch {$units}, bis sich ein Wiederherstellungspfad öffnet";;
 
 pill-first-recovery-today
-=> "First recovery path available today"
-=> "Erster Wiederherstellungspfad heute verfügbar";;
+=> "A recovery path opens today"
+=> "Ein Wiederherstellungspfad öffnet sich heute";;
 
 pill-key-cosigner => "Cosigner" => "Co-Signer"
 
@@ -2394,12 +2398,12 @@ pill-not-in-policy => "Not in policy yet" => "Noch nicht im Setup"
 pill-payjoin => "Payjoin" => "Payjoin"
 
 pill-payjoin-tooltip
-=> "This transaction also spends coins that are not from this wallet"
-=> "Diese Transaktion gibt auch Coins aus, die nicht aus dieser Wallet stammen";;
+=> "This transaction also spends coins that are not from this vault"
+=> "Diese Transaktion gibt auch Coins aus, die nicht aus diesem Vault stammen";;
 
 pill-recovery-available-tooltip
-=> "Recovery path(s) already available"
-=> "Wiederherstellungspfad(e) bereits verfügbar";;
+=> "A recovery path is already open"
+=> "Ein Wiederherstellungspfad ist bereits offen";;
 
 pill-recovery-tooltip
 => "This transaction is using a recovery path"
@@ -2410,20 +2414,20 @@ pill-rescan-progress => "Rescan... {$progress}%" => "Scan... {$progress} %"
 pill-signed => "Ready to send" => "Bereit zum Senden"
 
 pill-signed-tooltip
-=> "This transaction is signed & ready to broadcast"
+=> "This transaction is signed and ready to send"
 => "Diese Transaktion ist signiert und bereit zum Senden";;
 
 pill-spent => "Spent" => "Ausgegeben"
 
 pill-spent-tooltip
-=> "The transaction was included in the blockchain."
-=> "Die Transaktion wurde in die Blockchain aufgenommen.";;
+=> "The transaction is confirmed."
+=> "Die Transaktion ist bestätigt.";;
 
-pill-timelocked => "Timelocked" => "Timelock aktiv"
+pill-timelocked => "Timelocked" => "Sperrfrist läuft"
 
 pill-timelocked-tooltip
-=> "This recovery transaction is signed but can't be broadcast before its timelock expires"
-=> "Diese Wiederherstellungstransaktion ist signiert, kann aber erst nach Ablauf ihres Timelocks gesendet werden";;
+=> "This recovery transaction is signed but cannot be sent before its timelock ends"
+=> "Diese Wiederherstellungstransaktion ist signiert, kann aber erst nach Ablauf ihrer Sperrfrist gesendet werden";;
 
 pill-to-approve => "To approve" => "Freizugeben"
 
@@ -2432,13 +2436,13 @@ pill-today => "Today" => "Heute"
 pill-unconfirmed => "Unconfirmed" => "Unbestätigt"
 
 pill-unconfirmed-tooltip
-=> "Do not treat this as a payment until it is confirmed"
+=> "Do not treat this as paid until it is confirmed"
 => "Betrachten Sie dies erst als Zahlung, wenn es bestätigt ist";;
 
 pill-unsigned => "Unsigned" => "Nicht signiert"
 
 pill-unsigned-tooltip
-=> "This transaction is missing signature(s)"
+=> "This transaction still needs signatures"
 => "Dieser Transaktion fehlen Signaturen";;
 
 pill-used-in-spending-paths
@@ -2464,7 +2468,7 @@ policy-inactive-for
 policy-out-of-by => "out of {$count} by" => "von {$count} durch"
 
 policy-primary-path
-=> "can always spend this wallet's funds (primary path)"
+=> "can always spend this vault's coins (primary path)"
 => "→ jederzeit ausgeben (Hauptpfad)";;
 
 policy-recovery-path
@@ -2477,7 +2481,7 @@ policy-signatures
 => "{ $count ->\n    [one] 1 signature\n   *[other] {$count} signatures\n}"
 => "{ $count ->\n    [one] 1 Signatur\n   *[other] {$count} Signaturen\n}";;
 
-policy-wallet-policy => "The wallet policy:" => "Das Setup der Wallet:"
+policy-wallet-policy => "Who can spend" => "Wer ausgeben kann"
 
 psbt-broadcast-conflicts-one
 => "This transaction spends the same coins and will be dropped, with any that depend on it:"
@@ -2508,7 +2512,7 @@ psbt-delete-success => "Draft deleted" => "Entwurf gelöscht"
 psbt-delete-this => "Delete this draft?" => "Diesen Entwurf löschen?"
 
 psbt-device-sign-failed
-=> "Device failed to sign"
+=> "The device could not sign"
 => "Das Gerät konnte nicht signieren";;
 
 psbt-payments
@@ -2545,7 +2549,7 @@ psbt-talia-cosign-open-again => "Open again" => "Erneut öffnen"
 
 psbt-talia-cosign-outside
 => "21st Capital cannot co-sign this transaction: it is outside what we co-sign. Please contact us."
-=> "21st Capital kann diese Transaktion nicht mitsignieren: Sie liegt außerhalb dessen, was wir mitsignieren. Bitte kontaktieren Sie uns.";;
+=> "21st Capital kann diese Transaktion nicht mitsignieren: Sie liegt ausserhalb dessen, was wir mitsignieren. Bitte kontaktieren Sie uns.";;
 
 psbt-talia-cosign-sending
 => "Sending the transaction to 21st Capital..."
@@ -2569,7 +2573,7 @@ psbt-talia-layers-any
 
 psbt-talia-layers-failed
 => "Could not prepare the transaction for this layer"
-=> "Die Transaktion ließ sich für diese Ebene nicht vorbereiten";;
+=> "Die Transaktion liess sich für diese Ebene nicht vorbereiten";;
 
 psbt-talia-layers-help
 => "A later layer signs with its own keys once its wait has passed, counted for each coin from the day it last moved."
@@ -2597,27 +2601,27 @@ psbt-talia-layers-preparing => "Preparing..." => "Wird vorbereitet..."
 
 psbt-talia-layers-rescue-only
 => "Only signs in a rescue"
-=> "Signiert nur bei einer Rettung";;
+=> "Signiert nur bei einer Rescue";;
 
 psbt-talia-layers-title => "Timelocked layers" => "Ebenen mit Sperrfrist"
 
 psbt-talia-rescue-already-open
 => "This vault already has a rescue request with us."
-=> "Für diesen Vault liegt uns bereits eine Rettungsanfrage vor.";;
+=> "Für diesen Vault liegt uns bereits eine Rescue-Anfrage vor.";;
 
 psbt-talia-rescue-by-email
 => "Finish the request on our website. The signed rescue comes by email: open it here with Import file, then press Send."
-=> "Schließen Sie die Anfrage auf unserer Website ab. Die signierte Rettung kommt per E-Mail: Öffnen Sie sie hier mit „Datei importieren“ und drücken Sie dann „Senden“.";;
+=> "Schliessen Sie die Anfrage auf unserer Website ab. Die signierte Rescue-Transaktion kommt per E-Mail: Öffnen Sie sie hier mit „Datei importieren“ und drücken Sie dann „Senden“.";;
 
 psbt-talia-rescue-continue => "Continue in your browser" => "Weiter in Ihrem Browser"
 
 psbt-talia-rescue-not-a-rescue
 => "This transaction is not a rescue to one address. Start it again from Recovery."
-=> "Diese Transaktion ist keine Rettung an eine Adresse. Starten Sie sie unter Wiederherstellung neu.";;
+=> "Diese Transaktion ist keine Rescue an eine Adresse. Starten Sie sie unter Wiederherstellung neu.";;
 
 psbt-talia-rescue-not-on
 => "Rescue mode is not switched on for this vault. Book a meeting with our recovery team: they switch it on with you."
-=> "Der Rettungsmodus ist für diesen Vault nicht eingeschaltet. Vereinbaren Sie ein Meeting mit unserem Rettungsteam: Es schaltet ihn mit Ihnen ein.";;
+=> "Der Rescue-Modus ist für diesen Vault nicht eingeschaltet. Vereinbaren Sie einen Termin mit unserem Wiederherstellungsteam: Es schaltet ihn mit Ihnen ein.";;
 
 psbt-talia-rescue-not-ours
 => "This vault holds no 21st Capital Rescue Key we can find."
@@ -2625,13 +2629,13 @@ psbt-talia-rescue-not-ours
 
 psbt-talia-rescue-not-saved
 => "Talia Desktop could not save the rescue. Try again."
-=> "Talia Desktop konnte die Rettung nicht speichern. Versuchen Sie es erneut.";;
+=> "Talia Desktop konnte die Rescue nicht speichern. Versuchen Sie es erneut.";;
 
 psbt-talia-rescue-sending
 => "Sending the rescue to 21st Capital..."
-=> "Die Rettung wird an 21st Capital gesendet...";;
+=> "Die Rescue wird an 21st Capital gesendet...";;
 
-psbt-talia-rescue-title => "Rescue by 21st Capital" => "Rettung durch 21st Capital"
+psbt-talia-rescue-title => "Rescue by 21st Capital" => "Rescue durch 21st Capital"
 
 psbt-transaction-broadcast => "Transaction sent" => "Transaktion gesendet"
 
@@ -2652,10 +2656,10 @@ psbts-signatures-collected
 receive-add-note => "Add a note" => "Notiz hinzufügen"
 
 receive-address-label-placeholder
-=> "Enter an address label"
-=> "Label für die Adresse eingeben";;
+=> "Enter a note for this address"
+=> "Notiz für die Adresse eingeben";;
 
-receive-derivation-index => "Derivation index {$index}" => "Ableitungsindex {$index}"
+receive-derivation-index => "Address number {$index}" => "Adresse Nr. {$index}"
 
 receive-empty
 => "No address is waiting for coins. Create one to receive."
@@ -2701,7 +2705,7 @@ recovery-signatures-from
 
 recovery-talia-info
 => "Ask 21st Capital to rescue this vault with its Rescue Key."
-=> "Bitten Sie 21st Capital, diesen Vault mit seinem Rescue-Schlüssel zu retten.";;
+=> "Bitten Sie 21st Capital um eine Rescue dieses Vaults mit dem Rescue-Schlüssel.";;
 
 recovery-talia-keys-unknown
 => "21st Capital could not be reached. Check your connection and open Recovery again."
@@ -2719,17 +2723,17 @@ recovery-talia-rescue-open
 => "The Rescue Key is open"
 => "Der Rescue-Schlüssel ist offen";;
 
-settings-alias => "Alias" => "Name"
+settings-alias => "Name" => "Name"
 
 settings-alias-too-long
-=> "Please enter alias that is not too long"
+=> "Please enter a shorter name"
 => "Bitte geben Sie einen kürzeren Namen ein";;
 
 settings-backup-encrypted-descriptor-tooltip
 => "An encrypted descriptor file (.bip138) you can store anywhere. To decrypt it, you need one of your signing devices or extended public keys."
 => "Eine verschlüsselte Descriptor-Datei (.bip138), die Sie überall aufbewahren können. Zum Entschlüsseln brauchen Sie eines Ihrer Signiergeräte oder einen erweiterten öffentlichen Schlüssel.";;
 
-settings-block-height => "Block height:" => "Blockhöhe:"
+settings-block-height => "Block height" => "Blockhöhe"
 
 settings-blockchain-rescan => "Blockchain rescan" => "Blockchain erneut scannen"
 
@@ -2744,10 +2748,10 @@ settings-connect-own-node
 settings-cookie-file-path => "Cookie file path" => "Pfad zur Cookie-Datei"
 
 settings-correct-alias
-=> "Please enter correct alias"
+=> "Please enter a valid name"
 => "Bitte geben Sie einen gültigen Namen ein";;
 
-settings-currency => "Currency:" => "Währung:"
+settings-currency => "Currency" => "Währung"
 
 settings-date-before-prune
 => "Provided date earlier than the node prune height"
@@ -2759,20 +2763,18 @@ settings-date-future
 
 settings-date-invalid => "Provided date is invalid" => "Das Datum ist ungültig"
 
-settings-day => "Day:" => "Tag:"
+settings-day => "Day" => "Tag"
 
 settings-email-invalid => "Email is invalid" => "Die E-Mail-Adresse ist ungültig"
 
-settings-exchange-rate-source
-=> "Exchange rate source:"
-=> "Quelle des Wechselkurses:";;
+settings-exchange-rate-source => "Exchange rate source" => "Quelle des Wechselkurses"
 
 settings-export-descriptor
-=> "Descriptor only - plain-text"
+=> "Descriptor only, plain text"
 => "Nur Descriptor, Klartext";;
 
 settings-export-descriptor-description
-=> "Plain-text (not encrypted) descriptor file only, to use with other wallets."
+=> "Only the descriptor as a plain-text file (not encrypted), to use with other wallets."
 => "Nur die Descriptor-Datei als Klartext (nicht verschlüsselt), für andere Wallets.";;
 
 settings-export-encrypted-descriptor
@@ -2786,42 +2788,42 @@ settings-export-encrypted-descriptor-description
 settings-export-labels => "BIP 329 labels" => "BIP-329-Labels"
 
 settings-export-labels-description
-=> "BIP 329 label export, compatible with other wallets."
-=> "Export der Labels nach BIP 329, kompatibel mit anderen Wallets.";;
+=> "Labels in BIP 329 format, which other wallets can read."
+=> "Labels im Format BIP 329, das auch andere Wallets lesen.";;
 
 settings-export-transactions => "Transactions table" => "Transaktionstabelle"
 
 settings-export-transactions-description
-=> ".CSV file of past transactions, for accounting purposes."
+=> ".CSV file of past transactions, for your accounts."
 => ".CSV-Datei der bisherigen Transaktionen, für die Buchhaltung.";;
 
-settings-export-wallet => "Export wallet" => "Wallet exportieren"
+settings-export-wallet => "Export vault" => "Vault exportieren"
 
 settings-export-wallet-description
-=> "File (not encrypted) with wallet info useful to sync labels and data on other devices."
-=> "Datei (nicht verschlüsselt) mit Wallet-Informationen, um Labels und Daten auf anderen Geräten abzugleichen.";;
+=> "File (not encrypted) with the vault's details, to bring notes and data to other devices."
+=> "Datei (nicht verschlüsselt) mit den Angaben des Vaults, um Notizen und Daten auf andere Geräte zu bringen.";;
 
-settings-fiat-price => "Fiat price:" => "Fiat-Preis:"
+settings-fiat-price => "Fiat price" => "Fiat-Preis"
 
 settings-fiat-price-tooltip
 => "Fiat price data is provided by third-party services. Availability and accuracy are not guaranteed."
 => "Fiat-Preise stammen von Drittanbietern. Verfügbarkeit und Genauigkeit sind nicht garantiert.";;
 
-settings-fingerprint-aliases => "Fingerprint aliases:" => "Namen der Fingerprints:"
+settings-fingerprint-aliases => "Key names" => "Schlüsselnamen"
 
 settings-grant-wallet-access
-=> "Grant access to wallet to another user"
-=> "Einem anderen Benutzer Zugriff auf die Wallet geben";;
+=> "Give another user access to this vault"
+=> "Einem anderen Benutzer Zugriff auf diesen Vault geben";;
 
 settings-import-export-description
-=> "A collection of the export and import functions present in Talia Desktop."
+=> "Everything Talia Desktop can export and import, in one place."
 => "Alle Export- und Importfunktionen von Talia Desktop an einem Ort.";;
 
-settings-import-wallet => "Import wallet" => "Wallet importieren"
+settings-import-wallet => "Import vault" => "Vault importieren"
 
 settings-import-wallet-description
-=> "Upload a backup file to update wallet info."
-=> "Laden Sie eine Backup-Datei hoch, um die Wallet-Informationen zu aktualisieren.";;
+=> "Open a backup file to update this vault's details."
+=> "Öffnen Sie eine Backup-Datei, um die Angaben dieses Vaults zu aktualisieren.";;
 
 settings-invitation-sent => "Invitation was sent" => "Einladung wurde gesendet"
 
@@ -2831,9 +2833,9 @@ settings-language-description
 => "Choose the language used by the application."
 => "Wählen Sie die Sprache der App.";;
 
-settings-month => "Month:" => "Monat:"
+settings-month => "Month" => "Monat"
 
-settings-network => "Network:" => "Netzwerk:"
+settings-network => "Network" => "Netzwerk"
 
 settings-not-running => "Not running" => "Läuft nicht"
 
@@ -2851,7 +2853,7 @@ settings-running => "Running" => "Läuft"
 
 settings-section-about => "About" => "Über"
 
-settings-section-backend => "Backend" => "Backend"
+settings-section-backend => "Connection" => "Verbindung"
 
 settings-section-general => "General" => "Allgemein"
 
@@ -2859,9 +2861,9 @@ settings-section-import-export => "Import/export" => "Import/Export"
 
 settings-section-node => "Node" => "Node"
 
-settings-select-device => "Select device:" => "Gerät wählen:"
+settings-select-device => "Pick the signing device" => "Signiergerät wählen"
 
-settings-socket-address => "Socket address:" => "Socket-Adresse:"
+settings-socket-address => "Socket address" => "Socket-Adresse"
 
 settings-updated => "Updated" => "Aktualisiert"
 
@@ -2885,11 +2887,11 @@ settings-valid-user
 
 settings-version => "Version" => "Version"
 
-settings-wallet-alias => "Wallet alias:" => "Name der Wallet:"
+settings-wallet-alias => "Vault name" => "Name des Vaults"
 
-settings-wallet-descriptor => "Wallet descriptor:" => "Wallet-Descriptor:"
+settings-wallet-descriptor => "Descriptor" => "Descriptor"
 
-settings-year => "Year:" => "Jahr:"
+settings-year => "Year" => "Jahr"
 
 spend-add-another-payment => "Add another payment" => "Weitere Zahlung hinzufügen"
 
@@ -2918,12 +2920,12 @@ spend-duplicate-addresses
 => "Zwei Zahlungsadressen sind gleich";;
 
 spend-dust-add-funds
-=> "Minimum amount is 0.00 000 500 BTC. Add funds to your wallet to spend the coin(s)."
-=> "Der Mindestbetrag ist 0.00 000 500 BTC. Laden Sie Ihre Wallet auf, um die Coin(s) auszugeben.";;
+=> "The smallest amount is 0.000005 BTC. Add coins to your vault to spend these."
+=> "Der kleinste Betrag ist 0.000005 BTC. Zahlen Sie Coins in Ihren Vault ein, um diese auszugeben.";;
 
 spend-dust-select-more-coins
-=> "Minimum amount is 0.00 000 500 BTC. Select more coins to continue."
-=> "Der Mindestbetrag ist 0.00 000 500 BTC. Wählen Sie weitere Coins aus, um fortzufahren.";;
+=> "The smallest amount is 0.000005 BTC. Select more coins to continue."
+=> "Der kleinste Betrag ist 0.000005 BTC. Wählen Sie weitere Coins, um fortzufahren.";;
 
 spend-equivalent-value => "Equivalent value" => "Gegenwert"
 
@@ -2934,12 +2936,12 @@ spend-fee-sats => "{$sats} sats" => "{$sats} sats"
 spend-feerate-example => "e.g. 5 (in sat/vB)" => "z. B. 5 (in sat/vB)"
 
 spend-feerate-max-warning
-=> "Feerate must be an integer less than or equal to {$max_feerate} sats/vbyte"
-=> "Der Gebührensatz muss eine ganze Zahl bis höchstens {$max_feerate} sats/vbyte sein";;
+=> "The fee rate must be a whole number, at most {$max_feerate} sat/vB"
+=> "Die Gebührenrate muss eine ganze Zahl bis höchstens {$max_feerate} sat/vB sein";;
 
 spend-feerate-missing-invalid
-=> "The feerate is missing or invalid"
-=> "Der Gebührensatz fehlt oder ist ungültig";;
+=> "The fee rate is missing or not valid"
+=> "Die Gebührenrate fehlt oder ist ungültig";;
 
 spend-from-vault => "From: {$name}" => "Von: {$name}"
 
@@ -2948,8 +2950,8 @@ spend-invalid-address
 => "Ungültige Adresse (vielleicht für ein anderes Netzwerk?)";;
 
 spend-invalid-amount
-=> "Invalid amount. (Note amounts lower than 0.000005 BTC are invalid.)"
-=> "Ungültiger Betrag. (Beträge unter 0.000005 BTC sind ungültig.)";;
+=> "Not a valid amount. The smallest is 0.000005 BTC."
+=> "Ungültiger Betrag. Der kleinste ist 0.000005 BTC.";;
 
 spend-left-to-select => "left to select" => "noch auszuwählen"
 
@@ -2960,8 +2962,8 @@ spend-network-fee => "Network fee" => "Netzwerkgebühr"
 spend-note => "Note to Self" => "Notiz für mich"
 
 spend-payment-description-invalid
-=> "Payment description is missing or invalid"
-=> "Die Beschreibung der Zahlung fehlt oder ist ungültig";;
+=> "A payment's note is missing or not valid"
+=> "Die Notiz einer Zahlung fehlt oder ist ungültig";;
 
 spend-payment-n => "Payment {$n}" => "Zahlung {$n}"
 
@@ -2984,11 +2986,11 @@ spend-priority-time-low => "about an hour" => "etwa eine Stunde"
 spend-priority-time-medium => "about 30 minutes" => "etwa 30 Minuten"
 
 spend-recipient-address-invalid
-=> "A recipient address is missing or invalid"
+=> "A recipient's address is missing or not valid"
 => "Eine Empfängeradresse fehlt oder ist ungültig";;
 
 spend-recipient-amount-invalid
-=> "A recipient amount is missing or invalid"
+=> "A recipient's amount is missing or not valid"
 => "Ein Empfängerbetrag fehlt oder ist ungültig";;
 
 spend-save-as-draft => "Save as draft" => "Als Entwurf speichern"
@@ -3002,12 +3004,12 @@ spend-select-one-coin
 => "Wählen Sie mindestens einen Coin.";;
 
 spend-select-or-add-funds
-=> "Select or add more funds."
-=> "Wählen Sie weitere Coins oder laden Sie die Wallet auf.";;
+=> "Select or add more coins."
+=> "Wählen Sie weitere Coins oder zahlen Sie Coins ein.";;
 
 spend-self-transfer-info
-=> "Send funds to another address of this wallet, to refresh timelocks or consolidate coins. The selected coins are merged into a single new coin."
-=> "Senden Sie Coins an eine andere Adresse dieser Wallet, um Timelocks zu erneuern oder Coins zusammenzuführen. Die gewählten Coins werden zu einem neuen Coin zusammengefasst.";;
+=> "Send coins to another address of this vault, to refresh timelocks or bring coins together. The selected coins become one new coin."
+=> "Senden Sie Coins an eine andere Adresse dieses Vaults, um Sperrfristen aufzufrischen oder Coins zusammenzuführen. Die gewählten Coins werden zu einem neuen Coin.";;
 
 spend-send-to => "Send to" => "Senden an"
 
@@ -3015,9 +3017,7 @@ spend-sign-transaction => "Sign transaction" => "Transaktion signieren"
 
 spend-to-this-vault => "This vault" => "Dieser Vault"
 
-spend-tx-description
-=> "Description of the transaction"
-=> "Beschreibung der Transaktion";;
+spend-tx-description => "Note for this transaction" => "Notiz zu dieser Transaktion"
 
 spend-use-all => "Use all" => "Alles versenden"
 
@@ -3028,12 +3028,12 @@ spend-using-all => "Using all" => "Alles wird versendet"
 spend-verify-address => "Verify address" => "Adresse prüfen"
 
 spend-warning-recovery-own-address
-=> "Recovery address belongs to the same wallet. If you can no longer spend with the primary path, use an address from a different wallet instead."
-=> "Die Wiederherstellungsadresse gehört zu derselben Wallet. Wenn Sie mit dem Hauptpfad nicht mehr ausgeben können, nutzen Sie stattdessen eine Adresse einer anderen Wallet.";;
+=> "The recovery address belongs to this same vault. If you can no longer spend with the primary path, use an address of another wallet instead."
+=> "Die Wiederherstellungsadresse gehört zu demselben Vault. Wenn Sie mit dem Hauptpfad nicht mehr ausgeben können, nutzen Sie stattdessen eine Adresse einer anderen Wallet.";;
 
-tab-installer => "Installer" => "Einrichtung"
+tab-installer => "New vault" => "Neuer Vault"
 
-tab-launcher => "Launcher" => "Start"
+tab-launcher => "Vaults" => "Vaults"
 
 tab-pending => "Pending" => "Ausstehend"
 
@@ -3122,8 +3122,8 @@ time-weeks-ago
 => "{ $count ->\n    [one] vor 1 Woche\n   *[other] vor {$count} Wochen\n}";;
 
 transactions-cancel-tooltip
-=> "Best effort attempt at double spending an unconfirmed outgoing transaction"
-=> "Versuch, eine unbestätigte ausgehende Transaktion durch eine Doppelausgabe zu ersetzen";;
+=> "Tries to replace a waiting payment with one that sends the coins back to your vault"
+=> "Versucht, eine wartende Zahlung durch eine zu ersetzen, die die Coins an Ihren Vault zurücksendet";;
 
 transactions-empty => "No transactions yet." => "Noch keine Transaktionen."
 
@@ -3154,12 +3154,12 @@ transactions-rbf-descendants-some
 => "Diese Transaktionen geben Coins der ersetzten Transaktion aus und werden verworfen, ebenso alle, die von ihnen abhängen:";;
 
 transactions-rbf-disabled-body
-=> "Its signatures don't match your coins, so the node you are connected to may be providing false data. Connect to a different node, ideally your own, in Settings > Node and check your payment."
+=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment."
 => "Ihre Signaturen passen nicht zu Ihren Coins. Der verbundene Node liefert also womöglich falsche Daten. Verbinden Sie sich unter Einstellungen > Node mit einem anderen Node, am besten Ihrem eigenen, und prüfen Sie Ihre Zahlung.";;
 
 transactions-rbf-disabled-title
-=> "This transaction can't be bumped or cancelled."
-=> "Diese Transaktion kann weder beschleunigt noch abgebrochen werden.";;
+=> "This transaction cannot be sped up or cancelled."
+=> "Diese Transaktion kann weder beschleunigt noch storniert werden.";;
 
 transactions-rbf-feerate => "New fee rate (sat/vB)" => "Neue Gebührenrate (sat/vB)"
 
@@ -3206,24 +3206,26 @@ tx-to => "To" => "An"
 tx-unrecognised-destination => "Unrecognised destination" => "Unbekanntes Ziel"
 
 warning-coin-selection
-=> "Error when selecting coins for spend"
-=> "Fehler bei der Auswahl der Coins";;
+=> "The coins for this transaction could not be selected"
+=> "Die Coins für diese Transaktion konnten nicht ausgewählt werden";;
 
 warning-daemon-communication
-=> "Communication with Daemon failed"
-=> "Verbindung zum Daemon fehlgeschlagen";;
+=> "Talia Desktop lost the connection to the vault"
+=> "Talia Desktop hat die Verbindung zum Vault verloren";;
 
-warning-daemon-start => "Daemon failed to start" => "Der Daemon konnte nicht starten"
+warning-daemon-start
+=> "The vault could not be opened"
+=> "Der Vault konnte nicht geöffnet werden";;
 
-warning-daemon-stopped => "Daemon stopped" => "Daemon gestoppt"
+warning-daemon-stopped => "The vault was closed" => "Der Vault wurde geschlossen"
 
 warning-daemon-unsupported
-=> "Daemon client is not supported"
-=> "Dieser Daemon-Client wird nicht unterstützt";;
+=> "This kind of connection is not supported"
+=> "Diese Art von Verbindung wird nicht unterstützt";;
 
 warning-descriptor-analysis
-=> "Descriptor analysis error: '{$error}'."
-=> "Fehler bei der Analyse des Descriptors: „{$error}“.";;
+=> "The descriptor could not be read: '{$error}'."
+=> "Der Descriptor konnte nicht gelesen werden: „{$error}“.";;
 
 warning-fiat-price
 => "Fiat price error: {$error}"
@@ -3242,17 +3244,17 @@ warning-internal-error => "Internal error" => "Interner Fehler"
 warning-invalid-fields => "Some fields are invalid" => "Einige Felder sind ungültig"
 
 warning-not-implemented
-=> "Feature not implemented for this backend"
-=> "Diese Funktion gibt es für dieses Backend nicht";;
+=> "This is not available with this connection"
+=> "Diese Funktion gibt es mit dieser Verbindung nicht";;
 
 warning-restore-backup
 => "Failed to restore backup: {$error}"
 => "Backup konnte nicht wiederhergestellt werden: {$error}";;
 
 warning-spend-creation
-=> "Spend creation error: '{$error}'."
-=> "Fehler beim Erstellen der Ausgabe: „{$error}“.";;
+=> "The transaction could not be created: '{$error}'."
+=> "Die Transaktion konnte nicht erstellt werden: „{$error}“.";;
 
 warning-unknown-error => "Unknown error" => "Unbekannter Fehler"
 
-warning-wallet-error => "Wallet error" => "Wallet-Fehler"
+warning-wallet-error => "Vault error" => "Vault-Fehler"
