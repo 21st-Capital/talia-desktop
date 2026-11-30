@@ -72,14 +72,9 @@ pub fn under_address<'a, M: Clone + 'a>(
 ) -> Option<Element<'a, M>> {
     match book {
         OnRecipient::Nothing => None,
-        OnRecipient::List([]) => Some(
-            Container::new(button::btn_text_link(
-                t!("address-book-title"),
-                Some(wrap(Action::SeeAll(index))),
-            ))
-            .align_right(Length::Fill)
-            .into(),
-        ),
+        // The whole book opens from the address field's own control
+        // (decided 2026-11-30).
+        OnRecipient::List([]) => None,
         OnRecipient::List(entries) => {
             let rows = entries
                 .iter()
@@ -90,7 +85,7 @@ pub fn under_address<'a, M: Clone + 'a>(
                     on_press: wrap(Action::Pick(index, entry.address.clone())),
                 })
                 .collect();
-            Some(parts::send_list(rows, wrap(Action::SeeAll(index))))
+            Some(parts::send_list(rows))
         }
         OnRecipient::Unsaved => Some(
             Container::new(parts::save_link(wrap(Action::SaveFromSend(
@@ -190,6 +185,11 @@ pub fn form_page<'a>(form: &'a Form, can_scan: bool) -> Element<'a, Message> {
         )
         .warning(t!("spend-invalid-address"))
         .scan(can_scan.then(|| (t!("talia-address-scan"), act(Action::Scan))))
+        // As on Send: a paste works, typing is refused (decided 2026-11-30).
+        .keyboard(
+            |_| act(Action::Typed),
+            |text| act(Action::Pasted(Some(text))),
+        )
         .into()
     };
 

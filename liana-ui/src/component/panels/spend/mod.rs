@@ -92,6 +92,9 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     dust_warning: Option<DustWarning>,
     max_estimated_amount: Option<Amount>,
     on_paste: M,
+    on_typed: impl Fn(String) -> M + 'static,
+    on_pasted: impl Fn(String) -> M + 'static,
+    on_contacts: Option<M>,
     on_replace: M,
     on_label_edit: impl Fn(String) -> M + 'static,
     on_amount_edit: impl Fn(String) -> M + 'static + Clone,
@@ -109,7 +112,8 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     };
 
     // Talia: the iPhone app's address field. The address is pasted or
-    // scanned, never typed (decided 2026-11-30).
+    // scanned, never typed (decided 2026-11-30); the address book opens from
+    // the field too, and a paste into it works as Paste does.
     let address_form: Element<'a, M> = form::AddressField::new(
         if on_scan.is_some() {
             t!("talia-address-placeholder")
@@ -121,7 +125,9 @@ pub fn recipient_card<'a, M: Clone + 'static>(
         (t!("talia-address-replace"), on_replace),
     )
     .warning(t!("spend-invalid-address"))
+    .contacts(on_contacts.map(|on_contacts| (t!("address-book-title"), on_contacts)))
     .scan(on_scan.map(|on_scan| (t!("talia-address-scan"), on_scan)))
+    .keyboard(on_typed, on_pasted)
     .into();
 
     let note_form: Element<'a, M> = form::Form::new(t!("spend-note"), label, on_label_edit)

@@ -675,6 +675,8 @@ address-book-not-saved
 
 address-book-private => "Private Address" => "Private Adresse"
 
+address-book-recent => "Recent contacts" => "Letzte Kontakte"
+
 address-book-remove => "Remove" => "Entfernen"
 
 address-book-remove-title => "Remove {$name}?" => "{$name} entfernen?"
@@ -682,8 +684,6 @@ address-book-remove-title => "Remove {$name}?" => "{$name} entfernen?"
 address-book-save-address => "Save address" => "Adresse speichern"
 
 address-book-saved-as => "Saved as {$name}" => "Gespeichert als {$name}"
-
-address-book-see-all => "See all" => "Alle anzeigen"
 
 address-book-spent-notice
 => "This address has spent coins before. Ask for a new one."
@@ -3826,6 +3826,10 @@ tab-pending => "Pending" => "Ausstehend"
 talia-address-paste
 => "Paste from the clipboard"
 => "Aus der Zwischenablage einfügen";;
+
+talia-address-paste-only
+=> "Paste the address instead of typing it. Pasting is safer."
+=> "Fügen Sie die Adresse ein, statt sie zu tippen. Einfügen ist sicherer.";;
 
 talia-address-placeholder
 => "Paste or scan the address"

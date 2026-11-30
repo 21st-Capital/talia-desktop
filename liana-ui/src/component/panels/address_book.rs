@@ -60,15 +60,11 @@ pub struct SavedRow<M> {
     pub on_press: M,
 }
 
-/// Send's list of saved addresses: the eyebrow, "See all" at its right, and
-/// one row per address. A click on a row fills the address as a paste does.
-pub fn send_list<'a, M: Clone + 'a>(rows: Vec<SavedRow<M>>, on_see_all: M) -> Element<'a, M> {
-    let head = row![
-        eyebrow(t!("address-book-title")),
-        Space::fill_width(),
-        button::btn_text_link(t!("address-book-see-all"), Some(on_see_all)),
-    ]
-    .align_y(Alignment::Center);
+/// Send's "Recent contacts": the eyebrow and one row per address, the few
+/// used last (decided 2026-11-30). A click on a row fills the address as a
+/// paste does. The whole book opens from the address field's own control.
+pub fn send_list<'a, M: Clone + 'a>(rows: Vec<SavedRow<M>>) -> Element<'a, M> {
+    let head = row![eyebrow(t!("address-book-recent"))].align_y(Alignment::Center);
     let count = rows.len();
     let mut list = Column::new();
     for (i, saved) in rows.into_iter().enumerate() {

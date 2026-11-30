@@ -137,6 +137,9 @@ pub enum CreateSpendMessage {
     /// and what the clipboard held.
     PasteAddress(usize),
     AddressPasted(usize, Option<String>),
+    /// Talia: something was typed in this recipient's empty address field;
+    /// it is never taken (decided 2026-11-30).
+    AddressTyped(usize),
     TxLabelEdited(String),
     DeleteRecipient(usize),
     SelfTransfer,

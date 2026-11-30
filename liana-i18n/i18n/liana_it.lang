@@ -531,6 +531,8 @@ address-book-not-saved => "The address book could not be saved" => NONE
 
 address-book-private => "Private Address" => NONE
 
+address-book-recent => "Recent contacts" => NONE
+
 address-book-remove => "Remove" => NONE
 
 address-book-remove-title => "Remove {$name}?" => NONE
@@ -538,8 +540,6 @@ address-book-remove-title => "Remove {$name}?" => NONE
 address-book-save-address => "Save address" => NONE
 
 address-book-saved-as => "Saved as {$name}" => NONE
-
-address-book-see-all => "See all" => NONE
 
 address-book-spent-notice
 => "This address has spent coins before. Ask for a new one."
@@ -3486,6 +3486,10 @@ tab-launcher => "Vaults" => NONE # "Avvio"
 tab-pending => "Pending" => "In attesa"
 
 talia-address-paste => "Paste from the clipboard" => NONE
+
+talia-address-paste-only
+=> "Paste the address instead of typing it. Pasting is safer."
+=> NONE;;
 
 talia-address-placeholder => "Paste or scan the address" => NONE
 

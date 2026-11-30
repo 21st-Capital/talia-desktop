@@ -39,6 +39,9 @@ pub enum Action {
     CancelRemove,
     Paste,
     Pasted(Option<String>),
+    /// Something was typed in the empty address field: never taken, the
+    /// field says to paste instead (decided 2026-11-30).
+    Typed,
     Scan,
     ReplaceAddress,
     NameEdited(String),
@@ -193,6 +196,7 @@ impl Form {
     /// What was pasted or scanned, read as Send reads it. An address of
     /// another network than the vault's is shown and refused.
     fn set_address(&mut self, raw: &str, network: Network) {
+        self.address.warning = None;
         match super::normalise(raw) {
             Some(address) => {
                 self.address.valid = super::fits_network(&address, network);
@@ -408,6 +412,13 @@ impl Book {
                 if let (Some(Page::Form(form)), Some(text)) = (&mut self.page, text) {
                     if form.editing.is_none() && !text.trim().is_empty() {
                         form.set_address(&text, self.network);
+                    }
+                }
+            }
+            Action::Typed => {
+                if let Some(Page::Form(form)) = &mut self.page {
+                    if form.editing.is_none() {
+                        form.address = super::typed_address();
                     }
                 }
             }

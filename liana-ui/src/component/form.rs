@@ -301,19 +301,31 @@ impl<'a, Message: 'a + Clone> Form<'a, Message> {
 }
 
 /// Talia: where a payment's address lands, as Talia for iPhone draws it
-/// (decided 2026-11-30). The address is pasted or scanned and never typed, so
-/// nothing here takes text: one field box, with Paste and Scan inside it at
-/// its right end while it is empty, and the address read only with Replace
-/// once it is in. A click anywhere else on the empty field pastes too. A long
-/// address is cut in the middle, only when it does not fit.
+/// (decided 2026-11-30). The address is pasted or scanned and never typed:
+/// one field box, with Paste, the address book and Scan inside it at its
+/// right end while it is empty, and the address read only with Replace once
+/// it is in. A long address is cut in the middle, only when it does not fit.
+///
+/// On the desktop the empty field can be clicked into (decided 2026-11-30):
+/// a paste there (Cmd+V) is read like Paste, and anything typed is never
+/// taken: it is handed to `typed` so the screen can say to paste instead.
 pub struct AddressField<'a, Message> {
     value: &'a Value<String>,
     label: Option<String>,
     placeholder: String,
     warning: Option<String>,
     paste: (String, Message),
+    contacts: Option<(String, Message)>,
     scan: Option<(String, Message)>,
     replace: (String, Message),
+    keyboard: Option<Keyboard<'a, Message>>,
+}
+
+/// What the empty field does with the keyboard: a paste goes to `pasted`,
+/// typing to `typed`; neither changes the field itself.
+struct Keyboard<'a, Message> {
+    typed: Box<dyn Fn(String) -> Message + 'a>,
+    pasted: Box<dyn Fn(String) -> Message + 'a>,
 }
 
 /// The field's height: that of the text fields beside it (16 px text on a
@@ -353,8 +365,10 @@ impl<'a, Message: 'a + Clone> AddressField<'a, Message> {
             placeholder: placeholder.to_string(),
             warning: None,
             paste: (paste.0.to_string(), paste.1),
+            contacts: None,
             scan: None,
             replace: (replace.0.to_string(), replace.1),
+            keyboard: None,
         }
     }
 
@@ -372,6 +386,26 @@ impl<'a, Message: 'a + Clone> AddressField<'a, Message> {
     /// The Scan control, where there is a camera reader.
     pub fn scan(mut self, scan: Option<(impl Display, Message)>) -> Self {
         self.scan = scan.map(|(name, message)| (name.to_string(), message));
+        self
+    }
+
+    /// The address book control, beside Paste.
+    pub fn contacts(mut self, contacts: Option<(impl Display, Message)>) -> Self {
+        self.contacts = contacts.map(|(name, message)| (name.to_string(), message));
+        self
+    }
+
+    /// Lets the empty field be clicked into: `pasted` gets what a paste
+    /// leaves in it, `typed` what typing would (never kept).
+    pub fn keyboard(
+        mut self,
+        typed: impl Fn(String) -> Message + 'a,
+        pasted: impl Fn(String) -> Message + 'a,
+    ) -> Self {
+        self.keyboard = Some(Keyboard {
+            typed: Box::new(typed),
+            pasted: Box::new(pasted),
+        });
         self
     }
 }
@@ -396,18 +430,57 @@ impl<'a, Message: 'a + Clone> From<AddressField<'a, Message>> for Element<'a, Me
                 )
             };
             let paste = field.paste.1.clone();
-            let row = Row::new()
-                .push(
-                    Container::new(
-                        text::p1_regular(field.placeholder).style(theme::text::field_placeholder),
+            let controls = |row: Row<'a, Message>| {
+                row.push(control(icon::clipboard_icon(), field.paste))
+                    .push_maybe(
+                        field
+                            .contacts
+                            .map(|contacts| control(icon::address_book_icon(), contacts)),
                     )
-                    .width(Length::Fill),
-                )
-                .push(control(icon::clipboard_icon(), field.paste))
-                .push_maybe(field.scan.map(|scan| control(icon::scan_icon(), scan)))
-                .height(Length::Fill)
-                .align_y(iced::Alignment::Center);
-            Button::new(row)
+                    .push_maybe(field.scan.map(|scan| control(icon::scan_icon(), scan)))
+                    .height(Length::Fill)
+                    .align_y(iced::Alignment::Center)
+            };
+            match field.keyboard {
+                Some(Keyboard { typed, pasted }) => {
+                    let input = text_input::TextInput::new(&field.placeholder, "")
+                        .on_input(typed)
+                        .on_paste(pasted)
+                        .size(text::P1_SIZE)
+                        .padding(Padding {
+                            top: 0.0,
+                            bottom: 0.0,
+                            left: 0.0,
+                            right: 8.0,
+                        })
+                        .style(theme::text_input::fee)
+                        .width(Length::Fill);
+                    Container::new(controls(Row::new().push(input)))
+                        .padding(Padding {
+                            top: 0.0,
+                            bottom: 0.0,
+                            left: 10.0,
+                            right: 4.0,
+                        })
+                        .width(Length::Fill)
+                        .height(Length::Fixed(ADDRESS_FIELD_HEIGHT))
+                        .style(if invalid {
+                            theme::container::form_field_invalid
+                        } else {
+                            theme::container::form_field
+                        })
+                        .into()
+                }
+                // A click anywhere on the field pastes, as on the iPhone.
+                None => Button::new(controls(
+                    Row::new().push(
+                        Container::new(
+                            text::p1_regular(field.placeholder)
+                                .style(theme::text::field_placeholder),
+                        )
+                        .width(Length::Fill),
+                    ),
+                ))
                 .padding(Padding {
                     top: 0.0,
                     bottom: 0.0,
@@ -418,7 +491,8 @@ impl<'a, Message: 'a + Clone> From<AddressField<'a, Message>> for Element<'a, Me
                 .height(Length::Fixed(ADDRESS_FIELD_HEIGHT))
                 .style(theme::button::field)
                 .on_press(paste)
-                .into()
+                .into(),
+            }
         } else {
             let address = field.value.value.as_str();
             let shown = iced::widget::responsive(move |size| {
@@ -466,8 +540,13 @@ impl<'a, Message: 'a + Clone> From<AddressField<'a, Message>> for Element<'a, Me
             .push_maybe(field.label.map(text::new::b3))
             .push(field_box)
             .push_maybe(if invalid {
+                // The value's own reason first ("paste instead of typing"),
+                // else the field's.
                 field
+                    .value
                     .warning
+                    .clone()
+                    .or(field.warning)
                     .map(|message| text::caption(message).color(color::RED))
             } else {
                 None

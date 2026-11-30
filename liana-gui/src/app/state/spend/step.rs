@@ -834,6 +834,13 @@ impl Step for DefineSpend {
                             ))
                         });
                     }
+                    view::CreateSpendMessage::AddressTyped(index) => {
+                        if let Some(recipient) = self.recipients.get_mut(index) {
+                            if recipient.address.value.is_empty() {
+                                recipient.address = crate::app::talia_address_book::typed_address();
+                            }
+                        }
+                    }
                     view::CreateSpendMessage::AddressPasted(index, text) => {
                         let payment = text
                             .as_deref()
@@ -1278,6 +1285,8 @@ impl Recipient {
     fn update(&mut self, network: Network, message: view::CreateSpendMessage) {
         match message {
             view::CreateSpendMessage::RecipientEdited(_, "address", address) => {
+                // A pasted or picked address replaces "paste instead".
+                self.address.warning = None;
                 self.address.value = address;
                 if let Ok(address) = Address::from_str(&self.address.value) {
                     self.address.valid = address.is_valid_for_network(network);
@@ -1756,6 +1765,29 @@ mod tests {
 
     fn send_message(msg: view::CreateSpendMessage) -> Message {
         Message::View(view::Message::CreateSpend(msg))
+    }
+
+    /// An address is pasted, never typed (decided 2026-11-30): the field
+    /// keeps nothing typed and says to paste; a paste then takes its place.
+    #[test]
+    fn a_typed_address_is_refused_and_a_paste_clears_the_line() {
+        let typed = crate::app::talia_address_book::typed_address();
+        assert!(typed.value.is_empty());
+        assert!(!typed.valid);
+        assert!(typed.warning.is_some());
+
+        let mut recipient = Recipient::new(false);
+        recipient.address = typed;
+        recipient.update(
+            Network::Testnet,
+            view::CreateSpendMessage::RecipientEdited(
+                0,
+                "address",
+                "tb1qvt5s0v2uhuna2sjnn84ldu8m2r4m3rcclfw5ch".to_string(),
+            ),
+        );
+        assert!(recipient.address.valid);
+        assert_eq!(recipient.address.warning, None);
     }
 
     /// "Send max" (Alles versenden) when the wallet's only coin is an unconfirmed deposit from

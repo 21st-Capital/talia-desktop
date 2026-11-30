@@ -44,8 +44,9 @@ pub const FILE_NAME: &str = "talia-address-book.json";
 const VERSION: u32 = 1;
 /// The longest name, as on the iPhone.
 pub const MAX_NAME_LENGTH: usize = 14;
-/// The most saved addresses Send lists.
-pub const SEND_LIST_LIMIT: usize = 5;
+/// The most saved addresses Send lists: "Recent contacts", the few used
+/// last (decided 2026-11-30; the iPhone lists 5).
+pub const SEND_LIST_LIMIT: usize = 3;
 
 /// `Private`: the category the spent-coins mark is for. `Exchange`: never
 /// marked.
@@ -153,6 +154,17 @@ pub fn normalise(raw: &str) -> Option<String> {
     let payment = talia_send_scan::read_payment(&bare)?;
     family(&payment.address)?;
     Some(payment.address)
+}
+
+/// An empty address field that says to paste instead of typing: what Send
+/// and the Add address page show after a key is typed in it (decided
+/// 2026-11-30). Pasting is safer: a typed address can carry a slip.
+pub fn typed_address() -> liana_ui::component::form::Value<String> {
+    liana_ui::component::form::Value {
+        value: String::new(),
+        warning: Some(crate::t!("talia-address-paste-only")),
+        valid: false,
+    }
 }
 
 /// The entry saved for this address (any spelling of it), if any.

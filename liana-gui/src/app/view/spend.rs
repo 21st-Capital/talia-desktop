@@ -605,8 +605,15 @@ pub fn recipient_view<'a>(
         dust_warning,
         max_estimated_amount,
         // Talia: the address is pasted or scanned, never typed (decided
-        // 2026-11-30).
+        // 2026-11-30). A paste into the field is read like Paste; typing is
+        // refused with a line saying to paste.
         CreateSpendMessage::PasteAddress(index),
+        move |_| CreateSpendMessage::AddressTyped(index),
+        move |text| CreateSpendMessage::AddressPasted(index, Some(text)),
+        // The whole address book, from the field (decided 2026-11-30).
+        Some(CreateSpendMessage::AddressBook(
+            crate::app::talia_address_book::pages::Action::SeeAll(index),
+        )),
         CreateSpendMessage::RecipientEdited(index, "address", String::new()),
         move |msg| CreateSpendMessage::RecipientEdited(index, "label", msg),
         move |msg| CreateSpendMessage::RecipientEdited(index, "amount", msg),

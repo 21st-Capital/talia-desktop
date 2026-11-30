@@ -20,6 +20,11 @@ The crown, the iPhone app's Elite Services icon, is added the same way
 
     python3 build_font.py --add-crown [talia-icons.ttf]
 
+The address book, the contacts mark in Send's address field, is added the
+same way (decided 2026-11-30):
+
+    python3 build_font.py --add-address-book [talia-icons.ttf]
+
 Needs fontTools. Every glyph is enlarged by SCALE about the middle of the icon
 box, so an icon takes about the room the Bootstrap glyph before it took and no
 layout moves.
@@ -56,6 +61,7 @@ FILLED = {"clock": 0xE010, "alert-triangle": 0xE011}
 # Our own marks.
 KEY, VAULT, REFRESH, DOT, RECOVERY, PARACHUTE = 0xE000, 0xE001, 0xE002, 0xE003, 0xE004, 0xE005
 CROWN = 0xE006
+ADDRESS_BOOK = 0xE007
 
 
 def codepoints(css):
@@ -249,6 +255,23 @@ def crown_glyph():
     return d.glyph()
 
 
+def address_book_glyph():
+    """Tabler "address-book", the contacts mark in Send's address field
+    (decided 2026-11-30), stroke 2 on the 24 grid: the book 'M20 6v12a2 2 0 0
+    1 -2 2h-10a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2z', the
+    person's head (a circle of 2 at 13,11) and shoulders 'M10 16h6', and the
+    three tabs 'M4 8h3', 'M4 12h3', 'M4 16h3'."""
+    d = Draw(24)
+    width = 2.0
+    d.round_rect(5, 3, 16, 18, 3)
+    d.round_rect(7, 5, 12, 14, 1, hole=True)
+    d.ring(13, 11, 2, width)
+    d.line(10, 16, 16, 16, width, round_caps=True)
+    for y in (8, 12, 16):
+        d.line(4, y, 7, y, width, round_caps=True)
+    return d.glyph()
+
+
 def dot_glyph():
     """A solid dot that fills the em, as Bootstrap's circle-fill did."""
     d = Draw(24)
@@ -352,6 +375,11 @@ def add_crown():
     add_mark("talia-crown", crown_glyph(), CROWN)
 
 
+def add_address_book():
+    """Adds the address book to a built font, as the parachute is added."""
+    add_mark("talia-address-book", address_book_glyph(), ADDRESS_BOOK)
+
+
 def add_mark(name, drawn, code):
     """Adds one of our marks to a built font, sized as main() sizes them."""
     path = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).with_name("talia-icons.ttf")
@@ -375,5 +403,7 @@ if __name__ == "__main__":
         add_parachute()
     elif len(sys.argv) > 1 and sys.argv[1] == "--add-crown":
         add_crown()
+    elif len(sys.argv) > 1 and sys.argv[1] == "--add-address-book":
+        add_address_book()
     else:
         main()
