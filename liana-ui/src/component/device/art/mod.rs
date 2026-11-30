@@ -60,14 +60,22 @@ pub enum Screen {
     Side,
     /// A BitBox asks for its password.
     Password,
+    /// A BitBox showing the code of its first pairing.
+    Pairing,
     /// A BitBox, unlocked.
     Splash,
-    /// The first page of a signature.
+    /// The pages of a signature, while the device waits for its owner.
     Sign,
-    /// The first page of a vault's registration.
+    /// The pages of a vault's registration.
     Register,
-    /// The first page of an address check.
+    /// The pages of an address check.
     Address,
+    /// The device's word once it has signed, registered or checked.
+    Signed,
+    Registered,
+    Verified,
+    /// Its word when its owner refused to sign.
+    Rejected,
 }
 
 /// What the app knows that a page prints. Everything is optional: a page
@@ -89,6 +97,8 @@ pub struct Facts {
     /// The first amount a payment sends and the address it pays, for the
     /// review's own pages.
     pub payment: Option<(String, String)>,
+    /// The code a BitBox shows at its first pairing.
+    pub code: Option<String>,
 }
 
 /// The clock a drawing plays on.
@@ -1184,6 +1194,9 @@ impl Pen<'_> {
             Page::Intro(Screen::Register) => vec!["Review account", "to register"],
             Page::Intro(Screen::Address) => vec!["Verify bitcoin", "address"],
             Page::Intro(_) => vec!["Review transaction", "to send bitcoin"],
+            Page::Signed(true) => vec!["Transaction signed"],
+            Page::Signed(false) => vec!["Transaction rejected"],
+            Page::Done(words) => vec![words],
             _ => vec![],
         };
         let size = (sh * 0.13).min(sw / 7.0).clamp(7.0, 12.0);

@@ -1204,6 +1204,8 @@ impl State for RefreshPanel {
                             step.picking = Default::default();
                         }
                         app_view::DeviceMessage::Back => step.guide = None,
+                        // The pass shows no last word: it goes on by itself.
+                        app_view::DeviceMessage::Ended => {}
                         // As the signing window answers it.
                         app_view::DeviceMessage::Guide(answer) => {
                             step.picking.update(answer);

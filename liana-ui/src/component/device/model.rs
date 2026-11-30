@@ -316,30 +316,62 @@ pub fn plan(model: Model, job: Job) -> Vec<Ask> {
     steps
 }
 
-/// How far a device is.
+/// What a device is doing, as far as the computer can tell (decided
+/// 2026-11-30): the drawing and the steps both follow it, so they always
+/// agree, and a change of state changes the scene at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Stage {
-    /// Not seen yet: its first step.
-    Start,
-    /// Seen but locked: the last step before the job.
-    Unlock,
-    /// Started: the job, or nothing left for a job without a step.
-    Job,
+pub enum State {
+    /// Nothing seen on a cable: its first step.
+    Absent,
+    /// Seen, and locked: its PIN or its password.
+    Locked,
+    /// A BitBox showing the code of its first pairing.
+    Pairing,
+    /// A Ledger unlocked with its Bitcoin app closed.
+    AppClosed,
+    /// Started, and not asked anything yet.
+    Ready,
+    /// The job is on the device: it waits for its owner.
+    Working,
+    /// The job is done.
+    Done,
+    /// The owner refused it on the device.
+    Refused,
 }
 
-impl Stage {
-    /// The step the stage is on, by its place in `plan`; the plan's length
-    /// when every step is done.
-    pub fn current(self, plan: &[Ask]) -> usize {
-        let job = plan
-            .iter()
-            .position(|ask| matches!(ask, Ask::Job(_)))
-            .unwrap_or(plan.len());
-        match self {
-            Stage::Start => 0,
-            Stage::Unlock => job.saturating_sub(1),
-            Stage::Job => job,
-        }
+/// Where a state stands in a plan: how many steps are ticked, and the step
+/// that is the device's now (`None` when nothing is asked of it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Standing {
+    pub ticked: usize,
+    pub current: Option<usize>,
+}
+
+/// The step a state is on. Where the computer cannot tell two steps apart
+/// it stands on the earlier one, as the iPhone app does: a Ledger that does
+/// not answer is asked for its PIN first.
+pub fn standing(model: Model, job: Job, state: State) -> Standing {
+    let plan = plan(model, job);
+    let job_step = plan.iter().position(|ask| matches!(ask, Ask::Job(_)));
+    let last_start = job_step.unwrap_or(plan.len()).saturating_sub(1);
+    let on = |step: usize| Standing {
+        ticked: step,
+        current: (step < plan.len()).then_some(step),
+    };
+    match state {
+        State::Absent => on(0),
+        // A BitBox is seen once its side is chosen: its password is next.
+        State::Locked => match model.brand() {
+            Brand::BitBox => on(last_start),
+            _ => on(0),
+        },
+        State::Pairing => on(last_start),
+        State::AppClosed => match model.brand() {
+            Brand::Ledger => on(last_start),
+            _ => on(0),
+        },
+        State::Ready | State::Working | State::Refused => on(job_step.unwrap_or(plan.len())),
+        State::Done => on(plan.len()),
     }
 }
 
@@ -513,15 +545,35 @@ mod tests {
     }
 
     #[test]
-    fn a_stage_names_its_step() {
-        let sign = plan(Model::BitBoxNova, Job::Sign);
-        assert_eq!(Stage::Start.current(&sign), 0);
-        assert_eq!(Stage::Unlock.current(&sign), 1);
-        assert_eq!(Stage::Job.current(&sign), 2);
-        let key = plan(Model::Jade, Job::Key);
-        assert_eq!(Stage::Unlock.current(&key), 0);
-        // Every step done.
-        assert_eq!(Stage::Job.current(&key), key.len());
+    fn a_state_names_its_step() {
+        let on = |model, job, state| {
+            let standing = standing(model, job, state);
+            (standing.ticked, standing.current)
+        };
+        // A Ledger: its PIN while it does not answer, its app once it is
+        // unlocked, the job once the app answers.
+        let flex = Model::LedgerFlex;
+        assert_eq!(on(flex, Job::Sign, State::Absent), (0, Some(0)));
+        assert_eq!(on(flex, Job::Sign, State::Locked), (0, Some(0)));
+        assert_eq!(on(flex, Job::Sign, State::AppClosed), (1, Some(1)));
+        assert_eq!(on(flex, Job::Sign, State::Ready), (2, Some(2)));
+        assert_eq!(on(flex, Job::Sign, State::Working), (2, Some(2)));
+        assert_eq!(on(flex, Job::Sign, State::Refused), (2, Some(2)));
+        assert_eq!(on(flex, Job::Sign, State::Done), (3, None));
+        // A BitBox: its side until it is seen, then its password and the
+        // pairing code.
+        let nova = Model::BitBoxNova;
+        assert_eq!(on(nova, Job::Address, State::Absent), (0, Some(0)));
+        assert_eq!(on(nova, Job::Address, State::Locked), (1, Some(1)));
+        assert_eq!(on(nova, Job::Address, State::Pairing), (1, Some(1)));
+        assert_eq!(on(nova, Job::Address, State::Working), (2, Some(2)));
+        // One step before the job: locked or not seen is that step.
+        assert_eq!(on(Model::Jade, Job::Register, State::Locked), (0, Some(0)));
+        assert_eq!(on(Model::Jade, Job::Register, State::Ready), (1, Some(1)));
+        // Reading a key asks nothing once the device is started.
+        assert_eq!(on(flex, Job::Key, State::AppClosed), (1, Some(1)));
+        assert_eq!(on(flex, Job::Key, State::Ready), (2, None));
+        assert_eq!(on(nova, Job::Key, State::Ready), (2, None));
     }
 
     #[test]

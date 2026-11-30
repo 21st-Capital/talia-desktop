@@ -756,6 +756,9 @@ pub struct SignModal {
     known: HashMap<Fingerprint, liana_ui::component::device::Model>,
     datadir: LianaDirectory,
     network: Network,
+    /// The key whose device just signed or refused, while its last word
+    /// shows.
+    ended: crate::view::device::Ended,
 }
 
 impl SignModal {
@@ -776,6 +779,7 @@ impl SignModal {
             known: wallet.key_devices.clone(),
             datadir: datadir_path,
             network,
+            ended: None,
             policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
@@ -817,6 +821,7 @@ impl SignModal {
             picking: self.picking,
             krux: self.krux.as_ref(),
             facts: &self.facts,
+            ended: self.ended,
         }
     }
 
@@ -828,6 +833,42 @@ impl SignModal {
             crate::talia_krux::Krux::showing(
                 &crate::talia_krux::psbt_frames(&tx.psbt).unwrap_or_default(),
             )
+        })
+    }
+
+    /// The transaction goes to this device: the window stays, on the
+    /// device's own step.
+    fn sign_with(&mut self, i: usize, tx: &SpendTx) -> Task<Message> {
+        let Some(HardwareWallet::Supported {
+            fingerprint,
+            device,
+            ..
+        }) = self.hws.list.get(i)
+        else {
+            return Task::none();
+        };
+        self.guide = None;
+        self.ended = None;
+        self.signing.insert(*fingerprint);
+        let psbt = tx.psbt.clone();
+        let fingerprint = *fingerprint;
+        Task::perform(
+            sign_psbt(self.wallet.clone(), device.clone(), psbt),
+            move |res| Message::Signed(fingerprint, res),
+        )
+    }
+
+    /// The device of the key asked about has started: nothing is left to
+    /// do on it but the signature the client asked for, so it is asked at
+    /// once (decided 2026-11-30, as the iPhone goes on by itself).
+    fn started(&self) -> Option<usize> {
+        let fp = self.guide?;
+        if !self.signing.is_empty() || self.ended.is_some() || self.signed.contains(&fp) {
+            return None;
+        }
+        self.hws.list.iter().position(|hw| {
+            matches!(hw, HardwareWallet::Supported { fingerprint, registered, .. }
+                if *fingerprint == fp && *registered != Some(false))
         })
     }
 
@@ -918,23 +959,7 @@ impl Modal for SignModal {
                 ]);
             }
             Message::View(view::Message::SelectHardwareWallet(i)) => {
-                if let Some(HardwareWallet::Supported {
-                    fingerprint,
-                    device,
-                    ..
-                }) = self.hws.list.get(i)
-                {
-                    // Talia: the window stays, on the device's own step
-                    // (decided 2026-11-30).
-                    self.guide = None;
-                    self.signing.insert(*fingerprint);
-                    let psbt = tx.psbt.clone();
-                    let fingerprint = *fingerprint;
-                    return Task::perform(
-                        sign_psbt(self.wallet.clone(), device.clone(), psbt),
-                        move |res| Message::Signed(fingerprint, res),
-                    );
-                }
+                return self.sign_with(i, tx);
             }
             Message::View(view::Message::Device(message)) => {
                 match message {
@@ -943,6 +968,17 @@ impl Modal for SignModal {
                         self.picking = Default::default();
                     }
                     view::DeviceMessage::Back => self.guide = None,
+                    // The device's last word has shown: a signature closes
+                    // the window as it always did, a refusal goes back to
+                    // the keys.
+                    view::DeviceMessage::Ended => {
+                        if let Some((_, true)) = self.ended.take() {
+                            return Task::done(Message::View(view::Message::Spend(
+                                view::SpendTxMessage::Cancel,
+                            )));
+                        }
+                        return Task::none();
+                    }
                     view::DeviceMessage::Guide(answer) => {
                         self.picking.update(answer);
                         match (self.guide, answer) {
@@ -968,29 +1004,43 @@ impl Modal for SignModal {
             }
             Message::Signed(fingerprint, res) => {
                 self.signing.remove(&fingerprint);
+                // A device's last word shows a moment: signed, or refused.
+                let hot = self.wallet.signer.as_ref().map(|s| s.fingerprint()) == Some(fingerprint);
+                let refused = matches!(
+                    res,
+                    Err(Error::HardwareWallet(async_hwi::Error::UserRefused))
+                );
+                let shown = if !hot && (res.is_ok() || refused) {
+                    self.ended = Some((fingerprint, res.is_ok()));
+                    crate::view::device::end_shown(|| {
+                        Message::View(view::Message::Device(view::DeviceMessage::Ended))
+                    })
+                } else {
+                    Task::none()
+                };
                 match res {
                     Err(e) => {
                         self.display_modal = true;
                         if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
                             self.error = Some(e)
                         }
+                        return shown;
                     }
                     Ok(psbt) => {
                         self.error = None;
-                        // A device signed: its window closes, as it did
-                        // before it stayed for the device's step.
-                        if self.wallet.signer.as_ref().map(|s| s.fingerprint()) != Some(fingerprint)
-                        {
-                            self.display_modal = false;
-                        }
                         self.signed.insert(fingerprint);
                         let daemon = daemon.clone();
                         merge_signatures(&mut tx.psbt, &psbt);
                         if self.is_saved {
-                            return Task::perform(
-                                async move { daemon.update_spend_tx(&psbt).await.map_err(|e| e.into()) },
-                                Message::Updated,
-                            );
+                            return Task::batch([
+                                Task::perform(
+                                    async move {
+                                        daemon.update_spend_tx(&psbt).await.map_err(|e| e.into())
+                                    },
+                                    Message::Updated,
+                                ),
+                                shown,
+                            ]);
                         // If the spend transaction was never saved before, then both the psbt and
                         // labels attached to it must be updated.
                         } else {
@@ -1000,13 +1050,16 @@ impl Modal for SignModal {
                                     labels.insert(label_item_from_str(item), Some(label.clone()));
                                 }
                             }
-                            return Task::perform(
-                                async move {
-                                    daemon.update_spend_tx(&psbt).await?;
-                                    daemon.update_labels(&labels).await.map_err(|e| e.into())
-                                },
-                                Message::Updated,
-                            );
+                            return Task::batch([
+                                Task::perform(
+                                    async move {
+                                        daemon.update_spend_tx(&psbt).await?;
+                                        daemon.update_labels(&labels).await.map_err(|e| e.into())
+                                    },
+                                    Message::Updated,
+                                ),
+                                shown,
+                            ]);
                         }
                     }
                 }
@@ -1030,9 +1083,14 @@ impl Modal for SignModal {
                         .filter(|hw| hw.is_supported())
                         .filter_map(|hw| Some((hw.fingerprint()?, hw.model()?)))
                         .collect();
+                    let sign = match self.started() {
+                        Some(i) => self.sign_with(i, tx),
+                        None => Task::none(),
+                    };
                     return Task::batch([
                         cmd.map(Message::HardwareWallets),
                         self.remember(&daemon, found),
+                        sign,
                     ]);
                 }
                 Err(e) => {

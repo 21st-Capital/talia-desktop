@@ -51,6 +51,8 @@ pub enum Message {
     Device(crate::view::device::Message),
     /// Talia: a step with a Krux, its code and the camera.
     Krux(crate::talia_krux::Message),
+    /// Talia: a device's last word has shown long enough.
+    DeviceEnded,
     /// Talia: the signing device a key was read from.
     KeyDevice(Fingerprint, liana_ui::component::device::Model),
     UseHotSigner,

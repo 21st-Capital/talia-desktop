@@ -171,6 +171,8 @@ pub type DetectedHw = (
     Option<Fingerprint>,
     HwState,
     Option<liana_ui::component::device::Model>,
+    // What the device is doing, where it is a step of its guide.
+    Option<liana_ui::component::device::State>,
 );
 
 #[derive(Debug, Clone)]
@@ -349,7 +351,8 @@ impl SelectKeySource {
                         out.0 = format!("{}{}", model.name(), &out.0[kind.len()..]);
                     }
 
-                    Some((out.0, out.1, out.2, model))
+                    let state = crate::view::device::state_of(hw, crate::view::device::Phase::Idle);
+                    Some((out.0, out.1, out.2, model, state))
                 } else {
                     None
                 }
@@ -1249,6 +1252,7 @@ impl SelectKeySource {
                         Some(crate::t!("installer-device-wrong-network"))
                     }
                     UnsupportedReason::AppIsNotOpen => Some(crate::t!("device-open-app")),
+                    UnsupportedReason::DeviceLocked => Some(crate::t!("device-unlock")),
                 }
             }
             HwState::Supported => None,
@@ -1261,31 +1265,45 @@ impl SelectKeySource {
                 msg = Some(Self::route(SelectKeySourceMessage::SelectDevice(fg)));
             }
         }
-        // Talia: a locked device shows its own step (decided 2026-11-30).
-        if let (HwState::Locked { pairing_code }, Some(model)) = (state, device.3) {
-            let note = pairing_code
+        // Talia: the device as it stands, its drawing on the page the device
+        // is on and its steps ticked that far; under it its row, once it
+        // has started and can be picked (decided 2026-11-30).
+        let card = device.4.zip(device.3).map(|(standing, model)| {
+            let code = match state {
+                HwState::Locked { pairing_code } => pairing_code.clone(),
+                _ => None,
+            };
+            let note = code
                 .as_ref()
                 .map(|code| crate::t!("device-locked-check-code", code = code.clone()));
-            return liana_ui::component::device::guide(
+            let mut facts = self.device_facts();
+            facts.code = code;
+            liana_ui::component::device::guide(
                 liana_ui::component::device::Guide::new(
                     model,
                     liana_ui::component::device::Job::Key,
-                    liana_ui::component::device::Stage::Unlock,
+                    standing,
                 )
-                .facts(self.device_facts())
+                .facts(facts)
                 .note(note),
-            );
+            )
+        });
+        if card.is_some() && !matches!(state, HwState::Supported) {
+            return column![card].into();
         }
-        let fingerprint = fg.map(|fg| format!("#{fg}"));
-        modal::key_entry_marked(
-            liana_ui::component::device::mark(device.3, !matches!(state, HwState::Supported)),
-            alias,
-            fingerprint,
-            None::<String>,
-            None,
-            message,
-            msg,
-        )
+        let row: Element<'_, Message> = {
+            let fingerprint = fg.map(|fg| format!("#{fg}"));
+            modal::key_entry_marked(
+                liana_ui::component::device::mark(device.3, !matches!(state, HwState::Supported)),
+                alias,
+                fingerprint,
+                None::<String>,
+                None,
+                message,
+                msg,
+            )
+        };
+        column![card, row].spacing(5).into()
     }
     fn widget_key(
         &self,

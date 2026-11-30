@@ -22,11 +22,17 @@ use tracing::{debug, warn};
 
 #[derive(Debug, Clone)]
 pub enum UnsupportedReason {
-    Version { minimal_supported_version: String },
+    Version {
+        minimal_supported_version: String,
+    },
     Method(&'static str),
     NotPartOfWallet(Fingerprint),
     WrongNetwork,
     AppIsNotOpen,
+    /// Talia: seen on its cable and still locked: it has not answered yet
+    /// (decided 2026-11-30). A Ledger asking for its PIN, a BitBox before
+    /// its password is in.
+    DeviceLocked,
 }
 
 // Todo drop the Clone, to remove the Mutex on HardwareWallet::Locked
@@ -172,6 +178,10 @@ pub enum HardwareWalletMessage {
     Error(String),
     List(ConnectedList),
     Unlocked(String, Result<HardwareWallet, async_hwi::Error>),
+    /// Talia: a device seen on its cable before it answers, so a window
+    /// can show what it is waiting for (decided 2026-11-30). The next list
+    /// replaces it with what it turned out to be.
+    Seen(HardwareWallet),
 }
 
 #[derive(Debug, Clone)]
@@ -248,6 +258,12 @@ impl HardwareWallets {
     ) -> Result<Task<HardwareWalletMessage>, async_hwi::Error> {
         match message {
             HardwareWalletMessage::Error(e) => Err(async_hwi::Error::Device(e)),
+            HardwareWalletMessage::Seen(hw) => {
+                if !self.list.iter().any(|known| known.id() == hw.id()) {
+                    self.list.push(hw);
+                }
+                Ok(Task::none())
+            }
             HardwareWalletMessage::List(ConnectedList { still, mut new }) => {
                 // remove disconnected
                 self.list.retain(|hw| still.contains(hw.id()));
@@ -586,6 +602,17 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         continue;
                     }
                     if let Ok(device) = device_info.open_device(api) {
+                        // Opening its session waits for the password on
+                        // the device: say it is there, and locked,
+                        // before waiting.
+                        let _ = output
+                            .send(HardwareWalletMessage::Seen(HardwareWallet::Unsupported {
+                                id: id.clone(),
+                                kind: DeviceKind::BitBox02,
+                                version: None,
+                                reason: UnsupportedReason::DeviceLocked,
+                            }))
+                            .await;
                         if let Ok(device) = PairingBitbox02::connect(
                             device,
                             Some(Box::new(settings::global::PersistedBitboxNoiseConfig::new(
@@ -792,11 +819,21 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
                 })
             }
         }
-        (_, _) => Ok(HardwareWallet::Unsupported {
+        // Talia: the Ledger itself answers the version (its own name and
+        // version when no app is open) and only the Bitcoin app answers the
+        // fingerprint. Unlocked with another app or none: the app is not
+        // open. Answering neither: it is locked (decided 2026-11-30).
+        (Err(_), Ok(_)) => Ok(HardwareWallet::Unsupported {
             id,
             kind: device.device_kind(),
             version: None,
             reason: UnsupportedReason::AppIsNotOpen,
+        }),
+        (_, _) => Ok(HardwareWallet::Unsupported {
+            id,
+            kind: device.device_kind(),
+            version: None,
+            reason: UnsupportedReason::DeviceLocked,
         }),
     }
 }

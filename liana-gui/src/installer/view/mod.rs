@@ -511,11 +511,13 @@ pub fn hardware_wallet_xpubs<'a>(
                 )
             }
         }
-        // Talia: a locked device shows its own step (decided 2026-11-30).
-        _ => crate::view::device::locked(
+        // Talia: a device that has not started shows as it stands
+        // (decided 2026-11-30).
+        _ => crate::view::device::card(
             hw,
             liana_ui::component::device::Job::Key,
             Default::default(),
+            crate::view::device::Phase::Idle,
         )
         .unwrap_or_else(|| crate::view::hw::unusable_device_entry(hw)),
     };
@@ -633,6 +635,7 @@ pub fn register_descriptor<'a>(
     created_desc: bool,
     picked: crate::view::device::Picked,
     krux: &'a crate::talia_krux::Krux,
+    ended: crate::view::device::Ended,
 ) -> Element<'a, Message> {
     let descriptor_str = descriptor.to_string();
     let displayed_descriptor =
@@ -658,7 +661,7 @@ pub fn register_descriptor<'a>(
     let devices_title = (!hws.is_empty() && !picked.listing).then_some(devices_title);
     let devices = crate::view::device::station(
         hws,
-        |i, _| processing && Some(i) == chosen_hw,
+        |i, hw| crate::view::device::phase(hw, processing && Some(i) == chosen_hw, ended),
         move |i, hw| {
             let entry = crate::view::hw::device_list_entry(
                 hw,

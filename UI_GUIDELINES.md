@@ -151,15 +151,19 @@ Use these; do not build equivalents.
     a window adds a key, signs, registers the vault or checks an address. `device::picker(question,
     &device::MODELS, open_brand, on_choice)` is "Which device?", a LIST two levels deep (a row per brand,
     a brand with several products opens its models; never a grid) shown only while the device is not
-    known; `device::guide(Guide::new(model, job, stage))` is that device's numbered steps with the
-    iPhone's drawing of it PLAYING its own pages (a model without a drawing gets the same card in
-    words); `device::steps(model, lines, reminder)` is the card of a device walked through its own
+    known; `device::guide(Guide::new(model, job, state))` is that device's numbered steps with the
+    iPhone's drawing of it. Both follow what the device is DOING (`device::State`: not seen, locked,
+    pairing, app closed, ready, working, done, refused): the drawing shows the page the device is on,
+    the steps tick with it, and a change of state changes the scene at once; within a state a scene
+    may play (the press hints, the review's pages), and it never shows a later state's page (a model
+    without a drawing gets the same card in words); `device::steps(model, lines, reminder)` is the card of a device walked through its own
     menus (a Krux); `device::mark(model, muted)` is its outline in a row's tile, and every model has
     one. Names, drawings, steps and their words live in `device::model`; what a drawing plays and at
     what pace in `device::art::script` (pure, tested); the products' colours in `device::palette`, the
     one exception to theme colours. A drawing asks for its own next frame, so its clock runs only
     while it is on screen; `art::hold_at` stills every drawing for an offscreen picture. In
-    `liana-gui`, `view::device::station` puts the pieces together for a window that works with
+    `liana-gui`, `view::device::state_of` is the ONE place that reads a device's state from what
+    Liana knows, `view::device::station` puts the pieces together for a window that works with
     whatever is plugged in, `talia_krux` is the Krux by QR codes both ways, and a key's device is kept
     in Talia's own settings (`KeySetting::device`). Never ask which fingerprint is which device.
   - **facts**: the "Details" card. `facts::card(Some(title), vec![facts::text(label, value).under(quiet_line),

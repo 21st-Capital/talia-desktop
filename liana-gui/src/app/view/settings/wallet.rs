@@ -498,12 +498,13 @@ pub fn register_wallet_modal<'a>(
     picked: crate::view::device::Picked,
     facts: &liana_ui::component::device::Facts,
     krux: &'a crate::talia_krux::Krux,
+    ended: crate::view::device::Ended,
 ) -> Element<'a, Message> {
     // Talia: nothing plugged in asks which device, a device registering
     // shows its own step (decided 2026-11-30).
     let signers = crate::view::device::station(
         hws,
-        |i, _| processing && Some(i) == chosen_hw,
+        |i, hw| crate::view::device::phase(hw, processing && Some(i) == chosen_hw, ended),
         move |i, hw| {
             device_list_entry(
                 hw,

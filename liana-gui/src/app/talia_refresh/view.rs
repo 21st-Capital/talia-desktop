@@ -457,6 +457,8 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
             // A device that signs by QR signs each refresh in Drafts.
             krux: None,
             facts: &step.facts,
+            // The pass goes on to the next transaction by itself.
+            ended: None,
         },
         Requests::default(),
     );
