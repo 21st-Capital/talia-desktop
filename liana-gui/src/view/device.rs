@@ -3,9 +3,12 @@
 //! Liana found, built once for the vault builder, the signing window, the
 //! registration and the address check.
 //!
-//! The rule is the iPhone app's: the list of every supported device shows
-//! only while the device is not known. A device that is plugged in, or that
-//! the client picked, is guided on its own steps with its own drawing.
+//! The model comes first (decided 2026-11-30): a window opens on the list of
+//! supported devices whatever is plugged in, and looks at the devices Liana
+//! found only once the client has said which one it is, or where the key's
+//! device is already known. From then on only a device of that model counts:
+//! any other one that is plugged in is neither shown nor taken, so a window
+//! never changes under the client.
 //!
 //! Nothing here talks to a device: these are the pictures and words around
 //! what Liana already does.
@@ -46,10 +49,6 @@ pub enum Message {
     Brands,
     /// Back to the list.
     Another,
-    /// The list, although a device is plugged in: for one that never is.
-    List,
-    /// Back from that list to the devices plugged in.
-    Rows,
 }
 
 impl From<device::Choice> for Message {
@@ -63,14 +62,13 @@ impl From<device::Choice> for Message {
 }
 
 /// The device a window was told about, for as long as it is open, and the
-/// brand whose models its list shows. A device that is plugged in needs no
-/// answer: Liana names it.
+/// brand whose models its list shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Picked {
     pub model: Option<Model>,
     pub brand: Option<Brand>,
-    /// The list shows although a device is plugged in.
-    pub listing: bool,
+    /// The list was asked for again, although the key's device is known.
+    pub asked: bool,
 }
 
 impl Picked {
@@ -88,14 +86,29 @@ impl Picked {
             Message::Brands => self.brand = None,
             Message::Another => {
                 *self = Self {
-                    listing: self.listing && self.model.is_some(),
+                    asked: true,
                     ..Self::default()
                 }
             }
-            Message::List => self.listing = true,
-            Message::Rows => *self = Self::default(),
         }
     }
+}
+
+/// Whether a connected device is the one the client picked. A BitBox is
+/// matched by its brand, a Ledger whose product is not known matches every
+/// Ledger: Liana cannot always tell these apart, and a device the client
+/// named must not be left waiting.
+pub fn is_picked(hw: &HardwareWallet, picked: Option<Model>) -> bool {
+    match (hw.model(), picked) {
+        (Some(seen), Some(picked)) => picked.is(seen),
+        _ => false,
+    }
+}
+
+/// Whether the device picked is among the connected ones: a window then
+/// shows it, and the list or its start guide otherwise.
+pub fn any_picked(hws: &[HardwareWallet], picked: Picked) -> bool {
+    hws.iter().any(|hw| is_picked(hw, picked.model))
 }
 
 /// The devices that plug in: every model but the ones that talk by QR.
@@ -116,8 +129,8 @@ pub fn mark<'a, M: 'a>(hw: &HardwareWallet) -> Element<'a, M> {
     device::mark(hw.model(), !hw.is_supported())
 }
 
-/// Nothing is plugged in: the list of supported devices, or, once the
-/// client has said which one, how to start it. `models` is what the list
+/// The device picked is not plugged in: the list of supported devices, or,
+/// once the client has said which one, how to start it. `models` is what the list
 /// offers: every device, the ones that plug in, or one brand's models (a
 /// Ledger whose model the vault never kept). `by_qr`
 /// is the window's own page for a device that is never plugged in (a Krux),
@@ -243,11 +256,11 @@ pub fn card<'a, M: 'a>(
     ))
 }
 
-/// The devices of a window that works with whatever is plugged in (adding a
-/// key, registering the vault, checking an address): nothing plugged in asks
-/// "Which device?" and then shows how to start the one picked; a device
-/// that is plugged in shows as it stands, from locked to done, with the
-/// window's own row under it while there is something to press.
+/// The devices of a window that works with a plugged-in device (adding a
+/// key, registering the vault, checking an address): first "Which device?",
+/// whatever is plugged in; then the device picked as it stands, from not
+/// seen to done, with the window's own row under it while there is
+/// something to press. A device of another model is passed over.
 #[allow(clippy::too_many_arguments)]
 pub fn station<'a, M: Clone + 'a>(
     hws: &'a [HardwareWallet],
@@ -260,34 +273,13 @@ pub fn station<'a, M: Clone + 'a>(
     on: impl Fn(Message) -> M + 'a,
     by_qr: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    // A device that is never plugged in is picked from the list even while
-    // another one is plugged in: the list stays reachable under the rows.
-    if hws.is_empty() {
+    if !any_picked(hws, picked) {
         return ask(picked, &device::MODELS, question, job, facts, on, by_qr);
     }
-    if picked.listing {
-        // The way back to the devices that are plugged in.
-        let rows = picked
-            .model
-            .is_none()
-            .then(|| button::btn_text_link(t!("btn-back"), Some(on(Message::Rows))));
-        return Column::new()
-            .push(ask(
-                picked,
-                &device::MODELS,
-                question,
-                job,
-                facts,
-                on,
-                by_qr,
-            ))
-            .push(rows)
-            .spacing(VSpacing::S)
-            .into();
-    }
-    let list = button::btn_text_link(t!("devices-another"), Some(on(Message::List)));
+    let list = button::btn_text_link(t!("devices-another"), Some(on(Message::Another)));
     hws.iter()
         .enumerate()
+        .filter(|(_, hw)| is_picked(hw, picked.model))
         .fold(Column::new().spacing(VSpacing::S), |devices, (i, hw)| {
             let phase = phase(i, hw);
             let card = card(hw, job, facts.clone(), phase);
@@ -480,6 +472,39 @@ mod tests {
             scene(&locked(DeviceKind::BitBox02, Some("K7QD")), Phase::Idle),
             Screen::Pairing
         );
+    }
+
+    /// The model comes first (decided 2026-11-30): nothing counts before
+    /// one is picked, then only its own device.
+    #[test]
+    fn only_the_device_picked_counts() {
+        let bitbox = locked(DeviceKind::BitBox02, None);
+        let ledger = unsupported(DeviceKind::Ledger, UnsupportedReason::DeviceLocked);
+        let both = [bitbox, ledger];
+        assert!(!any_picked(&both, Picked::default()));
+        // The made-up Ledger's id ends with a Flex's product id.
+        assert_eq!(both[1].model(), Some(Model::LedgerFlex));
+        let picked = |model| {
+            (
+                is_picked(&both[0], Some(model)),
+                is_picked(&both[1], Some(model)),
+            )
+        };
+        // Both BitBoxes answer alike: either one picked is the BitBox.
+        assert_eq!(picked(Model::BitBoxNova), (true, false));
+        assert_eq!(picked(Model::BitBox02), (true, false));
+        assert_eq!(picked(Model::LedgerFlex), (false, true));
+        assert_eq!(picked(Model::LedgerNanoX), (false, false));
+        assert_eq!(picked(Model::Jade), (false, false));
+        // A Ledger whose product is not known is every Ledger.
+        let old = HardwareWallet::Unsupported {
+            id: "made-up".to_string(),
+            kind: DeviceKind::Ledger,
+            version: None,
+            reason: UnsupportedReason::DeviceLocked,
+        };
+        assert!(is_picked(&old, Some(Model::LedgerNanoX)));
+        assert!(!is_picked(&old, Some(Model::BitBoxNova)));
     }
 
     #[test]

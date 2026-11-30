@@ -656,9 +656,9 @@ pub fn register_descriptor<'a>(
         new::b5_bold(t!("installer-select-device-register-if-needed"))
     })
     .width(Length::Fill);
-    // Talia: nothing plugged in asks which device, a device registering
+    // Talia: the model is asked first. Then its own device registering
     // shows its own step (decided 2026-11-30).
-    let devices_title = (!hws.is_empty() && !picked.listing).then_some(devices_title);
+    let devices_title = crate::view::device::any_picked(hws, picked).then_some(devices_title);
     let devices = crate::view::device::station(
         hws,
         |i, hw| crate::view::device::phase(hw, processing && Some(i) == chosen_hw, ended),

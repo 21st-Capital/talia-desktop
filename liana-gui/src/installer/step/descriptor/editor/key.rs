@@ -272,10 +272,11 @@ impl SelectKeySource {
         }
     }
 
-    /// Talia: one signing device found and ready is taken at once, as if
-    /// its row was pressed; the list shows only when there are several
-    /// (decided 2026-11-30). Never while the client is busy elsewhere in the
-    /// window, and once per plugging in.
+    /// Talia: the device of the model the client picked, found and ready,
+    /// is taken at once, as if its row was pressed; never a device before a
+    /// model is picked, and never one of another model (decided
+    /// 2026-11-30). Never while the client is busy elsewhere in the window,
+    /// and once per plugging in.
     fn auto_pick(&mut self, hws: &HardwareWallets) -> Task<Message> {
         self.auto_picked
             .retain(|fg| hws.list.iter().any(|hw| hw.fingerprint() == Some(*fg)));
@@ -329,6 +330,10 @@ impl SelectKeySource {
     fn detected_hws(&self, hws: &HardwareWallets) -> Vec<DetectedHw> {
         hws.list
             .iter()
+            // Talia: only a device of the model the client picked, and
+            // none before that: the window opens on the list whatever is
+            // plugged in (decided 2026-11-30).
+            .filter(|hw| crate::view::device::is_picked(hw, self.picked_device.model))
             .map(|hw| {
                 // Talia: a device whose key is already in this vault stays
                 // in the list, with the key's name: it was shown while it
@@ -1064,7 +1069,7 @@ impl SelectKeySource {
             None,
         )
     }
-    /// Talia: nothing is plugged in: every supported device, then how to
+    /// Talia: the model first: every supported device, then how to
     /// start the one picked (decided 2026-11-30).
     fn view_no_devices(&self) -> Element<'_, Message> {
         crate::view::device::ask(
@@ -1137,12 +1142,10 @@ impl SelectKeySource {
         let link = |label: String, answer: Answer| {
             liana_ui::component::button::btn_text_link(label, Some(Message::Device(answer)))
         };
-        // Nothing plugged in, or the client asked for the list although
-        // something is (a Krux never is): which device, then its steps.
-        if hws.is_empty() || self.picked_device.listing {
-            let back = (!hws.is_empty() && self.picked_device.model.is_none())
-                .then(|| link(crate::t!("btn-back"), Answer::Rows));
-            return column![self.view_no_devices(), back]
+        // No model picked yet, or its device is not plugged in: which
+        // device, then its steps.
+        if hws.is_empty() {
+            return column![self.view_no_devices()]
                 .spacing(5)
                 .width(modal::BTN_W)
                 .into();
@@ -1154,7 +1157,7 @@ impl SelectKeySource {
         for hw in hws {
             col = col.push(self.widget_signing_device(hw));
         }
-        col.push(link(crate::t!("devices-another"), Answer::List))
+        col.push(link(crate::t!("devices-another"), Answer::Another))
             .into()
     }
     fn view_keys(&self, shown: &[Fingerprint]) -> Element<'_, Message> {
@@ -1426,7 +1429,12 @@ impl super::DescriptorEditModal for SelectKeySource {
         match message {
             Message::Device(answer) => {
                 self.picked_device.update(answer);
-                Task::none()
+                // Back at the list: the next device picked is taken anew.
+                if answer == crate::view::device::Message::Another {
+                    self.auto_picked.clear();
+                }
+                // The model is known: its device may already be ready.
+                self.auto_pick(hws)
             }
             Message::HardwareWalletUpdate => self.auto_pick(hws),
             Message::Krux(message) => {
@@ -1844,12 +1852,47 @@ mod auto_pick_tests {
         hws
     }
 
-    /// One signing device found and ready is taken at once (decided
-    /// 2026-11-30), and only once while it stays plugged in.
+    /// A Ledger Flex, by the product id its id ends with.
+    fn ledger(fp: &str) -> HardwareWallet {
+        HardwareWallet::Supported {
+            id: format!("{fp}-28689"),
+            device: Arc::new(Device),
+            kind: DeviceKind::Ledger,
+            fingerprint: Fingerprint::from_str(fp).unwrap(),
+            version: None,
+            registered: None,
+            alias: None,
+        }
+    }
+
+    fn pick(window: &mut SelectKeySource, model: liana_ui::component::device::Model) {
+        window
+            .picked_device
+            .update(crate::view::device::Message::Pick(model));
+    }
+
+    /// The model comes first (decided 2026-11-30): with a device plugged
+    /// in the window still opens on the list, and nothing is shown or
+    /// taken until the client has picked a model.
     #[test]
-    fn one_ready_device_is_taken_at_once() {
+    fn the_list_shows_with_a_device_plugged_in() {
         let mut window = window(false);
-        let mut hws = hws(vec![ready("4a290600")]);
+        let hws = hws(vec![ready("4a290600"), ledger("8dfc9b34")]);
+        assert!(window.detected_hws(&hws).is_empty());
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        assert!(matches!(window.focus, Focus::None));
+    }
+
+    /// Once a model is picked its device, found and ready, is taken at
+    /// once, and only once while it stays plugged in.
+    #[test]
+    fn only_the_picked_model_is_taken() {
+        use liana_ui::component::device::Model;
+        let mut window = window(false);
+        let mut hws = hws(vec![ready("4a290600"), ledger("8dfc9b34")]);
+        pick(&mut window, Model::BitBoxNova);
+        assert_eq!(window.detected_hws(&hws).len(), 1);
         let _ = window.auto_pick(&hws);
         assert!(window.step == Step::Details);
         assert!(matches!(window.focus, Focus::Device(fp) if fp.to_string() == "4a290600"));
@@ -1868,10 +1911,29 @@ mod auto_pick_tests {
         assert!(window.step == Step::Details);
     }
 
-    /// Two devices: the list, and the client picks.
+    /// A device of another model is passed over: not shown, not taken.
+    #[test]
+    fn another_model_is_ignored() {
+        use liana_ui::component::device::Model;
+        let mut window = window(false);
+        let hws = hws(vec![ready("4a290600")]);
+        pick(&mut window, Model::LedgerFlex);
+        assert!(window.detected_hws(&hws).is_empty());
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        // A Ledger of another model is not the one picked either.
+        pick(&mut window, Model::LedgerNanoX);
+        let ledgers = self::hws(vec![ledger("8dfc9b34")]);
+        assert!(window.detected_hws(&ledgers).is_empty());
+        pick(&mut window, Model::LedgerFlex);
+        assert_eq!(window.detected_hws(&ledgers).len(), 1);
+    }
+
+    /// Two devices of the model picked: both show, and the client picks.
     #[test]
     fn two_devices_are_listed() {
         let mut window = window(false);
+        pick(&mut window, liana_ui::component::device::Model::BitBox02);
         let hws = hws(vec![ready("4a290600"), ready("8dfc9b34")]);
         let _ = window.auto_pick(&hws);
         assert!(window.step == Step::Select);
@@ -1882,6 +1944,7 @@ mod auto_pick_tests {
     #[test]
     fn a_pasted_key_only_slot_takes_no_device() {
         let mut window = window(true);
+        pick(&mut window, liana_ui::component::device::Model::BitBox02);
         let hws = hws(vec![ready("4a290600")]);
         let _ = window.auto_pick(&hws);
         assert!(window.step == Step::Select);
@@ -1927,6 +1990,7 @@ mod auto_pick_tests {
     #[test]
     fn a_device_holding_a_key_of_this_vault_stays_and_is_not_taken() {
         let mut window = second_path();
+        pick(&mut window, liana_ui::component::device::Model::BitBoxNova);
         let locked = HardwareWallet::Unsupported {
             id: "bitbox-nova".to_string(),
             kind: DeviceKind::BitBox02,

@@ -393,7 +393,7 @@ pub fn sign_action<'a>(
         requests,
     ))
     .spacing(VSpacing::S);
-    let others = signers::other_devices(signers, devices.connected);
+    let others = signers::other_devices(devices.connected);
     let others = (!others.is_empty()).then(|| {
         column![
             keys::kicker(t!("keys-other-devices")),

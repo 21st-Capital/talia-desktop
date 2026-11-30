@@ -43,7 +43,7 @@ pub fn verify_address_modal<'a>(
     facts: &liana_ui::component::device::Facts,
     krux: &'a crate::talia_krux::Krux,
 ) -> Element<'a, Message> {
-    // Talia: nothing plugged in asks which device, a device showing the
+    // Talia: the model is asked first. Then its own device showing the
     // address shows its own step (decided 2026-11-30).
     let chosen = |hw: &HardwareWallet| {
         hw.fingerprint()
@@ -88,7 +88,7 @@ pub fn verify_address_modal<'a>(
             &derivation_index,
         ))
         .push_maybe(
-            (!hws.is_empty() && !picked.listing)
+            crate::view::device::any_picked(hws, picked)
                 .then(|| text(t!("receive-select-device")).width(Length::Fill)),
         )
         .push(devices)

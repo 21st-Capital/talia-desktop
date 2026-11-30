@@ -223,6 +223,15 @@ impl Model {
 
     /// Whether the model is known for sure. A Ledger of unknown model is
     /// asked about once, among the Ledgers.
+    /// Whether a device seen as `seen` is this one. Both BitBoxes answer
+    /// alike and are matched by brand; a Ledger whose product is not known
+    /// is every Ledger (decided 2026-11-30).
+    pub fn is(self, seen: Model) -> bool {
+        self == seen
+            || (self.brand() == seen.brand()
+                && (self.brand() == Brand::BitBox || !self.is_exact() || !seen.is_exact()))
+    }
+
     pub fn is_exact(self) -> bool {
         self != Model::Ledger
     }

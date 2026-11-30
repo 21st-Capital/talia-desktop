@@ -219,6 +219,9 @@ impl Step for ShareXpubs {
             hws.list
                 .iter()
                 .enumerate()
+                // Talia: only the device of the model picked, and none
+                // before that (decided 2026-11-30).
+                .filter(|(_, hw)| crate::view::device::is_picked(hw, self.picked.model))
                 .map(|(i, hw)| {
                     if let Some(hw_xpubs) = self
                         .hw_xpubs
@@ -237,8 +240,17 @@ impl Step for ShareXpubs {
                         view::hardware_wallet_xpubs(i, hw, None, false, None, &self.accounts)
                     }
                 })
+                .chain(
+                    crate::view::device::any_picked(&hws.list, self.picked).then(|| {
+                        liana_ui::component::button::btn_text_link(
+                            crate::t!("devices-another"),
+                            Some(Message::Device(crate::view::device::Message::Another)),
+                        )
+                        .into()
+                    }),
+                )
                 .collect(),
-            // Nothing plugged in: which device, then how to start it.
+            // Which device, then how to start it.
             crate::view::device::ask(
                 self.picked,
                 &crate::view::device::plugged(),

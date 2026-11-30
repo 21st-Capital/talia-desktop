@@ -866,6 +866,9 @@ impl SignModal {
         if !self.signing.is_empty() || self.ended.is_some() || self.signed.contains(&fp) {
             return None;
         }
+        // Not before the client has said which device it is, or the vault
+        // knows it: the list stays until it is answered.
+        self.devices().guided(fp)?;
         self.hws.list.iter().position(|hw| {
             matches!(hw, HardwareWallet::Supported { fingerprint, registered, .. }
                 if *fingerprint == fp && *registered != Some(false))
@@ -987,8 +990,6 @@ impl Modal for SignModal {
                             }
                             (Some(fingerprint), crate::view::device::Message::Another) => {
                                 self.picked.remove(&fingerprint);
-                                // The whole list again, whatever is kept.
-                                self.picking.listing = true;
                             }
                             _ => {}
                         }
