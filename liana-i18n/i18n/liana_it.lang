@@ -2787,9 +2787,7 @@ spend-network-fee => "Network fee" => NONE
 
 spend-note => "Note to Self" => NONE
 
-spend-payment-description-invalid
-=> "A payment's note is missing or not valid"
-=> NONE;; # "La descrizione del pagamento manca o non è valida"
+spend-payment-description-invalid => "A payment's note is too long" => NONE # "La descrizione del pagamento manca o non è valida"
 
 spend-payment-n => "Payment {$n}" => NONE
 

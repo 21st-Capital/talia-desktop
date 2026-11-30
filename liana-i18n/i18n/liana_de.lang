@@ -2964,8 +2964,8 @@ spend-network-fee => "Network fee" => "Netzwerkgebühr"
 spend-note => "Note to Self" => "Notiz für mich"
 
 spend-payment-description-invalid
-=> "A payment's note is missing or not valid"
-=> "Die Notiz einer Zahlung fehlt oder ist ungültig";;
+=> "A payment's note is too long"
+=> "Die Notiz einer Zahlung ist zu lang";;
 
 spend-payment-n => "Payment {$n}" => "Zahlung {$n}"
 

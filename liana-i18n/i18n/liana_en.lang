@@ -2229,7 +2229,7 @@ spend-network-fee => "Network fee"
 
 spend-note => "Note to Self"
 
-spend-payment-description-invalid => "A payment's note is missing or not valid"
+spend-payment-description-invalid => "A payment's note is too long"
 
 spend-payment-n => "Payment {$n}"
 

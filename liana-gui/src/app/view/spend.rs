@@ -522,7 +522,9 @@ fn next_disabled_reason(
     let empty_or_invalid = |v: &form::Value<String>| v.value.is_empty() || !v.valid;
     if recipients.iter().any(|r| empty_or_invalid(&r.address)) {
         Some(NextBlocker::RecipientAddress)
-    } else if recipients.iter().any(|r| empty_or_invalid(&r.label))
+    // Talia: an empty note is fine, as on the iPhone; only one over the
+    // length limit holds the payment back (decided 2026-11-30).
+    } else if recipients.iter().any(|r| !r.label.valid)
         || tx_label.is_some_and(|tx_label| !tx_label.valid)
     {
         Some(NextBlocker::PaymentDescription)
@@ -669,5 +671,47 @@ mod tests {
         assert!(fee_at_rate(4, Some((sats(463), 3)), 190) > sats(463));
         // A rate of zero cannot size anything: the usual size is used.
         assert_eq!(fee_at_rate(2, Some((sats(462), 0)), 190), sats(380));
+    }
+
+    /// The note is optional: an empty one does not grey out "Sign
+    /// transaction", one over the length limit does.
+    #[test]
+    fn an_empty_note_is_no_reason_to_wait() {
+        let value = |v: &str, valid: bool| form::Value {
+            value: v.to_string(),
+            warning: None,
+            valid,
+        };
+        let recipient = |note: form::Value<String>| Recipient {
+            address: value("bc1qf4vxxmnesj8e4fdsh0rdrh887t7ssyc72ggygn", true),
+            amount: value("0.0015", true),
+            label: note,
+            ..Default::default()
+        };
+        let blocker = |recipients: &[Recipient], tx_note: Option<&form::Value<String>>| {
+            next_disabled_reason(
+                recipients,
+                tx_note,
+                &value("3", true),
+                Some(&Amount::from_sat(0)),
+                true,
+                false,
+                false,
+                None,
+            )
+        };
+        assert!(blocker(&[recipient(value("", true))], None).is_none());
+        assert!(blocker(&[recipient(value("Rent November", true))], None).is_none());
+        assert!(matches!(
+            blocker(&[recipient(value("too long", false))], None),
+            Some(NextBlocker::PaymentDescription)
+        ));
+        // Several payments: no note for the transaction is needed either.
+        let two = [recipient(value("", true)), recipient(value("", true))];
+        assert!(blocker(&two, Some(&value("", true))).is_none());
+        assert!(matches!(
+            blocker(&two, Some(&value("too long", false))),
+            Some(NextBlocker::PaymentDescription)
+        ));
     }
 }

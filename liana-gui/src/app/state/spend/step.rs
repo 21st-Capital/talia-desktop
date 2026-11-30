@@ -1160,7 +1160,9 @@ impl Step for DefineSpend {
             }
         }
         draft.recipients.clone_from(&self.recipients);
-        draft.tx_label = self.needs_tx_label().then(|| self.tx_label.value.clone());
+        // An empty note is no note: nothing is written for it.
+        draft.tx_label = (self.needs_tx_label() && !self.tx_label.value.is_empty())
+            .then(|| self.tx_label.value.clone());
         draft.generated.clone_from(&self.generated);
     }
 
@@ -1278,11 +1280,13 @@ impl Recipient {
         !self.address.value.is_empty() && self.address.valid
     }
 
+    /// Talia: the note is optional, as on the iPhone (decided 2026-11-30). A
+    /// note is the vault's own bookkeeping and no part of the payment, so an
+    /// empty one never holds a payment back; one over the length limit does.
     fn valid(&self) -> bool {
         self.address_valid()
             && !self.amount.value.is_empty()
             && self.amount.valid
-            && !self.label.value.is_empty()
             && self.label.valid
     }
 
@@ -2026,5 +2030,75 @@ mod tests {
         );
         assert!(!step.coin_control_open);
         assert!(step.book.is_open());
+    }
+
+    /// The note is optional, as on the iPhone: an empty one never holds a
+    /// payment back, one over the length limit does.
+    #[test]
+    fn an_empty_note_does_not_hold_a_payment_back() {
+        let value = |v: &str| form::Value {
+            value: v.to_string(),
+            warning: None,
+            valid: true,
+        };
+        let mut recipient = Recipient {
+            address: value("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx"),
+            amount: value("0.0015"),
+            ..Default::default()
+        };
+        assert!(recipient.label.value.is_empty());
+        assert!(recipient.valid());
+
+        let edit = |recipient: &mut Recipient, note: String| {
+            recipient.update(
+                Network::Testnet,
+                view::CreateSpendMessage::RecipientEdited(0, "label", note),
+            )
+        };
+        edit(&mut recipient, "Rent November".to_string());
+        assert!(recipient.valid());
+        // The length limit stays.
+        edit(
+            &mut recipient,
+            "n".repeat(liana_ui::component::label::LABEL_MAX_LENGTH + 1),
+        );
+        assert!(!recipient.valid());
+        // Taking the note out again frees the payment.
+        edit(&mut recipient, String::new());
+        assert!(recipient.valid());
+    }
+
+    /// Several payments need no note for the transaction either, and an
+    /// empty one is not written into the draft.
+    #[test]
+    fn several_payments_need_no_note() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut step = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            70_000,
+            None,
+            true,
+        );
+        let value = |v: &str| form::Value {
+            value: v.to_string(),
+            warning: None,
+            valid: true,
+        };
+        let payment = |amount: &str| Recipient {
+            address: value("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx"),
+            amount: value(amount),
+            ..Default::default()
+        };
+        step.recipients = vec![payment("0.0015"), payment("0.002")];
+        step.feerate = value("3");
+        assert!(step.needs_tx_label());
+        assert!(step.tx_label.value.is_empty());
+        assert!(step.form_values_are_valid(false));
+
+        let mut draft = TransactionDraft::new(Network::Testnet, None);
+        step.apply(&mut draft);
+        assert_eq!(draft.tx_label, None);
     }
 }
