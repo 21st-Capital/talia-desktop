@@ -3948,8 +3948,8 @@ refresh-what-now-text
 refresh-what-now-title => "What happens now" => "Wie es weitergeht"
 
 refresh-what-we-send-text
-=> "We send 21st Capital only what it needs to co-sign: the amount and the destination. It never sees your full wallet.\n\n1. We email you a link.\n2. The link asks you to confirm that you checked the receiving addresses yourself.\n3. The page then shows your first code.\n4. Your authenticator app gives the second code.\n\nOne round of codes covers the whole refresh."
-=> "Wir senden 21st Capital nur, was es zum Mitsignieren braucht: den Betrag und das Ziel. Ihre ganze Wallet sieht es nie.\n\n1. Wir senden Ihnen einen Link per E-Mail.\n2. Über den Link bestätigen Sie, dass Sie die Empfangsadressen selbst geprüft haben.\n3. Die Seite zeigt dann Ihren ersten Code.\n4. Ihre Authenticator-App liefert den zweiten Code.\n\nEine Runde Codes gilt für die ganze Auffrischung.";;
+=> "We send 21st Capital only what it needs to co-sign: the amount and the destination. It never sees your whole vault.\n\n1. We email you a link.\n2. The link asks you to confirm that you checked the receiving addresses yourself.\n3. The page then shows your first code.\n4. Your authenticator app gives the second code.\n\nOne round of codes covers the whole refresh."
+=> "Wir senden 21st Capital nur, was es zum Mitsignieren braucht: den Betrag und das Ziel. Ihren ganzen Vault sieht es nie.\n\n1. Wir senden Ihnen einen Link per E-Mail.\n2. Über den Link bestätigen Sie, dass Sie die Empfangsadressen selbst geprüft haben.\n3. Die Seite zeigt dann Ihren ersten Code.\n4. Ihre Authenticator-App liefert den zweiten Code.\n\nEine Runde Codes gilt für die ganze Auffrischung.";;
 
 refresh-what-we-send-title => "What we send" => "Was wir senden"
 

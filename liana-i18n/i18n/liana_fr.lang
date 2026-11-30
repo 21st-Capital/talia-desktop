@@ -3576,7 +3576,7 @@ refresh-what-now-text
 refresh-what-now-title => "What happens now" => NONE
 
 refresh-what-we-send-text
-=> "We send 21st Capital only what it needs to co-sign: the amount and the destination. It never sees your full wallet.\n\n1. We email you a link.\n2. The link asks you to confirm that you checked the receiving addresses yourself.\n3. The page then shows your first code.\n4. Your authenticator app gives the second code.\n\nOne round of codes covers the whole refresh."
+=> "We send 21st Capital only what it needs to co-sign: the amount and the destination. It never sees your whole vault.\n\n1. We email you a link.\n2. The link asks you to confirm that you checked the receiving addresses yourself.\n3. The page then shows your first code.\n4. Your authenticator app gives the second code.\n\nOne round of codes covers the whole refresh."
 => NONE;;
 
 refresh-what-we-send-title => "What we send" => NONE
