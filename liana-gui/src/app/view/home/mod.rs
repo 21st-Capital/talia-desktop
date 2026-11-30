@@ -107,7 +107,12 @@ pub fn home_view<'a>(
                     false,
                     false,
                     event.amount,
-                    None,
+                    // Talia: what it was worth that day (decided 2026-11-30).
+                    crate::app::view::fiat::value_at(
+                        fiat_converter.as_ref(),
+                        event.time,
+                        event.amount,
+                    ),
                     Some(Message::SelectPayment(event.outpoint)),
                 )
             },

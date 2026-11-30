@@ -167,6 +167,16 @@ pub struct Home {
 }
 
 impl Home {
+    /// Talia: the prices of the days of the listed payments, looked up in
+    /// the background (decided 2026-11-30).
+    fn fetch_prices(&self, cache: &Cache) -> Task<Message> {
+        view::fiat::fetch_prices(
+            fiat_converter_for_wallet(&self.wallet, cache).as_ref(),
+            &cache.datadir_path,
+            self.payments.list.iter().filter_map(|payment| payment.time),
+        )
+    }
+
     pub fn new(
         wallet: Arc<Wallet>,
         coins: &[Coin],
@@ -279,6 +289,7 @@ impl State for Home {
                     self.payments.loaded_page_count = 1;
                     self.payments.next_cursor = page.next_cursor;
                     self.payments.is_last_page = page.next_cursor.is_none();
+                    return self.fetch_prices(cache);
                 }
             },
             Message::PaymentsExtension(res) => match res {
@@ -310,6 +321,7 @@ impl State for Home {
                             self.payments.list.extend(events);
                         }
                     }
+                    return self.fetch_prices(cache);
                 }
             },
             Message::UpdatePanelCache(is_current) => {

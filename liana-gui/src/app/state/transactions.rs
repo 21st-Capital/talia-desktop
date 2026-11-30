@@ -120,12 +120,27 @@ impl TransactionsPanel {
         }
     }
 
+    /// Talia: the prices of the days of the listed transactions, looked up
+    /// in the background (decided 2026-11-30).
+    fn fetch_prices(&self, cache: &Cache) -> Task<Message> {
+        view::fiat::fetch_prices(
+            super::fiat_converter_for_wallet(&self.wallet, cache).as_ref(),
+            &cache.datadir_path,
+            self.txs.iter().filter_map(|tx| tx.datetime()),
+        )
+    }
+
     fn list_view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         let content = view::dashboard(
             &Menu::Transactions,
             cache,
             self.warning.as_ref(),
-            view::transactions::transactions_view(&self.txs, self.is_last_page, self.processing),
+            view::transactions::transactions_view(
+                &self.txs,
+                self.is_last_page,
+                self.processing,
+                super::fiat_converter_for_wallet(&self.wallet, cache),
+            ),
         );
         match &self.modal {
             TransactionsModal::Export(export) => export.view(content),
@@ -156,6 +171,7 @@ impl State for TransactionsPanel {
                     self.txs = page.txs;
                     self.next_cursor = page.next_cursor;
                     self.is_last_page = page.next_cursor.is_none();
+                    return self.fetch_prices(_cache);
                 }
             },
             Message::HistoryTransactionsExtension(res) => match res {
@@ -182,6 +198,7 @@ impl State for TransactionsPanel {
                             self.txs.extend(txs);
                         }
                     }
+                    return self.fetch_prices(_cache);
                 }
             },
             Message::RbfModal(tx, is_cancel, res) => match res {

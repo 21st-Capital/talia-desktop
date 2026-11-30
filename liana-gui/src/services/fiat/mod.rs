@@ -1,5 +1,6 @@
 pub mod api;
 pub mod client;
+pub mod historical;
 pub mod source;
 
 pub use client::PriceClient;

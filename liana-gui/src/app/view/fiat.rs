@@ -173,6 +173,61 @@ impl TryFrom<&cache::FiatPrice> for FiatAmountConverter {
     }
 }
 
+/// Talia: what a transaction was worth when it happened, for its row of the
+/// history (decided 2026-11-30, as Talia for iPhone): that day's price
+/// (`services::fiat::historical`), shown as approximate; one no block holds
+/// yet is worth today's price. None in BTC-only mode, or while the day's
+/// price is not known.
+pub fn value_at(
+    converter: Option<&FiatAmountConverter>,
+    time: Option<chrono::DateTime<chrono::Utc>>,
+    amount: Amount,
+) -> Option<liana_ui::component::panels::home::payment::FiatPrice> {
+    use liana_ui::component::panels::home::payment::{FiatPrice, FiatSource};
+    let converter = converter?;
+    match time {
+        Some(time) => {
+            let rate = crate::services::fiat::historical::price(converter.currency(), time)?;
+            Some(FiatPrice {
+                amount: FiatAmount::new(amount.to_btc() * rate, converter.currency()).ok()?,
+                source: FiatSource::Timestamp,
+            })
+        }
+        None => Some(FiatPrice {
+            amount: converter.convert(amount),
+            source: FiatSource::User,
+        }),
+    }
+}
+
+/// Talia: the days of these transactions whose price is not known yet,
+/// looked up in the background (decided 2026-11-30). The task ends in
+/// `Message::HistoricalPrices` when it found any, which draws the rows again.
+pub fn fetch_prices(
+    converter: Option<&FiatAmountConverter>,
+    datadir: &crate::dir::LianaDirectory,
+    times: impl IntoIterator<Item = chrono::DateTime<chrono::Utc>>,
+) -> iced::Task<crate::app::message::Message> {
+    let Some(currency) = converter.map(|c| c.currency()) else {
+        return iced::Task::none();
+    };
+    let days = crate::services::fiat::historical::missing(currency, times);
+    if days.is_empty() {
+        return iced::Task::none();
+    }
+    let datadir = datadir.clone();
+    iced::Task::perform(
+        crate::services::fiat::historical::fetch(datadir, currency, days),
+        |found| {
+            if found {
+                crate::app::message::Message::HistoricalPrices
+            } else {
+                crate::app::message::Message::HistoricalPricesNone
+            }
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

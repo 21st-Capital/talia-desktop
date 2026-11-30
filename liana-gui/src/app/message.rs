@@ -80,6 +80,10 @@ pub enum Message {
     RbfPsbt(Result<Txid, Error>),
     Recovery(Result<SpendTx, Error>),
     Signed(Fingerprint, Result<Psbt, Error>),
+    /// Talia: prices of past days arrived for the history's rows (decided
+    /// 2026-11-30): the rows are drawn again. `HistoricalPricesNone`: none.
+    HistoricalPrices,
+    HistoricalPricesNone,
     /// Talia: a device registered the vault on its way to signing or to
     /// showing an address (decided 2026-11-30).
     RegisteredFirst(Fingerprint, Result<Arc<Wallet>, Error>),

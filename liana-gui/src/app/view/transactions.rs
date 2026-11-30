@@ -24,6 +24,7 @@ pub fn transactions_view(
     txs: &[HistoryTransaction],
     is_last_page: bool,
     processing: bool,
+    fiat_converter: Option<crate::app::view::FiatAmountConverter>,
 ) -> Element<'_, Message> {
     let export = btn_export(Some(ImportExportMessage::Open.into()));
     let header = row![
@@ -41,7 +42,7 @@ pub fn transactions_view(
     } else {
         ledger::grouped(
             ledger::group_by_day(txs.iter().enumerate(), |(_, tx)| tx.datetime()),
-            |(i, tx)| tx_list_entry(i, tx),
+            |(i, tx)| tx_list_entry(i, tx, fiat_converter.as_ref()),
         )
         .into()
     };
@@ -55,7 +56,11 @@ pub fn transactions_view(
     Container::new(page).center_x(Length::Fill).into()
 }
 
-fn tx_list_entry(i: usize, tx: &HistoryTransaction) -> Element<'_, Message> {
+fn tx_list_entry<'a>(
+    i: usize,
+    tx: &'a HistoryTransaction,
+    fiat_converter: Option<&crate::app::view::FiatAmountConverter>,
+) -> Element<'a, Message> {
     payment::list_entry(
         &tx.label(),
         tx.datetime(),
@@ -63,7 +68,8 @@ fn tx_list_entry(i: usize, tx: &HistoryTransaction) -> Element<'_, Message> {
         tx.is_batch(),
         tx.is_payjoin(),
         tx.wallet_tx.amount(),
-        None,
+        // Talia: what it was worth that day (decided 2026-11-30).
+        crate::app::view::fiat::value_at(fiat_converter, tx.datetime(), tx.wallet_tx.amount()),
         Some(Message::Select(i)),
     )
 }
