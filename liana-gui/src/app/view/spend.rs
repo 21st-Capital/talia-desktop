@@ -389,6 +389,8 @@ pub fn recipient_view<'a>(
         move |msg| CreateSpendMessage::RecipientEdited(index, "amount", msg),
         on_max,
         on_delete,
+        // Talia: Apple's camera reader, on the Mac (decided 2026-11-30).
+        cfg!(target_os = "macos").then_some(CreateSpendMessage::ScanAddress(index)),
     )
 }
 

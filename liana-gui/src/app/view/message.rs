@@ -51,6 +51,8 @@ pub enum Message {
     TaliaLayers(crate::app::talia_layers::Action),
     /// Talia: "Ask 21st Capital to rescue" (app/talia_rescue).
     TaliaRescue(crate::app::talia_rescue::Action),
+    /// Talia: the scanner window on Send (app/talia_send_scan).
+    TaliaSendScan(crate::app::talia_send_scan::Action),
 }
 
 impl Close for Message {
@@ -85,6 +87,9 @@ pub enum NewAddressMessage {
 #[derive(Debug, Clone)]
 pub enum CreateSpendMessage {
     AddRecipient,
+    /// Talia: read this recipient's address with the camera (decided
+    /// 2026-11-30).
+    ScanAddress(usize),
     TxLabelEdited(String),
     DeleteRecipient(usize),
     SelfTransfer,

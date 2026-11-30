@@ -67,6 +67,9 @@ pub struct Form<'a, Message> {
     warning: Option<String>,
     valid: bool,
     label: Option<Element<'a, Message>>,
+    /// Talia: something drawn at the right end of the input, such as a scan
+    /// button (decided 2026-11-30).
+    trailing: Option<Element<'a, Message>>,
     fee: bool,
 }
 
@@ -91,6 +94,7 @@ where
             warning: value.warning.clone(),
             valid: value.valid,
             label: None,
+            trailing: None,
             fee: false,
         }
     }
@@ -106,6 +110,7 @@ where
             warning: None, // no warning for disabled form
             valid: value.valid,
             label: None,
+            trailing: None,
             fee: false,
         }
     }
@@ -128,6 +133,7 @@ where
             warning: value.warning.clone(),
             valid: value.valid,
             label: None,
+            trailing: None,
             fee: false,
         }
     }
@@ -173,8 +179,15 @@ where
             warning: value.warning.clone(),
             valid: value.valid,
             label: None,
+            trailing: None,
             fee: false,
         }
+    }
+
+    /// Talia: `element` at the right end of the input (decided 2026-11-30).
+    pub fn trailing(mut self, element: impl Into<Element<'a, Message>>) -> Self {
+        self.trailing = Some(element.into());
+        self
     }
 
     pub fn label(mut self, label: impl Display) -> Self {
@@ -268,6 +281,15 @@ impl<'a, Message: 'a + Clone> Form<'a, Message> {
                 .into()
         } else {
             styled_input.into()
+        };
+        let input: Element<'a, Message> = match self.trailing {
+            Some(trailing) => iced::widget::Row::new()
+                .push(input)
+                .push(trailing)
+                .spacing(10)
+                .align_y(iced::Alignment::Center)
+                .into(),
+            None => input,
         };
         Container::new(
             Column::new()

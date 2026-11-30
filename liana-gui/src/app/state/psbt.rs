@@ -187,7 +187,6 @@ impl PsbtState {
         talia_rescue::offered(
             &self.tx,
             &self.desc_policy,
-            self.saved,
             talia_rescue::rescue_keys().as_deref(),
         )
     }
@@ -233,6 +232,10 @@ impl PsbtState {
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
+        // Talia: a rescue saved on its way to our website (decided 2026-11-30).
+        if let Message::TaliaRescue(talia_rescue::Event::Sent { saved: true, .. }) = &message {
+            self.saved = true;
+        }
         match message {
             Message::View(view::Message::ExportPsbt) => {
                 if self.modal.is_none() {
@@ -335,12 +338,28 @@ impl PsbtState {
                         .alias
                         .clone()
                         .unwrap_or_else(|| self.wallet.name.clone());
-                    return talia_rescue::send_task(talia_rescue::rescue_of(
-                        &self.tx.psbt,
-                        &self.wallet.main_descriptor,
-                        &label,
-                        cache.network,
-                    ));
+                    // Not saved yet: saved first, so the signed file can be
+                    // opened into it later (decided 2026-11-30).
+                    let save = (!self.saved).then(|| talia_rescue::SaveFirst {
+                        daemon: daemon.clone(),
+                        psbt: self.tx.psbt.clone(),
+                        labels: self
+                            .tx
+                            .labels()
+                            .iter()
+                            .filter(|(_, label)| !label.is_empty())
+                            .map(|(item, label)| (label_item_from_str(item), Some(label.clone())))
+                            .collect(),
+                    });
+                    return talia_rescue::send_task(
+                        talia_rescue::rescue_of(
+                            &self.tx.psbt,
+                            &self.wallet.main_descriptor,
+                            &label,
+                            cache.network,
+                        ),
+                        save,
+                    );
                 }
             }
             Message::View(view::Message::TaliaRescue(talia_rescue::Action::Close)) => {

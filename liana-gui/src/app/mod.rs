@@ -10,6 +10,7 @@ pub mod state;
 pub mod talia_cosign;
 pub mod talia_layers;
 pub mod talia_rescue;
+pub mod talia_send_scan;
 pub mod view;
 pub mod wallet;
 
