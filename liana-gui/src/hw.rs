@@ -18,7 +18,7 @@ use iced::futures::{SinkExt, Stream};
 use liana::miniscript::bitcoin::{bip32::Fingerprint, hashes::hex::FromHex, Network};
 use liana_ui::component::device::Model;
 use serde::{Deserialize, Serialize};
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 #[derive(Debug, Clone)]
 pub enum UnsupportedReason {
@@ -379,7 +379,7 @@ impl HardwareWallets {
                 connected_supported_hws: Vec::new(),
                 api: None,
                 datadir_path: self.datadir_path.clone(),
-                ledger_asked: HashSet::new(),
+                ledger_asks: Arc::new(std::sync::Mutex::new(HashMap::new())),
                 ledger_opening: Arc::new(std::sync::Mutex::new(HashMap::new())),
             }),
         )
@@ -457,8 +457,35 @@ struct State {
     /// Talia: the Ledgers on their dashboard already asked to open the
     /// Bitcoin app, and the ones whose "Open app?" is on screen now, with
     /// how they were listed (decided 2026-11-30).
-    ledger_asked: HashSet<String>,
+    ledger_asks: Arc<std::sync::Mutex<HashMap<String, OpenAsk>>>,
     ledger_opening: Arc<std::sync::Mutex<HashMap<String, HardwareWallet>>>,
+}
+
+/// Talia: a Ledger on its dashboard asked to open the Bitcoin app (decided
+/// 2026-11-30): how many times, and whether to ask again.
+#[derive(Debug, Clone, Copy)]
+struct OpenAsk {
+    attempts: u8,
+    /// No more asking: the Ledger showed its "Open app?", the client said
+    /// no, or the app is not installed.
+    done: bool,
+    /// Not asked again before this.
+    next_at: std::time::Instant,
+}
+
+/// A Ledger right after its PIN may refuse a command for a moment: it is
+/// asked again after this, a few times.
+const OPEN_ASK_RETRY: std::time::Duration = std::time::Duration::from_secs(3);
+const OPEN_ASK_ATTEMPTS: u8 = 5;
+/// An answer that took longer than this came after the client's own: the
+/// Ledger showed its "Open app?".
+const OPEN_ASK_SHOWN: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Whether a Ledger on its dashboard is to be asked now.
+fn open_ask_due(asks: &HashMap<String, OpenAsk>, id: &str) -> bool {
+    asks.get(id).is_none_or(|ask| {
+        !ask.done && ask.attempts < OPEN_ASK_ATTEMPTS && std::time::Instant::now() >= ask.next_at
+    })
 }
 
 /// Talia: asks a Ledger on its dashboard to open the app that serves
@@ -466,7 +493,8 @@ struct State {
 /// 2026-11-30): the Ledger shows "Open app?" and the drawing goes on to
 /// that page. The Ledger answers only once the client has, so the request
 /// waits on a thread of its own; while it waits the device stays listed
-/// as it was.
+/// as it was. A refusal right after the PIN is asked again a few times;
+/// every attempt and its answer go to the log.
 fn ask_ledger_to_open_app(
     api: &ledger::HidApi,
     device: &ledger::DeviceInfo,
@@ -474,16 +502,35 @@ fn ask_ledger_to_open_app(
     id: String,
     listed: HardwareWallet,
     opening: Arc<std::sync::Mutex<HashMap<String, HardwareWallet>>>,
+    asks: Arc<std::sync::Mutex<HashMap<String, OpenAsk>>>,
 ) {
-    let Ok(transport) = ledger_transport_hidapi::TransportNativeHID::open_device(api, device)
-    else {
-        return;
-    };
     let app = if network == Network::Bitcoin {
         "Bitcoin"
     } else {
         "Bitcoin Test"
     };
+    let attempt = |done: bool| {
+        if let Ok(mut asks) = asks.lock() {
+            let ask = asks.entry(id.clone()).or_insert(OpenAsk {
+                attempts: 0,
+                done: false,
+                next_at: std::time::Instant::now(),
+            });
+            ask.attempts += 1;
+            ask.done = done;
+            ask.next_at = std::time::Instant::now() + OPEN_ASK_RETRY;
+        }
+    };
+    let transport = match ledger_transport_hidapi::TransportNativeHID::open_device(api, device) {
+        Ok(transport) => transport,
+        Err(e) => {
+            warn!("Ledger on its dashboard: could not open it to ask for the {app} app: {e}");
+            attempt(false);
+            return;
+        }
+    };
+    info!("Ledger on its dashboard: asking it to open the {app} app");
+    attempt(false);
     if let Ok(mut opening) = opening.lock() {
         opening.insert(id.clone(), listed);
     }
@@ -495,10 +542,30 @@ fn ask_ledger_to_open_app(
             p2: 0x00,
             data: app.as_bytes().to_vec(),
         };
-        if let Err(e) = transport.exchange(&command) {
-            debug!("Ledger open app: {}", e);
-        }
+        let asked_at = std::time::Instant::now();
+        let answer = transport.exchange(&command);
+        let took = asked_at.elapsed();
         drop(transport);
+        // 0x9000 opened, 0x5501 the client said no, 0x6807 no such app:
+        // asked enough. A link that broke after the client answered is the
+        // app opening (the Ledger starts it anew on the cable).
+        let done = match &answer {
+            Ok(answer) => {
+                let code = answer.retcode();
+                info!("Ledger open {app}: answered {code:#06x} after {took:?}");
+                matches!(code, 0x9000 | 0x5501 | 0x6807) || took >= OPEN_ASK_SHOWN
+            }
+            Err(e) => {
+                info!("Ledger open {app}: link ended after {took:?}: {e}");
+                took >= OPEN_ASK_SHOWN
+            }
+        };
+        if let Ok(mut asks) = asks.lock() {
+            if let Some(ask) = asks.get_mut(&id) {
+                ask.done = done;
+                ask.next_at = std::time::Instant::now() + OPEN_ASK_RETRY;
+            }
+        }
         if let Ok(mut opening) = opening.lock() {
             opening.remove(&id);
         }
@@ -829,7 +896,11 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                                 }
                             ) {
                                 on_dashboard.insert(id.clone());
-                                if state.ledger_asked.insert(id.clone()) {
+                                let due = state
+                                    .ledger_asks
+                                    .lock()
+                                    .is_ok_and(|asks| open_ask_due(&asks, &id));
+                                if due {
                                     ask_ledger_to_open_app(
                                         api,
                                         detected,
@@ -837,6 +908,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                                         id,
                                         hw.clone(),
                                         state.ledger_opening.clone(),
+                                        state.ledger_asks.clone(),
                                     );
                                 }
                             }
@@ -855,7 +927,9 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
 
             // A Ledger that left its dashboard (its app open, or unplugged)
             // is asked again the next time it is there.
-            state.ledger_asked.retain(|id| on_dashboard.contains(id));
+            if let Ok(mut asks) = state.ledger_asks.lock() {
+                asks.retain(|id, _| on_dashboard.contains(id));
+            }
 
             if let Some(wallet) = &state.wallet {
                 let wallet_keys = wallet.descriptor_keys();
@@ -1173,5 +1247,36 @@ mod model_tests {
             model_of(&DeviceKind::Coldcard, "coldcard-x-1-2"),
             Some(Model::Coldcard)
         );
+    }
+}
+
+#[cfg(test)]
+mod open_ask_tests {
+    use super::*;
+
+    /// Talia: a Ledger on its dashboard is asked, asked again after a
+    /// refusal a few times, and left alone once it showed "Open app?"
+    /// (decided 2026-11-30).
+    #[test]
+    fn a_ledger_is_asked_again_after_a_refusal() {
+        let now = std::time::Instant::now();
+        let mut asks = HashMap::new();
+        assert!(open_ask_due(&asks, "ledger"));
+        let ask = |attempts, done, next_at| OpenAsk {
+            attempts,
+            done,
+            next_at,
+        };
+        asks.insert("ledger".to_string(), ask(1, false, now + OPEN_ASK_RETRY));
+        assert!(!open_ask_due(&asks, "ledger"), "waits before asking again");
+        asks.insert("ledger".to_string(), ask(1, false, now));
+        assert!(
+            open_ask_due(&asks, "ledger"),
+            "asks again once the wait is over"
+        );
+        asks.insert("ledger".to_string(), ask(1, true, now));
+        assert!(!open_ask_due(&asks, "ledger"), "done: never again");
+        asks.insert("ledger".to_string(), ask(OPEN_ASK_ATTEMPTS, false, now));
+        assert!(!open_ask_due(&asks, "ledger"), "enough attempts");
     }
 }
