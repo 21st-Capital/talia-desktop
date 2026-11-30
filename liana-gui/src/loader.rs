@@ -523,7 +523,7 @@ pub fn view(step: &Step) -> Element<'_, ViewMessage> {
                                 .on_press(ViewMessage::SwitchNetwork),
                         )
                         .push(
-                            button::secondary(None, t!("btn-retry"))
+                            button::primary(None, t!("btn-retry"))
                                 .width(Length::Fixed(200.0))
                                 .on_press(ViewMessage::Retry),
                         ),

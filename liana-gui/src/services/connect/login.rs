@@ -423,7 +423,7 @@ impl LianaLiteLogin {
                                             }))
                                             .push(text(&self.email))
                                             .push(
-                                                button::secondary(None, t!("btn-login"))
+                                                button::primary(None, t!("btn-login"))
                                                     .width(Length::Fixed(200.0))
                                                     .on_press_maybe(if self.processing {
                                                         None
