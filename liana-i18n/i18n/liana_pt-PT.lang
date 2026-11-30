@@ -47,9 +47,9 @@ btn-backup-encrypted-descriptor
 => "Back up encrypted descriptor"
 => "Fazer cópia de segurança do descriptor encriptado";;
 
-btn-broadcast => "Broadcast" => "Transmitir"
+btn-broadcast => "Send" => NONE # "Transmitir"
 
-btn-bump-fee => "Bump fee" => "Aumentar taxa"
+btn-bump-fee => "Speed up" => NONE # "Aumentar taxa"
 
 btn-cancel => "Cancel" => "Cancelar"
 
@@ -721,8 +721,6 @@ common-address-label => "Address:" => "Endereço:"
 
 common-and => "and" => "e"
 
-common-approx-feerate-value => "(~{$rate} sats/vbyte)" => "(~{$rate} sats/vbyte)"
-
 common-blocks => "blocks" => "blocos"
 
 common-connecting-ellipsis => "Connecting..." => "A ligar..."
@@ -740,10 +738,6 @@ common-email => "Email" => "Email"
 common-error => "Error" => "Erro"
 
 common-error-with-detail => "{$message} ({$error})" => "{$message} ({$error})"
-
-common-feerate => "Feerate" => "Taxa"
-
-common-feerate-value => "({$rate} sats/vbyte)" => "({$rate} sats/vbyte)"
 
 common-fetching => "Fetching ..." => "A obter ..."
 
@@ -1039,7 +1033,7 @@ export-title-export-encrypted-descriptor
 
 export-title-export-labels => "Export labels" => "Exportar etiquetas"
 
-export-title-export-psbt => "Export PSBT" => "Exportar PSBT"
+export-title-export-psbt => "Export the transaction" => NONE # "Exportar PSBT"
 
 export-title-export-xpub
 => "Export extended public key (xpub)"
@@ -1047,7 +1041,7 @@ export-title-export-xpub
 
 export-title-import-descriptor => "Import descriptor" => "Importar descriptor"
 
-export-title-import-psbt => "Import PSBT" => "Importar PSBT"
+export-title-import-psbt => "Import a signed transaction" => NONE # "Importar PSBT"
 
 export-title-import-wallet-backup
 => "Import existing wallet from backup"
@@ -1999,6 +1993,56 @@ installer-xpub-wrong-derivation-path
 
 installer-xpub-wrong-network => "Wrong network" => "Rede errada"
 
+keys-check-device => "Check your signing device" => NONE
+
+keys-connect-hint
+=> "No signing device connected? Plug it in and unlock it. It shows up here."
+=> NONE;;
+
+keys-connected => "connected" => NONE
+
+keys-line-enough
+=> "{ $count ->\n    [one] 1 signature. This spend needs no more.\n   *[other] {$count} signatures. This spend needs no more.\n}"
+=> NONE;;
+
+keys-line-ours-next => "21st Capital signs next." => NONE
+
+keys-line-pick-first => "Pick the key you want to sign with." => NONE
+
+keys-line-so-far-ours
+=> "{ $count ->\n    [one] 1 signature so far. 21st Capital signs next.\n   *[other] {$count} signatures so far. 21st Capital signs next.\n}"
+=> NONE;;
+
+keys-line-so-far-pick
+=> "{ $count ->\n    [one] 1 signature so far. Pick which key signs next.\n   *[other] {$count} signatures so far. Pick which key signs next.\n}"
+=> NONE;;
+
+keys-not-registered
+=> "This vault is not registered on the device. Register it in Settings."
+=> NONE;;
+
+keys-other-devices => "Other connected devices" => NONE
+
+keys-ours-name => "21st Capital" => NONE
+
+keys-ours-request-online => "21st Capital · request online" => NONE
+
+keys-ours-rescue-online => "21st Capital · rescue request online" => NONE
+
+keys-ours-sign-first => "21st Capital · sign your own key first" => NONE
+
+keys-this-computer => "This computer" => NONE
+
+keys-title-enough => "Enough signatures collected" => NONE
+
+keys-title-first => "Sign with your device" => NONE
+
+keys-title-next => "Sign with the next key" => NONE
+
+keys-vault-key => "Vault key" => NONE
+
+keys-waiting => "Waiting" => NONE
+
 label-edit => "Edit label" => "Editar etiqueta"
 
 label-external-output => "(External output)" => "(Saída externa)"
@@ -2345,25 +2389,23 @@ policy-signatures
 
 policy-wallet-policy => "The wallet policy:" => "A política da carteira:"
 
-psbt-already-signed-by => ", already signed by" => ", já assinado por"
-
 psbt-broadcast-conflicts-one
-=> "The following transaction is spending one or more inputs from the transaction to be broadcast and will be dropped, along with any other transactions that depend on it:"
-=> "A seguinte transação está a gastar uma ou mais entradas da transação a transmitir e será removida, juntamente com quaisquer outras transações que dependam dela:";;
+=> "This transaction spends the same coins and will be dropped, with any that depend on it:"
+=> NONE;; # "A seguinte transação está a gastar uma ou mais entradas da transação a transmitir e será removida, juntamente com quaisquer outras transações que dependam dela:"
 
 psbt-broadcast-conflicts-some
-=> "The following transactions are spending one or more inputs from the transaction to be broadcast and will be dropped, along with any other transactions that depend on them:"
-=> "As seguintes transações estão a gastar uma ou mais entradas da transação a transmitir e serão removidas, juntamente com quaisquer outras transações que dependam delas:";;
+=> "These transactions spend the same coins and will be dropped, with any that depend on them:"
+=> NONE;; # "As seguintes transações estão a gastar uma ou mais entradas da transação a transmitir e serão removidas, juntamente com quaisquer outras transações que dependam delas:"
 
 psbt-broadcast-invalidates-one
-=> "WARNING: Broadcasting this transaction will invalidate a pending payment."
-=> "AVISO: Transmitir esta transação invalidará um pagamento pendente.";;
+=> "Sending this transaction undoes a waiting payment."
+=> NONE;; # "AVISO: Transmitir esta transação invalidará um pagamento pendente."
 
 psbt-broadcast-invalidates-some
-=> "WARNING: Broadcasting this transaction will invalidate some pending payments."
-=> "AVISO: Transmitir esta transação invalidará alguns pagamentos pendentes.";;
+=> "Sending this transaction undoes waiting payments."
+=> NONE;; # "AVISO: Transmitir esta transação invalidará alguns pagamentos pendentes."
 
-psbt-broadcast-transaction => "Broadcast the transaction" => "Transmitir a transação"
+psbt-broadcast-transaction => "Send this transaction?" => NONE # "Transmitir a transação"
 
 psbt-change => "Change" => "Troco"
 
@@ -2379,34 +2421,20 @@ psbt-device-sign-failed
 => "Device failed to sign"
 => "O dispositivo falhou ao assinar";;
 
-psbt-fully-signed-by => "Signed by" => "Assinada por"
-
 psbt-payments
 => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
 => "{ $count ->\n    [one] 1 pagamento\n   *[other] {$count} pagamentos\n}";;
 
-psbt-requires-signatures
-=> "{ $count ->\n    [one] Requires 1 more signature from\n   *[other] Requires {$count} more signatures from\n}"
-=> "{ $count ->\n    [one] Requer mais 1 assinatura de\n   *[other] Requer mais {$count} assinaturas de\n}";;
-
-psbt-save-transaction => "Save this transaction" => "Guardar esta transação"
-
-psbt-select-signing-device
-=> "Select signing device to sign with:"
-=> "Selecionar dispositivo de assinatura:";;
+psbt-save-transaction => "Save this draft?" => NONE # "Guardar esta transação"
 
 psbt-sign-save-before-export
-=> "Sign or save the transaction first to enable export"
-=> "Assine ou guarde a transação primeiro para ativar a exportação";;
+=> "Sign or save the transaction first to export it"
+=> NONE;; # "Assine ou guarde a transação primeiro para ativar a exportação"
 
 psbt-signatures => "Signatures" => "Assinaturas"
 
-psbt-signatures-count => "{$count} of {$threshold}" => "{$count} de {$threshold}"
-
-psbt-talia-cosign-ask => "Ask 21st Capital to co-sign" => NONE
-
 psbt-talia-cosign-by-email
-=> "Our signed file comes by email. Open it here with Import, then press Broadcast."
+=> "Our signed file comes by email. Open it here with Import file, then press Send."
 => NONE;;
 
 psbt-talia-cosign-client-not-signed
@@ -2467,16 +2495,12 @@ psbt-talia-layers-rescue-only => "Only signs in a rescue" => NONE
 
 psbt-talia-layers-title => "Timelocked layers" => NONE
 
-psbt-talia-layers-use => "Use this layer" => NONE
-
 psbt-talia-rescue-already-open
 => "This vault already has a rescue request with us."
 => NONE;;
 
-psbt-talia-rescue-ask => "Ask 21st Capital to rescue" => NONE
-
 psbt-talia-rescue-by-email
-=> "Finish the request on our website. Once our recovery team has signed it, the signed rescue comes by email. Open it here with Import, then press Broadcast."
+=> "Finish the request on our website. The signed rescue comes by email: open it here with Import file, then press Send."
 => NONE;;
 
 psbt-talia-rescue-continue => "Continue in your browser" => NONE
@@ -2501,9 +2525,9 @@ psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..." => NONE
 
 psbt-talia-rescue-title => "Rescue by 21st Capital" => NONE
 
-psbt-transaction-broadcast => "Transaction is broadcast" => "Transação transmitida"
+psbt-transaction-broadcast => "Transaction sent" => NONE # "Transação transmitida"
 
-psbt-transaction-saved => "Transaction is saved" => "Transação guardada"
+psbt-transaction-saved => "Draft saved" => NONE # "Transação guardada"
 
 psbts-empty
 => "No drafts. A transaction you create waits here until it is signed and sent."
@@ -2931,35 +2955,29 @@ transactions-cancel-tooltip
 => "Best effort attempt at double spending an unconfirmed outgoing transaction"
 => "Tentativa de melhor esforço de duplo gasto de uma transação enviada ainda não confirmada";;
 
-transactions-date => "Date:" => "Data:"
-
-transactions-date-unconfirmed
-=> "not included in a block yet"
-=> "ainda não incluída num bloco";;
-
 transactions-empty => "No transactions yet." => NONE
 
-transactions-miner-fee => "Miner fee:" => "Taxa de mineração:{ \" \" }"
-
 transactions-rbf-bump-help
-=> "Replace the transaction with one paying a higher feerate to incentivize faster confirmation. New inputs may be used for the replacement transaction."
-=> "Substitui a transação por outra com uma taxa mais alta para incentivar uma confirmação mais rápida. Podem ser usadas novas entradas na transação de substituição.";;
+=> "A speed-up replaces the transaction with one that pays a higher fee, so it confirms sooner. It is a new draft and is signed again. It may use more coins."
+=> NONE;; # "Substitui a transação por outra com uma taxa mais alta para incentivar uma confirmação mais rápida. Podem ser usadas novas entradas na transação de substituição."
+
+transactions-rbf-bump-title => "Speed up this transaction?" => NONE
 
 transactions-rbf-cancel-help
-=> "Replace the transaction with one paying a higher feerate that sends the coins back to your wallet. There is no guarantee the original transaction won't get mined first. New inputs may be used for the replacement transaction."
-=> "Substitui a transação por outra com uma taxa mais alta que envia as moedas de volta para a sua carteira. Não há garantia de que a transação original não seja minerada primeiro. Podem ser usadas novas entradas na transação de substituição.";;
+=> "A cancel replaces the transaction with one that pays a higher fee and sends the coins back to your vault. It is a new draft and is signed again. If the first transaction confirms before it, nothing is cancelled. It may use more coins."
+=> NONE;; # "Substitui a transação por outra com uma taxa mais alta que envia as moedas de volta para a sua carteira. Não há garantia de que a transação original não seja minerada primeiro. Podem ser usadas novas entradas na transação de substituição."
 
-transactions-rbf-created
-=> "Replacement PSBT created successfully and ready to be signed"
-=> "PSBT de substituição criada com sucesso e pronta para ser assinada";;
+transactions-rbf-cancel-title => "Cancel this transaction?" => NONE
+
+transactions-rbf-created => "Replacement draft created" => NONE # "PSBT de substituição criada com sucesso e pronta para ser assinada"
 
 transactions-rbf-descendants-one
-=> "The following transaction is spending one or more outputs from the transaction to be replaced and will be dropped when the replacement is broadcast, along with any other transactions that depend on it:"
-=> "A seguinte transação gasta uma ou mais saídas da transação a substituir e será removida quando a substituição for transmitida, juntamente com quaisquer outras transações que dependam dela:";;
+=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it:"
+=> NONE;; # "A seguinte transação gasta uma ou mais saídas da transação a substituir e será removida quando a substituição for transmitida, juntamente com quaisquer outras transações que dependam dela:"
 
 transactions-rbf-descendants-some
-=> "The following transactions are spending one or more outputs from the transaction to be replaced and will be dropped when the replacement is broadcast, along with any other transactions that depend on them:"
-=> "As seguintes transações gastam uma ou mais saídas da transação a substituir e serão removidas quando a substituição for transmitida, juntamente com quaisquer outras transações que dependam delas:";;
+=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them:"
+=> NONE;; # "As seguintes transações gastam uma ou mais saídas da transação a substituir e serão removidas quando a substituição for transmitida, juntamente com quaisquer outras transações que dependam delas:"
 
 transactions-rbf-disabled-body
 => "Its signatures don't match your coins, so the node you are connected to may be providing false data. Connect to a different node, ideally your own, in Settings > Node and check your payment."
@@ -2969,23 +2987,49 @@ transactions-rbf-disabled-title
 => "This transaction can't be bumped or cancelled."
 => "Não é possível aumentar a taxa desta transação nem cancelá-la.";;
 
+transactions-rbf-feerate => "New fee rate (sat/vB)" => NONE
+
 transactions-rbf-feerate-warning
-=> "Feerate must be greater than previous value and less than or equal to 1000 sats/vbyte"
-=> "A taxa deve ser superior ao valor anterior e menor ou igual a 1000 sats/vbyte";;
+=> "The fee rate must be higher than the current one, and at most 1000 sat/vB"
+=> NONE;; # "A taxa deve ser superior ao valor anterior e menor ou igual a 1000 sats/vbyte"
 
 transactions-rbf-invalidates-one
-=> "WARNING: Replacing this transaction will invalidate a later payment."
-=> "AVISO: substituir esta transação invalidará um pagamento posterior.";;
+=> "Replacing this transaction undoes a later payment."
+=> NONE;; # "AVISO: substituir esta transação invalidará um pagamento posterior."
 
 transactions-rbf-invalidates-some
-=> "WARNING: Replacing this transaction will invalidate some later payments."
-=> "AVISO: substituir esta transação invalidará alguns pagamentos posteriores.";;
+=> "Replacing this transaction undoes later payments."
+=> NONE;; # "AVISO: substituir esta transação invalidará alguns pagamentos posteriores."
 
-transactions-replacement => "Transaction replacement" => "Substituição de transação"
+transactions-rbf-keep => "Keep it" => NONE
 
-transactions-transaction => "Transaction" => "Transação"
+tx-advanced => "Advanced" => NONE
 
-transactions-txid => "Tx ID:" => "Tx ID:"
+tx-date => "Date" => NONE
+
+tx-details => "Details" => NONE
+
+tx-export-file => "Export file" => NONE
+
+tx-fee-rate => "{$rate} sat/vB" => NONE
+
+tx-fee-rate-approx => "about {$rate} sat/vB" => NONE
+
+tx-id => "ID" => NONE
+
+tx-import-file => "Import file" => NONE
+
+tx-network-fee => "Network fee" => NONE
+
+tx-note => "Note" => NONE
+
+tx-note-add => "add" => NONE
+
+tx-note-edit => "edit" => NONE
+
+tx-to => "To" => NONE
+
+tx-unrecognised-destination => "Unrecognised destination" => NONE
 
 warning-coin-selection => "Error when selecting coins for spend" => NONE
 

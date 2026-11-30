@@ -17,19 +17,30 @@
 //!     ],
 //! )
 //! ```
+//!
+//! A reason that needs a sentence goes behind an info dot
+//! ([`dialog_with_info`]); a dialog with no button yet (something is on its
+//! way) passes no actions.
 use std::fmt::Display;
 
-use iced::{alignment::Horizontal, widget::column, Length};
+use iced::{
+    alignment::Horizontal,
+    widget::{column, row},
+    Alignment, Length,
+};
 
 use crate::{
-    component::text::new,
-    spacing::VSpacing,
+    component::{text::new, tooltip},
+    icon,
+    spacing::{HSpacing, VSpacing},
     theme,
     widget::{Button, Column, Container, Element},
 };
 
 /// The dialog's width: the phone's card, a little wider for a desktop line.
 pub const WIDTH: u32 = 420;
+/// The width of a dialog that holds a list.
+pub const WIDTH_WIDE: u32 = 560;
 const PADDING: u16 = 24;
 const BUTTON_PADDING: [u16; 2] = [13 /* Top/Bottom */, 24 /* Left/Right */];
 
@@ -82,7 +93,10 @@ pub fn stacked<M>(mut actions: Vec<Action<M>>) -> Vec<Action<M>> {
     actions
 }
 
-fn action_button<'a, M: Clone + 'a>(action: Action<M>) -> Button<'a, M> {
+/// One button of the rule at full width: white forward, outlined neutral, red
+/// for the one that deletes. A page's own main button is this too, so the
+/// white button looks the same on a page and in a dialog.
+pub fn action_button<'a, M: Clone + 'a>(action: Action<M>) -> Button<'a, M> {
     let label = Container::new(new::button_text(action.label))
         .padding(BUTTON_PADDING)
         .center_x(Length::Fill);
@@ -112,23 +126,66 @@ pub fn dialog_with_body<'a, M: Clone + 'a>(
     body: Option<Element<'a, M>>,
     actions: Vec<Action<M>>,
 ) -> Element<'a, M> {
+    panel(title, None, body, actions, WIDTH)
+}
+
+/// A dialog whose reason sits behind an info dot beside the title, so the
+/// dialog itself stays a title and buttons.
+pub fn dialog_with_info<'a, M: Clone + 'a>(
+    title: impl Display,
+    info: impl Display,
+    body: Option<Element<'a, M>>,
+    actions: Vec<Action<M>>,
+) -> Element<'a, M> {
+    panel(title, Some(info.to_string()), body, actions, WIDTH)
+}
+
+/// A dialog that holds a list (the keys of a transaction): the same panel,
+/// wider.
+pub fn dialog_wide<'a, M: Clone + 'a>(
+    title: impl Display,
+    body: Option<Element<'a, M>>,
+    actions: Vec<Action<M>>,
+) -> Element<'a, M> {
+    panel(title, None, body, actions, WIDTH_WIDE)
+}
+
+fn panel<'a, M: Clone + 'a>(
+    title: impl Display,
+    info: Option<String>,
+    body: Option<Element<'a, M>>,
+    actions: Vec<Action<M>>,
+    width: u32,
+) -> Element<'a, M> {
+    let info = info.map(|info| {
+        tooltip::tooltip_custom(
+            tooltip::help_text(info),
+            icon::tooltip_icon().style(theme::text::secondary),
+            iced::widget::tooltip::Position::Bottom,
+        )
+    });
+    let actions_empty = actions.is_empty();
     let buttons = stacked(actions)
         .into_iter()
         .fold(Column::new().spacing(VSpacing::S), |col, a| {
             col.push(action_button(a))
         });
-    let content = column![
+    let title = row![
         new::d4(title)
             .style(theme::text::hero)
-            .align_x(Horizontal::Left),
-        body,
-        buttons,
+            .align_x(Horizontal::Left)
+            .width(Length::Fill),
+        info,
     ]
-    .spacing(VSpacing::M)
-    .width(Length::Fill);
+    .spacing(HSpacing::M)
+    .align_y(Alignment::Center);
+    let buttons = (!actions_empty).then_some(buttons);
+    let content = column![title, body, buttons]
+        .spacing(VSpacing::M)
+        .width(Length::Fill);
     Container::new(content)
         .padding(PADDING)
-        .width(WIDTH)
+        .width(width)
         .style(theme::card::dialog)
         .into()
 }

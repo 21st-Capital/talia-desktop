@@ -91,6 +91,26 @@ Use these; do not build equivalents.
   - **list::entry_titled**: `entry_titled(Tile::.., title, Some(line), width, msg)`, the phone's menu row.
   - **panels::home::balance_hero** and `amount::btc_plain`: the centred balance, one weight, 8 decimals.
   - `panels::READING_WIDTH`: the width a page of rows is centred at.
+  - **facts**: the "Details" card. `facts::card(Some(title), vec![facts::text(label, value).under(quiet_line),
+    facts::mono(label, facts::short_txid(&id)).copy(msg), ..])`: a grey label at the left, the value at
+    the right. An address, an ID or a fingerprint is a `mono` fact, shortened in the middle
+    (`short_address`, `short_txid`) with the whole value behind its copy button. `card_with_footer` keeps
+    a field under the rows (a note being edited). Never a "Label: value" line of its own.
+  - **keys**: the "Sign with the next key" list. `keys::list(title, Some(line), rows)` with one
+    `keys::row(keys::Key::new(Tile::Device, name).text(model).mono(keys::fingerprint(fp)).state(..))` per
+    key: `State::Signed` (green), `Waiting` (grey), `Ready(msg)` (the row is a button with a chevron),
+    `Busy(text)` (gold) or `Idle`. `keys::heading(Progress { signed, needed, ours_next })` gives the title
+    and the line in the phone's words. A key of 21st Capital is the caller's last row. The same row draws a
+    timelocked layer (`Tile::Layer`, `Tile::LayerLocked`); `keys::kicker(label)` is the small heading over
+    a group of rows.
+  - **panels::transactions::hero**: the top of a transaction's page: `hero(Some(hero_kicker(kind, note)),
+    amount, fiat, statuses)`. The amount is the largest thing on the page; "Sent", "Received" or "Draft"
+    and the note are the quiet line over it; where it stands is coloured text under it, never a pill.
+  - **dialog**, more shapes: `dialog_with_info(title, reason, body, actions)` puts a reason that needs a
+    sentence behind an info dot beside the title; `dialog_wide` holds a list; a dialog with nothing to
+    press yet (a request on its way) passes no actions. `dialog::action_button(dialog::primary(..))` is
+    the same full-width button on a page, so a page's white button and a dialog's match.
+  - `amount::sats_plain`: a network fee as the phone writes it, "1,830 sats".
 - **widget traits** (`widget/mod.rs`): `RowExt` / `ColumnExt::push_maybe` (dynamic building only), `SpaceExt`.
 
 ## Installer Layout
