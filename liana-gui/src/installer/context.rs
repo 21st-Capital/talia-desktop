@@ -89,6 +89,10 @@ pub struct Context {
     pub internal_bitcoind_config: Option<InternalBitcoindConfig>,
     pub internal_bitcoind: Option<Bitcoind>,
     pub remote_backend: RemoteBackend,
+    /// The vault connects through a public Electrum server found at setup
+    /// (`bitcoin_backend` holds it), so the own-node steps are skipped
+    /// (decided 2026-11-30).
+    pub public_server: bool,
     pub backup: Option<Backup>,
     pub wallet_alias: String,
     pub pending_compile: Option<CompileInputs>,
@@ -119,6 +123,7 @@ impl Context {
             internal_bitcoind_config: None,
             internal_bitcoind: None,
             remote_backend,
+            public_server: false,
             wallet_alias: String::new(),
             backup: None,
             pending_compile: None,

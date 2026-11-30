@@ -23,10 +23,10 @@ use crate::{
         view::{
             dashboard,
             message::{Message, RemoteBackendSettingsMessage, SettingsMessage},
-            settings::{link, SETTING_MSG},
+            settings::SETTING_MSG,
         },
     },
-    help, t,
+    t,
 };
 
 pub fn remote_backend_section<'a>(
@@ -59,12 +59,7 @@ pub fn remote_backend_section<'a>(
     let actions = row![invitation_sent, Space::fill_width(), send];
     let invitation_card =
         card::simple(column![description, email, actions].spacing(VSpacing::L)).width(Length::Fill);
-    let help_link = link(
-        help::CHANGE_BACKEND_OR_NODE_URL,
-        t!("settings-connect-own-node"),
-    );
-
-    let content = column![header, invitation_card, help_link].spacing(VSpacing::L);
+    let content = column![header, invitation_card].spacing(VSpacing::L);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }

@@ -167,8 +167,6 @@ btn-manage-keys => "Manage keys"
 
 btn-mark-keys-ready => "Mark keys as ready"
 
-btn-more-backend-node-info => "More about the connection and node options"
-
 btn-new => "New"
 
 btn-new-address => "New address"
@@ -1242,6 +1240,14 @@ installer-primary-key => "Primary key"
 
 installer-primary-spending-option => "Primary spending path"
 
+installer-public-server-description
+=> "Ready at once, with no node of your own. The public server sees this vault's addresses and transactions. You can switch to your own node later in Settings.";;
+
+installer-public-server-finding => "Finding a server…"
+
+installer-public-server-none-answered
+=> "No public server answered. Try again, or choose another way to connect.";;
+
 installer-read-cookie-file-failed => "The cookie file could not be read: {$error}"
 
 installer-recovery-key => "Recovery key"
@@ -1558,6 +1564,8 @@ installer-use-liana-connect => "Use Liana Connect"
 
 installer-use-own-node => "Use your own node"
 
+installer-use-public-server => "Use a public server"
+
 installer-user => "User"
 
 installer-wallet-alias => "Vault name"
@@ -1568,9 +1576,8 @@ installer-xpub-invalid => "Invalid extended public key"
 
 installer-xpub-origin-missing => "Origin missing"
 
-installer-xpub-taproot-note => "Taproot selected. Use an xpub from a compatible"
-
-installer-xpub-taproot-note-device => "device"
+installer-xpub-taproot-note
+=> "Taproot selected. Use an xpub from a compatible device.";;
 
 installer-xpub-wrong-derivation-path => "Wrong derivation path"
 
@@ -2083,10 +2090,6 @@ settings-block-height => "Block height"
 
 settings-blockchain-rescan => "Blockchain rescan"
 
-settings-change-node-or-connect => "I want to change node type or use Liana Connect"
-
-settings-connect-own-node => "I want to connect to my own node"
-
 settings-cookie-file-path => "Cookie file path"
 
 settings-correct-alias => "Please enter a valid name"
@@ -2160,6 +2163,8 @@ settings-network => "Network"
 settings-not-running => "Not running"
 
 settings-other-formats => "Other formats"
+
+settings-public-servers => "Public servers"
 
 settings-rescan-success => "Successfully rescanned the blockchain"
 

@@ -223,11 +223,11 @@ fn modal_entries_a() -> Sample<8> {
 fn modal_entries_b() -> Sample<8> {
     let value = form::Value::default();
     [
-        (modal_sample(modal::import_xpub_entry(None, Some(()), Some(|| ()))),                             "liana_ui::component::modal::import_xpub_entry(None, Some(taproot note))"),
-        (modal_sample(modal::import_xpub_entry(Some(t!("installer-key-already-used-in-path")), None, Some(|| ()))), "liana_ui::component::modal::import_xpub_entry(Some(installer-key-already-used-in-path), None)"),
+        (modal_sample(modal::import_xpub_entry(None, true, Some(|| ()))),                             "liana_ui::component::modal::import_xpub_entry(None, Some(taproot note))"),
+        (modal_sample(modal::import_xpub_entry(Some(t!("installer-key-already-used-in-path")), false, Some(|| ()))), "liana_ui::component::modal::import_xpub_entry(Some(installer-key-already-used-in-path), None)"),
         (modal_sample(modal::generate_hot_key_entry(Some(|| ()))),                                         "liana_ui::component::modal::generate_hot_key_entry()"),
-        (modal_sample(modal::paste_xpub_entry(true, Network::Regtest, &value, Some(()), Some(|_| ()), Some(|| ()), || ())), "liana_ui::component::modal::paste_xpub_entry(true, Some(taproot note))"),
-        (modal_sample(modal::paste_xpub_entry(false, Network::Regtest, &value, None, Some(|_| ()), Some(|| ()), || ())), "liana_ui::component::modal::paste_xpub_entry(false, None)"),
+        (modal_sample(modal::paste_xpub_entry(true, Network::Regtest, &value, true, Some(|_| ()), Some(|| ()), || ())), "liana_ui::component::modal::paste_xpub_entry(true, Some(taproot note))"),
+        (modal_sample(modal::paste_xpub_entry(false, Network::Regtest, &value, false, Some(|_| ()), Some(|| ()), || ())), "liana_ui::component::modal::paste_xpub_entry(false, None)"),
         (modal_sample(modal::safety_net_token_entry(true, &value, Some(|_| ()), Some(|| ()), || ())),      "liana_ui::component::modal::safety_net_token_entry(true)"),
         (modal_sample(modal::cosigner_token_entry(false, &value, Some(|_| ()), Some(|| ()), || ())),       "liana_ui::component::modal::cosigner_token_entry(false)"),
         (modal_sample(modal::enter_mnemonic_entry(false, false, &value, |_| (), |_| (), || (), || ())),   "liana_ui::component::modal::enter_mnemonic_entry(false, false)"),

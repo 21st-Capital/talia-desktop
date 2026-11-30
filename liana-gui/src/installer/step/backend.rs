@@ -9,6 +9,7 @@ use iced::Task;
 
 use liana::{descriptors::LianaDescriptor, miniscript::bitcoin::Network};
 use liana_ui::{component::form, widget::Element};
+use lianad::config::BitcoinBackend;
 
 use crate::{
     app::state::export::ExportModal,
@@ -28,11 +29,23 @@ use crate::{
         backend::{api, BackendClient},
         cache,
     },
+    talia_servers,
 };
 
 pub struct ChooseBackend {
     network: Network,
     remote_backend_is_selected: bool,
+    /// The public server found after "Use a public server", saved on Next.
+    public_server: Option<String>,
+    public_search: PublicSearch,
+}
+
+/// Where the search for a public server stands (decided 2026-11-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicSearch {
+    Idle,
+    Finding,
+    NoneAnswered,
 }
 
 impl ChooseBackend {
@@ -40,6 +53,25 @@ impl ChooseBackend {
         Self {
             network,
             remote_backend_is_selected: false,
+            public_server: None,
+            public_search: PublicSearch::Idle,
+        }
+    }
+
+    /// Liana Connect serves Bitcoin and Signet only.
+    fn offers_liana_connect(&self) -> bool {
+        matches!(self.network, Network::Bitcoin | Network::Signet)
+    }
+
+    /// The "Use a public server" column: left out where Talia lists none.
+    fn public_column(&self) -> view::PublicColumn {
+        if !talia_servers::has_servers(self.network) {
+            return view::PublicColumn::Hidden;
+        }
+        match self.public_search {
+            PublicSearch::Idle => view::PublicColumn::Ready,
+            PublicSearch::Finding => view::PublicColumn::Finding,
+            PublicSearch::NoneAnswered => view::PublicColumn::NoneAnswered,
         }
     }
 }
@@ -51,22 +83,71 @@ impl From<ChooseBackend> for Box<dyn Step> {
 }
 impl Step for ChooseBackend {
     fn skip(&self, _ctx: &Context) -> bool {
-        self.network != Network::Bitcoin && self.network != Network::Signet
+        !self.offers_liana_connect() && !talia_servers::has_servers(self.network)
     }
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
-        if let Message::SelectBackend(message::SelectBackend::ContinueWithLocalWallet(
-            local_wallet,
-        )) = message
-        {
-            self.remote_backend_is_selected = !local_wallet;
-            Task::perform(async move {}, |_| Message::Next)
-        } else {
-            Task::none()
+        let Message::SelectBackend(message) = message else {
+            return Task::none();
+        };
+        match message {
+            message::SelectBackend::ContinueWithLocalWallet(local_wallet) => {
+                self.remote_backend_is_selected = !local_wallet;
+                self.public_server = None;
+                self.public_search = PublicSearch::Idle;
+                Task::perform(async move {}, |_| Message::Next)
+            }
+            message::SelectBackend::UsePublicServer => {
+                if self.public_search == PublicSearch::Finding {
+                    return Task::none();
+                }
+                self.public_search = PublicSearch::Finding;
+                Task::perform(talia_servers::find(self.network), |found| {
+                    Message::SelectBackend(message::SelectBackend::PublicServerFound(found))
+                })
+            }
+            message::SelectBackend::PublicServerFound(found) => {
+                if self.public_search != PublicSearch::Finding {
+                    return Task::none();
+                }
+                match found {
+                    Some(server) => {
+                        self.public_server = Some(server);
+                        self.remote_backend_is_selected = false;
+                        self.public_search = PublicSearch::Idle;
+                        Task::perform(async move {}, |_| Message::Next)
+                    }
+                    None => {
+                        self.public_search = PublicSearch::NoneAnswered;
+                        Task::none()
+                    }
+                }
+            }
+            _ => Task::none(),
+        }
+    }
+
+    /// Back on this page after leaving it mid-search: the answer went to
+    /// another page, so the search starts again from the button.
+    fn load_context(&mut self, _ctx: &Context) {
+        if self.public_search == PublicSearch::Finding {
+            self.public_search = PublicSearch::Idle;
         }
     }
 
     fn apply(&mut self, ctx: &mut Context) -> bool {
-        if !self.remote_backend_is_selected {
+        if let Some(server) = &self.public_server {
+            ctx.bitcoin_backend = Some(BitcoinBackend::Electrum(talia_servers::electrum_config(
+                server,
+            )));
+            ctx.public_server = true;
+            ctx.remote_backend = RemoteBackend::None;
+            // A node the setup started before the user came back here is not needed.
+            if let Some(bitcoind) = ctx.internal_bitcoind.take() {
+                bitcoind.stop();
+            }
+            ctx.internal_bitcoind_config = None;
+            ctx.bitcoind_is_external = true;
+        } else if !self.remote_backend_is_selected {
             ctx.remote_backend = RemoteBackend::None;
         }
         true
@@ -75,7 +156,15 @@ impl Step for ChooseBackend {
     /// If user clicks on previous to get back to the select backend, we revert the applied remote
     /// backend on the context.
     fn revert(&self, ctx: &mut Context) {
-        ctx.remote_backend = RemoteBackend::Undefined;
+        ctx.remote_backend = if self.offers_liana_connect() {
+            RemoteBackend::Undefined
+        } else {
+            RemoteBackend::None
+        };
+        if ctx.public_server {
+            ctx.public_server = false;
+            ctx.bitcoin_backend = None;
+        }
     }
 
     fn view<'a>(
@@ -85,7 +174,12 @@ impl Step for ChooseBackend {
         network: Network,
         _email: Option<&'a str>,
     ) -> Element<'a, Message> {
-        view::choose_backend(progress, network)
+        view::choose_backend(
+            progress,
+            network,
+            self.offers_liana_connect(),
+            self.public_column(),
+        )
     }
 }
 
@@ -940,5 +1034,138 @@ impl Step for ImportRemoteWallet {
 impl From<ImportRemoteWallet> for Box<dyn Step> {
     fn from(s: ImportRemoteWallet) -> Box<dyn Step> {
         Box::new(s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        dir::LianaDirectory,
+        installer::step::{DefineNode, InternalBitcoindStep, SelectBitcoindTypeStep},
+        talia_servers::{BITCOIN_SERVERS, TESTNET4_SERVERS},
+    };
+
+    fn dir() -> LianaDirectory {
+        LianaDirectory::new(std::env::temp_dir().join("talia-public-server-test"))
+    }
+
+    fn context(network: Network) -> Context {
+        Context::new(network, dir(), RemoteBackend::Undefined)
+    }
+
+    fn select(step: &mut ChooseBackend, msg: message::SelectBackend) {
+        let mut hws = HardwareWallets::new(dir(), step.network);
+        let _ = step.update(&mut hws, Message::SelectBackend(msg));
+    }
+
+    #[test]
+    fn the_choice_and_its_columns_per_network() {
+        for (network, shown, connect, public) in [
+            (Network::Bitcoin, true, true, view::PublicColumn::Ready),
+            (Network::Testnet4, true, false, view::PublicColumn::Ready),
+            (Network::Signet, true, true, view::PublicColumn::Hidden),
+            (Network::Regtest, false, false, view::PublicColumn::Hidden),
+            (Network::Testnet, false, false, view::PublicColumn::Hidden),
+        ] {
+            let step = ChooseBackend::new(network);
+            assert_eq!(!step.skip(&context(network)), shown, "{network}");
+            assert_eq!(step.offers_liana_connect(), connect, "{network}");
+            assert_eq!(step.public_column(), public, "{network}");
+        }
+    }
+
+    #[test]
+    fn a_found_server_is_saved_checked_and_skips_the_node_steps() {
+        for (network, server) in [
+            (Network::Bitcoin, BITCOIN_SERVERS[1]),
+            (Network::Testnet4, TESTNET4_SERVERS[0]),
+        ] {
+            let mut step = ChooseBackend::new(network);
+            select(&mut step, message::SelectBackend::UsePublicServer);
+            assert_eq!(step.public_column(), view::PublicColumn::Finding);
+            select(
+                &mut step,
+                message::SelectBackend::PublicServerFound(Some(server.to_string())),
+            );
+            assert_eq!(step.public_column(), view::PublicColumn::Ready);
+
+            let mut ctx = context(network);
+            assert!(step.apply(&mut ctx));
+            assert!(ctx.public_server);
+            assert!(ctx.remote_backend.is_none());
+            match &ctx.bitcoin_backend {
+                Some(BitcoinBackend::Electrum(cfg)) => {
+                    assert_eq!(cfg.addr, server);
+                    assert!(cfg.validate_domain);
+                }
+                other => panic!("an Electrum backend, not {:?}", other),
+            }
+            assert!(SelectBitcoindTypeStep::new().skip(&ctx));
+            assert!(InternalBitcoindStep::new(&dir()).skip(&ctx));
+            assert!(DefineNode::default().skip(&ctx));
+
+            // Back on this page, nothing of the public server is left.
+            step.revert(&mut ctx);
+            assert!(!ctx.public_server);
+            assert!(ctx.bitcoin_backend.is_none());
+            assert!(!SelectBitcoindTypeStep::new().skip(&ctx));
+        }
+    }
+
+    #[test]
+    fn none_answering_says_so_and_saves_nothing() {
+        let mut step = ChooseBackend::new(Network::Bitcoin);
+        select(&mut step, message::SelectBackend::UsePublicServer);
+        select(&mut step, message::SelectBackend::PublicServerFound(None));
+        assert_eq!(step.public_column(), view::PublicColumn::NoneAnswered);
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        assert_eq!(
+            crate::t!("installer-public-server-none-answered"),
+            "No public server answered. Try again, or choose another way to connect."
+        );
+
+        // The other options stay open: the own node goes on without a server.
+        select(
+            &mut step,
+            message::SelectBackend::ContinueWithLocalWallet(true),
+        );
+        let mut ctx = context(Network::Bitcoin);
+        assert!(step.apply(&mut ctx));
+        assert!(!ctx.public_server);
+        assert!(ctx.bitcoin_backend.is_none());
+        assert!(ctx.remote_backend.is_none());
+
+        // An answer arriving after another choice changes nothing.
+        select(
+            &mut step,
+            message::SelectBackend::PublicServerFound(Some(BITCOIN_SERVERS[0].to_string())),
+        );
+        assert!(step.public_server.is_none());
+    }
+
+    #[test]
+    fn the_other_choices_stay_open_while_searching() {
+        let mut step = ChooseBackend::new(Network::Bitcoin);
+        select(&mut step, message::SelectBackend::UsePublicServer);
+        select(
+            &mut step,
+            message::SelectBackend::ContinueWithLocalWallet(false),
+        );
+        assert!(step.remote_backend_is_selected);
+        assert_eq!(step.public_column(), view::PublicColumn::Ready);
+
+        // Leaving mid-search and coming back starts the search over.
+        select(&mut step, message::SelectBackend::UsePublicServer);
+        step.load_context(&context(Network::Bitcoin));
+        assert_eq!(step.public_column(), view::PublicColumn::Ready);
+    }
+
+    #[test]
+    fn testnet4_goes_back_to_no_remote_backend() {
+        let step = ChooseBackend::new(Network::Testnet4);
+        let mut ctx = Context::new(Network::Testnet4, dir(), RemoteBackend::None);
+        step.revert(&mut ctx);
+        assert!(ctx.remote_backend.is_none());
     }
 }

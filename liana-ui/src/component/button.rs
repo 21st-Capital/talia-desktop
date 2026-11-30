@@ -1207,10 +1207,6 @@ pub fn btn_check_connection<'a, T: Clone + 'a>(msg: Option<T>, primary: bool) ->
     }
 }
 
-pub fn btn_backend_options_help<T: Clone + 'static>(msg: T) -> Button<'static, T> {
-    btn_help_link(t!("btn-more-backend-node-info"), Some(msg))
-}
-
 pub fn btn_accept<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_primary(Some(icon::check_icon()), t!("btn-accept"), BtnWidth::M, msg)
 }

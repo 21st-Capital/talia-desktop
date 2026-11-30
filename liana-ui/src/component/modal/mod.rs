@@ -194,16 +194,11 @@ where
 }
 
 /// The note under the label of a row importing an xpub: with taproot selected,
-/// the xpub has to come from a device able to sign taproot, listed behind the
-/// link.
-fn taproot_xpub_note<'a, Message: Clone + 'static>(link_message: Message) -> Element<'a, Message> {
-    row![
-        small_caption(t!("installer-xpub-taproot-note")).style(theme::text::secondary),
-        button::subtle_link_small(t!("installer-xpub-taproot-note-device"), Some(link_message)),
-    ]
-    .spacing(HSpacing::XS)
-    .align_y(Vertical::Center)
-    .into()
+/// the xpub has to come from a device able to sign taproot.
+fn taproot_xpub_note<'a, Message: Clone + 'static>() -> Element<'a, Message> {
+    small_caption(t!("installer-xpub-taproot-note"))
+        .style(theme::text::secondary)
+        .into()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -556,12 +551,11 @@ where
     button::list_entry(col, None, button::EntryWidth::Fill, msg)
 }
 
-/// Entry loading an extended public key from a file. `taproot_note` carries the
-/// message opening the list of taproot-compatible devices, and is set only when
-/// the descriptor being built is a taproot one.
+/// Entry loading an extended public key from a file. `taproot_note` is set
+/// only when the descriptor being built is a taproot one.
 pub fn import_xpub_entry<'a, Message, M>(
     error: Option<String>,
-    taproot_note: Option<Message>,
+    taproot_note: bool,
     on_press: Option<M>,
 ) -> Element<'a, Message>
 where
@@ -573,7 +567,7 @@ where
         t!("business-import-xpub-file"),
         None::<String>,
         error,
-        taproot_note.map(taproot_xpub_note),
+        taproot_note.then(taproot_xpub_note),
         on_press,
     )
 }
@@ -608,15 +602,14 @@ where
     button_entry(Tile::KeyInternal, label, Some(help), None, None, on_press)
 }
 
-/// Collapsible entry pasting an extended public key. `taproot_note` carries the
-/// message opening the list of taproot-compatible devices, and is set only when
-/// the descriptor being built is a taproot one.
+/// Collapsible entry pasting an extended public key. `taproot_note` is set
+/// only when the descriptor being built is a taproot one.
 #[allow(clippy::too_many_arguments)]
 pub fn paste_xpub_entry<'a, Message, Paste, Collapse, Input>(
     collapsed: bool,
     network: Network,
     input_value: &Value<String>,
-    taproot_note: Option<Message>,
+    taproot_note: bool,
     input_message: Option<Input>,
     paste_message: Option<Paste>,
     collapse_message: Collapse,
@@ -633,7 +626,7 @@ where
         t!("decrypt-paste-xpub"),
         example_xpub(network),
         input_value,
-        taproot_note.map(taproot_xpub_note),
+        taproot_note.then(taproot_xpub_note),
         input_message,
         paste_message,
         collapse_message,

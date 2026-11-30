@@ -249,6 +249,6 @@ impl Step for DefineNode {
     }
 
     fn skip(&self, ctx: &Context) -> bool {
-        !ctx.bitcoind_is_external || ctx.remote_backend.is_some()
+        !ctx.bitcoind_is_external || ctx.remote_backend.is_some() || ctx.public_server
     }
 }

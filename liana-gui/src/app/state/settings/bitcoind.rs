@@ -18,11 +18,11 @@ use liana_ui::{component::form, widget::Element};
 use crate::{
     app::{cache::Cache, error::Error, message::Message, state::settings::State, view},
     daemon::Daemon,
-    help,
     node::{
         bitcoind::{RpcAuthType, RpcAuthValues},
         NodeType,
     },
+    talia_servers,
 };
 
 #[derive(Debug)]
@@ -197,10 +197,6 @@ impl State for BitcoindSettingsState {
                         },
                     ))
                 }
-                setting_panels.push(view::settings::link(
-                    help::CHANGE_BACKEND_OR_NODE_URL,
-                    crate::t!("settings-change-node-or-connect"),
-                ));
                 setting_panels.push(self.rescan_settings.view(cache, can_do_rescan).map(
                     move |msg| view::Message::Settings(view::SettingsMessage::RescanSettings(msg)),
                 ));
@@ -468,15 +464,27 @@ impl ElectrumSettings {
                 if !self.processing && field == "address" {
                     self.addr.valid = crate::node::electrum::is_electrum_address_valid(&value);
                     self.addr.value = value;
+                } else if !self.processing && field == "public_server" {
+                    // One of the listed public servers, picked (decided 2026-11-30).
+                    self.addr.valid = true;
+                    self.addr.value = value;
+                    self.electrum_config.validate_domain = true;
                 }
             }
             view::SettingsEditMessage::Confirm => {
                 if self.addr.valid {
                     let mut daemon_config = daemon.config().cloned().unwrap();
+                    // A listed public server is always saved with its certificate
+                    // checked (decided 2026-11-30).
+                    let listed =
+                        talia_servers::listed(self.bitcoin_config.network, &self.addr.value);
                     daemon_config.bitcoin_backend =
-                        Some(lianad::config::BitcoinBackend::Electrum(ElectrumConfig {
-                            addr: self.addr.value.clone(),
-                            validate_domain: self.electrum_config.validate_domain,
+                        Some(lianad::config::BitcoinBackend::Electrum(match listed {
+                            Some(server) => talia_servers::electrum_config(server),
+                            None => ElectrumConfig {
+                                addr: self.addr.value.clone(),
+                                validate_domain: self.electrum_config.validate_domain,
+                            },
                         }));
                     self.processing = true;
                     return Task::perform(async move { daemon_config }, |cfg| {

@@ -1045,9 +1045,7 @@ impl SelectKeySource {
     }
     fn view_other_options(&self) -> Element<'_, Message> {
         let import_xpub_error = self.import_xpub_error.clone();
-        let taproot_note = self
-            .use_taproot
-            .then(|| Message::OpenUrl(crate::help::TAPROOT_COMPATIBLE_DEVICES_URL.to_string()));
+        let taproot_note = self.use_taproot;
         let safety_net_token = self.safety_net_enabled().then(|| {
             modal::safety_net_token_entry(
                 self.focus == Focus::EnterSafetyNetToken,
@@ -1073,7 +1071,7 @@ impl SelectKeySource {
                 self.focus == Focus::EnterXpub,
                 self.network,
                 &self.form_xpub,
-                taproot_note.clone(),
+                taproot_note,
                 Some(|xpub| Self::route(SelectKeySourceMessage::Xpub(xpub))),
                 Some(|| Self::route(SelectKeySourceMessage::PasteXpub)),
                 || Self::route(SelectKeySourceMessage::SelectEnterXpub),
