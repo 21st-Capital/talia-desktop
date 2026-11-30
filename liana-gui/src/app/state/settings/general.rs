@@ -234,6 +234,18 @@ impl State for GeneralSettingsState {
                 }
                 Task::none()
             }
+            Message::View(view::Message::Settings(view::SettingsMessage::UpdateNoticeEdited(
+                enabled,
+            ))) => {
+                crate::update_notice::set_enabled(enabled);
+                let path = GlobalSettings::path(&cache.datadir_path);
+                if let Err(e) = GlobalSettings::update_update_notice(&path, enabled) {
+                    self.error = Some(Error::SaveUpdateNotice(e));
+                } else {
+                    self.error = None;
+                }
+                Task::none()
+            }
             _ => Task::none(),
         }
     }

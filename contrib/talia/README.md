@@ -75,6 +75,24 @@ macOS itself make it (`background_bookmark.py`).
 3. Publish a GitHub release with `talia-desktop-mac.dmg`, `talia-desktop-windows.exe` and
    `SHA256SUMS.txt`. The website's download buttons follow `releases/latest` under these
    file names, so they need no change.
+4. Optional, the "new version" notice (decided 2026-11-30): earlier versions show
+   "Talia Desktop <version> available" at the bottom right once the latest release carries a
+   signed `talia-desktop-version.txt`. Without it they show nothing, so a small fix can skip
+   it. Only the keys in `liana-gui/src/update_notice.rs` (`SIGNING_ADDRESSES`) can sign, on a
+   Krux that holds one of their seeds:
+   - `cargo run -p liana-gui --example update_notice -- request 16.4 qr.svg` prints the text
+     to sign and draws it as a QR code.
+   - On the Krux: Sign > Message > scan the QR. It shows "Talia Desktop 16.4" and the
+     address; check both, sign, and either show the signature as a QR code or save it to the
+     SD card (which writes the whole notice file).
+   - From the QR: `cargo run -p liana-gui --example update_notice -- file 16.4 <address>
+     <signature>` writes `talia-desktop-version.txt`. From the SD card:
+     `... -- check <file>`, then rename it `talia-desktop-version.txt`.
+   - Attach it to the release. The helper checks it with the app's own code first, so a
+     file it accepts is a file the app accepts.
+
+   The notice's link (our download page) is written into the app, never read from the file,
+   and the app downloads nothing itself.
 
 ## Building on a Mac
 
