@@ -435,6 +435,8 @@ account-recovery-line => "Enter one of your saved recovery codes." => NONE
 
 account-renew => "Renew your plan" => NONE
 
+account-renew-not-available => "This plan cannot be renewed here right now." => NONE
+
 account-renewal-bitcoin
 => "Paid with Bitcoin. We email you a renewal link before it ends."
 => NONE;;

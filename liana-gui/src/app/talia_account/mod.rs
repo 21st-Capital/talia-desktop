@@ -247,6 +247,25 @@ pub fn error_message(error: &AccountError, call: Call) -> String {
         AccountError::MfaWithoutToken => t!("account-error-mfa-no-token"),
         AccountError::NoAccessToken => t!("account-error-no-access-token"),
         AccountError::Store => t!("account-error-store"),
+        // Renew and Upgrade (decided 2026-11-30): the backend writes its
+        // reasons in English only, so in German the app's own sentence; in
+        // English the backend's, which says more.
+        AccountError::Refused {
+            code: Some(code),
+            message,
+            ..
+        } if matches!(
+            code.as_str(),
+            "NOT_RENEWABLE" | "NOT_UPGRADABLE" | "RATE_LIMITED"
+        ) =>
+        {
+            match (code.as_str(), message) {
+                ("RATE_LIMITED", _) => t!("account-error-too-many"),
+                (_, Some(message)) if !german() => message.clone(),
+                ("NOT_RENEWABLE", _) => t!("account-renew-not-available"),
+                _ => t!("account-upgrade-not-available"),
+            }
+        }
         // The backend's own sentence, when it sent one.
         AccountError::Refused {
             message: Some(message),

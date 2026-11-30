@@ -569,6 +569,10 @@ account-recovery-line
 
 account-renew => "Renew your plan" => "Ihren Plan verlängern"
 
+account-renew-not-available
+=> "This plan cannot be renewed here right now."
+=> "Dieser Plan kann hier gerade nicht verlängert werden.";;
+
 account-renewal-bitcoin
 => "Paid with Bitcoin. We email you a renewal link before it ends."
 => "Mit Bitcoin bezahlt. Wir senden Ihnen vor dem Ablauf einen Link zur Verlängerung per E-Mail.";;

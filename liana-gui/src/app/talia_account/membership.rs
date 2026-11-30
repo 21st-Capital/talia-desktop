@@ -400,9 +400,11 @@ impl Account {
             // The backend says no after all: its reason, and no dialog.
             Ok(offer) if offer.available == Some(false) => {
                 page.confirm = None;
+                // The backend's reason is English only (decided 2026-11-30).
                 page.error = Some((
                     offer
                         .reason
+                        .filter(|_| !super::german())
                         .unwrap_or_else(|| t!("account-upgrade-not-available")),
                     None,
                 ));
