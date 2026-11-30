@@ -159,22 +159,14 @@ fn framed<'a>(
     kind: PageKind,
     body: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    let chevron = || icon::chevron_right().size(30);
-    let mut head =
-        row![button::breadcrumb(t!("menu-settings")).on_press(Message::Menu(Menu::Settings))]
-            .spacing(HSpacing::M)
-            .align_y(Alignment::Center);
-    if kind != PageKind::Elite {
-        head = head
-            .push(chevron())
-            .push(button::breadcrumb(PageKind::Elite.title()).on_press(open(PageKind::Elite)));
-    }
-    let head = head
-        .push(chevron())
-        .push(button::breadcrumb(kind.title()).on_press(open(kind)));
+    let head = if kind == PageKind::Elite {
+        super::view::crumbs(&[kind])
+    } else {
+        super::view::crumbs(&[PageKind::Elite, kind])
+    };
     // Fills the page column, as Settings does (decided 2026-11-30).
     let content = column![head, Container::new(body).width(Length::Fill)].spacing(VSpacing::L);
-    dashboard(&Menu::Settings, cache, None, content)
+    dashboard(&Menu::Services, cache, None, content)
 }
 
 fn row_entry(tile: Tile, title: String, line: String, msg: Message) -> Element<'static, Message> {

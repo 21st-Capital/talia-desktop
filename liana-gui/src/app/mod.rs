@@ -77,6 +77,8 @@ struct Panels<S: SettingsTrait> {
     create_spend: CreateSpendPanel,
     /// Talia: Refresh Coins (app/talia_refresh).
     refresh: talia_refresh::RefreshPanel,
+    /// Talia: Services, the 21st Capital account (app/talia_account).
+    services: talia_account::panel::ServicesPanel,
     settings: S::UI,
 }
 
@@ -134,6 +136,7 @@ impl<S: SettingsTrait> Panels<S> {
                 cache.network,
             ),
             refresh: talia_refresh::RefreshPanel::new(wallet.clone(), cache, &[], cache.network),
+            services: talia_account::panel::ServicesPanel::new(wallet.clone()),
             settings: settings_ui,
         };
 
@@ -153,6 +156,7 @@ impl<S: SettingsTrait> Panels<S> {
             Menu::CreateSpendTx => &self.create_spend,
             Menu::Recovery => &self.recovery,
             Menu::RefreshCoins(_) => &self.refresh,
+            Menu::Services => &self.services,
             Menu::PsbtPreSelected(_) => &self.psbts,
         }
     }
@@ -170,6 +174,7 @@ impl<S: SettingsTrait> Panels<S> {
             Menu::CreateSpendTx => &mut self.create_spend,
             Menu::Recovery => &mut self.recovery,
             Menu::RefreshCoins(_) => &mut self.refresh,
+            Menu::Services => &mut self.services,
             Menu::PsbtPreSelected(_) => &mut self.psbts,
         }
     }

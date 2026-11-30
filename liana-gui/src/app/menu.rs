@@ -147,6 +147,9 @@ pub enum Menu {
     Recovery,
     RefreshCoins(Vec<OutPoint>),
     PsbtPreSelected(Txid),
+    /// Talia: the 21st Capital account, its own page above Settings
+    /// (decided 2026-11-30; app/talia_account).
+    Services,
 }
 
 /// Pre-selectable settings options.
@@ -224,7 +227,7 @@ fn menu_entry<'a>(
 
 impl Menu {
     /// Every entry of the menu, top to bottom.
-    pub const ENTRIES: [Menu; 10] = [
+    pub const ENTRIES: [Menu; 11] = [
         Menu::Home,
         Menu::CreateSpendTx,
         Menu::Receive,
@@ -234,6 +237,7 @@ impl Menu {
         Menu::Recovery,
         Menu::Transactions,
         Menu::Coins,
+        Menu::Services,
         Menu::Settings,
     ];
 
@@ -249,6 +253,7 @@ impl Menu {
             Menu::CreateSpendTx => t!("menu-send"),
             Menu::Recovery => t!("common-recovery"),
             Menu::RefreshCoins(_) => t!("menu-refresh-coins"),
+            Menu::Services => t!("menu-services"),
             Menu::PsbtPreSelected(_)
             | Menu::TransactionPreSelected(_)
             | Menu::SettingsPreSelected(_) => String::new(),
@@ -267,6 +272,8 @@ impl Menu {
             Menu::CreateSpendTx => icon::send_icon(),
             Menu::Recovery => icon::recovery_icon(),
             Menu::RefreshCoins(_) => icon::reload_icon(),
+            // The shield of the iPhone app's "Log in to 21st Capital" row.
+            Menu::Services => icon::shield_icon(),
             Menu::PsbtPreSelected(_)
             | Menu::TransactionPreSelected(_)
             | Menu::SettingsPreSelected(_) => icon::home_icon(),
@@ -284,6 +291,7 @@ impl Menu {
             | Menu::CreateSpendTx
             | Menu::Recovery => true,
             Menu::Settings
+            | Menu::Services
             | Menu::TransactionPreSelected(_)
             | Menu::SettingsPreSelected(_)
             | Menu::RefreshCoins(_)
@@ -336,7 +344,7 @@ mod tests {
                 fonts.load_font(font);
             }
         }
-        const IDS: [&str; 10] = [
+        const IDS: [&str; 11] = [
             "menu-dashboard",
             "menu-send",
             "menu-receive",
@@ -346,6 +354,7 @@ mod tests {
             "common-recovery",
             "menu-transactions",
             "menu-coins-utxos",
+            "menu-services",
             "menu-settings",
         ];
         assert_eq!(IDS.len(), Menu::ENTRIES.len());

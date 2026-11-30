@@ -5,8 +5,6 @@
 
 account-active => "Active" => NONE
 
-account-app-section => "App" => NONE
-
 account-back => "Back" => NONE
 
 account-booking-as
@@ -2952,6 +2950,8 @@ menu-receive => "Receive" => "Ricevi"
 menu-refresh-coins => "Refresh Coins" => NONE
 
 menu-send => "Send" => "Invia"
+
+menu-services => "Services" => NONE
 
 menu-settings => "Settings" => "Impostazioni"
 
