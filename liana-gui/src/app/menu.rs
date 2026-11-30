@@ -25,9 +25,9 @@ const ICONS_ONLY_UNDER: f32 = 700.0;
 /// The menu's own padding at its left and right.
 pub const MENU_PADDING: f32 = 8.0;
 /// The menu with labels. The longest label in a language the app offers
-/// ("Einstellungen", German, 106 points as the selected row sets it) fits
-/// with its icon and a little air; a test holds every label to it.
-pub const MENU_WIDTH: f32 = 184.0;
+/// ("Einstellungen", German, 95 points) fits with its icon and a little air;
+/// a test holds every label to it.
+pub const MENU_WIDTH: f32 = 176.0;
 /// The menu with icons only.
 pub const MENU_WIDTH_SMALL: f32 = 60.0;
 
@@ -224,7 +224,7 @@ mod tests {
     }
 
     /// Every label of the menu fits its row in every language the app
-    /// offers, set in the selected row's (wider) face.
+    /// offers.
     #[test]
     fn every_menu_label_fits_the_menu() {
         {

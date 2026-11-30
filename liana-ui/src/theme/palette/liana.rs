@@ -47,6 +47,9 @@ color!(BTN_SECONDARY_RIM, 0x3F534B);
 // colours, because a see-through card shows whatever Liana draws behind it.
 color!(CARD_BGD, 0x173029);
 color!(CARD_EDGE, 0x273E38);
+color!(CARD_HOVER_BGD, 0x1F3D34);
+color!(CARD_PRESSED_BGD, 0x24443A);
+color!(CARD_HOVER_EDGE, 0x44625A);
 // Text fields (option B2, picked 2026-11-19): a solid box clearly lighter than the cards
 // and the page, with a light edge, so every field shows wherever it sits.
 color!(FIELD_BGD, 0x35554B);
@@ -55,9 +58,8 @@ const FIELD_PLACEHOLDER: Color = TIMELINE_LOCKED_INK;
 const FIELD_TEXT: Color = BTN_SECONDARY_INK;
 // The sidebar and the top bar, and the sidebar's hovered and selected item.
 color!(MENU_BGD, 0x01120F);
-color!(MENU_HOVER_BGD, 0x12221E);
+color!(MENU_HOVER_BGD, 0x0B1F1A);
 color!(MENU_ACTIVE_BGD, 0x042F22);
-color!(MENU_ACTIVE_TEXT, 0x16C784);
 
 fn btn_action_disabled() -> Option<ButtonPalette> {
     Some(ButtonPalette {
@@ -308,16 +310,19 @@ impl Palette {
                         border: CARD_EDGE.into(),
                         shadow: Default::default(),
                     },
+                    // Talia: calm states (decided 2026-11-30). A row under the
+                    // pointer lifts a little and its edge brightens; nothing
+                    // changes colour, so moving over a list never flickers.
                     hovered: ButtonPalette {
-                        background: CARD_BGD,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
+                        background: CARD_HOVER_BGD,
+                        text: color::GREY_2,
+                        border: CARD_HOVER_EDGE.into(),
                         shadow: Default::default(),
                     },
                     pressed: Some(ButtonPalette {
-                        background: BTN_SECONDARY_HOVER_BGD,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
+                        background: CARD_PRESSED_BGD,
+                        text: color::GREY_2,
+                        border: CARD_HOVER_EDGE.into(),
                         shadow: Default::default(),
                     }),
                     disabled: btn_disabled(),
@@ -366,22 +371,27 @@ impl Palette {
                     }),
                     disabled: btn_disabled(),
                 },
+                // Talia: the menu's states are close together (decided
+                // 2026-11-30): the label is off-white in every state and
+                // never changes weight; the pointer adds a faint ground, the
+                // selected row has its fill, and only its icon takes the
+                // accent (component::button::content_menu).
                 menu: Button {
                     active: ButtonPalette {
                         background: color::TRANSPARENT,
-                        text: color::WHITE,
+                        text: color::OFF_WHITE,
                         border: color::TRANSPARENT.into(),
                         shadow: Default::default(),
                     },
                     hovered: ButtonPalette {
                         background: MENU_HOVER_BGD,
-                        text: color::WHITE,
+                        text: color::OFF_WHITE,
                         border: color::TRANSPARENT.into(),
                         shadow: Default::default(),
                     },
                     pressed: Some(ButtonPalette {
                         background: MENU_ACTIVE_BGD,
-                        text: MENU_ACTIVE_TEXT,
+                        text: color::OFF_WHITE,
                         border: color::TRANSPARENT.into(),
                         shadow: Default::default(),
                     }),
@@ -389,7 +399,7 @@ impl Palette {
                         background: color::TRANSPARENT,
                         text: Color {
                             a: 0.5,
-                            ..color::WHITE
+                            ..color::OFF_WHITE
                         },
                         border: color::TRANSPARENT.into(),
                         shadow: Default::default(),

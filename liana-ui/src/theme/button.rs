@@ -38,7 +38,6 @@ button_styles!(
     destructive,
     container,
     container_border,
-    menu,
     transparent,
     remove,
     transparent_border,
@@ -153,8 +152,29 @@ pub fn signing_devices_non_clickable(theme: &Theme, _status: Status) -> Style {
     )
 }
 
-/// Talia: the round arrow on the menu's edge (decided 2026-11-30). Quiet
-/// until the pointer is on it; then it takes the one accent.
+/// Talia: a menu row that is not the selected one (decided 2026-11-30).
+/// Under the pointer it gets a faint flat ground and nothing else: no gloss,
+/// no edge, no change of colour, so it never reads as a second selected row.
+pub fn menu(theme: &Theme, status: Status) -> Style {
+    let palette = &theme.colors.buttons.menu;
+    let state = match status {
+        Status::Hovered | Status::Pressed => &palette.hovered,
+        _ => &palette.active,
+    };
+    Style {
+        background: Some(Background::Color(state.background)),
+        text_color: state.text,
+        border: Border {
+            radius: BUTTON_RADIUS.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Talia: the round arrow on the menu's edge (decided 2026-11-30). Its
+/// states are the menu's: under the pointer its ground lifts a little and
+/// the arrow brightens to the label's off-white; nothing jumps to a colour.
 pub fn menu_toggle(theme: &Theme, status: Status) -> Style {
     let lit = matches!(status, Status::Hovered | Status::Pressed);
     Style {
@@ -164,7 +184,7 @@ pub fn menu_toggle(theme: &Theme, status: Status) -> Style {
             crate::color::GREY_6
         })),
         text_color: if lit {
-            theme.colors.general.accent
+            crate::color::OFF_WHITE
         } else {
             theme.colors.text.secondary
         },

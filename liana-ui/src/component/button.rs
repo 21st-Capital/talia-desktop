@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     component::list::STANDARD_ENTRY_WIDTH,
-    font::{BOLD, MANROPE_SEMIBOLD, MEDIUM},
+    font::{MANROPE_SEMIBOLD, MEDIUM},
     icon,
     theme::{self, button::round_icon_btn, Theme},
     widget::*,
@@ -45,10 +45,9 @@ pub const MENU_ROW_HEIGHT: f32 = 36.0;
 pub const MENU_ROW_CHROME: f32 =
     2.0 * MENU_BTN_PADDING[1] as f32 + icon::FONT_ICON_WIDTH + MENU_ICON_GAP as f32;
 
-/// The width a menu label takes, set as the selected row sets it (the wider
-/// of the two faces).
+/// The width a menu label takes.
 pub fn menu_label_width(label: &str) -> f32 {
-    super::text::width(label, BOLD, MENU_TEXT_SIZE as f32)
+    super::text::width(label, MEDIUM, MENU_TEXT_SIZE as f32)
 }
 const AUXILIARY_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
 pub(crate) const LIST_ENTRY_ACCENT_WIDTH: f32 = 4.0;
@@ -65,33 +64,30 @@ pub type ListEntryAccent = fn(&Theme) -> Color;
 pub type ButtonStyle = fn(&theme::Theme, Status) -> Style;
 
 pub fn menu<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Button<'a, T> {
-    Button::new(content_menu(
-        icon.map(|i| i.style(theme::text::secondary)),
-        t,
-        false,
-    ))
-    .style(theme::button::menu)
-    .padding(0)
+    Button::new(content_menu(icon, t))
+        .style(theme::button::menu)
+        .padding(0)
 }
 
 pub fn menu_active<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Button<'a, T> {
-    Button::new(content_menu(icon, t, true))
+    // The selected row: its fill, and the accent on its icon alone.
+    Button::new(content_menu(icon.map(|i| i.style(theme::text::accent)), t))
         .style(theme::button::menu_pressed)
         .padding(0)
 }
 
 pub fn menu_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(menu_row(
-        icon.size(MENU_ICON_SIZE).style(theme::text::secondary),
-    ))
-    .style(theme::button::menu)
-    .padding(0)
+    Button::new(menu_row(icon.size(MENU_ICON_SIZE)))
+        .style(theme::button::menu)
+        .padding(0)
 }
 
 pub fn menu_active_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(menu_row(icon.size(MENU_ICON_SIZE)))
-        .style(theme::button::menu_pressed)
-        .padding(0)
+    Button::new(menu_row(
+        icon.size(MENU_ICON_SIZE).style(theme::text::accent),
+    ))
+    .style(theme::button::menu_pressed)
+    .padding(0)
 }
 
 /// One row of the menu: every row is the same height whatever it holds.
@@ -102,14 +98,14 @@ fn menu_row<'a, T: 'a>(content: impl Into<Element<'a, T>>) -> Container<'a, T> {
         .align_y(Vertical::Center)
 }
 
-fn content_menu<'a, T: 'a>(
-    icon: Option<Text<'a>>,
-    t: impl Display,
-    active: bool,
-) -> Container<'a, T> {
+/// Talia: one weight in every state (decided 2026-11-30): a label never
+/// turns bold when it is chosen, so it never changes width, and it takes the
+/// button's own off-white whether the row is plain, under the pointer or
+/// selected.
+fn content_menu<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Container<'a, T> {
     let t = text(t)
         .size(MENU_TEXT_SIZE)
-        .font(if active { BOLD } else { MEDIUM })
+        .font(MEDIUM)
         .wrapping(iced::widget::text::Wrapping::None);
 
     match icon {

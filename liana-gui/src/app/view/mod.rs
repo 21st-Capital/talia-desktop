@@ -62,6 +62,25 @@ const PAGE_TOP_STRIP: f32 = 12.0;
 /// starts here.
 pub const PAGE_TOP: f32 = 40.0;
 
+/// The page takes 14 parts of 16 of the room right of the menu, a margin one
+/// part at each side (it was 8 of 10: a fifth of a small window stood empty).
+const PAGE_PARTS: u16 = 14;
+const PAGE_MARGIN_PARTS: u16 = 1;
+const PAGE_MAX_WIDTH: f32 = 1500.0;
+/// The room the page's scrollbar keeps at the right: its bar and the gap
+/// before it.
+const SCROLLBAR_ROOM: f32 = 22.0;
+
+/// The width a page's content gets in this window, with the menu as it is
+/// now. A page that lays out by width (Send's two columns) asks here, so it
+/// is right with the menu shown and hidden.
+pub fn content_width(cache: &Cache) -> f32 {
+    let menu: f32 = MenuWidth::of(cache).into();
+    let room = cache.pane_size.get().width - menu - SCROLLBAR_ROOM;
+    let parts = f32::from(PAGE_PARTS + 2 * PAGE_MARGIN_PARTS);
+    (room * f32::from(PAGE_PARTS) / parts).clamp(0.0, PAGE_MAX_WIDTH)
+}
+
 /// Talia: the menu (decided 2026-11-30). Navigation, not content: labels at
 /// the body size, icons sized to them, rows as tall as a list's line.
 pub fn sidebar<'a>(
@@ -181,11 +200,11 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
 
     let page = Container::new(
         scrollable::vertical(row![
-            Space::with_width(Length::FillPortion(1)),
+            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
             column![Space::with_height(PAGE_TOP), content.into()]
-                .width(Length::FillPortion(8))
-                .max_width(1500),
-            Space::with_width(Length::FillPortion(1)),
+                .width(Length::FillPortion(PAGE_PARTS))
+                .max_width(PAGE_MAX_WIDTH),
+            Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
         ])
         .id(DASHBOARD_SCROLLABLE)
         .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),
