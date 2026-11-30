@@ -1,16 +1,23 @@
 pub mod payment_details;
 
-use iced::widget::column;
+use iced::{widget::column, Alignment};
 pub use payment_details::payment_details_view;
 
 use liana::{miniscript::bitcoin, transaction::PaymentKind};
 use liana_ui::{
     component::{
         button::btn_see_more,
-        panels::home::{self, payment, SyncProgress, WalletOrigin},
+        empty::empty_state,
+        ledger,
+        panels::{
+            home::{self, payment, SyncProgress, WalletOrigin},
+            READING_WIDTH,
+        },
         text::new,
     },
-    widget::{Column, ColumnExt, Element},
+    spacing::VSpacing,
+    theme,
+    widget::{Column, ColumnExt, Container, Element},
 };
 
 use crate::{
@@ -22,8 +29,13 @@ use crate::{
     daemon::model::Payment,
 };
 
+/// Talia: Home as on the iPhone (decided 2026-11-30). The balance is the
+/// hero, under the vault's name; the recovery notice is the gold banner under
+/// it; the history is the shared row, grouped by day. Send and Receive stay in
+/// the sidebar and are not repeated under the balance.
 #[allow(clippy::too_many_arguments)]
 pub fn home_view<'a>(
+    vault_name: String,
     balance: &'a bitcoin::Amount,
     unconfirmed_balance: &'a bitcoin::Amount,
     remaining_sequence: &Option<u32>,
@@ -41,8 +53,10 @@ pub fn home_view<'a>(
         SyncStatus::WalletFullScan => SyncProgress::FullScan,
         _ => SyncProgress::Transactions,
     });
-    let balance = Column::new()
-        .push(home::balance(
+    let hero = Column::new()
+        .spacing(VSpacing::S)
+        .push(home::balance_hero(
+            vault_name,
             balance,
             fiat_converter.map(|c| move |a| c.convert(a)),
             sync.is_some(),
@@ -79,39 +93,46 @@ pub fn home_view<'a>(
         )
     });
 
-    let history = events.iter().fold(Column::new().spacing(14), |col, event| {
-        if event.kind != PaymentKind::SendToSelf {
-            col.push(payment::list_entry(
-                &event.label(),
-                event.time,
-                event.kind,
-                false,
-                false,
-                event.amount,
-                None,
-                Some(Message::SelectPayment(event.outpoint)),
-            ))
-        } else {
-            col
-        }
-    });
+    let payments: Vec<&Payment> = events
+        .iter()
+        .filter(|event| event.kind != PaymentKind::SendToSelf)
+        .collect();
+    let history: Element<'a, Message> = if payments.is_empty() {
+        empty_state(crate::t!("home-no-transactions")).into()
+    } else {
+        ledger::grouped(
+            ledger::group_by_day(payments, |event| event.time),
+            |event| {
+                payment::list_entry(
+                    &event.label(),
+                    event.time,
+                    event.kind,
+                    false,
+                    false,
+                    event.amount,
+                    None,
+                    Some(Message::SelectPayment(event.outpoint)),
+                )
+            },
+        )
+        .into()
+    };
 
     let see_more =
         (!is_last_page && !events.is_empty()).then(|| btn_see_more(processing, Message::Next));
 
-    #[rustfmt::skip]
     let payment_list = column![
-        new::d3(crate::t!("home-payment-history")),
+        new::d4(crate::t!("menu-transactions")).style(theme::text::secondary),
         history,
         see_more
-    ].spacing(14);
-
-    column![
-        column![new::d2(crate::t!("home-balance")), balance].spacing(20),
-        rescan_warn,
-        expire_warning,
-        payment_list
     ]
-    .spacing(40)
-    .into()
+    .spacing(VSpacing::M);
+
+    let page = column![hero, rescan_warn, expire_warning, payment_list]
+        .spacing(VSpacing::XXL)
+        .max_width(READING_WIDTH);
+    Container::new(page)
+        .center_x(iced::Length::Fill)
+        .align_y(Alignment::Start)
+        .into()
 }

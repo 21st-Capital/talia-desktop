@@ -4,26 +4,22 @@ use std::time::Duration;
 
 use bitcoin::Amount;
 use iced::{
-    widget::{column, row, Space},
+    alignment::Horizontal,
+    widget::{column, row},
     Alignment, Length,
 };
 use liana_i18n::t;
 
 use crate::{
     component::{
-        amount::{
-            amount_with_fiat, amount_with_font, amount_with_font_blink, AmountSize, FiatAmount,
-        },
+        amount::{btc_plain, FiatAmount},
         button::{btn_dismiss, btn_go_to_rescan, btn_reset_timelock},
-        card::{self, warning},
-        spinner,
-        text::{
-            new::{self, D2_SPEC},
-            text, TextSpec,
-        },
+        notice, spinner,
+        text::{new, text},
     },
-    icon, theme,
-    widget::{Container, Element, SpaceExt},
+    spacing::{HSpacing, VSpacing},
+    theme,
+    widget::Element,
 };
 
 /// Which import brought an existing wallet in.
@@ -33,7 +29,7 @@ pub enum WalletOrigin {
     Descriptor,
 }
 
-/// Card prompting a rescan after importing an existing wallet.
+/// Notice prompting a rescan after importing an existing wallet.
 pub fn rescan_warning<'a, M: Clone + 'static>(
     origin: WalletOrigin,
     go_to_rescan: M,
@@ -43,48 +39,12 @@ pub fn rescan_warning<'a, M: Clone + 'static>(
         WalletOrigin::Backup => t!("home-rescan-warning-backup"),
         WalletOrigin::Descriptor => t!("home-rescan-warning-descriptor"),
     };
-    let icon = icon::warning_fill_icon().size(icon::ICON_SIZE_M as u32);
-    let msg = row![
-        Space::with_width(10),
-        icon,
-        Space::with_width(15),
-        new::h3(warning),
-    ]
-    .align_y(Alignment::Center);
-
     let buttons = row![
-        Space::fill_width(),
         btn_go_to_rescan(Some(go_to_rescan)),
         btn_dismiss(Some(dismiss)),
     ]
-    .spacing(5);
-
-    card::soft_warning(column![msg, buttons].spacing(10)).into()
-}
-
-/// Unconfirmed balance line: `+ <amount> unconfirmed`, with optional fiat value.
-pub fn unconfirmed_balance<'a, M: 'a>(
-    amount: &'a bitcoin::Amount,
-    fiat: Option<String>,
-) -> Element<'a, M> {
-    let fiat = fiat.map(|fiat| {
-        row![
-            Space::with_width(10), // total spacing = 20 including row spacing
-            new::h3(fiat).style(|t| theme::amount::zeroes(t, false))
-        ]
-        .align_y(Alignment::Center)
-    });
-
-    row![
-        new::h3("+").style(|t| theme::amount::sats(t, false)),
-        amount_with_font(amount, new::H3_SPEC),
-        new::h3(t!("pill-unconfirmed")).style(|t| theme::amount::sats(t, false)),
-        fiat
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center)
-    .wrap()
-    .into()
+    .spacing(HSpacing::S);
+    notice::banner(notice::warning(), warning, Some(buttons.into()), None)
 }
 
 /// Progress shown while the wallet is not yet synced.
@@ -94,27 +54,58 @@ pub enum SyncProgress {
     Transactions,
 }
 
-/// Wallet balance amount, with optional fiat value. While `syncing` the amount
-/// blinks (the fiat value is hidden); pair it with [`syncing`] for the progress
-/// line.
-pub fn balance<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
-    amount: &'a bitcoin::Amount,
+/// Talia: the balance is the hero of Home, as on the iPhone (decided
+/// 2026-11-30). The vault's name in a quiet line, the balance centred under it
+/// in the largest type on the page and in one weight, its value in money
+/// below. While `syncing` the figure pulses and the money line is hidden;
+/// pair it with [`syncing`] for the progress line.
+pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
+    vault_name: impl std::fmt::Display,
+    amount: &Amount,
     to_fiat: Option<F>,
     syncing: bool,
 ) -> Element<'a, M> {
-    const BALANCE_FONT: TextSpec = D2_SPEC;
-    if syncing {
-        let blinking = spinner::Carousel::new(
+    let name = new::caption_semi(vault_name).style(theme::text::secondary);
+    let figure = |style: fn(&theme::Theme) -> iced::widget::text::Style| {
+        new::d0(btc_plain(amount))
+            .style(style)
+            .align_x(Horizontal::Center)
+    };
+    let figure: Element<'a, M> = if syncing {
+        spinner::Carousel::new(
             Duration::from_millis(1000),
-            vec![
-                amount_with_font(amount, BALANCE_FONT),
-                amount_with_font_blink(amount, BALANCE_FONT),
-            ],
-        );
-        row![blinking].wrap().into()
+            vec![figure(theme::text::hero), figure(theme::text::secondary)],
+        )
+        .into()
     } else {
-        amount_with_fiat(amount, to_fiat, AmountSize::L)
-    }
+        figure(theme::text::hero).into()
+    };
+    let fiat = to_fiat
+        .filter(|_| !syncing)
+        .map(|to_fiat| new::b3(to_fiat(*amount).to_display_string()).style(theme::text::secondary));
+    column![name, figure, fiat]
+        .spacing(VSpacing::XS)
+        .align_x(Horizontal::Center)
+        .width(Length::Fill)
+        .into()
+}
+
+/// The line under the hero for coins no block holds yet:
+/// "+0.01000000 BTC waiting for confirmation", with their value in money.
+pub fn unconfirmed_balance<'a, M: 'a>(amount: &Amount, fiat: Option<String>) -> Element<'a, M> {
+    let line = t!(
+        "home-unconfirmed-amount",
+        amount = format!("+{}", btc_plain(amount))
+    );
+    let line = match fiat {
+        Some(fiat) => format!("{line} ({fiat})"),
+        None => line,
+    };
+    new::caption(line)
+        .style(theme::text::secondary)
+        .align_x(Horizontal::Center)
+        .width(Length::Fill)
+        .into()
 }
 
 /// Sync-progress line shown below the balance while the wallet catches up.
@@ -130,43 +121,37 @@ pub fn syncing<'a, M: Clone + 'a>(progress: SyncProgress) -> Element<'a, M> {
         SyncProgress::Transactions => t!("home-checking-transactions"),
     };
 
-    row![
-        new::h3(label).style(|t| theme::amount::sats(t, false)),
+    let line = row![
+        new::caption(label).style(theme::text::secondary),
         spinner::typing_text_carousel("...", true, Duration::from_millis(2000), |content| text(
             content
         )
-        .style(|t| theme::amount::sats(t, false)),),
+        .style(theme::text::secondary)),
     ]
-    .align_y(Alignment::End)
-    .into()
-}
-
-/// Hint showing the time left before the first recovery path becomes available.
-pub fn recovery_hint<'a, M: Clone + 'a>(units_left: String) -> Element<'a, M> {
-    let icon = icon::tooltip_icon().size(icon::ICON_SIZE_M as u32);
-    let content = row![
-        new::h3(t!("home-recovery-left", units = units_left)).width(Length::Fill),
-        icon,
-    ]
-    .spacing(15)
-    .align_y(Alignment::Center)
-    .width(Length::Fill);
-    Container::new(content)
-        .padding(card::CardPadding::Soft)
-        .style(theme::card::info)
+    .align_y(Alignment::End);
+    column![line]
+        .align_x(Horizontal::Center)
+        .width(Length::Fill)
         .into()
 }
 
-/// Warning that a recovery path is or will soon be available, with a button
-/// to reset the timelock for the affected coins.
+/// The gold notice saying how long until the first recovery path opens.
+pub fn recovery_hint<'a, M: Clone + 'a>(time_left: String) -> Element<'a, M> {
+    notice::banner(
+        notice::clock(),
+        t!("home-recovery-left", units = time_left),
+        None,
+        None,
+    )
+}
+
+/// The gold notice that a recovery path is or will soon be open, with a
+/// button to reset the timelock for the affected coins.
 pub fn recovery_warning<'a, M: Clone + 'static>(coin_count: usize, reset: M) -> Element<'a, M> {
-    let content = row![
-        Space::with_width(10),
-        icon::warning_fill_icon().size(icon::ICON_SIZE_M as u32),
-        Space::with_width(15),
-        new::h3(t!("home-recovery-warning", count = coin_count)).width(Length::Fill),
-        btn_reset_timelock(Some(reset.clone()), true),
-    ]
-    .align_y(Alignment::Center);
-    warning(content)
+    notice::banner(
+        notice::warning(),
+        t!("home-recovery-warning", count = coin_count),
+        Some(btn_reset_timelock(Some(reset), true).into()),
+        None,
+    )
 }

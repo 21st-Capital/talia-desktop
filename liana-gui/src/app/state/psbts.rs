@@ -49,11 +49,7 @@ impl State for PsbtsPanel {
                 &Menu::PSBTs,
                 cache,
                 self.warning.as_ref(),
-                view::psbts::psbts_view(
-                    &self.spend_txs,
-                    self.hide_confirmed,
-                    cache.pane_size.get().width,
-                ),
+                view::psbts::psbts_view(&self.spend_txs, self.hide_confirmed),
             );
             if let Some(modal) = &self.modal {
                 modal.view(list_view)

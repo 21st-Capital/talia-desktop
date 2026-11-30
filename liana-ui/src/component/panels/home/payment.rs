@@ -1,25 +1,12 @@
-use iced::{
-    widget::{column, row, Space},
-    Alignment,
-};
+use iced::Alignment;
 use liana::{label::Label, transaction::PaymentKind};
 use liana_i18n::t;
 
 use crate::{
-    component::{
-        self,
-        amount::{amount_column_width, amount_with_fiat_tooltip, AmountSize, FiatAmount},
-        label::{display_label, LABEL_DISPLAY_MAX_CHARS},
-        pill,
-        text::{
-            format_date,
-            new::{self, caption},
-        },
-        tooltip::tooltip_with_style,
-    },
+    component::{amount::FiatAmount, ledger, tooltip::tooltip_with_style},
     icon,
     theme::{self, amount},
-    widget::{Container, Element, SpaceExt},
+    widget::{Container, Element},
 };
 
 const ICON_SIZE: u32 = 16;
@@ -77,7 +64,10 @@ pub struct FiatPrice {
     pub source: FiatSource,
 }
 
-/// Payment or transaction list entry.
+/// Payment or transaction list entry: the shared history row
+/// (component::ledger), decided 2026-11-30. The label is the note under the
+/// headline; "Batch", "Payjoin" and "Waiting for confirmation" are quiet words
+/// under it instead of pills.
 #[allow(clippy::too_many_arguments)]
 pub fn list_entry<'a, M: 'a + Clone>(
     label: &Label,
@@ -89,37 +79,18 @@ pub fn list_entry<'a, M: 'a + Clone>(
     fiat_price: Option<FiatPrice>,
     msg: Option<M>,
 ) -> Element<'a, M> {
-    let label = display_label(label, new::H2_SPEC, Some(LABEL_DISPLAY_MAX_CHARS));
-
-    let time = time.map(|time| caption(format_date(time)).style(theme::text::card_secondary));
-    let unconfirmed = time.is_none().then_some(pill::unconfirmed());
-
-    let amount: Element<'a, M> = if kind == PaymentKind::SendToSelf {
-        row![
-            Space::fill_width(),
-            new::h2(t!("common-self-transfer")).style(theme::text::primary),
-            Space::fill_width()
-        ]
-        .into()
-    } else {
-        let to_fiat = fiat_price.map(|fp| move |_: bitcoin::Amount| fp.amount);
-        let approximate = fiat_price.is_none_or(|fp| fp.source == FiatSource::Timestamp);
-        let tooltip = fiat_price.map(|fp| fp.source.infotip());
-        amount_with_fiat_tooltip(&amount, to_fiat, AmountSize::M, approximate, tooltip)
-    };
-    let batch = is_batch.then_some(pill::batch());
-    let payjoin = is_payjoin.then_some(pill::payjoin());
-
-    let left = column![label, time].spacing(2);
-    let amount_width = ICON_SIZE as f32 + 5.0 + amount_column_width(AmountSize::M);
-    let amount = row![kind_icon(kind), amount]
-        .spacing(5)
-        .align_y(Alignment::Center);
-    let amount = Container::new(amount).align_right(amount_width);
-    let right = row![unconfirmed, payjoin, batch, amount]
-        .spacing(5)
-        .align_y(Alignment::Center);
-    let content =
-        row![left, Space::fill_width(), right].height(component::panels::ListEntryHeight::Standard);
-    component::card::list_entry_with_padding(content, msg, component::panels::LIST_ENTRY_PADDING)
+    let fiat = fiat_price.map(|fp| {
+        fp.amount
+            .to_display_string_approx(fp.source == FiatSource::Timestamp)
+    });
+    let mut entry = ledger::Entry::new(kind.into())
+        .note(ledger::note(label))
+        .tag(is_batch, t!("pill-batch"))
+        .tag(is_payjoin, t!("pill-payjoin"))
+        .waiting(time.is_none());
+    // The vault paying itself moves nothing in or out: the headline says so.
+    if kind != PaymentKind::SendToSelf {
+        entry = entry.amount(amount).fiat(fiat);
+    }
+    ledger::row(entry, msg)
 }

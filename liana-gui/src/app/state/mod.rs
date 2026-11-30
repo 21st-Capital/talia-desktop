@@ -211,6 +211,12 @@ impl State for Home {
                 cache,
                 None,
                 view::home::home_view(
+                    // The vault's own name; a vault never named reads "Vault".
+                    self.wallet
+                        .alias
+                        .clone()
+                        .filter(|alias| !alias.trim().is_empty())
+                        .unwrap_or_else(|| Menu::Home.title()),
                     &self.balance,
                     &self.unconfirmed_balance,
                     &self.remaining_sequence,

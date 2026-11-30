@@ -2,34 +2,34 @@ use std::collections::HashMap;
 
 use bitcoin::{bip32::Fingerprint, Amount};
 use iced::{
-    widget::{column, row, text::Style, Space},
+    widget::{column, row, Space},
     Alignment, Length,
 };
 use liana::{
     descriptors::{PathInfo, PathSpendInfo},
     label::Label,
     spend::SpendStatus,
-    transaction::PaymentKind,
 };
 use liana_i18n::t;
 
 use crate::{
     component::{
         address::address as address_view,
-        amount::{amount, amount_with_fiat_tooltip, AmountSize},
+        amount::amount,
         button, card,
         checkbox::{self, TogglerSize},
-        label::display_label,
+        ledger,
         panels::{
             self,
-            home::payment::{kind_icon, FiatPrice, FiatSource},
+            home::payment::{FiatPrice, FiatSource},
         },
         pill::{self, PillWidth},
         scrollable,
-        text::{self, new},
+        status::{Status, Tone},
+        text::new,
     },
     spacing::{HSpacing, VSpacing},
-    theme::{self, Theme},
+    theme,
     widget::{Column, Container, Element, Fit, Row, SpaceExt},
 };
 
@@ -61,6 +61,34 @@ pub fn hide_confirmed_row<'a, M: Clone + 'static>(hidden: bool, toggle: M) -> El
         .into()
 }
 
+/// Talia: where a draft stands, as a line of coloured text instead of a pill
+/// (decided 2026-11-30). `None` when the state is not known.
+pub fn status_text(status: SpendStatus) -> Option<Status> {
+    match status {
+        SpendStatus::Unsigned => None,
+        SpendStatus::Timelocked => Some(Status::quiet(t!("pill-timelocked"))),
+        SpendStatus::Broadcastable => Some(Status::new(t!("pill-signed"), Tone::Positive)),
+        SpendStatus::Broadcast => Some(Status::quiet(t!("ledger-waiting"))),
+        SpendStatus::Confirmed => Some(Status::new(t!("pill-confirmed"), Tone::Positive)),
+        SpendStatus::Deprecated => Some(Status::quiet(t!("pill-deprecated"))),
+        SpendStatus::Unknown => None,
+    }
+}
+
+/// The headline of a draft's row: "Draft" until it is sent, then "Sent".
+pub fn entry_title(status: SpendStatus, is_send_to_self: bool) -> String {
+    if is_send_to_self {
+        return t!("common-self-transfer");
+    }
+    match status {
+        SpendStatus::Broadcast | SpendStatus::Confirmed => t!("ledger-sent"),
+        _ => t!("ledger-draft"),
+    }
+}
+
+/// A draft's row: the shared history row (component::ledger) with the
+/// draft's own state under the headline: the signatures it has, where it
+/// stands, and whether it is a recovery or a batch (decided 2026-11-30).
 #[allow(clippy::too_many_arguments)]
 pub fn list_entry<'a, M: Clone + 'static>(
     label: &Label,
@@ -71,77 +99,47 @@ pub fn list_entry<'a, M: Clone + 'static>(
     sigs: PsbtSigs,
     amount: Amount,
     fiat_price: Option<FiatPrice>,
-    available_width: f32,
     msg: Option<M>,
 ) -> Element<'a, M> {
     let PsbtSigs { count, threshold } = sigs;
     let signed = count >= threshold;
-    let count = count.min(threshold);
-
-    let sigs_text = |count: usize, threshold: usize| {
-        if available_width >= 1460.0 {
-            t!(
-                "psbts-signatures-collected",
-                count = count,
-                threshold = threshold
-            )
+    let sigs = Status::new(
+        t!(
+            "psbts-signatures-collected",
+            count = count.min(threshold),
+            threshold = threshold
+        ),
+        if signed {
+            Tone::Positive
         } else {
-            format!("{count}/{threshold}")
-        }
-    };
-    let sig_style: fn(&Theme) -> Style = if !signed {
-        theme::text::warning
-    } else {
-        theme::text::success
-    };
-    // Sized to the widest text, so the pills after it line up from one entry to another.
-    let sigs_width = text::width(
-        &sigs_text(9, 9),
-        new::B4_MEDIUM_SPEC.font,
-        new::B4_MEDIUM_SPEC.size.expect("size"),
+            Tone::Caution
+        },
     );
-    let sigs = new::b4_medium(sigs_text(count, threshold))
-        .style(sig_style)
-        .width(sigs_width);
-
-    let recovery_pill = is_recovery.then_some(pill::recovery().width(PillWidth::WalletStatus));
-    let batch_pill = is_batch.then_some(pill::batch().width(PillWidth::WalletStatus));
-
-    let status_pill = status_pill(status);
-
-    let max_lbl_chars = (available_width - 500.0) as usize / 22;
-    let (kind, label) = if is_send_to_self {
-        let label = new::h2(t!("common-self-transfer")).style(theme::text::primary);
-        (PaymentKind::SendToSelf, label.into())
+    let direction = if is_send_to_self {
+        ledger::Direction::Refresh
     } else {
-        let label = display_label(label, new::H2_SPEC, Some(max_lbl_chars));
-        (PaymentKind::Outgoing, label)
+        ledger::Direction::Out
     };
-
-    let sigs = row![
-        sigs,
-        status_pill,
-        Space::fill_width(),
-        recovery_pill,
-        batch_pill,
-    ]
-    .align_y(Alignment::Center)
-    .spacing(HSpacing::XL);
-    let left = column![label, sigs].spacing(VSpacing::SM);
-
-    let to_fiat = fiat_price.map(|fp| move |_: Amount| fp.amount);
-    let approximate = fiat_price.is_none_or(|fp| fp.source == FiatSource::Timestamp);
-    let tooltip = fiat_price.map(|fp| fp.source.infotip());
-    let amount = amount_with_fiat_tooltip(&amount, to_fiat, AmountSize::M, approximate, tooltip);
-    let spent = row![kind_icon(kind), amount]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center);
-
-    let content = row![left, spent]
-        .spacing(HSpacing::L)
-        .height(panels::ListEntryHeight::Standard);
-
-    card::list_entry_with_padding(content, msg, panels::LIST_ENTRY_PADDING)
+    let fiat = fiat_price.map(|fp| {
+        fp.amount
+            .to_display_string_approx(fp.source == FiatSource::Timestamp)
+    });
+    let mut entry = ledger::Entry::new(direction)
+        .title(entry_title(status, is_send_to_self))
+        .note(ledger::note(label))
+        .amount(amount)
+        .fiat(fiat);
+    // A sent draft no longer waits for signatures: its state alone is enough.
+    if !matches!(status, SpendStatus::Broadcast | SpendStatus::Confirmed) {
+        entry = entry.status(sigs);
+    }
+    if let Some(status) = status_text(status) {
+        entry = entry.status(status);
+    }
+    let entry = entry
+        .tag(is_recovery, t!("common-recovery"))
+        .tag(is_batch, t!("pill-batch"));
+    ledger::row(entry, msg)
 }
 
 pub fn collapsible_section<'a, M: Clone + 'static>(
@@ -299,7 +297,7 @@ pub fn input_row<'a, M: Clone + 'static>(
     let title = new::b5_bold(t!("coins-outpoint")).style(theme::text::secondary);
     let outpoint = row![
         title,
-        new::small_caption(outpoint).style(theme::text::secondary),
+        new::mono_small(outpoint).style(theme::text::secondary),
         button::btn_copy(Some(copy_outpoint))
     ]
     .align_y(Alignment::Center)
@@ -338,4 +336,34 @@ pub fn payment_row<'a, M: Clone + 'static>(
         .width(Length::Fill)
         .spacing(VSpacing::XS)
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_draft_row_keeps_its_own_state_text() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        assert_eq!(entry_title(SpendStatus::Unsigned, false), "Draft");
+        assert_eq!(entry_title(SpendStatus::Broadcastable, false), "Draft");
+        assert_eq!(entry_title(SpendStatus::Broadcast, false), "Sent");
+        assert_eq!(entry_title(SpendStatus::Confirmed, false), "Sent");
+        assert_eq!(entry_title(SpendStatus::Unsigned, true), "Self-transfer");
+
+        // The signature count already says an unsigned draft is unsigned.
+        assert_eq!(status_text(SpendStatus::Unsigned), None);
+        assert_eq!(
+            status_text(SpendStatus::Broadcastable),
+            Some(Status::new("Ready to send", Tone::Positive))
+        );
+        assert_eq!(
+            status_text(SpendStatus::Broadcast),
+            Some(Status::quiet("Waiting for confirmation"))
+        );
+        assert_eq!(
+            status_text(SpendStatus::Confirmed),
+            Some(Status::new("Confirmed", Tone::Positive))
+        );
+    }
 }

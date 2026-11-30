@@ -1,15 +1,17 @@
 use iced::{
     widget::{column, row, Space},
-    Alignment,
+    Alignment, Length,
 };
 use liana_ui::{
     component::{
         button::{btn_export, btn_see_more},
-        panels::home::payment,
+        empty::empty_state,
+        ledger,
+        panels::{home::payment, READING_WIDTH},
         text::new,
     },
     spacing::{HSpacing, VSpacing},
-    widget::{Column, Element, SpaceExt},
+    widget::{Container, Element, SpaceExt},
 };
 
 use crate::{
@@ -32,20 +34,26 @@ pub fn transactions_view(
     .align_y(Alignment::Center)
     .spacing(HSpacing::M);
 
-    let list = txs
-        .iter()
-        .enumerate()
-        .fold(Column::new().spacing(VSpacing::M), |col, (i, tx)| {
-            col.push(tx_list_entry(i, tx))
-        });
+    // Talia: the shared history row, grouped by day; an empty page says so
+    // (decided 2026-11-30).
+    let list: Element<'_, Message> = if txs.is_empty() {
+        empty_state(crate::t!("transactions-empty")).into()
+    } else {
+        ledger::grouped(
+            ledger::group_by_day(txs.iter().enumerate(), |(_, tx)| tx.datetime()),
+            |(i, tx)| tx_list_entry(i, tx),
+        )
+        .into()
+    };
 
     let see_more =
         (!is_last_page && !txs.is_empty()).then(|| btn_see_more(processing, Message::Next));
 
-    column![header, list, see_more]
+    let page = column![header, list, see_more]
         .align_x(Alignment::Center)
         .spacing(VSpacing::XL)
-        .into()
+        .max_width(READING_WIDTH);
+    Container::new(page).center_x(Length::Fill).into()
 }
 
 fn tx_list_entry(i: usize, tx: &HistoryTransaction) -> Element<'_, Message> {

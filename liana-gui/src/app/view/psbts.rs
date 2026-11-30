@@ -6,7 +6,11 @@ use iced::{
 use liana_ui::{
     component::{
         button::{btn_import, btn_new},
-        panels::psbts::{self, PsbtSigs},
+        empty::empty_state,
+        panels::{
+            psbts::{self, PsbtSigs},
+            READING_WIDTH,
+        },
         text::new,
     },
     spacing::{HSpacing, VSpacing},
@@ -18,11 +22,7 @@ use crate::{
     daemon::model::{SpendStatus, SpendTx},
 };
 
-pub fn psbts_view(
-    spend_txs: &[SpendTx],
-    hide_confirmed: bool,
-    available_width: f32,
-) -> Element<'_, Message> {
+pub fn psbts_view(spend_txs: &[SpendTx], hide_confirmed: bool) -> Element<'_, Message> {
     let title = Container::new(new::d2(Menu::PSBTs.title())).width(Length::Fill);
     let import = btn_import(Some(Message::ImportPsbt));
     let new_tx = btn_new(Some(Message::Menu(Menu::CreateSpendTx)));
@@ -36,21 +36,32 @@ pub fn psbts_view(
     let filter = has_confirmed
         .then(|| psbts::hide_confirmed_row(hide_confirmed, Message::ToggleHideConfirmedPsbts));
 
-    let list = spend_txs
+    // Talia: the shared history row with the draft's own state; an empty
+    // page says so (decided 2026-11-30).
+    let shown: Vec<(usize, &SpendTx)> = spend_txs
         .iter()
         .enumerate()
         .filter(|(_, tx)| !(hide_confirmed && tx.status == SpendStatus::Confirmed))
-        .fold(Column::new().spacing(VSpacing::M), |col, (i, tx)| {
-            col.push(psbt_list_entry(i, tx, available_width))
-        });
+        .collect();
+    let list: Element<'_, Message> = if shown.is_empty() {
+        empty_state(crate::t!("psbts-empty")).into()
+    } else {
+        shown
+            .into_iter()
+            .fold(Column::new().spacing(VSpacing::XS), |col, (i, tx)| {
+                col.push(psbt_list_entry(i, tx))
+            })
+            .into()
+    };
 
-    column![header, filter, list]
+    let page = column![header, filter, list]
         .align_x(Alignment::Center)
         .spacing(VSpacing::XL)
-        .into()
+        .max_width(READING_WIDTH);
+    Container::new(page).center_x(Length::Fill).into()
 }
 
-fn psbt_list_entry(i: usize, tx: &SpendTx, available_width: f32) -> Element<'_, Message> {
+fn psbt_list_entry(i: usize, tx: &SpendTx) -> Element<'_, Message> {
     let info = if tx.sigs.recovery_paths().is_empty() {
         tx.sigs.primary_path()
     } else {
@@ -74,7 +85,6 @@ fn psbt_list_entry(i: usize, tx: &SpendTx, available_width: f32) -> Element<'_, 
         sigs,
         tx.moved_amount(),
         None,
-        available_width,
         Some(Message::Select(i)),
     )
 }
