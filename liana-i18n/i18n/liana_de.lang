@@ -2197,6 +2197,10 @@ installer-descriptor-wrong-network
 
 installer-detected-hardware => "Detected devices" => "Erkannte Geräte"
 
+installer-device-key-in-vault
+=> "Already in this vault as {$name}"
+=> "Bereits in diesem Vault als {$name}";;
+
 installer-device-method-unsupported
 => "Device not supported, method: {$method}"
 => "Gerät nicht unterstützt, Methode: {$method}";;

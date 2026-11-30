@@ -4,10 +4,11 @@
 //! side button, the Flex squarer with its chin, the Stax tall with its
 //! spine, the Nano X a stick with its two buttons, the Nova a stick on end
 //! with its plug and touch edges, the Krux a box with its camera lens over a
-//! small screen: the iPhone app's own. The Nano S Plus, the BitBox02, the
-//! Coldcard, the Jade and the Specter are drawn in the same hand. A Ledger
-//! of unknown model is the plain slab, and a brand with several products
-//! has a mark of its own for its row in the list.
+//! small screen: the iPhone app's own. The BitBox02 and the BitBox brand's
+//! row carry the Nova's outline, since the two look alike. The Nano S Plus,
+//! the Coldcard, the Jade and the Specter are drawn in the same hand. A
+//! Ledger of unknown model is the plain slab, and Ledger has a mark of its
+//! own for its row in the list.
 //!
 //! Line drawings in the tile's own colour, never the products' colours.
 
@@ -213,13 +214,9 @@ impl Pen<'_> {
                 self.line(27.8, 17.0, 27.8, 24.0);
                 self.outline(16.5, 31.0, 7.0, 5.0, 1.5);
             }
-            // The same stick with its plug, the screen in its middle and no
-            // touch edges marked.
-            Model::BitBox02 => {
-                self.outline(13.0, 3.0, 14.0, 28.0, 3.0);
-                self.tint(15.5, 12.0, 9.0, 10.0, 1.0);
-                self.outline(16.5, 31.0, 7.0, 5.0, 1.5);
-            }
+            // The same outline as the Nova's: the two look alike (decided
+            // 2026-11-30).
+            Model::BitBox02 => self.model(Model::BitBoxNova),
             Model::Ledger => {
                 self.outline(5.0, 9.0, 30.0, 22.0, 4.0);
                 self.tint(8.5, 12.5, 19.0, 15.0, 1.5);
@@ -274,18 +271,9 @@ impl Pen<'_> {
                 }
                 self.polyline(&[(17.4, 15.4), (17.4, 24.6), (22.6, 24.6)], false);
             }
-            // A six-sided box.
-            Brand::BitBox => {
-                let r = 13.0;
-                let points: Vec<(f32, f32)> = (0..6)
-                    .map(|i| {
-                        let a = (i as f32 * 60.0 - 90.0).to_radians();
-                        (20.0 + r * a.cos(), 20.0 + r * a.sin())
-                    })
-                    .collect();
-                self.polyline(&points, true);
-                self.tint(15.0, 15.0, 10.0, 10.0, 1.5);
-            }
+            // The Nova's outline, the iPhone app's: every BitBox looks
+            // like it (decided 2026-11-30).
+            Brand::BitBox => self.model(Model::BitBoxNova),
             Brand::Coldcard => self.model(Model::Coldcard),
             Brand::Jade => self.model(Model::Jade),
             Brand::Specter => self.model(Model::Specter),

@@ -128,6 +128,10 @@ impl HardwareWallet {
     }
 }
 
+/// How long an unlocked BitBox takes at most to open its session: one
+/// that has not answered by then is waiting for its password.
+const BITBOX_ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// Marks a BitBox02 Nova in a device's id: both BitBoxes share one USB
 /// product id and differ in the product name they report.
 const NOVA_MARK: &str = "-nova";
@@ -603,24 +607,36 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     }
                     if let Ok(device) = device_info.open_device(api) {
                         // Opening its session waits for the password on
-                        // the device: say it is there, and locked,
-                        // before waiting.
-                        let _ = output
-                            .send(HardwareWalletMessage::Seen(HardwareWallet::Unsupported {
-                                id: id.clone(),
-                                kind: DeviceKind::BitBox02,
-                                version: None,
-                                reason: UnsupportedReason::DeviceLocked,
-                            }))
-                            .await;
-                        if let Ok(device) = PairingBitbox02::connect(
+                        // the device. An unlocked BitBox answers at once;
+                        // only one that does not is said to be there and
+                        // locked, so a device that is already started
+                        // never flashes its password page (decided
+                        // 2026-11-30).
+                        let connect = PairingBitbox02::connect(
                             device,
                             Some(Box::new(settings::global::PersistedBitboxNoiseConfig::new(
                                 &state.datadir_path,
                             ))),
-                        )
-                        .await
-                        {
+                        );
+                        tokio::pin!(connect);
+                        let connected =
+                            match tokio::time::timeout(BITBOX_ANSWERS_WITHIN, &mut connect).await {
+                                Ok(connected) => connected,
+                                Err(_) => {
+                                    let _ = output
+                                        .send(HardwareWalletMessage::Seen(
+                                            HardwareWallet::Unsupported {
+                                                id: id.clone(),
+                                                kind: DeviceKind::BitBox02,
+                                                version: None,
+                                                reason: UnsupportedReason::DeviceLocked,
+                                            },
+                                        ))
+                                        .await;
+                                    connect.await
+                                }
+                            };
+                        if let Ok(device) = connected {
                             hws.push(HardwareWallet::Locked {
                                 id,
                                 kind: DeviceKind::BitBox02,
