@@ -193,10 +193,6 @@ btn-manage-keys => "Manage keys" => "Schlüssel verwalten"
 
 btn-mark-keys-ready => "Mark keys as ready" => "Schlüssel als bereit markieren"
 
-btn-more-backend-node-info
-=> "More about the connection and node options"
-=> "Mehr zu Verbindungs- und Node-Optionen";;
-
 btn-new => "New" => "Neu"
 
 btn-new-address => "New address" => "Neue Adresse"
@@ -1611,6 +1607,16 @@ installer-primary-spending-option
 => "Primary spending path"
 => "Hauptpfad zum Ausgeben";;
 
+installer-public-server-description
+=> "Ready at once, with no node of your own. The public server sees this vault's addresses and transactions. You can switch to your own node later in Settings."
+=> "Sofort bereit, ohne eigenen Node. Der öffentliche Server sieht die Adressen und Transaktionen dieses Vaults. Sie können später in den Einstellungen zu Ihrem eigenen Node wechseln.";;
+
+installer-public-server-finding => "Finding a server…" => "Server wird gesucht…"
+
+installer-public-server-none-answered
+=> "No public server answered. Try again, or choose another way to connect."
+=> "Kein öffentlicher Server hat geantwortet. Versuchen Sie es erneut oder wählen Sie eine andere Verbindung.";;
+
 installer-read-cookie-file-failed
 => "The cookie file could not be read: {$error}"
 => "Cookie-Datei konnte nicht gelesen werden: {$error}";;
@@ -2047,6 +2053,8 @@ installer-use-liana-connect => "Use Liana Connect" => "Liana Connect nutzen"
 
 installer-use-own-node => "Use your own node" => "Eigenen Node nutzen"
 
+installer-use-public-server => "Use a public server" => "Öffentlichen Server nutzen"
+
 installer-user => "User" => "Benutzer"
 
 installer-wallet-alias => "Vault name" => "Name des Vaults"
@@ -2062,10 +2070,8 @@ installer-xpub-invalid
 installer-xpub-origin-missing => "Origin missing" => "Herkunft fehlt"
 
 installer-xpub-taproot-note
-=> "Taproot selected. Use an xpub from a compatible"
-=> "Taproot ist gewählt. Nutzen Sie eine xpub von einem kompatiblen";;
-
-installer-xpub-taproot-note-device => "device" => "Gerät"
+=> "Taproot selected. Use an xpub from a compatible device."
+=> "Taproot ist gewählt. Nutzen Sie eine xpub von einem kompatiblen Gerät.";;
 
 installer-xpub-wrong-derivation-path
 => "Wrong derivation path"
@@ -2739,14 +2745,6 @@ settings-block-height => "Block height" => "Blockhöhe"
 
 settings-blockchain-rescan => "Blockchain rescan" => "Blockchain erneut scannen"
 
-settings-change-node-or-connect
-=> "I want to change node type or use Liana Connect"
-=> "Ich möchte den Node-Typ ändern oder Liana Connect nutzen";;
-
-settings-connect-own-node
-=> "I want to connect to my own node"
-=> "Ich möchte mich mit meinem eigenen Node verbinden";;
-
 settings-cookie-file-path => "Cookie file path" => "Pfad zur Cookie-Datei"
 
 settings-correct-alias
@@ -2842,6 +2840,8 @@ settings-network => "Network" => "Netzwerk"
 settings-not-running => "Not running" => "Läuft nicht"
 
 settings-other-formats => "Other formats" => "Andere Formate"
+
+settings-public-servers => "Public servers" => "Öffentliche Server"
 
 settings-rescan-success
 => "Successfully rescanned the blockchain"

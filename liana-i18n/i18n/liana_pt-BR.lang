@@ -181,8 +181,6 @@ btn-manage-keys => "Manage keys" => "Gerenciar chaves"
 
 btn-mark-keys-ready => "Mark keys as ready" => "Marcar chaves como prontas"
 
-btn-more-backend-node-info => "More about the connection and node options" => NONE # "Mais informações sobre as opções de backend e nó"
-
 btn-new => "New" => "Novo"
 
 btn-new-address => "New address" => NONE
@@ -1573,6 +1571,16 @@ installer-primary-key => "Primary key" => "Chave principal"
 
 installer-primary-spending-option => "Primary spending path" => NONE # "Caminho de gasto principal:"
 
+installer-public-server-description
+=> "Ready at once, with no node of your own. The public server sees this vault's addresses and transactions. You can switch to your own node later in Settings."
+=> NONE;;
+
+installer-public-server-finding => "Finding a server…" => NONE
+
+installer-public-server-none-answered
+=> "No public server answered. Try again, or choose another way to connect."
+=> NONE;;
+
 installer-read-cookie-file-failed
 => "The cookie file could not be read: {$error}"
 => NONE;; # "Falha ao ler o arquivo cookie: {$error}"
@@ -1957,6 +1965,8 @@ installer-use-liana-connect => "Use Liana Connect" => "Usar o Liana Connect"
 
 installer-use-own-node => "Use your own node" => "Usar o seu próprio nó"
 
+installer-use-public-server => "Use a public server" => NONE
+
 installer-user => "User" => "Usuário"
 
 installer-wallet-alias => "Vault name" => NONE # "Apelido da carteira"
@@ -1970,10 +1980,8 @@ installer-xpub-invalid
 installer-xpub-origin-missing => "Origin missing" => "Origem faltando"
 
 installer-xpub-taproot-note
-=> "Taproot selected. Use an xpub from a compatible"
-=> "Taproot selecionado. Use um xpub de um";;
-
-installer-xpub-taproot-note-device => "device" => "dispositivo compatível"
+=> "Taproot selected. Use an xpub from a compatible device."
+=> NONE;; # "Taproot selecionado. Use um xpub de um"
 
 installer-xpub-wrong-derivation-path
 => "Wrong derivation path"
@@ -2563,14 +2571,6 @@ settings-block-height => "Block height" => NONE # "Altura do bloco:"
 
 settings-blockchain-rescan => "Blockchain rescan" => "Reescaneamento da blockchain"
 
-settings-change-node-or-connect
-=> "I want to change node type or use Liana Connect"
-=> "Quero mudar o tipo de nó ou usar o Liana Connect";;
-
-settings-connect-own-node
-=> "I want to connect to my own node"
-=> "Quero conectar ao meu próprio nó";;
-
 settings-cookie-file-path => "Cookie file path" => "Caminho do arquivo cookie"
 
 settings-correct-alias => "Please enter a valid name" => NONE # "Digite um apelido correto"
@@ -2660,6 +2660,8 @@ settings-network => "Network" => NONE # "Rede:"
 settings-not-running => "Not running" => "Não está em execução"
 
 settings-other-formats => "Other formats" => "Outros formatos"
+
+settings-public-servers => "Public servers" => NONE
 
 settings-rescan-success
 => "Successfully rescanned the blockchain"

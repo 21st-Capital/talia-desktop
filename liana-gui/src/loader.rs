@@ -576,7 +576,11 @@ pub async fn start_bitcoind_and_daemon(
 
     debug!("starting liana daemon");
 
-    let daemon = EmbeddedDaemon::start(config)?;
+    // A Testnet4 vault on a listed public server may move on to the next one
+    // of that list; Bitcoin never does (decided 2026-11-30).
+    let daemon = crate::talia_servers::start_with_fallback(config, EmbeddedDaemon::start, |e| {
+        matches!(e, DaemonError::Start(StartupError::Electrum(_)))
+    })?;
     let info = daemon.get_info().await?;
 
     Ok((Arc::new(daemon), bitcoind, info))

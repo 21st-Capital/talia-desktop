@@ -133,13 +133,9 @@ pub fn path(
     .into()
 }
 
-/// An info icon next to a key name, revealing on hover a note linking to the
-/// help page behind it.
-fn key_note<'a>(text: String, url: String) -> Element<'a, message::DefineKey> {
-    tooltip::tooltip_interactive(
-        button::subtle_link(text, Some(message::DefineKey::OpenUrl(url))),
-        icon::tooltip_icon().style(theme::text::secondary),
-    )
+/// An info icon next to a key name, revealing the note on hover.
+fn key_note<'a>(text: String) -> Element<'a, message::DefineKey> {
+    tooltip::tooltip_with_style(text, theme::text::secondary).into()
 }
 
 #[allow(dead_code)] // Liana's; the Talia slots draw their filled row themselves
@@ -148,7 +144,7 @@ pub fn uneditable_defined_key<'a>(
     color: iced::Color,
     title: impl Into<Cow<'a, str>> + std::fmt::Display,
     warning: Option<String>,
-    note: Option<(String /* text */, String /* url */)>,
+    note: Option<String>,
 ) -> Element<'a, message::DefineKey> {
     let valid = warning.is_none();
     card::simple(
@@ -166,7 +162,7 @@ pub fn uneditable_defined_key<'a>(
                             .spacing(10)
                             .push(p1_regular(title).style(theme::text::secondary))
                             .push(p1_bold(alias))
-                            .push_maybe(note.map(|(text, url)| key_note(text, url))),
+                            .push_maybe(note.map(key_note)),
                     )
                     .push_maybe(warning.map(|w| p2_regular(w).style(theme::text::error))),
             )
@@ -184,7 +180,7 @@ pub fn defined_key<'a>(
     color: iced::Color,
     title: impl Display,
     warning: Option<String>,
-    note: Option<(String /* text */, String /* url */)>,
+    note: Option<String>,
     fixed: bool,
 ) -> Element<'a, message::DefineKey> {
     let valid = warning.is_none();
@@ -205,7 +201,7 @@ pub fn defined_key<'a>(
                             .spacing(10)
                             .push(p1_regular(format!("{title}")).style(theme::text::secondary))
                             .push(p1_bold(alias))
-                            .push_maybe(note.map(|(text, url)| key_note(text, url))),
+                            .push_maybe(note.map(key_note)),
                     )
                     .push_maybe(warning.map(|w| p2_regular(w).style(theme::text::error))),
             )

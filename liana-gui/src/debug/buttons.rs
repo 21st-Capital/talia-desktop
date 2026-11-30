@@ -258,7 +258,6 @@ fn feerate_links() -> Vec<Entry> {
         opt("subtle_link(\"Sample\", msg)",       |m| btn::subtle_link("Sample", m)),
         opt("subtle_link_small(\"Sample\", msg)", |m| btn::subtle_link_small("Sample", m)),
         opt("btn_help_link(\"Sample\", msg)",     |m| btn::btn_help_link("Sample", m)),
-        req("btn_backend_options_help(msg)",      || btn::btn_backend_options_help(())),
         opt("btn_template_help(msg)",             btn::btn_template_help),
     ]
 }

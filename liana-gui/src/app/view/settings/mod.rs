@@ -6,15 +6,10 @@ pub mod node;
 pub mod talia_backup_qr;
 pub mod wallet;
 
-use iced::widget::tooltip::Position;
-
 use liana_ui::{
     component::{
         self,
-        button::btn_help_link,
         panels::setting::{header, settings_section, SectionKind},
-        text::new,
-        tooltip_custom,
     },
     widget::*,
 };
@@ -69,11 +64,4 @@ pub fn list(cache: &Cache, is_remote_backend: bool) -> Element<'_, Message> {
 
     let content = component::panels::setting::section_list(entries);
     dashboard(&Menu::Settings, cache, None, content)
-}
-
-pub fn link<'a>(url: &str, link_text: impl std::fmt::Display) -> Element<'a, Message> {
-    let link_btn = btn_help_link(link_text, Some(Message::OpenUrl(url.to_string())));
-    let url_tooltip = new::caption(url);
-
-    tooltip_custom(url_tooltip, link_btn, Position::Bottom).into()
 }

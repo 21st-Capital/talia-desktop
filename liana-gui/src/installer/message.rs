@@ -116,7 +116,11 @@ pub enum SelectBackend {
     EmailEdited(String),
     OTPEdited(String),
     ContinueWithLocalWallet(bool),
+    /// "Use a public server": look for one that answers (decided 2026-11-30).
+    UsePublicServer,
     // Commands messages
+    /// The first public server that answered, or `None` when none did.
+    PublicServerFound(Option<String>),
     OTPRequested(Result<(AuthClient, String), Error>),
     OTPResent(Result<(), Error>),
     ExistingConnectAccounts(Vec<String>),

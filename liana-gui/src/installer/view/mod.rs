@@ -26,9 +26,9 @@ use liana_ui::{
     component::{
         badge::Tile,
         button::{
-            self, btn_accept, btn_backend_options_help, btn_backup_descriptor, btn_change_email,
-            btn_check_connection, btn_connect_another_email, btn_mnemonic_word, btn_next,
-            btn_resend_token, btn_select, btn_send_token, btn_skip, EntryWidth,
+            self, btn_accept, btn_backup_descriptor, btn_change_email, btn_check_connection,
+            btn_connect_another_email, btn_mnemonic_word, btn_next, btn_resend_token, btn_select,
+            btn_send_token, btn_skip, EntryWidth,
         },
         card,
         checkbox::derivation_paths_checkbox,
@@ -48,7 +48,6 @@ use liana_ui::{
 use crate::node::electrum::validate_domain_checkbox;
 use crate::{
     app::settings,
-    help,
     hw::HardwareWallet,
     installer::{
         descriptor::{PathSequence, PathWarning},
@@ -1668,15 +1667,41 @@ pub fn recover_mnemonic<'a>(
     )
 }
 
-pub fn choose_backend(progress: (usize, usize), network: Network) -> Element<'static, Message> {
+/// The "Use a public server" column of the connection choice (decided
+/// 2026-11-30): left out where Talia lists no public server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicColumn {
+    Hidden,
+    Ready,
+    /// Looking for a server that answers; the other choices stay open.
+    Finding,
+    NoneAnswered,
+}
+
+pub fn choose_backend(
+    progress: (usize, usize),
+    network: Network,
+    liana_connect: bool,
+    public: PublicColumn,
+) -> Element<'static, Message> {
     const PADDING: [u16; 2] = [0, 10];
+    let finding = public == PublicColumn::Finding;
+    let show_public = public != PublicColumn::Hidden;
     let local_title = Container::new(text::new::b1_bold(t!("installer-use-own-node")))
         .padding(PADDING)
         .width(Length::FillPortion(1));
     let remote_title = Container::new(text::new::b1_bold(t!("installer-use-liana-connect")))
         .padding(PADDING)
         .width(Length::FillPortion(1));
-    let titles = row![local_title, remote_title].spacing(20);
+    let public_title = Container::new(text::new::b1_bold(t!("installer-use-public-server")))
+        .padding(PADDING)
+        .width(Length::FillPortion(1));
+    let titles = row![
+        local_title,
+        liana_connect.then_some(remote_title),
+        show_public.then_some(public_title),
+    ]
+    .spacing(20);
 
     let local_description = Container::new(
         text::new::caption(t!("installer-local-wallet-description")).style(theme::text::secondary),
@@ -1689,7 +1714,17 @@ pub fn choose_backend(progress: (usize, usize), network: Network) -> Element<'st
     )
     .padding(PADDING)
     .width(Length::FillPortion(1));
-    let descriptions = row![local_description, remote_description].spacing(20);
+    let public_description = Container::new(
+        text::new::caption(t!("installer-public-server-description")).style(theme::text::secondary),
+    )
+    .padding(PADDING)
+    .width(Length::FillPortion(1));
+    let descriptions = row![
+        local_description,
+        liana_connect.then_some(remote_description),
+        show_public.then_some(public_description),
+    ]
+    .spacing(20);
 
     let local_action = Container::new(btn_select(Some(Message::SelectBackend(
         message::SelectBackend::ContinueWithLocalWallet(true),
@@ -1701,26 +1736,44 @@ pub fn choose_backend(progress: (usize, usize), network: Network) -> Element<'st
     ))))
     .padding(PADDING)
     .center_x(Length::FillPortion(1));
-    let actions = row![local_action, remote_action].spacing(20);
-
-    let help_link = tooltip::Tooltip::new(
-        btn_backend_options_help(Message::OpenUrl(
-            help::CHANGE_BACKEND_OR_NODE_URL.to_string(),
-        )),
-        Container::new(new::caption(help::CHANGE_BACKEND_OR_NODE_URL))
-            .style(theme::card::simple)
-            .padding(10),
-        tooltip::Position::Bottom,
-    );
-
-    let content = column![
-        titles,
-        descriptions,
-        actions,
-        Space::with_height(20),
-        help_link,
+    let public_action = Container::new(btn_select((!finding).then_some(Message::SelectBackend(
+        message::SelectBackend::UsePublicServer,
+    ))))
+    .padding(PADDING)
+    .center_x(Length::FillPortion(1));
+    let actions = row![
+        local_action,
+        liana_connect.then_some(remote_action),
+        show_public.then_some(public_action),
     ]
     .spacing(20);
+
+    // The public column's quiet line under its button, the others' room left empty.
+    let public_line = match public {
+        PublicColumn::Finding => Some(
+            text::new::caption(t!("installer-public-server-finding"))
+                .style(theme::text::secondary)
+                .center(),
+        ),
+        PublicColumn::NoneAnswered => Some(
+            text::new::caption(t!("installer-public-server-none-answered"))
+                .style(theme::text::warning)
+                .center(),
+        ),
+        PublicColumn::Hidden | PublicColumn::Ready => None,
+    };
+    let lines = public_line.map(|line| {
+        row![
+            Space::fill_width(),
+            liana_connect.then(Space::fill_width),
+            Container::new(line)
+                .padding(PADDING)
+                .center_x(Length::FillPortion(1)),
+        ]
+        .spacing(20)
+    });
+
+    let content = column![titles, descriptions, actions, lines].spacing(20);
 
     layout(
         progress,

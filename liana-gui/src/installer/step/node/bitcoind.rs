@@ -303,7 +303,7 @@ impl SelectBitcoindTypeStep {
 
 impl Step for SelectBitcoindTypeStep {
     fn skip(&self, ctx: &Context) -> bool {
-        ctx.remote_backend.is_some()
+        ctx.remote_backend.is_some() || ctx.public_server
     }
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         if let Message::SelectBitcoindType(msg) = message {
@@ -811,7 +811,7 @@ impl Step for InternalBitcoindStep {
     }
 
     fn skip(&self, ctx: &Context) -> bool {
-        ctx.bitcoind_is_external || ctx.remote_backend.is_some()
+        ctx.bitcoind_is_external || ctx.remote_backend.is_some() || ctx.public_server
     }
 }
 
