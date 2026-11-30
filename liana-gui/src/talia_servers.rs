@@ -45,14 +45,13 @@ pub const BITCOIN_SERVERS: &[&str] = &[
 
 /// Testnet4's public servers, in the order they are tried.
 ///
-/// bitcoin.stagemole.eu (ElectrumX) refuses any request before the client
-/// names itself with `server.version` (checked 2026-11-30). Liana's Electrum
-/// client never sends it, so that server does not answer Talia Desktop and is
-/// passed over; it stays listed to keep the list the phone's.
+/// The phone also lists bitcoin.stagemole.eu. That server (ElectrumX) refuses
+/// any request before the client names itself with `server.version` (checked
+/// 2026-11-30), which Liana's Electrum client never sends, so it is left out
+/// here (decided 2026-11-30).
 pub const TESTNET4_SERVERS: &[&str] = &[
     "ssl://blackie.c3-soft.com:57010",
     "ssl://mempool.space:40002",
-    "ssl://bitcoin.stagemole.eu:5010",
 ];
 
 /// How long one server has to answer while setup looks for one. The servers
@@ -228,7 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lists_are_the_phones_in_its_order() {
+    fn the_lists_are_the_phones_in_its_order_less_the_one_that_never_answers() {
         assert_eq!(
             servers(Network::Bitcoin),
             [
@@ -243,7 +242,6 @@ mod tests {
             [
                 "ssl://blackie.c3-soft.com:57010",
                 "ssl://mempool.space:40002",
-                "ssl://bitcoin.stagemole.eu:5010",
             ]
         );
         for network in [Network::Signet, Network::Regtest, Network::Testnet] {
@@ -339,10 +337,7 @@ mod tests {
     fn testnet4_moves_on_within_its_list_only() {
         assert_eq!(
             fallbacks(Network::Testnet4, "ssl://mempool.space:40002"),
-            [
-                "ssl://bitcoin.stagemole.eu:5010",
-                "ssl://blackie.c3-soft.com:57010",
-            ]
+            ["ssl://blackie.c3-soft.com:57010"]
         );
         // A server of the user's own is never left for a public one.
         assert!(fallbacks(Network::Testnet4, "ssl://192.168.1.241:50002").is_empty());
@@ -352,7 +347,7 @@ mod tests {
             config(Network::Testnet4, TESTNET4_SERVERS[0]),
             |cfg| {
                 tried.push(addr(&cfg));
-                if addr(&cfg).contains("stagemole") {
+                if addr(&cfg).contains("mempool") {
                     Ok(addr(&cfg))
                 } else {
                     Err("no answer")
@@ -360,7 +355,7 @@ mod tests {
             },
             |_| true,
         );
-        assert_eq!(res, Ok("ssl://bitcoin.stagemole.eu:5010".to_string()));
+        assert_eq!(res, Ok("ssl://mempool.space:40002".to_string()));
         assert_eq!(tried, TESTNET4_SERVERS);
 
         // A failure that is not the server's is not retried elsewhere.

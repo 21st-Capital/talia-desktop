@@ -282,6 +282,9 @@ pub fn import_descriptor<'a>(
     wrong_network: bool,
     error: Option<&String>,
     paste_descriptor_expanded: bool,
+    // False once a public server is chosen: its rescan note is about a
+    // Bitcoin Core node only (decided 2026-11-30).
+    may_use_bitcoin_core: bool,
 ) -> Element<'a, Message> {
     let valid = !imported_descriptor.value.is_empty() && imported_descriptor.valid;
     let accent = Some(match network {
@@ -359,7 +362,7 @@ pub fn import_descriptor<'a>(
     let content = column![
         import,
         backup_imported,
-        new::caption(t!("installer-import-wallet-rescan-help")),
+        may_use_bitcoin_core.then(|| new::caption(t!("installer-import-wallet-rescan-help"))),
         button_next,
         error_card
     ]

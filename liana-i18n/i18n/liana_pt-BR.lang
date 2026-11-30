@@ -2483,6 +2483,10 @@ network-this-is-a => "THIS IS A{ \" \" }" => "ESTA É UMA{ \" \" }"
 
 network-wallet => "{$network} VAULT" => NONE # "CARTEIRA {$network}"
 
+node-electrum-skip-certificate-check
+=> "Skip the certificate check (self-signed certificate only)"
+=> NONE;;
+
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions."
 => "Um nó de terceiros pode mostrar saldos e transações incorretos.";;

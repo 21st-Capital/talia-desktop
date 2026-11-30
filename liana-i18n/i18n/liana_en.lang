@@ -2021,6 +2021,9 @@ network-this-is-a => "THIS IS A{ \" \" }"
 
 network-wallet => "{$network} VAULT"
 
+node-electrum-skip-certificate-check
+=> "Skip the certificate check (self-signed certificate only)";;
+
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions.";;
 

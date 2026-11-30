@@ -2679,6 +2679,10 @@ network-this-is-a => "THIS IS A{ \" \" }" => "DIES IST EIN{ \" \" }"
 
 network-wallet => "{$network} VAULT" => "{$network}-VAULT"
 
+node-electrum-skip-certificate-check
+=> "Skip the certificate check (self-signed certificate only)"
+=> "Zertifikat nicht prüfen (nur bei selbst signiertem Zertifikat)";;
+
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions."
 => "Ein fremder Node kann Ihnen falsche Guthaben und Transaktionen anzeigen.";;

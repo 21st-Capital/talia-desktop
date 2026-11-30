@@ -39,7 +39,7 @@ use crate::{
     },
     node::{
         bitcoind::{RpcAuthType, RpcAuthValues},
-        electrum::{self, validate_domain_checkbox},
+        electrum::validate_domain_checkbox,
     },
     t, talia_servers,
 };
@@ -239,13 +239,19 @@ pub fn electrum_edit<'a>(
         SettingsEditMessage::FieldEdited("address", value)
     })
     .warning(t!("settings-valid-address"));
-    let address_notes = new::small_caption(electrum::ADDRESS_NOTES).style(theme::text::secondary);
+    // The note on typing a server and the warning about a node one does not
+    // control are for a server of one's own: with one of Talia's public
+    // servers picked they would only confuse (decided 2026-11-30).
+    let own_server = listed.is_none();
+    let address_notes = own_server.then(|| {
+        new::small_caption(t!("installer-electrum-address-notes")).style(theme::text::secondary)
+    });
     let address = column![
         address_label,
         address_input,
         checkbox,
         address_notes,
-        third_party_node_warning()
+        own_server.then(third_party_node_warning)
     ]
     .spacing(VSpacing::XS);
     let fields = column![node_info, public_servers, address].spacing(VSpacing::L);

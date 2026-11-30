@@ -427,16 +427,25 @@ impl PsbtState {
             Message::TaliaAutoSave(talia_autosave::Event::Saved { txid, result }) => {
                 // Only the answer for the draft on screen, while it waits for one.
                 if self.autosave.saving() && txid == self.tx.psbt.unsigned_tx.compute_txid() {
+                    // A failed save is also said at the top of the screen,
+                    // where errors show, and taken away once a save works
+                    // (decided 2026-11-30).
+                    let not_saved = crate::t!("psbt-autosave-failed");
                     match result {
                         Ok(()) => {
                             self.saved = true;
                             self.autosave.status = Some(talia_autosave::Status::Saved);
                             // The save replaced it already.
                             self.autosave.replaces = None;
+                            if matches!(&self.warning, Some(Error::Unexpected(m)) if *m == not_saved)
+                            {
+                                self.warning = None;
+                            }
                         }
                         Err(e) => {
                             tracing::warn!("Talia: the draft {txid} could not be saved: {e}");
                             self.autosave.status = Some(talia_autosave::Status::Failed);
+                            self.warning = Some(Error::Unexpected(not_saved));
                         }
                     }
                 }

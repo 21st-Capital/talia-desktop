@@ -121,6 +121,9 @@ Use these; do not build equivalents.
     `btn_window_action(label, msg)` is the single white action of a small window, at its right end (the
     scanners' "Scan again"). `btn_text_link` is the green link with no box
     ("Use all", "See all", "Save address"). `btn_icon_remove` is the small bin that asks before removing.
+    After a failure, `btn_retry` is the one white action when trying again is all the page offers;
+    `btn_try_again` is the neutral "Try again" on a page whose white button is another step (a draft
+    that could not save itself).
   - **panels::spend** (Send in the iPhone's shape): `recipient_card` (address field, note, the amount
     card with "Use all"), `priority_card` (High / Medium / Slow / Custom with time, rate and price),
     `fold_row` (what is rarely needed, under its own row: "Coin Control"), `add_row`, `confirm_card`

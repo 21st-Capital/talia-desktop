@@ -41,6 +41,9 @@ pub struct ImportDescriptor {
     paste_descriptor_expanded: bool,
     /// Talia Desktop: the camera window reading a vault's QR code.
     scan: Option<ScanWindow>,
+    /// Talia Desktop: a public server was chosen before this step, so the
+    /// vault will not use a Bitcoin Core node (decided 2026-11-30).
+    public_server: bool,
 }
 
 impl ImportDescriptor {
@@ -55,6 +58,7 @@ impl ImportDescriptor {
             imported_aliases: None,
             paste_descriptor_expanded: false,
             scan: None,
+            public_server: false,
         }
     }
 
@@ -90,6 +94,10 @@ impl Step for ImportDescriptor {
     // ImportRemoteWallet is used instead
     fn skip(&self, ctx: &Context) -> bool {
         ctx.remote_backend.is_some()
+    }
+
+    fn load_context(&mut self, ctx: &Context) {
+        self.public_server = ctx.public_server;
     }
 
     fn subscription(&self, hws: &HardwareWallets) -> Subscription<Message> {
@@ -275,6 +283,7 @@ impl Step for ImportDescriptor {
             self.wrong_network,
             self.error.as_ref(),
             self.paste_descriptor_expanded,
+            !self.public_server,
         );
         let content = self.modal.view(content);
         match &self.scan {

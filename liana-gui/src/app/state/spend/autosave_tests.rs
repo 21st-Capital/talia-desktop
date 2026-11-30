@@ -338,6 +338,8 @@ async fn a_failed_save_keeps_the_payment_and_tries_again() {
     .await;
     assert!(!state(&step).saved);
     assert_eq!(state(&step).autosave.status, Some(Status::Failed));
+    // Also said at the top of the screen.
+    assert!(state(&step).warning.is_some());
     // The payment is all there, its note too.
     assert_eq!(txid(&state(&step).tx.psbt), txid(&first));
     assert_eq!(
@@ -353,6 +355,7 @@ async fn a_failed_save_keeps_the_payment_and_tries_again() {
     run(task, &mut |m| step.update(daemon.clone(), &cache, m)).await;
     assert!(state(&step).saved);
     assert_eq!(state(&step).autosave.status, Some(Status::Saved));
+    assert!(state(&step).warning.is_none());
     finish(&daemon).await;
 }
 
