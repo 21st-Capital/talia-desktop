@@ -1,13 +1,15 @@
 //! Each model's own outline, for the row that names it (decided 2026-11-30,
 //! the iPhone app's `DeviceModelGlyph`): the shape of the product, so the
-//! Ledgers read apart at a glance. The Nano Gen5 is a slim slab with its
+//! devices read apart at a glance. The Nano Gen5 is a slim slab with its
 //! side button, the Flex squarer with its chin, the Stax tall with its
 //! spine, the Nano X a stick with its two buttons, the Nova a stick on end
-//! with its plug and touch edges. A Ledger of unknown model is the plain
-//! slab.
+//! with its plug and touch edges, the Krux a box with its camera lens over a
+//! small screen: the iPhone app's own. The Nano S Plus, the BitBox02, the
+//! Coldcard, the Jade and the Specter are drawn in the same hand. A Ledger
+//! of unknown model is the plain slab, and a brand with several products
+//! has a mark of its own for its row in the list.
 //!
-//! Line drawings in the tile's own colour, never the products' colours. A
-//! model without an outline has none: its row shows its name alone.
+//! Line drawings in the tile's own colour, never the products' colours.
 
 use iced::{
     mouse,
@@ -15,7 +17,7 @@ use iced::{
     Color, Point, Rectangle, Renderer, Size,
 };
 
-use super::model::Model;
+use super::model::{Brand, Model};
 use crate::{theme::Theme, widget::Element};
 
 /// The outline's side, inside the row's tile.
@@ -24,31 +26,30 @@ const STROKE: f32 = 1.6;
 /// The outlines are laid out in a 40 by 40 box.
 const BOX: f32 = 40.0;
 
-/// Whether the iPhone app draws this model's outline.
-pub fn has_glyph(model: Model) -> bool {
-    !matches!(
-        model,
-        Model::LedgerNanoSPlus | Model::BitBox02 | Model::Coldcard | Model::Jade | Model::Specter
-    )
+/// What an outline shows: a product, or a brand over its products.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glyph {
+    Model(Model),
+    /// A brand with several products: its own mark, never one product's
+    /// outline, which belongs to that product's row.
+    Brand(Brand),
 }
 
-/// The outline, or nothing for a model without one. `muted` draws it in the
-/// quiet tile colour: a device that is not connected.
-pub fn glyph<'a, M: 'a>(model: Model, muted: bool) -> Option<Element<'a, M>> {
-    has_glyph(model).then(|| {
-        Canvas::<Glyph, M, Theme, Renderer>::new(Glyph { model, muted })
-            .width(SIZE)
-            .height(SIZE)
-            .into()
-    })
+/// The outline. `muted` draws it in the quiet tile colour: a device that is
+/// not connected.
+pub fn glyph<'a, M: 'a>(glyph: Glyph, muted: bool) -> Element<'a, M> {
+    Canvas::<Outline, M, Theme, Renderer>::new(Outline { glyph, muted })
+        .width(SIZE)
+        .height(SIZE)
+        .into()
 }
 
-struct Glyph {
-    model: Model,
+struct Outline {
+    glyph: Glyph,
     muted: bool,
 }
 
-impl<M> canvas::Program<M, Theme, Renderer> for Glyph {
+impl<M> canvas::Program<M, Theme, Renderer> for Outline {
     type State = ();
 
     fn draw(
@@ -71,44 +72,9 @@ impl<M> canvas::Program<M, Theme, Renderer> for Glyph {
             k: bounds.width / BOX,
             color,
         };
-        match self.model {
-            Model::LedgerGen5 => {
-                pen.outline(11.0, 4.0, 18.0, 32.0, 3.5);
-                pen.tint(13.5, 7.0, 13.0, 22.0, 1.5);
-                pen.solid(29.6, 12.0, 1.8, 6.0, 0.9);
-            }
-            Model::LedgerFlex => {
-                pen.outline(8.0, 5.0, 24.0, 30.0, 3.5);
-                pen.tint(10.5, 7.5, 19.0, 19.0, 1.5);
-                pen.solid(10.5, 28.5, 19.0, 4.0, 1.0);
-            }
-            Model::LedgerStax => {
-                pen.outline(9.0, 3.0, 22.0, 34.0, 3.5);
-                pen.tint(11.5, 5.5, 13.5, 29.0, 1.5);
-                pen.solid(26.0, 5.5, 2.6, 29.0, 1.3);
-            }
-            Model::LedgerNanoX => {
-                pen.outline(3.0, 14.0, 34.0, 12.0, 6.0);
-                pen.tint(13.0, 17.0, 12.0, 6.0, 1.0);
-                pen.solid(7.5, 12.2, 3.5, 2.2, 1.1);
-                pen.solid(29.0, 12.2, 3.5, 2.2, 1.1);
-            }
-            Model::BitBoxNova => {
-                pen.outline(13.0, 3.0, 14.0, 28.0, 3.0);
-                pen.tint(15.5, 6.0, 9.0, 7.0, 1.0);
-                pen.line(12.2, 17.0, 12.2, 24.0);
-                pen.line(27.8, 17.0, 27.8, 24.0);
-                pen.outline(16.5, 31.0, 7.0, 5.0, 1.5);
-            }
-            Model::Ledger => {
-                pen.outline(5.0, 9.0, 30.0, 22.0, 4.0);
-                pen.tint(8.5, 12.5, 19.0, 15.0, 1.5);
-            }
-            Model::LedgerNanoSPlus
-            | Model::BitBox02
-            | Model::Coldcard
-            | Model::Jade
-            | Model::Specter => {}
+        match self.glyph {
+            Glyph::Model(model) => pen.model(model),
+            Glyph::Brand(brand) => pen.brand(brand),
         }
         vec![frame.into_geometry()]
     }
@@ -166,17 +132,176 @@ impl Pen<'_> {
     }
 }
 
+impl Pen<'_> {
+    fn circle(&mut self, cx: f32, cy: f32, r: f32, filled: bool) {
+        let k = self.k;
+        let path = Path::circle(Point::new(cx * k, cy * k), r * k);
+        if filled {
+            self.frame.fill(&path, self.color);
+        } else {
+            self.frame.stroke(
+                &path,
+                Stroke::default()
+                    .with_color(self.color)
+                    .with_width(STROKE * k),
+            );
+        }
+    }
+
+    fn polyline(&mut self, points: &[(f32, f32)], close: bool) {
+        let k = self.k;
+        let path = Path::new(|b| {
+            for (i, (x, y)) in points.iter().enumerate() {
+                if i == 0 {
+                    b.move_to(Point::new(x * k, y * k));
+                } else {
+                    b.line_to(Point::new(x * k, y * k));
+                }
+            }
+            if close {
+                b.close();
+            }
+        });
+        self.frame.stroke(
+            &path,
+            Stroke {
+                line_cap: LineCap::Square,
+                ..Stroke::default()
+                    .with_color(self.color)
+                    .with_width(STROKE * k)
+            },
+        );
+    }
+
+    /// The first five are the iPhone app's outlines, and the Krux's; the
+    /// others are drawn in the same hand (decided 2026-11-30).
+    fn model(&mut self, model: Model) {
+        match model {
+            Model::LedgerGen5 => {
+                self.outline(11.0, 4.0, 18.0, 32.0, 3.5);
+                self.tint(13.5, 7.0, 13.0, 22.0, 1.5);
+                self.solid(29.6, 12.0, 1.8, 6.0, 0.9);
+            }
+            Model::LedgerFlex => {
+                self.outline(8.0, 5.0, 24.0, 30.0, 3.5);
+                self.tint(10.5, 7.5, 19.0, 19.0, 1.5);
+                self.solid(10.5, 28.5, 19.0, 4.0, 1.0);
+            }
+            Model::LedgerStax => {
+                self.outline(9.0, 3.0, 22.0, 34.0, 3.5);
+                self.tint(11.5, 5.5, 13.5, 29.0, 1.5);
+                self.solid(26.0, 5.5, 2.6, 29.0, 1.3);
+            }
+            Model::LedgerNanoX => {
+                self.outline(3.0, 14.0, 34.0, 12.0, 6.0);
+                self.tint(13.0, 17.0, 12.0, 6.0, 1.0);
+                self.solid(7.5, 12.2, 3.5, 2.2, 1.1);
+                self.solid(29.0, 12.2, 3.5, 2.2, 1.1);
+            }
+            // The smaller stick: squarer ends, its two buttons wide on the
+            // top edge.
+            Model::LedgerNanoSPlus => {
+                self.outline(5.0, 15.0, 30.0, 11.0, 2.5);
+                self.tint(12.5, 18.0, 13.0, 5.0, 1.0);
+                self.solid(8.0, 12.6, 6.0, 2.4, 1.0);
+                self.solid(26.0, 12.6, 6.0, 2.4, 1.0);
+            }
+            Model::BitBoxNova => {
+                self.outline(13.0, 3.0, 14.0, 28.0, 3.0);
+                self.tint(15.5, 6.0, 9.0, 7.0, 1.0);
+                self.line(12.2, 17.0, 12.2, 24.0);
+                self.line(27.8, 17.0, 27.8, 24.0);
+                self.outline(16.5, 31.0, 7.0, 5.0, 1.5);
+            }
+            // The same stick with its plug, the screen in its middle and no
+            // touch edges marked.
+            Model::BitBox02 => {
+                self.outline(13.0, 3.0, 14.0, 28.0, 3.0);
+                self.tint(15.5, 12.0, 9.0, 10.0, 1.0);
+                self.outline(16.5, 31.0, 7.0, 5.0, 1.5);
+            }
+            Model::Ledger => {
+                self.outline(5.0, 9.0, 30.0, 22.0, 4.0);
+                self.tint(8.5, 12.5, 19.0, 15.0, 1.5);
+            }
+            // A calculator: a wide screen over four rows of keys.
+            Model::Coldcard => {
+                self.outline(11.0, 3.0, 18.0, 34.0, 3.0);
+                self.tint(13.5, 6.0, 13.0, 8.0, 1.0);
+                for cy in [18.5, 22.8, 27.1, 31.4] {
+                    for cx in [15.6, 20.0, 24.4] {
+                        self.circle(cx, cy, 1.1, true);
+                    }
+                }
+            }
+            // A small handset: its screen, the wheel under it.
+            Model::Jade => {
+                self.outline(10.0, 5.0, 20.0, 30.0, 4.5);
+                self.tint(12.5, 8.0, 15.0, 14.0, 1.5);
+                self.circle(20.0, 28.5, 3.0, false);
+                self.circle(20.0, 28.5, 0.9, true);
+            }
+            // A bare board: one large touchscreen, its plug at the foot.
+            Model::Specter => {
+                self.outline(8.0, 4.0, 24.0, 29.0, 2.0);
+                self.tint(10.5, 6.5, 19.0, 24.0, 1.0);
+                self.solid(16.5, 33.0, 7.0, 3.0, 1.0);
+            }
+            // A box with its camera lens over a small screen.
+            Model::Krux => {
+                self.outline(10.0, 4.0, 20.0, 32.0, 3.5);
+                self.circle(20.0, 12.0, 4.4, false);
+                self.circle(20.0, 12.0, 1.9, true);
+                self.tint(12.5, 20.0, 15.0, 13.0, 1.5);
+            }
+        }
+    }
+
+    fn brand(&mut self, brand: Brand) {
+        match brand {
+            // Four corners round an L.
+            Brand::Ledger => {
+                let (c, half, arm) = (20.0, 11.0, 6.0);
+                for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    self.polyline(
+                        &[
+                            (c + sx * half, c + sy * (half - arm)),
+                            (c + sx * half, c + sy * half),
+                            (c + sx * (half - arm), c + sy * half),
+                        ],
+                        false,
+                    );
+                }
+                self.polyline(&[(17.4, 15.4), (17.4, 24.6), (22.6, 24.6)], false);
+            }
+            // A six-sided box.
+            Brand::BitBox => {
+                let r = 13.0;
+                let points: Vec<(f32, f32)> = (0..6)
+                    .map(|i| {
+                        let a = (i as f32 * 60.0 - 90.0).to_radians();
+                        (20.0 + r * a.cos(), 20.0 + r * a.sin())
+                    })
+                    .collect();
+                self.polyline(&points, true);
+                self.tint(15.0, 15.0, 10.0, 10.0, 1.5);
+            }
+            Brand::Coldcard => self.model(Model::Coldcard),
+            Brand::Jade => self.model(Model::Jade),
+            Brand::Specter => self.model(Model::Specter),
+            Brand::Krux => self.model(Model::Krux),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::model::MODELS;
-    use super::*;
 
     #[test]
-    fn a_model_with_a_drawing_has_an_outline() {
-        for model in MODELS.into_iter().chain([Model::Ledger]) {
-            if model.drawing().is_some() {
-                assert!(has_glyph(model), "{model:?}");
-            }
-        }
+    fn every_model_has_an_outline_of_its_own() {
+        // Compiles only while `Pen::model` matches every model; the list
+        // and the unknown Ledger are all drawn.
+        assert_eq!(MODELS.len() + 1, 12);
     }
 }

@@ -5,6 +5,8 @@ pub mod ui;
 
 pub use ui::SettingsUI;
 
+use liana_ui::component::device::Model;
+
 use std::collections::HashMap;
 
 use async_fd_lock::LockWrite;
@@ -312,6 +314,14 @@ impl LianaWalletSettings {
         map
     }
 
+    /// Talia: the signing device each key is on, where it is known.
+    pub fn key_devices(&self) -> HashMap<Fingerprint, Model> {
+        self.keys
+            .iter()
+            .filter_map(|key| Some((key.master_fingerprint, key.device.as_ref()?.model()?)))
+            .collect()
+    }
+
     pub fn provider_keys(&self) -> HashMap<Fingerprint, ProviderKey> {
         let mut map = HashMap::new();
         for (fingerprint, provider_key) in self
@@ -485,6 +495,46 @@ pub struct KeySetting {
     pub name: String,
     pub master_fingerprint: Fingerprint,
     pub provider_key: Option<ProviderKey>,
+    /// Talia: the signing device this key is on (decided 2026-11-30), as
+    /// Talia for iPhone keeps it (`keyDevices`), so a key whose device is
+    /// not plugged in is not asked about again. Left out of the file while
+    /// unknown, and unknown to a version that does not have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<KeyDevice>,
+}
+
+/// The signing device a key is on: its brand and, where known, its model,
+/// by the ids of `liana_ui::component::device::Model`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct KeyDevice {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+impl KeyDevice {
+    pub fn of(model: Model) -> Self {
+        Self {
+            kind: model.brand().name().to_lowercase(),
+            model: model.is_exact().then(|| model.id().to_string()),
+        }
+    }
+
+    /// The model the record names: its own, or the brand's when the model
+    /// was never kept or is one this version does not know.
+    pub fn model(&self) -> Option<Model> {
+        self.model
+            .as_deref()
+            .and_then(Model::from_id)
+            .or(match self.kind.as_str() {
+                "ledger" => Some(Model::Ledger),
+                "krux" => Some(Model::Krux),
+                "coldcard" => Some(Model::Coldcard),
+                "jade" => Some(Model::Jade),
+                "specter" => Some(Model::Specter),
+                _ => None,
+            })
+    }
 }
 
 impl KeySetting {
@@ -522,12 +572,14 @@ impl KeySetting {
                 name,
                 master_fingerprint: fg,
                 provider_key,
+                device: None,
             })
         } else {
             Some(Self {
                 name,
                 master_fingerprint: fg,
                 provider_key: None,
+                device: None,
             })
         }
     }
@@ -984,5 +1036,74 @@ mod test {
         let raw = serde_json::to_string(&settings).unwrap();
         let settings: LianaWalletSettings = serde_json::from_str(&raw).unwrap();
         assert!(settings.encrypted_backup_privacy_mode);
+    }
+}
+
+#[cfg(test)]
+mod key_device_tests {
+    use super::*;
+
+    const OLD: &str = r#"{"name":"Ledger","master_fingerprint":"aabbccdd","provider_key":null}"#;
+
+    /// The key as Talia Desktop 16.3 reads it: these three fields, and no
+    /// refusal of a field it does not know.
+    #[derive(Debug, Deserialize)]
+    struct KeySettingBefore {
+        name: String,
+        master_fingerprint: Fingerprint,
+        provider_key: Option<ProviderKey>,
+    }
+
+    #[test]
+    fn a_file_without_the_device_still_loads() {
+        let key: KeySetting = serde_json::from_str(OLD).unwrap();
+        assert_eq!(key.name, "Ledger");
+        assert_eq!(key.device, None);
+        // And it is written back exactly as it was: nothing is added for a
+        // key whose device is not known.
+        assert_eq!(serde_json::to_string(&key).unwrap(), OLD);
+    }
+
+    #[test]
+    fn an_older_version_reads_past_the_device() {
+        let mut key: KeySetting = serde_json::from_str(OLD).unwrap();
+        key.device = Some(KeyDevice::of(Model::LedgerFlex));
+        let written = serde_json::to_string(&key).unwrap();
+        assert!(written.contains(r#""device":{"kind":"ledger","model":"flex"}"#));
+        let before: KeySettingBefore = serde_json::from_str(&written).unwrap();
+        assert_eq!(before.name, "Ledger");
+        assert_eq!(before.master_fingerprint.to_string(), "aabbccdd");
+        assert!(before.provider_key.is_none());
+        // The whole settings file, with a key that has a device, loads as
+        // this version reads it and the device comes back.
+        let again: KeySetting = serde_json::from_str(&written).unwrap();
+        assert_eq!(again.device.unwrap().model(), Some(Model::LedgerFlex));
+    }
+
+    #[test]
+    fn a_record_names_a_model_or_its_brand() {
+        assert_eq!(
+            KeyDevice::of(Model::Krux),
+            KeyDevice {
+                kind: "krux".to_string(),
+                model: Some("krux".to_string())
+            }
+        );
+        // A Ledger whose model is not known keeps its brand alone.
+        let ledger = KeyDevice::of(Model::Ledger);
+        assert_eq!(ledger.model, None);
+        assert_eq!(ledger.model(), Some(Model::Ledger));
+        // A model a later version added reads as its brand here.
+        let later = KeyDevice {
+            kind: "ledger".to_string(),
+            model: Some("nanoGen9".to_string()),
+        };
+        assert_eq!(later.model(), Some(Model::Ledger));
+        // A BitBox without a model is not one model or the other.
+        let bitbox = KeyDevice {
+            kind: "bitbox".to_string(),
+            model: None,
+        };
+        assert_eq!(bitbox.model(), None);
     }
 }

@@ -16,6 +16,8 @@ pub enum Brand {
     Coldcard,
     Jade,
     Specter,
+    /// Talks by QR codes alone, both ways: never plugged in.
+    Krux,
 }
 
 /// A product. `Ledger` is a Ledger whose model is not known: it is drawn as
@@ -33,6 +35,7 @@ pub enum Model {
     Coldcard,
     Jade,
     Specter,
+    Krux,
 }
 
 /// The drawings there are. A model without one is guided in words alone.
@@ -42,6 +45,8 @@ pub enum Drawing {
     Flex,
     Stax,
     NanoX,
+    /// The Nano X's stick with its two buttons on the top edge.
+    NanoSPlus,
     Nova,
     /// A Ledger of unknown model: a body, a pale screen and the words every
     /// Ledger shows at that moment.
@@ -49,7 +54,7 @@ pub enum Drawing {
 }
 
 /// Every model a "Which device?" list offers, in the order it shows them.
-pub const MODELS: [Model; 10] = [
+pub const MODELS: [Model; 11] = [
     Model::LedgerGen5,
     Model::LedgerFlex,
     Model::LedgerStax,
@@ -60,6 +65,17 @@ pub const MODELS: [Model; 10] = [
     Model::Coldcard,
     Model::Jade,
     Model::Specter,
+    Model::Krux,
+];
+
+/// The brands, in the order a list shows them.
+pub const BRANDS: [Brand; 6] = [
+    Brand::Ledger,
+    Brand::BitBox,
+    Brand::Coldcard,
+    Brand::Jade,
+    Brand::Specter,
+    Brand::Krux,
 ];
 
 impl Brand {
@@ -71,6 +87,37 @@ impl Brand {
             Brand::Coldcard => "Coldcard",
             Brand::Jade => "Jade",
             Brand::Specter => "Specter",
+            Brand::Krux => "Krux",
+        }
+    }
+
+    /// The brand as its row names it.
+    pub fn title(self) -> &'static str {
+        match self {
+            Brand::Jade => "Blockstream Jade",
+            Brand::Specter => "Specter DIY",
+            other => other.name(),
+        }
+    }
+
+    /// The grey line under a brand's name in a list of `models`: its models
+    /// there by their short names ("Nano Gen5, Flex, Stax"), nothing for a
+    /// brand that is its one product.
+    pub fn line(self, models: &[Model]) -> Option<String> {
+        let own: Vec<Model> = models
+            .iter()
+            .copied()
+            .filter(|model| model.brand() == self)
+            .collect();
+        match own.as_slice() {
+            [] => None,
+            [only] => (only.name() != self.title()).then(|| only.name().to_string()),
+            many => Some(
+                many.iter()
+                    .map(|model| model.short())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
         }
     }
 
@@ -96,6 +143,7 @@ impl Model {
             Model::Coldcard => Brand::Coldcard,
             Model::Jade => Brand::Jade,
             Model::Specter => Brand::Specter,
+            Model::Krux => Brand::Krux,
         }
     }
 
@@ -113,7 +161,51 @@ impl Model {
             Model::Coldcard => "Coldcard",
             Model::Jade => "Blockstream Jade",
             Model::Specter => "Specter DIY",
+            Model::Krux => "Krux",
         }
+    }
+
+    /// The product under its brand's name: "Flex".
+    pub fn short(self) -> &'static str {
+        match self {
+            Model::LedgerGen5 => "Nano Gen5",
+            Model::LedgerFlex => "Flex",
+            Model::LedgerStax => "Stax",
+            Model::LedgerNanoX => "Nano X",
+            Model::LedgerNanoSPlus => "Nano S Plus",
+            other => other.name(),
+        }
+    }
+
+    /// A device that is never plugged in: it shows and reads QR codes.
+    pub fn by_qr(self) -> bool {
+        self == Model::Krux
+    }
+
+    /// The name Talia's settings keep for the model, the iPhone app's ids
+    /// where it has one.
+    pub fn id(self) -> &'static str {
+        match self {
+            Model::LedgerGen5 => "gen5",
+            Model::LedgerFlex => "flex",
+            Model::LedgerStax => "stax",
+            Model::LedgerNanoX => "nanoX",
+            Model::LedgerNanoSPlus => "nanoSPlus",
+            Model::Ledger => "ledger",
+            Model::BitBoxNova => "nova",
+            Model::BitBox02 => "bitbox02",
+            Model::Coldcard => "coldcard",
+            Model::Jade => "jade",
+            Model::Specter => "specter",
+            Model::Krux => "krux",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Model> {
+        MODELS
+            .into_iter()
+            .chain([Model::Ledger])
+            .find(|model| model.id() == id)
     }
 
     pub fn drawing(self) -> Option<Drawing> {
@@ -122,13 +214,10 @@ impl Model {
             Model::LedgerFlex => Some(Drawing::Flex),
             Model::LedgerStax => Some(Drawing::Stax),
             Model::LedgerNanoX => Some(Drawing::NanoX),
+            Model::LedgerNanoSPlus => Some(Drawing::NanoSPlus),
             Model::Ledger => Some(Drawing::Slab),
             Model::BitBoxNova => Some(Drawing::Nova),
-            Model::LedgerNanoSPlus
-            | Model::BitBox02
-            | Model::Coldcard
-            | Model::Jade
-            | Model::Specter => None,
+            Model::BitBox02 | Model::Coldcard | Model::Jade | Model::Specter | Model::Krux => None,
         }
     }
 
@@ -218,6 +307,8 @@ pub fn plan(model: Model, job: Job) -> Vec<Ask> {
         Brand::Ledger => vec![Ask::Pin, Ask::App],
         Brand::BitBox => vec![Ask::Side, Ask::Password],
         Brand::Coldcard | Brand::Jade | Brand::Specter => vec![Ask::Pin],
+        // A Krux has its own steps, in the words of its own menus.
+        Brand::Krux => return Vec::new(),
     };
     if job != Job::Key {
         steps.push(Ask::Job(job));
@@ -363,6 +454,21 @@ mod tests {
     #[test]
     fn a_brand_lists_its_own_models() {
         assert_eq!(Brand::Ledger.models().len(), 5);
+        assert_eq!(
+            Brand::Ledger.line(&MODELS).as_deref(),
+            Some("Nano Gen5, Flex, Stax, Nano X, Nano S Plus")
+        );
+        assert_eq!(
+            Brand::BitBox.line(&MODELS).as_deref(),
+            Some("BitBox02 Nova, BitBox02")
+        );
+        // A brand that is its one product has no second line.
+        assert_eq!(Brand::Krux.line(&MODELS), None);
+        assert_eq!(Brand::Coldcard.line(&MODELS), None);
+        for model in MODELS.into_iter().chain([Model::Ledger]) {
+            assert_eq!(Model::from_id(model.id()), Some(model));
+        }
+        assert!(BRANDS.iter().all(|brand| !brand.models().is_empty()));
         assert_eq!(Brand::BitBox.models(), [Model::BitBoxNova, Model::BitBox02]);
         assert_eq!(Brand::Jade.models(), [Model::Jade]);
     }

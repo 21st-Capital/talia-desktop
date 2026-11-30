@@ -52,6 +52,8 @@ pub enum Message {
     SelectHardwareWallet(usize),
     /// Talia: the signing-device guide (decided 2026-11-30).
     Device(DeviceMessage),
+    /// Talia: a step with a Krux, its code and the camera.
+    Krux(crate::talia_krux::Message),
     CreateRbf(CreateRbfMessage),
     ShowAddressQrCode(AddressQrSource),
     ShowQrOptSection(bool),

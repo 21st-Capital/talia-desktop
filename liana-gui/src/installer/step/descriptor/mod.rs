@@ -315,6 +315,8 @@ pub struct RegisterDescriptor {
     /// Talia: the device the client picked while none is plugged in
     /// (decided 2026-11-30).
     picked: crate::view::device::Picked,
+    /// The vault as a moving code, for a Krux.
+    krux: crate::talia_krux::Krux,
 }
 
 impl RegisterDescriptor {
@@ -329,6 +331,7 @@ impl RegisterDescriptor {
             error: Default::default(),
             done: Default::default(),
             picked: Default::default(),
+            krux: Default::default(),
         }
     }
 
@@ -349,6 +352,14 @@ impl Step for RegisterDescriptor {
             self.done = false;
         }
         self.descriptor.clone_from(&ctx.descriptor);
+        // The vault as the Krux loads it: its code, under the name the
+        // devices are given.
+        if let Some(descriptor) = &self.descriptor {
+            self.krux = crate::talia_krux::Krux::showing(
+                &crate::talia_krux::vault_frames(&descriptor.to_string(), &wallet_name(descriptor))
+                    .unwrap_or_default(),
+            );
+        }
         let mut map = HashMap::new();
         for key in ctx.keys.values().filter(|k| !k.name.is_empty()) {
             map.insert(key.master_fingerprint, key.name.clone());
@@ -406,6 +417,7 @@ impl Step for RegisterDescriptor {
                 return self.load();
             }
             Message::Device(answer) => self.picked.update(answer),
+            Message::Krux(message) => return self.krux.update(message).0.map(Message::Krux),
             Message::UserActionDone(done) => {
                 self.done = done;
             }
@@ -423,7 +435,13 @@ impl Step for RegisterDescriptor {
         true
     }
     fn subscription(&self, hws: &HardwareWallets) -> Subscription<Message> {
-        hws.refresh().map(Message::HardwareWallets)
+        let devices = hws.refresh().map(Message::HardwareWallets);
+        // The code's clock, only while the Krux's step shows it.
+        if self.picked.model.is_some_and(|model| model.by_qr()) {
+            Subscription::batch([devices, self.krux.subscription().map(Message::Krux)])
+        } else {
+            devices
+        }
     }
     fn load(&self) -> Task<Message> {
         Task::none()
@@ -450,6 +468,7 @@ impl Step for RegisterDescriptor {
             self.done,
             self.created_desc,
             self.picked,
+            &self.krux,
         )
     }
 }

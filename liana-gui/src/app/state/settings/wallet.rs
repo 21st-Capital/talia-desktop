@@ -333,6 +333,8 @@ pub struct RegisterWalletModal {
     /// 2026-11-30).
     picked: crate::view::device::Picked,
     facts: liana_ui::component::device::Facts,
+    /// The vault as a moving code, for a Krux.
+    krux: crate::talia_krux::Krux,
 }
 
 impl RegisterWalletModal {
@@ -348,6 +350,13 @@ impl RegisterWalletModal {
             hws: HardwareWallets::new(data_dir, network).with_wallet(wallet.clone()),
             picked: Default::default(),
             facts: crate::view::device::register_facts(&wallet.main_descriptor, network),
+            krux: crate::talia_krux::Krux::showing(
+                &crate::talia_krux::vault_frames(
+                    &wallet.main_descriptor.to_string(),
+                    wallet.alias.as_deref().unwrap_or(&wallet.name),
+                )
+                .unwrap_or_default(),
+            ),
             wallet,
             processing: false,
             registered,
@@ -365,11 +374,23 @@ impl RegisterWalletModal {
             &self.registered,
             self.picked,
             &self.facts,
+            &self.krux,
         )
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        self.hws.refresh().map(Message::HardwareWallets)
+        let devices = self.hws.refresh().map(Message::HardwareWallets);
+        // The code's clock, only while the Krux's step shows it.
+        if self.picked.model.is_some_and(|model| model.by_qr()) {
+            Subscription::batch([
+                devices,
+                self.krux
+                    .subscription()
+                    .map(|m| Message::View(view::Message::Krux(m))),
+            ])
+        } else {
+            devices
+        }
     }
 
     pub fn update(
@@ -383,6 +404,11 @@ impl RegisterWalletModal {
                 self.picked.update(answer);
                 Task::none()
             }
+            Message::View(view::Message::Krux(message)) => self
+                .krux
+                .update(message)
+                .0
+                .map(|m| Message::View(view::Message::Krux(m))),
             Message::View(view::Message::Reload) => {
                 self.chosen_hw = None;
                 self.warning = None;
@@ -576,8 +602,24 @@ pub async fn update_aliases(
                         master_fingerprint: *master_fingerprint,
                         name: name.clone(),
                         provider_key: wallet.provider_keys.get(master_fingerprint).cloned(),
+                        device: wallet
+                            .key_devices
+                            .get(master_fingerprint)
+                            .map(|model| settings::KeyDevice::of(*model)),
                     })
                     .collect();
+                // Talia: a key whose device is known keeps it even without
+                // a name (decided 2026-11-30).
+                for (fingerprint, model) in &wallet.key_devices {
+                    if !keys_aliases.iter().any(|(named, _)| named == fingerprint) {
+                        wallet_setting.keys.push(settings::KeySetting {
+                            master_fingerprint: *fingerprint,
+                            name: String::new(),
+                            provider_key: wallet.provider_keys.get(fingerprint).cloned(),
+                            device: Some(settings::KeyDevice::of(*model)),
+                        });
+                    }
+                }
             }
 
             settings
@@ -592,4 +634,108 @@ pub async fn update_aliases(
         .await?;
 
     Ok(Arc::new(wallet))
+}
+
+/// Talia: keeps the signing device each of these keys was just found on
+/// (decided 2026-11-30, as Talia for iPhone does): a device that proved a
+/// key writes its record, so the key is not asked about again and a device
+/// found plugged in corrects what was kept. Talia's own settings only.
+pub async fn remember_key_devices(
+    data_dir: LianaDirectory,
+    network: Network,
+    wallet: Arc<Wallet>,
+    found: Vec<(Fingerprint, liana_ui::component::device::Model)>,
+    remote: bool,
+) -> Result<Arc<Wallet>, Error> {
+    let mut updated = wallet.as_ref().clone();
+    for (fingerprint, model) in &found {
+        updated.key_devices.insert(*fingerprint, *model);
+    }
+    if !remote {
+        let network_dir = data_dir.network_directory(network);
+        let wallet_id = wallet.id();
+        update_settings_file(&network_dir, |mut settings: LianaSettings| {
+            if let Some(wallet_setting) = settings
+                .wallets
+                .iter_mut()
+                .find(|w| w.wallet_id() == wallet_id)
+            {
+                for (fingerprint, model) in &found {
+                    let device = Some(settings::KeyDevice::of(*model));
+                    match wallet_setting
+                        .keys
+                        .iter_mut()
+                        .find(|key| key.master_fingerprint == *fingerprint)
+                    {
+                        Some(key) => key.device = device,
+                        None => wallet_setting.keys.push(settings::KeySetting {
+                            master_fingerprint: *fingerprint,
+                            name: String::new(),
+                            provider_key: None,
+                            device,
+                        }),
+                    }
+                }
+            }
+            settings
+        })
+        .await?;
+    }
+    Ok(Arc::new(updated))
+}
+
+/// What a plugged-in or scanned device teaches about the vault's keys: each
+/// key whose kept device differs from the one that just proved it. A Ledger
+/// of unknown model never replaces a known one.
+pub fn devices_to_remember(
+    keys: &HashSet<Fingerprint>,
+    known: &std::collections::HashMap<Fingerprint, liana_ui::component::device::Model>,
+    found: impl IntoIterator<Item = (Fingerprint, liana_ui::component::device::Model)>,
+) -> Vec<(Fingerprint, liana_ui::component::device::Model)> {
+    found
+        .into_iter()
+        .filter(|(fingerprint, model)| {
+            keys.contains(fingerprint)
+                && match known.get(fingerprint) {
+                    None => true,
+                    Some(kept) => {
+                        kept != model && (model.is_exact() || kept.brand() != model.brand())
+                    }
+                }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod key_device_tests {
+    use super::*;
+    use liana_ui::component::device::Model;
+    use std::{collections::HashMap, str::FromStr};
+
+    fn fp(hex: &str) -> Fingerprint {
+        Fingerprint::from_str(hex).unwrap()
+    }
+
+    #[test]
+    fn a_device_that_proved_a_key_corrects_its_record() {
+        let keys = HashSet::from([fp("aaaaaaaa"), fp("bbbbbbbb")]);
+        let mut known = HashMap::new();
+        let found = |known: &HashMap<_, _>, model| {
+            devices_to_remember(&keys, known, [(fp("aaaaaaaa"), model)])
+        };
+        // Never seen: kept.
+        assert_eq!(found(&known, Model::Ledger).len(), 1);
+        known.insert(fp("aaaaaaaa"), Model::Ledger);
+        // Seen again as it is kept: nothing to write.
+        assert!(found(&known, Model::Ledger).is_empty());
+        // Its model learnt: corrected.
+        assert_eq!(found(&known, Model::LedgerFlex).len(), 1);
+        known.insert(fp("aaaaaaaa"), Model::LedgerFlex);
+        // A Ledger of unknown model never replaces a known one.
+        assert!(found(&known, Model::Ledger).is_empty());
+        // Another device altogether: corrected.
+        assert_eq!(found(&known, Model::Krux).len(), 1);
+        // A key that is not this vault's is never kept.
+        assert!(devices_to_remember(&keys, &known, [(fp("cccccccc"), Model::Jade)]).is_empty());
+    }
 }

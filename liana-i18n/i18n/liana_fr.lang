@@ -1547,6 +1547,18 @@ devices-address-info-touch
 
 devices-another => "Another device" => NONE
 
+devices-hint-hold => "Hold" => NONE
+
+devices-hint-hold-both => "Hold both" => NONE
+
+devices-hint-press => "Press" => NONE
+
+devices-hint-press-both => "Press both" => NONE
+
+devices-hint-swipe => "Swipe" => NONE
+
+devices-hint-tap => "Tap" => NONE
+
 devices-job-address => "Verify the address" => NONE
 
 devices-job-register => "Register the vault" => NONE
@@ -2652,6 +2664,82 @@ keys-title-next => "Sign with the next key" => NONE
 keys-vault-key => "Vault key" => NONE
 
 keys-waiting => "Waiting" => NONE
+
+krux-address-step-check
+=> "The Krux shows the address. To “Check that address belongs to this wallet?” answer yes."
+=> NONE;;
+
+krux-address-step-result
+=> "It ends with “is a valid address!” when the address is this vault’s, or “was NOT FOUND” when it is not."
+=> NONE;;
+
+krux-address-step-scan
+=> "On the Krux: Address, then Scan Address, then Receive. Scan this QR."
+=> NONE;;
+
+krux-key-step-scan
+=> "Open Extended Public Key, then XPUB - QR Code. Press Scan the Krux’s key and show it to this computer’s camera."
+=> NONE;;
+
+krux-key-step-seed
+=> "On the Krux, load your seed, then open Wallet and Customize. To “Proceed?” answer yes."
+=> NONE;;
+
+krux-key-step-settings => "{$settings}, then go back." => NONE
+
+krux-load-reminder
+=> "If the Krux was switched off since, load the vault first: Wallet, Wallet Descriptor, answer “Load?” with yes, then Load from SD card."
+=> NONE;;
+
+krux-load-step-camera
+=> "On the Krux: Wallet, then Wallet Descriptor. It shows “Wallet output descriptor not found.” To “Load?” answer yes, then choose Load from camera."
+=> NONE;;
+
+krux-load-step-scan
+=> "Scan this descriptor QR. If the Krux shows “Wallet mismatch”, answer “Change wallet?” with yes. It then shows the vault: to “Load?” answer yes."
+=> NONE;;
+
+krux-not-a-key
+=> "That is not a key from a Krux. On the Krux: Extended Public Key, then XPUB - QR Code."
+=> NONE;;
+
+krux-not-signed => "That is not the signed QR of this transaction." => NONE
+
+krux-save-to-card
+=> "On the Krux, step past its QR. To “Save to SD card?” answer yes: from then on the Krux loads the vault from its memory card. It asks only with a memory card in."
+=> NONE;;
+
+krux-scan-key => "Scan the Krux’s key" => NONE
+
+krux-scan-signed => "Scan the signed QR" => NONE
+
+krux-settings-segwit
+=> "Set Policy Type to Miniscript and Script Type to Native Segwit - 48"
+=> NONE;;
+
+krux-settings-segwit-test
+=> "Set Network to Testnet, Policy Type to Miniscript and Script Type to Native Segwit - 48"
+=> NONE;;
+
+krux-settings-taproot
+=> "Set Policy Type to Miniscript and Script Type to Taproot - 48"
+=> NONE;;
+
+krux-settings-taproot-test
+=> "Set Network to Testnet, Policy Type to Miniscript and Script Type to Taproot - 48"
+=> NONE;;
+
+krux-sign-step-check
+=> "The Krux shows Inputs, Spend, Self-transfer or Change and Fee, then each address. Check them, then choose Sign to QR code."
+=> NONE;;
+
+krux-sign-step-load
+=> "On the Krux: Sign, then PSBT, then Load from camera. Scan this QR."
+=> NONE;;
+
+krux-sign-step-scan
+=> "Press Scan the signed QR and show this computer’s camera the Signed PSBT on the Krux. Then answer “Done?” on the Krux with yes."
+=> NONE;;
 
 label-edit => "Edit note" => NONE # "Modifier l'étiquette"
 

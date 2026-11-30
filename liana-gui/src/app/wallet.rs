@@ -44,6 +44,9 @@ pub struct Wallet {
     pub pinned_at: Option<i64>,
     // TODO: We could replace these two fields with `keys: HashMap<Fingerprint, settings::KeySetting>`.
     pub keys_aliases: HashMap<Fingerprint, String>,
+    /// Talia: the signing device each key is on, where it is known
+    /// (decided 2026-11-30).
+    pub key_devices: HashMap<Fingerprint, liana_ui::component::device::Model>,
     pub provider_keys: HashMap<Fingerprint, settings::ProviderKey>,
     pub hardware_wallets: Vec<HardwareWalletConfig>,
     pub signer: Option<Arc<Signer>>,
@@ -66,6 +69,7 @@ impl Wallet {
             pinned_at: None,
             main_descriptor,
             keys_aliases: HashMap::new(),
+            key_devices: HashMap::new(),
             provider_keys: HashMap::new(),
             hardware_wallets: Vec::new(),
             signer: None,
@@ -92,6 +96,14 @@ impl Wallet {
 
     pub fn with_pinned_at(mut self, pinned_at: Option<i64>) -> Self {
         self.pinned_at = pinned_at;
+        self
+    }
+
+    pub fn with_key_devices(
+        mut self,
+        devices: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    ) -> Self {
+        self.key_devices = devices;
         self
     }
 
@@ -173,6 +185,7 @@ impl Wallet {
             Err(WalletError::WrongWalletLoaded)
         } else {
             Ok(self
+                .with_key_devices(wallet_settings.key_devices())
                 .with_key_aliases(wallet_settings.keys_aliases())
                 .with_provider_keys(wallet_settings.provider_keys())
                 .with_alias(wallet_settings.alias)
@@ -224,8 +237,20 @@ impl Wallet {
                     name: alias.clone(),
                     master_fingerprint: *fg,
                     provider_key: None,
+                    device: None,
                 },
             );
+        });
+        // A key whose device is known keeps it, named or not.
+        self.key_devices.iter().for_each(|(fg, model)| {
+            map.entry(*fg)
+                .or_insert_with(|| settings::KeySetting {
+                    name: String::new(),
+                    master_fingerprint: *fg,
+                    provider_key: None,
+                    device: None,
+                })
+                .device = Some(settings::KeyDevice::of(*model));
         });
 
         self.provider_keys.iter().for_each(|(fg, key)| {

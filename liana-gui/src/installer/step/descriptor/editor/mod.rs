@@ -103,9 +103,42 @@ pub struct DefineDescriptor {
     custom_asked: Option<talia_keys::VaultShape>,
     /// Build your own: what the keys in the reserved slots were fetched for.
     custom_fetched: Option<talia_keys::VaultShape>,
+    /// The signing device each key was read from, where the builder knows
+    /// its model: a device that was plugged in, or a Krux whose code was
+    /// scanned (decided 2026-11-30).
+    key_models: HashMap<Fingerprint, liana_ui::component::device::Model>,
 }
 
 impl DefineDescriptor {
+    /// What Talia's settings keep for a key's device: the model the builder
+    /// learnt, or the brand of the device it was read from.
+    fn key_device(
+        &self,
+        fingerprint: &Fingerprint,
+        key: &Key,
+    ) -> Option<crate::app::settings::KeyDevice> {
+        use liana_ui::component::device::Model;
+        self.key_models
+            .get(fingerprint)
+            .copied()
+            .or_else(|| {
+                key.source
+                    .device_kind()
+                    .and_then(|kind| Model::of_kind(&kind.to_string()))
+                    // A BitBox of unknown model is not one or the other.
+                    .filter(|model| *model != Model::BitBox02)
+            })
+            .map(crate::app::settings::KeyDevice::of)
+    }
+
+    /// A key on a device that is never plugged in (a Krux): the vault is
+    /// shown to it too.
+    fn is_by_qr(&self, fingerprint: &Fingerprint) -> bool {
+        self.key_models
+            .get(fingerprint)
+            .is_some_and(|model| model.by_qr())
+    }
+
     pub fn new(network: Network, signer: Arc<Mutex<Signer>>) -> Self {
         Self {
             network,
@@ -127,6 +160,7 @@ impl DefineDescriptor {
             our_keys: Vec::new(),
             custom_cosigner: Vec::new(),
             custom_cosigner_key: None,
+            key_models: HashMap::new(),
             custom_rescue: false,
             custom_asked: None,
             custom_fetched: None,
@@ -997,6 +1031,9 @@ impl DefineDescriptor {
                     }
                 }
             }
+            Message::KeyDevice(fingerprint, model) => {
+                self.key_models.insert(fingerprint, model);
+            }
             Message::DefineDescriptor(message::DefineDescriptor::KeysEdit(
                 path_kind,
                 coordinates,
@@ -1246,9 +1283,10 @@ impl Step for DefineDescriptor {
                             master_fingerprint,
                             name: key.name.clone(),
                             provider_key: key.source.provider_key(),
+                            device: self.key_device(&master_fingerprint, key),
                         },
                     );
-                    if key.source.device_kind().is_some() {
+                    if key.source.device_kind().is_some() || self.is_by_qr(&master_fingerprint) {
                         hw_is_used = true;
                     }
                 }
@@ -1282,9 +1320,12 @@ impl Step for DefineDescriptor {
                                 master_fingerprint,
                                 name: key.name.clone(),
                                 provider_key: key.source.provider_key(),
+                                device: self.key_device(&master_fingerprint, key),
                             },
                         );
-                        if key.source.device_kind().is_some() {
+                        if key.source.device_kind().is_some()
+                            || self.is_by_qr(&master_fingerprint)
+                        {
                             hw_is_used = true;
                         }
                     }
