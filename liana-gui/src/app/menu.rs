@@ -28,9 +28,10 @@ pub enum MenuLayout {
     Groups,
 }
 
-/// The layout the app draws: rows in one group (decided 2026-11-30, after
-/// trying the tiles, which read too small).
-pub const MENU_LAYOUT: MenuLayout = MenuLayout::Rows;
+/// The layout the app draws: rows in their two groups with a hairline
+/// between them (decided 2026-11-30, after trying the tiles, which read too
+/// small, and one group, which lost the separation).
+pub const MENU_LAYOUT: MenuLayout = MenuLayout::Groups;
 
 /// 0: none, the app's own layout.
 static RENDER_LAYOUT: AtomicU8 = AtomicU8::new(0);
@@ -156,6 +157,22 @@ pub enum SettingsOption {
 
 /// The tallest a rail tile's box grows: its height in a small window.
 const RAIL_TILE_MAX_HEIGHT: f32 = 56.0;
+/// The most room a row of the menu takes: its share in a small window.
+const ROW_SLOT_MAX_HEIGHT: f32 = 56.0;
+
+/// Talia: a row's slot in a menu of `room` points of height (decided
+/// 2026-11-30): its share of the room while that is no more than a small
+/// window gives it, else that small-window height, the rest of the room
+/// left under the last group, so a tall window does not spread the rows
+/// apart. (A column gives a Fill child its whole share whatever its
+/// maximum, so the cap is decided here.)
+pub fn row_slot(room: f32) -> iced::Length {
+    if room / Menu::ENTRIES.len() as f32 > ROW_SLOT_MAX_HEIGHT {
+        iced::Length::Fixed(ROW_SLOT_MAX_HEIGHT)
+    } else {
+        iced::Length::Fill
+    }
+}
 
 fn menu_entry<'a>(
     active: &Menu,
@@ -164,6 +181,7 @@ fn menu_entry<'a>(
     text: String,
     reload: bool,
     menu_width: MenuWidth,
+    slot: iced::Length,
 ) -> Element<'a, Message> {
     // Talia: Refresh Coins is one entry whatever coins it was opened with.
     let selected = match (active, &menu) {
@@ -192,9 +210,9 @@ fn menu_entry<'a>(
         .center_y(iced::Length::Fill)
         .into(),
         MenuShape::Tile => item.height(iced::Length::Fill).into(),
-        MenuShape::Row => iced::widget::container(item)
-            .center_y(iced::Length::Fill)
-            .into(),
+        // A row's slot: its share of the menu's height, or at most what it
+        // has in a small window (`row_slot`).
+        MenuShape::Row => iced::widget::container(item).center_y(slot).into(),
     };
     if rail {
         // On the rail an icon says its name under the pointer.
@@ -273,7 +291,12 @@ impl Menu {
         }
     }
 
-    pub fn entry<'a>(self, active: &Menu, menu_width: MenuWidth) -> Element<'a, Message> {
+    pub fn entry<'a>(
+        self,
+        active: &Menu,
+        menu_width: MenuWidth,
+        slot: iced::Length,
+    ) -> Element<'a, Message> {
         menu_entry(
             active,
             self.clone(),
@@ -281,6 +304,7 @@ impl Menu {
             self.title(),
             self.reload(),
             menu_width,
+            slot,
         )
     }
 }
@@ -350,6 +374,13 @@ mod tests {
             // little air.
             assert!(room - widest <= 16.0, "{} to spare", room - widest);
         }
+    }
+
+    /// A tall window keeps the rows as close as a small one does.
+    #[test]
+    fn a_tall_window_does_not_spread_the_rows() {
+        assert_eq!(row_slot(500.0), iced::Length::Fill);
+        assert_eq!(row_slot(900.0), iced::Length::Fixed(ROW_SLOT_MAX_HEIGHT));
     }
 
     /// The arrow collapses the menu to its rail of icons and never hides

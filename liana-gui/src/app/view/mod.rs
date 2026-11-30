@@ -150,7 +150,10 @@ pub fn sidebar<'a>(
             }
         });
 
-    let entry = |menu: Menu| menu.entry(active, menu_width);
+    // The rows' room: the menu's height (the page beside it) under the logo.
+    let room = cache.pane_size.get().height - LOGO_BLOCK_HEIGHT - MENU_PADDING;
+    let slot = crate::app::menu::row_slot(room);
+    let entry = |menu: Menu| menu.entry(active, menu_width, slot);
     // The two groups are told apart by a hairline only where the layout
     // keeps them as groups.
     let divider = (layout == MenuLayout::Groups).then(|| {
