@@ -174,7 +174,11 @@ impl SendScan {
         Modal::new(
             content,
             modal::modal_view(
-                Some(t!("talia-scan-title")),
+                // "Hold the QR code up" only while the camera is on.
+                Some(match self.phase {
+                    Phase::Asking | Phase::Scanning { .. } => t!("talia-scan-title"),
+                    _ => t!("talia-scan-qr"),
+                }),
                 None,
                 Some(close.clone()),
                 modal::ModalWidth::L,
