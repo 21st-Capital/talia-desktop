@@ -38,6 +38,16 @@ use crate::{
 
 const CHEVRON_SIZE: u32 = 18;
 
+/// Talia: the gap between two rows of a list of keys, and between a kicker
+/// and its rows: the keys, the timelocked layers and the folds under
+/// "Advanced" share it (decided 2026-11-30).
+pub const ROW_GAP: VSpacing = VSpacing::S;
+
+/// Talia: a row's height with one tile in it: the tile and the row's own
+/// padding. A row without a tile (a fold under "Advanced") is as tall
+/// (decided 2026-11-30).
+pub const ROW_HEIGHT: f32 = badge::TILE_SIZE as f32 + 2.0 * button::LIST_ENTRY_PADDING[0] as f32;
+
 /// Where a key stands, drawn at the right of its row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State<M> {
@@ -181,7 +191,11 @@ pub fn row<'a, M: Clone + 'a>(key: Key<M>) -> Element<'a, M> {
         State::Idle => (None, None),
         State::Action(label, msg) => (
             Some(
-                button::button_compact(label, theme::button::primary, Some(msg))
+                // Talia: the app's own button size, as the white button of
+                // Home's banner: the forward step is never the small one
+                // (decided 2026-11-30).
+                button::primary(None, label)
+                    .on_press(msg)
                     .width(ACTION_WIDTH)
                     .into(),
             ),
@@ -258,7 +272,7 @@ pub fn list<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let line = line.map(|line| new::caption(line).style(theme::text::secondary));
     let head = column![new::h2_semi(title).style(theme::text::hero), line].spacing(VSpacing::XS);
-    let rows = Column::with_children(rows).spacing(VSpacing::S);
+    let rows = Column::with_children(rows).spacing(ROW_GAP);
     column![head, rows]
         .spacing(VSpacing::M)
         .width(Length::Fill)

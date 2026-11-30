@@ -449,7 +449,10 @@ pub fn tx_view<'a>(
         is_incoming,
         &owned_default_labels,
     );
-    let advanced = column![keys::kicker(t!("tx-advanced")), inputs, outputs].spacing(VSpacing::M);
+    // Talia: "Advanced" keeps the rhythm of the keys and the layers above
+    // it, one token for all three: the kicker, then its rows (decided
+    // 2026-11-30).
+    let advanced = column![keys::kicker(t!("tx-advanced")), inputs, outputs].spacing(keys::ROW_GAP);
 
     let signing = signing_section(&detail);
     let footer = match detail {
@@ -481,7 +484,9 @@ pub fn tx_view<'a>(
     };
 
     let facts = column![hero, warnings, details, rbf].spacing(VSpacing::XL);
-    let rest = column![advanced, footer, Space::with_height(VSpacing::S)].spacing(VSpacing::L);
+    // Talia: the page's own bottom room (`PAGE_BOTTOM`) is the only room
+    // under the last button (decided 2026-11-30).
+    let rest = column![advanced, footer].spacing(VSpacing::L);
     let content: Element<'a, Message> = match signing {
         Some(signing) if cache.pane_size.get().width >= TWO_COLUMNS_FROM => {
             let left = column![facts, rest].spacing(VSpacing::XXL);

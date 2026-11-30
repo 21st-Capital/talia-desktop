@@ -45,7 +45,7 @@ use liana_ui::{
         text::new,
         tooltip::tooltip,
     },
-    spacing::{HSpacing, VSpacing},
+    spacing::HSpacing,
     theme,
     widget::Element,
 };
@@ -598,7 +598,7 @@ pub fn card_view<'a>(
     .spacing(HSpacing::S)
     .align_y(Alignment::Center);
 
-    let mut rows = Column::new().spacing(VSpacing::S);
+    let mut rows = Column::new().spacing(keys::ROW_GAP);
     for layer in &card.layers {
         rows = rows.push(keys::row(layer_row(card, layer, &name)));
     }
@@ -606,7 +606,7 @@ pub fn card_view<'a>(
         .error
         .clone()
         .map(|e| new::caption(e).style(theme::text::warning));
-    column![header, rows, error].spacing(VSpacing::S).into()
+    column![header, rows, error].spacing(keys::ROW_GAP).into()
 }
 
 /// One layer as a row: who signs it, when it opens, and what pressing it

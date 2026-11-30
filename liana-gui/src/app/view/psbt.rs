@@ -273,7 +273,7 @@ pub fn outputs_view<'a>(
         psbts::collapsible_section(t!("psbt-change"), rows)
     });
 
-    column![payments, change].spacing(VSpacing::L).into()
+    column![payments, change].spacing(keys::ROW_GAP).into()
 }
 
 fn input_view<'a>(
@@ -395,14 +395,14 @@ pub fn sign_action<'a>(
         requests,
         None,
     ))
-    .spacing(VSpacing::S);
+    .spacing(keys::ROW_GAP);
     let others = signers::other_devices(devices.connected);
     let others = (!others.is_empty()).then(|| {
         column![
             keys::kicker(t!("keys-other-devices")),
-            Column::with_children(others).spacing(VSpacing::S)
+            Column::with_children(others).spacing(keys::ROW_GAP)
         ]
-        .spacing(VSpacing::S)
+        .spacing(keys::ROW_GAP)
     });
     let hint = new::small_caption(t!("keys-connect-hint")).style(theme::text::secondary);
     let body = column![

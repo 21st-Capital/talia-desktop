@@ -82,6 +82,10 @@ struct TileSize {
     icon_size: u32,
 }
 
+/// Talia: the side of a row's tile, for a row that is sized after it
+/// (decided 2026-11-30).
+pub const TILE_SIZE: u32 = TileSize::DEFAULT.size;
+
 impl TileSize {
     const DEFAULT: Self = Self {
         size: 44,

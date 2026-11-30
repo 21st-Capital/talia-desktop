@@ -217,8 +217,12 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
     warning: Option<&'a Error>,
     content: T,
 ) -> Element<'a, Message> {
+    // Talia: the scrollbar's room is kept on every page, long or short, and
+    // the bar is drawn in it: a page's column no longer moves by the bar's
+    // width between a page that scrolls and one that does not (decided
+    // 2026-11-30). It is the room `content_width` already counts.
     let page = Container::new(
-        scrollable::vertical(row![
+        scrollable::vertical_floating(row![
             Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
             // Talia: every page ends with the room it starts with, so its
             // last button never sits on the window's edge (decided
@@ -231,6 +235,7 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
             .width(Length::FillPortion(PAGE_PARTS))
             .max_width(PAGE_MAX_WIDTH),
             Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
+            Space::with_width(SCROLLBAR_ROOM),
         ])
         .id(DASHBOARD_SCROLLABLE)
         .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),

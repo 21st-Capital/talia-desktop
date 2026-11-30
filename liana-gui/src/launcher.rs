@@ -238,10 +238,13 @@ impl Launcher {
 
         let error = self.error.as_ref().map(|e| card::simple(new::caption(e)));
 
-        let add_a_vault = || {
+        // Talia: with no vault yet there is no delete cross to line up
+        // with, so the two rows take the whole column and sit centred under
+        // "Welcome" (decided 2026-11-30).
+        let add_a_vault = |under_vaults: bool| {
             section(
                 t!("launcher-add-a-vault"),
-                column![add_wallet_menu().map(Message::View)],
+                column![add_wallet_menu(under_vaults).map(Message::View)],
             )
         };
         let footer = || {
@@ -262,7 +265,7 @@ impl Launcher {
                 column![
                     error,
                     section(t!("launcher-your-vaults"), list),
-                    add_a_vault(),
+                    add_a_vault(true),
                     footer()
                 ]
                 .align_x(Alignment::Center)
@@ -272,7 +275,7 @@ impl Launcher {
             State::NoWallet => column![
                 new::d2(t!("launcher-welcome")).style(theme::text::hero),
                 error,
-                add_a_vault(),
+                add_a_vault(false),
                 footer()
             ]
             .align_x(Alignment::Center)
@@ -338,22 +341,29 @@ fn section<'a>(title: String, rows: Column<'a, Message>) -> Column<'a, Message> 
 }
 
 /// The two ways to get a vault, as rows: set up a new one, or add one that
-/// exists already. As wide as a vault's row, whose delete cross stands
-/// outside it, so the two groups line up.
-fn add_wallet_menu<'a>() -> Element<'a, ViewMessage> {
+/// exists already. Under the vaults they are as wide as a vault's row, whose
+/// delete cross stands outside it, so the two groups line up.
+fn add_wallet_menu<'a>(under_vaults: bool) -> Element<'a, ViewMessage> {
+    let width = || {
+        if under_vaults {
+            EntryWidth::Deletable
+        } else {
+            EntryWidth::Standard
+        }
+    };
     column![
         list::entry_titled(
             Tile::Vault,
             t!("launcher-create-new-wallet"),
             Some(t!("launcher-create-new-wallet-line")),
-            EntryWidth::Deletable,
+            width(),
             Some(ViewMessage::CreateWallet),
         ),
         list::entry_titled(
             Tile::Import,
             t!("launcher-add-existing-wallet"),
             Some(t!("launcher-add-existing-wallet-line")),
-            EntryWidth::Deletable,
+            width(),
             Some(ViewMessage::ImportWallet),
         ),
     ]
