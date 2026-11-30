@@ -1268,9 +1268,28 @@ pub fn btn_forward<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Bu
     wide(label, msg).style(theme::button::primary)
 }
 
+/// Talia: the red button at the same width, for the one action that deletes
+/// (decided 2026-11-30).
+pub fn btn_wide_destructive<'a, T: Clone + 'a>(
+    label: impl Display,
+    msg: Option<T>,
+) -> Button<'a, T> {
+    wide(label, msg).style(theme::button::destructive)
+}
+
 /// Talia: the quiet second button under [`btn_forward`], at the same width.
 pub fn btn_beside_forward<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
     wide(label, msg).style(theme::button::secondary)
+}
+
+/// Talia: the one action of a small window (a scanner's "Scan again" or
+/// "Open Settings"): the white button at the right end, as a dialog's action
+/// is (decided 2026-11-30).
+pub fn btn_window_action<'a, T: Clone + 'a>(label: impl Display, msg: T) -> Row<'a, T> {
+    row![
+        Space::fill_width(),
+        btn_primary(None, label, BtnWidth::Auto, Some(msg)),
+    ]
 }
 
 /// Talia: a link in the accent green with no box ("Use all", "See all",

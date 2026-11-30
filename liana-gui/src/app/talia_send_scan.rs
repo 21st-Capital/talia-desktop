@@ -11,7 +11,7 @@
 use std::str::FromStr;
 
 use iced::{
-    widget::{column, image, row, Space},
+    widget::{column, image, Space},
     Alignment, Length, Subscription, Task,
 };
 use liana::miniscript::bitcoin::{address::NetworkUnchecked, Address, Amount, Denomination};
@@ -197,16 +197,7 @@ fn ask() -> Task<Message> {
 /// The window's one action: the white button, at the right end as a
 /// dialog's action is (decided 2026-11-30).
 fn action<'a>(label: String, action: Action) -> Element<'a, view::Message> {
-    row![
-        Space::new().width(Length::Fill),
-        button::btn_primary(
-            None,
-            label,
-            button::BtnWidth::Auto,
-            Some(view::Message::TaliaSendScan(action)),
-        ),
-    ]
-    .into()
+    button::btn_window_action(label, view::Message::TaliaSendScan(action)).into()
 }
 
 fn caption<'a>(text: String) -> Element<'a, view::Message> {

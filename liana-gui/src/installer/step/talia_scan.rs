@@ -199,14 +199,18 @@ impl ScanWindow {
             Phase::Reading => caption(t!("talia-scan-reading")),
             Phase::Denied => column![
                 caption(t!("talia-scan-denied")),
-                button::secondary(None, t!("talia-scan-open-settings"))
-                    .on_press(ScanMessage::OpenSettings.into()),
+                // The window's one action: white, at the right end, as
+                // Send's scanner draws it (decided 2026-11-30).
+                button::btn_window_action(
+                    t!("talia-scan-open-settings"),
+                    ScanMessage::OpenSettings.into()
+                ),
             ]
             .spacing(15)
             .into(),
             Phase::Failed(e) => column![
                 new::caption(e.clone()).style(theme::text::error),
-                button::secondary(None, t!("talia-scan-again")).on_press(ScanMessage::Again.into()),
+                button::btn_window_action(t!("talia-scan-again"), ScanMessage::Again.into()),
             ]
             .spacing(15)
             .into(),
@@ -335,7 +339,9 @@ mod tests {
         }
         let content = content.expect("every frame read");
         assert_eq!(content, BACKUP.as_bytes());
-        let progress = read(content, Network::Signet, Importer::Backup).await.unwrap();
+        let progress = read(content, Network::Signet, Importer::Backup)
+            .await
+            .unwrap();
         assert!(matches!(
             progress.as_slice(),
             [Progress::WalletFromBackup(_)]
@@ -375,7 +381,9 @@ mod tests {
             .filter_map(|f| window.take(f.clone()))
             .next()
             .expect("every frame read");
-        let progress = read(content, Network::Signet, Importer::Backup).await.unwrap();
+        let progress = read(content, Network::Signet, Importer::Backup)
+            .await
+            .unwrap();
         let [Progress::WalletFromBackup((_, _, aliases, backup))] = progress.as_slice() else {
             panic!("not imported as a backup");
         };
@@ -386,9 +394,13 @@ mod tests {
     #[tokio::test]
     async fn on_the_liana_connect_path_the_descriptor_is_taken() {
         // The same backup code, read where Liana's "Import a descriptor" is.
-        let progress = read(BACKUP.as_bytes().to_vec(), Network::Signet, Importer::Descriptor)
-            .await
-            .unwrap();
+        let progress = read(
+            BACKUP.as_bytes().to_vec(),
+            Network::Signet,
+            Importer::Descriptor,
+        )
+        .await
+        .unwrap();
         assert!(matches!(progress.as_slice(), [Progress::Descriptor(_)]));
         // A bare descriptor too.
         let Progress::Descriptor(descriptor) = &progress[0] else {
@@ -403,13 +415,19 @@ mod tests {
         .unwrap();
         assert!(matches!(bare.as_slice(), [Progress::Descriptor(_)]));
         // And never a wallet of the wrong network.
-        assert!(read(BACKUP.as_bytes().to_vec(), Network::Bitcoin, Importer::Descriptor)
-            .await
-            .is_err());
+        assert!(read(
+            BACKUP.as_bytes().to_vec(),
+            Network::Bitcoin,
+            Importer::Descriptor
+        )
+        .await
+        .is_err());
     }
 
     #[tokio::test]
     async fn a_plain_code_that_is_no_vault_is_refused() {
-        assert!(read(b"hello".to_vec(), Network::Signet, Importer::Backup).await.is_err());
+        assert!(read(b"hello".to_vec(), Network::Signet, Importer::Backup)
+            .await
+            .is_err());
     }
 }

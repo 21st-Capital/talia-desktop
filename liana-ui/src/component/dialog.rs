@@ -30,7 +30,7 @@ use iced::{
 };
 
 use crate::{
-    component::{text::new, tooltip},
+    component::{button, text::new, tooltip},
     icon,
     spacing::{HSpacing, VSpacing},
     theme,
@@ -42,7 +42,6 @@ pub const WIDTH: u32 = 420;
 /// The width of a dialog that holds a list.
 pub const WIDTH_WIDE: u32 = 560;
 const PADDING: u16 = 24;
-const BUTTON_PADDING: [u16; 2] = [13 /* Top/Bottom */, 24 /* Left/Right */];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionKind {
@@ -96,17 +95,15 @@ pub fn stacked<M>(mut actions: Vec<Action<M>>) -> Vec<Action<M>> {
 /// One button of the rule at full width: white forward, outlined neutral, red
 /// for the one that deletes. A page's own main button is this too, so the
 /// white button looks the same on a page and in a dialog.
+///
+/// The shape is `button::btn_forward` and its companions, one button for
+/// pages and dialogs (decided 2026-11-30).
 pub fn action_button<'a, M: Clone + 'a>(action: Action<M>) -> Button<'a, M> {
-    let label = Container::new(new::button_text(action.label))
-        .padding(BUTTON_PADDING)
-        .center_x(Length::Fill);
-    let button = Button::new(label).padding(0).width(Length::Fill);
     match action.kind {
-        ActionKind::Primary => button.style(theme::button::primary),
-        ActionKind::Neutral => button.style(theme::button::secondary),
-        ActionKind::Destructive => button.style(theme::button::destructive),
+        ActionKind::Primary => button::btn_forward(action.label, action.msg),
+        ActionKind::Neutral => button::btn_beside_forward(action.label, action.msg),
+        ActionKind::Destructive => button::btn_wide_destructive(action.label, action.msg),
     }
-    .on_press_maybe(action.msg)
 }
 
 /// A dialog: title, an optional short line, stacked buttons.

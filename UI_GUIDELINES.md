@@ -89,18 +89,26 @@ Use these; do not build equivalents.
   - **status**: `status::status_text(label, Tone::..)`, a status as coloured text instead of a pill.
   - **empty**: `empty::empty_state(line)`, the one grey line of a page with nothing on it.
   - **list::entry_titled**: `entry_titled(Tile::.., title, Some(line), width, msg)`, the phone's menu row.
-  - **panels::home::balance_hero** and `amount::btc_plain`: the centred balance, one weight, 8 decimals.
+  - **panels::home::balance_hero** and `amount::btc_plain`: the centred balance, one weight. `btc_plain`
+    writes an amount as the phone does, with no trailing zeros ("0.0015 BTC"), and is the default for
+    every amount that is read. `amount::btc_exact` keeps all eight decimals and is only for a figure
+    compared with a signing device or typed into a field: the Confirm card, a draft's page, the amount
+    card's own text.
   - `panels::READING_WIDTH`: the width a page of rows is centred at.
   - **Fields**: `theme::text_input::FIELD_RADIUS` is the one corner of every field (text fields, the
     address field, the feerate box); read it through `field_radius(theme)` / `field_fill(theme, base)`.
-  - **button::btn_forward / btn_beside_forward**: the page's one white forward button at the full width
-    of its column, and the quiet second button under it. `btn_text_link` is the green link with no box
+  - **button::btn_forward / btn_beside_forward / btn_wide_destructive**: the page's one white forward
+    button at the full width of its column, the quiet second button under it, and the red one that
+    deletes. This is the one full-width button: `dialog::action_button` draws these same three from a
+    `dialog::Action`, so call the `button::` helpers on a page and pass `dialog::Action`s to a dialog.
+    `btn_window_action(label, msg)` is the single white action of a small window, at its right end (the
+    scanners' "Scan again"). `btn_text_link` is the green link with no box
     ("Use all", "See all", "Save address"). `btn_icon_remove` is the small bin that asks before removing.
   - **panels::spend** (Send in the iPhone's shape): `recipient_card` (address field, note, the amount
     card with "Use all"), `priority_card` (High / Medium / Slow / Custom with time, rate and price),
     `fold_row` (what is rarely needed, under its own row: "Coin Control"), `add_row`, `confirm_card`
-    with `ConfirmLine`, `verify_address` (the address in groups of four, off-white and gold) and
-    `eyebrow` (the small capitals over a group). `Form::hero()` is the amount card's figure.
+    with `ConfirmLine`, `verify_address` (the "VERIFY ADDRESS" capitals over `address::address_chunks`;
+    the groups of four are drawn in that one place) and `eyebrow` (the small capitals over a group). `Form::hero()` is the amount card's figure.
   - **panels::address_book**: `send_list` (saved addresses on Send), `entry_card`, `section`,
     `page_head` (back, title, the round plus), `category_picker`, `saved_as`, `save_link`,
     `spent_line` (the gold "Has spent coins before").
@@ -112,7 +120,8 @@ Use these; do not build equivalents.
     phone scans. Build the data with `qr::branded_data(text)`. Codes a signing device reads stay plain.
   - **segmented**: `segmented::segmented(&[(key, label), ..], &active, on_select)`, the pill control for
     one of a few lists of the same kind ("Used" or "Unused").
-  - **pill::address_chip**: the chip in front of an address in a list: its coins, or "0 TX".
+  - **pill::address_chip**: the chip in front of an address in a list: its coins, "0 TX" for one never
+    paid, "EMPTY" for a used one that holds nothing.
   - **panels::receive**: `address_hero(Hero { .. })`, the QR tile with the address, its note and
     "Verify on signing device" (Receive and an address's own page); `address_row(chip, addr, note,
     dimmed, msg)` and `address_list(heading, rows, footer)`, the list of addresses. A row has no copy
@@ -135,9 +144,14 @@ Use these; do not build equivalents.
     and the note are the quiet line over it; where it stands is coloured text under it, never a pill.
   - **dialog**, more shapes: `dialog_with_info(title, reason, body, actions)` puts a reason that needs a
     sentence behind an info dot beside the title; `dialog_wide` holds a list; a dialog with nothing to
-    press yet (a request on its way) passes no actions. `dialog::action_button(dialog::primary(..))` is
-    the same full-width button on a page, so a page's white button and a dialog's match.
+    press yet (a request on its way) passes no actions. Its buttons are `button::btn_forward` and its
+    companions (see above), so a page's white button and a dialog's match.
   - `amount::sats_plain`: a network fee as the phone writes it, "1,830 sats".
+  - **Words** (decided 2026-11-30): the catalogs say what the iPhone app says. "vault" (a "wallet" is
+    someone else's), "coins", "note" (a "label" only names the BIP 329 file), "Network fee", "Priority",
+    "draft" and "transaction" (never "PSBT" on its own), "ID", "signing device", "seed words", "Send" for
+    broadcast, "Refresh" for resetting a timelock, "Rescue" in German too, time in words and never a count
+    of blocks. A label over a value has no colon. German is formal, with "ss" and never "ß".
 - **widget traits** (`widget/mod.rs`): `RowExt` / `ColumnExt::push_maybe` (dynamic building only), `SpaceExt`.
 
 ## Installer Layout
