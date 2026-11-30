@@ -168,6 +168,9 @@ pub enum TxDetail<'a> {
         /// Talia: where a new payment's draft stands (app/talia_autosave);
         /// None for a draft opened from Drafts.
         autosave: Option<talia_autosave::Status>,
+        /// Talia: the device the vault keeps for each key (decided
+        /// 2026-11-30), for the way each key signs.
+        kept: signers::KeptDevices<'a>,
     },
 }
 
@@ -583,6 +586,7 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
         talia_cosign,
         talia_layers,
         talia_rescue,
+        kept,
         ..
     } = detail
     else {
@@ -595,6 +599,7 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
     let requests = Requests {
         cosign: *talia_cosign && !currently_signing,
         rescue: *talia_rescue && !currently_signing,
+        sign: waiting && !currently_signing,
     };
     let (title, line) = if waiting || tx.status == SpendStatus::Broadcastable {
         let (title, line) = keys::heading(progress);
@@ -602,22 +607,12 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
     } else {
         (t!("psbt-signatures"), None)
     };
-    let rows = signers::key_rows(&signers, key_aliases, None, requests);
+    let rows = signers::key_rows(&signers, key_aliases, None, requests, Some(*kept));
     let list = keys::list(title, line, rows);
 
     let enabled = *saved && !currently_signing;
-    // The white button is the next step. When only 21st Capital is left to
-    // sign, its row is the next step and Sign steps back to a neutral button.
-    let sign = waiting.then(|| {
-        let msg = Some(Message::Spend(SpendTxMessage::Sign));
-        wide_button(
-            if progress.ours_next && (requests.cosign || requests.rescue) {
-                dialog::neutral(t!("btn-sign"), msg)
-            } else {
-                dialog::primary(t!("btn-sign"), msg)
-            },
-        )
-    });
+    // Each of the client's keys has its own Sign in its row (decided
+    // 2026-11-30): there is no Sign under the list.
     let send = (tx.status == SpendStatus::Broadcastable).then(|| {
         wide_button(dialog::primary(
             t!("btn-broadcast"),
@@ -652,13 +647,9 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
         .as_ref()
         .map(|card| crate::app::talia_layers::card_view(card, key_aliases));
     Some(
-        column![
-            list,
-            column![sign, send, files].spacing(VSpacing::S),
-            layers
-        ]
-        .spacing(VSpacing::L)
-        .into(),
+        column![list, column![send, files].spacing(VSpacing::S), layers]
+            .spacing(VSpacing::L)
+            .into(),
     )
 }
 

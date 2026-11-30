@@ -2951,6 +2951,8 @@ keys-ours-sign-first
 => "21st Capital · sign your own key first"
 => "21st Capital · zuerst den eigenen Schlüssel signieren";;
 
+keys-sign-qr => "Sign with QR" => "Mit QR signieren"
+
 keys-this-computer => "This computer" => "Dieser Computer"
 
 keys-title-enough => "Enough signatures collected" => "Genug Signaturen gesammelt"

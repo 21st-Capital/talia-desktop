@@ -177,6 +177,9 @@ pub enum CreateSpendMessage {
 pub enum SpendTxMessage {
     Delete,
     Sign,
+    /// Talia: a key's own Sign on the draft's page (decided 2026-11-30):
+    /// the signing window opens on that key.
+    SignWith(Fingerprint),
     Broadcast,
     /// Talia: "Try again" after a new payment's draft could not save itself
     /// (app/talia_autosave).

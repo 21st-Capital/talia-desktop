@@ -54,6 +54,7 @@ pub fn spend_view<'a>(
     saved: bool,
     desc_info: &'a LianaPolicy,
     key_aliases: &'a HashMap<Fingerprint, String>,
+    kept: super::signers::KeptDevices<'a>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
     currently_signing: bool,
     warning: Option<&'a Error>,
@@ -96,6 +97,7 @@ pub fn spend_view<'a>(
         talia_layers,
         talia_rescue,
         autosave,
+        kept,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
 

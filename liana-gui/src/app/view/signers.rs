@@ -133,6 +133,31 @@ impl Signers {
 pub struct Requests {
     pub cosign: bool,
     pub rescue: bool,
+    /// Talia: the draft's page gives each of the client's keys its own Sign
+    /// (decided 2026-11-30), in place of one Sign under the list.
+    pub sign: bool,
+}
+
+/// Talia: the devices a vault keeps for its keys (decided 2026-11-30):
+/// Talia's own record, then the brand a key was registered on. The draft's
+/// page reads it to show each key's device and the way it signs.
+#[derive(Debug, Clone, Copy)]
+pub struct KeptDevices<'a> {
+    pub known: &'a HashMap<Fingerprint, Model>,
+    pub registered: &'a [HardwareWalletConfig],
+}
+
+impl KeptDevices<'_> {
+    pub fn recorded(&self, fp: Fingerprint) -> Option<Model> {
+        self.known.get(&fp).copied().or_else(|| {
+            self.registered
+                .iter()
+                .find(|device| device.fingerprint == fp)
+                .and_then(|device| Model::of_kind(&device.kind.to_lowercase()))
+                // A BitBox of unknown model is not one or the other.
+                .filter(|model| *model != Model::BitBox02)
+        })
+    }
 }
 
 /// The devices of the signing window. Without them (the transaction's page)
@@ -181,18 +206,12 @@ impl Devices<'_> {
     /// 2026-11-30), so a vault made before Talia kept devices is not asked
     /// about a key the app already knows.
     pub fn recorded(&self, fp: Fingerprint) -> Option<Model> {
-        self.known
-            .get(&fp)
-            .copied()
-            .or_else(|| {
-                self.registered
-                    .iter()
-                    .find(|device| device.fingerprint == fp)
-                    .and_then(|device| Model::of_kind(&device.kind.to_lowercase()))
-                    // A BitBox of unknown model is not one or the other.
-                    .filter(|model| *model != Model::BitBox02)
-            })
-            .or_else(|| self.elsewhere.get(&fp).copied())
+        KeptDevices {
+            known: self.known,
+            registered: self.registered,
+        }
+        .recorded(fp)
+        .or_else(|| self.elsewhere.get(&fp).copied())
     }
 
     /// The model the guide of the key asked about is for: the answer just
@@ -269,15 +288,36 @@ fn client_row(
     signer: &Signer,
     aliases: &HashMap<Fingerprint, String>,
     devices: Option<&Devices<'_>>,
+    requests: Requests,
+    kept: Option<KeptDevices<'_>>,
 ) -> Key<Message> {
     let fp = signer.fingerprint;
     let key = |tile| Key::new(tile, name(&fp, aliases, false));
     let print = keys::fingerprint(fp);
     let Some(devices) = devices else {
-        return key(Tile::Device).mono(print).state(if signer.signed {
-            State::Signed
+        // The draft's page (decided 2026-11-30): each key shows the device
+        // the vault keeps for it, and its own button the way that device
+        // signs, as Sparrow does: a Krux by QR, any other by its cable. A
+        // key whose device is not known says "Sign" and is asked which
+        // device it is on, once. Once the draft has enough, nothing.
+        let model = kept.and_then(|kept| kept.recorded(fp));
+        let key = match model {
+            Some(model) => key(Tile::DeviceMuted)
+                .device(Some(model), true)
+                .text(model.name()),
+            None => key(Tile::Device),
+        };
+        let label = if model == Some(Model::Krux) {
+            t!("keys-sign-qr")
         } else {
-            State::Waiting
+            t!("btn-sign")
+        };
+        return key.mono(print).state(if signer.signed {
+            State::Signed
+        } else if requests.sign {
+            State::Action(label, Message::Spend(SpendTxMessage::SignWith(fp)))
+        } else {
+            State::Idle
         });
     };
     if devices.hot_signer == Some(fp) {
@@ -442,6 +482,7 @@ pub fn key_rows<'a>(
     aliases: &HashMap<Fingerprint, String>,
     devices: Option<&Devices<'_>>,
     requests: Requests,
+    kept: Option<KeptDevices<'_>>,
 ) -> Vec<Element<'a, Message>> {
     let client_signed = signers.client_signed();
     // Nothing else is started while a device is signing.
@@ -451,7 +492,7 @@ pub fn key_rows<'a>(
         .iter()
         .map(|signer| {
             keys::row(match signer.owner {
-                Owner::Client => client_row(signer, aliases, devices),
+                Owner::Client => client_row(signer, aliases, devices, requests, kept),
                 _ => our_row(signer, aliases, client_signed, requests, enabled),
             })
         })
@@ -624,6 +665,7 @@ mod tests {
         let both = Requests {
             cosign: true,
             rescue: true,
+            sign: false,
         };
         let row = |signers: &Signers, requests, enabled| {
             let signer = signers.keys.last().unwrap();
@@ -654,6 +696,49 @@ mod tests {
 
         let done = Signers::new(&path(), &signed(&["aaaaaaaa", "c0c0c0c0"]), Some(&ours));
         assert!(row(&done, both, true).contains("Signed"));
+    }
+
+    /// The draft's page (decided 2026-11-30): each of the client's keys
+    /// has its own Sign while the draft waits; 21st Capital's keep their
+    /// status, and nothing is offered while a device signs.
+    #[test]
+    fn each_client_key_has_its_own_sign_on_the_page() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        let ours = ours();
+        let aliases = HashMap::new();
+        let page = |requests| {
+            let signers = Signers::new(&path(), &signed(&["bbbbbbbb"]), Some(&ours));
+            signers
+                .keys
+                .iter()
+                .map(|signer| match signer.owner {
+                    Owner::Client => {
+                        format!("{:?}", client_row(signer, &aliases, None, requests, None))
+                    }
+                    _ => format!(
+                        "{:?}",
+                        our_row(signer, &aliases, signers.client_signed(), requests, true)
+                    ),
+                })
+                .collect::<Vec<_>>()
+        };
+        let waiting = Requests {
+            sign: true,
+            ..Default::default()
+        };
+        let rows = page(waiting);
+        assert!(
+            rows[0].contains("Action(\"Sign\", Spend(SignWith(aaaaaaaa)))"),
+            "{}",
+            rows[0]
+        );
+        assert!(rows[1].contains("Signed"), "{}", rows[1]);
+        assert!(!rows[1].contains("Action"), "{}", rows[1]);
+        // 21st Capital's key, last: its own status, never a Sign.
+        assert!(!rows[2].contains("Action"), "{}", rows[2]);
+        // Enough signatures, or a device signing: no Sign, and no "Waiting".
+        let rows = page(Requests::default());
+        assert!(rows[0].contains("Idle"), "{}", rows[0]);
     }
 
     /// Signing a key whose device is not known (decided 2026-11-30): no

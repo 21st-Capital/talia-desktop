@@ -301,6 +301,8 @@ impl PsbtState {
         let requests = Requests {
             cosign: self.talia_cosign_offered(),
             rescue: self.talia_rescue_offered(),
+            // The window has its own way to each key.
+            sign: false,
         };
         if let Some(PsbtModal::Sign(modal)) = &mut self.modal {
             modal.requests = requests;
@@ -381,6 +383,27 @@ impl PsbtState {
             }
             Message::View(view::Message::Spend(view::SpendTxMessage::Delete)) => {
                 self.modal = Some(PsbtModal::Delete(DeleteModal::default()));
+            }
+            // Talia: a key's device just kept (an answer to "Which device?",
+            // or a device that signed): the page shows it at once (decided
+            // 2026-11-30).
+            Message::WalletUpdated(Ok(wallet)) if wallet.id() == self.wallet.id() => {
+                self.wallet = wallet;
+            }
+            // Talia: a key's own Sign (decided 2026-11-30): the signing
+            // window, open on that key as if it had been picked there.
+            Message::View(view::Message::Spend(view::SpendTxMessage::SignWith(fingerprint))) => {
+                let open = self.update_inner(
+                    daemon.clone(),
+                    cache,
+                    Message::View(view::Message::Spend(view::SpendTxMessage::Sign)),
+                );
+                let key = self.update_inner(
+                    daemon,
+                    cache,
+                    Message::View(view::Message::Device(view::DeviceMessage::Key(fingerprint))),
+                );
+                return Task::batch([open, key]);
             }
             Message::View(view::Message::Spend(view::SpendTxMessage::Sign)) => {
                 if let Some(PsbtModal::Sign(SignModal { display_modal, .. })) = &mut self.modal {
@@ -599,6 +622,15 @@ impl PsbtState {
         Task::none()
     }
 
+    /// Talia: the device the vault keeps for each key, for the draft's page
+    /// (decided 2026-11-30).
+    pub fn kept(&self) -> view::signers::KeptDevices<'_> {
+        view::signers::KeptDevices {
+            known: &self.wallet.key_devices,
+            registered: &self.wallet.hardware_wallets,
+        }
+    }
+
     pub fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         let content = view::psbt::psbt_view(
             cache,
@@ -606,6 +638,7 @@ impl PsbtState {
             self.saved,
             &self.desc_policy,
             &self.wallet.keys_aliases,
+            self.kept(),
             self.labels_edited.cache(),
             if let Some(PsbtModal::Sign(m)) = &self.modal {
                 m.is_signing()

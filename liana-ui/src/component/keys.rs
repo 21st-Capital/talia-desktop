@@ -51,6 +51,9 @@ pub enum State<M> {
     Busy(String),
     /// Nothing to say at the right.
     Idle,
+    /// Talia: a button at the right with these words (decided 2026-11-30):
+    /// a key's own Sign on the draft's page. The row itself is a card.
+    Action(String, M),
 }
 
 /// A piece of the grey line under the name.
@@ -122,6 +125,9 @@ pub fn fingerprint(fingerprint: impl Display) -> String {
     fingerprint.to_string().to_uppercase()
 }
 
+/// A row's own button: room for its longest words ("Mit QR signieren").
+const ACTION_WIDTH: f32 = 160.0;
+
 /// The row. A [`State::Ready`] row is a button; every other row is a card.
 pub fn row<'a, M: Clone + 'a>(key: Key<M>) -> Element<'a, M> {
     let signed = matches!(key.state, State::Signed);
@@ -173,6 +179,14 @@ pub fn row<'a, M: Clone + 'a>(key: Key<M>) -> Element<'a, M> {
         ),
         State::Busy(text) => (Some(status_text(text, Tone::Caution).into()), None),
         State::Idle => (None, None),
+        State::Action(label, msg) => (
+            Some(
+                button::button_compact(label, theme::button::primary, Some(msg))
+                    .width(ACTION_WIDTH)
+                    .into(),
+            ),
+            None,
+        ),
     };
     let mark: Element<'a, M> = match key.device {
         Some((model, muted)) => device::mark(model, muted),

@@ -2699,6 +2699,8 @@ keys-ours-rescue-online => "21st Capital · rescue request online" => NONE
 
 keys-ours-sign-first => "21st Capital · sign your own key first" => NONE
 
+keys-sign-qr => "Sign with QR" => NONE
+
 keys-this-computer => "This computer" => NONE
 
 keys-title-enough => "Enough signatures collected" => NONE

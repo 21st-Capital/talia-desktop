@@ -50,6 +50,7 @@ pub fn psbt_view<'a>(
     saved: bool,
     desc_info: &'a LianaPolicy,
     key_aliases: &'a HashMap<Fingerprint, String>,
+    kept: super::signers::KeptDevices<'a>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
     currently_signing: bool,
     warning: Option<&'a Error>,
@@ -70,6 +71,7 @@ pub fn psbt_view<'a>(
         talia_layers,
         talia_rescue,
         autosave: None,
+        kept,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
     dashboard(&Menu::PSBTs, cache, warning, content)
@@ -391,6 +393,7 @@ pub fn sign_action<'a>(
         aliases,
         Some(&devices),
         requests,
+        None,
     ))
     .spacing(VSpacing::S);
     let others = signers::other_devices(devices.connected);

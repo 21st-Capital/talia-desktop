@@ -125,6 +125,14 @@ impl State for PsbtsPanel {
                     return modal.update(m.clone());
                 }
             }
+            // Talia: a key's device just kept: the next draft opened knows
+            // it too (decided 2026-11-30).
+            Message::WalletUpdated(Ok(wallet)) if wallet.id() == self.wallet.id() => {
+                self.wallet = wallet.clone();
+                if let Some(tx) = &mut self.selected_tx {
+                    return tx.update(daemon, cache, Message::WalletUpdated(Ok(wallet)));
+                }
+            }
             Message::View(view::Message::ToggleHideConfirmedPsbts) => {
                 self.hide_confirmed = !self.hide_confirmed;
             }
