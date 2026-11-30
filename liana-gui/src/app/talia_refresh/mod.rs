@@ -227,6 +227,9 @@ pub struct SignStep {
     pub error: Option<Error>,
     pub guide: Option<Fingerprint>,
     pub picked: HashMap<Fingerprint, device::Model>,
+    /// The "Which device?" list of the key asked about, as the signing
+    /// window keeps it.
+    pub picking: crate::view::device::Picked,
     pub facts: device::Facts,
     /// Every transaction is back and the signatures are being checked.
     pub checking: bool,
@@ -689,6 +692,7 @@ impl RefreshPanel {
             error: None,
             guide: None,
             picked: HashMap::new(),
+            picking: Default::default(),
             facts,
             checking: false,
         });
@@ -1195,18 +1199,23 @@ impl State for RefreshPanel {
             Message::View(app_view::Message::Device(message)) => {
                 if let Some(step) = self.sign.as_mut() {
                     match message {
-                        app_view::DeviceMessage::Key(fingerprint) => step.guide = Some(fingerprint),
+                        app_view::DeviceMessage::Key(fingerprint) => {
+                            step.guide = Some(fingerprint);
+                            step.picking = Default::default();
+                        }
                         app_view::DeviceMessage::Back => step.guide = None,
+                        // As the signing window answers it.
                         app_view::DeviceMessage::Guide(answer) => {
-                            if let Some(fingerprint) = step.guide {
-                                match answer {
-                                    crate::view::device::Message::Pick(model) => {
-                                        step.picked.insert(fingerprint, model);
-                                    }
-                                    crate::view::device::Message::Another => {
-                                        step.picked.remove(&fingerprint);
-                                    }
+                            step.picking.update(answer);
+                            match (step.guide, answer) {
+                                (Some(fingerprint), crate::view::device::Message::Pick(model)) => {
+                                    step.picked.insert(fingerprint, model);
                                 }
+                                (Some(fingerprint), crate::view::device::Message::Another) => {
+                                    step.picked.remove(&fingerprint);
+                                    step.picking.listing = true;
+                                }
+                                _ => {}
                             }
                         }
                     }
