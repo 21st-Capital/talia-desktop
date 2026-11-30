@@ -1,4 +1,4 @@
-mod addresses;
+pub mod addresses;
 mod coins;
 pub mod export;
 mod label;

@@ -24,6 +24,12 @@ pub fn liana_green_logo() -> Svg<'static> {
     Svg::new(h)
 }
 
+/// Talia: the mark for a place that borrows, such as the middle of a QR
+/// tile (decided 2026-11-30).
+pub fn talia_mark<'a>() -> Svg<'a> {
+    Svg::new(Handle::from_memory(LIANA_LOGO_GREEN.to_vec()))
+}
+
 pub fn liana_blue_logo() -> Svg<'static> {
     let h = Handle::from_memory(LIANA_LOGO_BLUE.to_vec());
     Svg::new(h)

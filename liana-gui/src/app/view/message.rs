@@ -29,7 +29,6 @@ pub enum Message {
     Label(Vec<String>, LabelMessage),
     NextReceiveAddress,
     NewAddress(NewAddressMessage),
-    ToggleShowPreviousAddresses,
     ToggleHideConfirmedPsbts,
     Settings(SettingsMessage),
     CreateSpend(CreateSpendMessage),
@@ -55,6 +54,30 @@ pub enum Message {
     TaliaSendScan(crate::app::talia_send_scan::Action),
     /// Talia: the address book's pages (app/talia_address_book).
     TaliaAddressBook(crate::app::talia_address_book::pages::Action),
+    /// Talia: the Addresses page, and the address Receive shows (decided
+    /// 2026-11-30).
+    Addresses(AddressesMessage),
+}
+
+/// Talia: the two lists of the Addresses page, as on the iPhone (decided
+/// 2026-11-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AddressTab {
+    Used,
+    #[default]
+    Unused,
+}
+
+#[derive(Debug, Clone)]
+pub enum AddressesMessage {
+    Tab(AddressTab),
+    Search(String),
+    /// Show this address, named by its derivation index, with its QR code.
+    Open(ChildNumber),
+    /// From an address's page back to the list.
+    Back,
+    /// Show the address on a signing device.
+    Verify,
 }
 
 impl Close for Message {
@@ -73,7 +96,6 @@ pub enum LabelMessage {
 
 #[derive(Debug, Clone)]
 pub enum AddressQrSource {
-    Row(usize),                      // QR omits the derivation index
     WithIndex(Address, ChildNumber), // specter DIY: QR includes the index
 }
 
@@ -81,8 +103,6 @@ pub enum AddressQrSource {
 pub enum NewAddressMessage {
     LabelEdited(String),
     Confirm,
-    Verify,
-    ShowQr,
     Close,
 }
 

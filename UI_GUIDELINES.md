@@ -104,6 +104,20 @@ Use these; do not build equivalents.
   - **panels::address_book**: `send_list` (saved addresses on Send), `entry_card`, `section`,
     `page_head` (back, title, the round plus), `category_picker`, `saved_as`, `save_link`,
     `spent_line` (the gold "Has spent coins before").
+  - **address** (the iPhone's two ways to draw an address): `address::address_chunks(addr)`, the large
+    mono groups of four, off-white and gold in turn, for a page about one address;
+    `address::address_digits(addr, dimmed)`, the whole address in a list with its digits in gold
+    (`address::digit_runs` and `address::chunks` are the cuts behind them).
+  - **qr**: `qr::branded(&data, size)`, the white QR tile with the Talia mark, for a code a person or a
+    phone scans. Build the data with `qr::branded_data(text)`. Codes a signing device reads stay plain.
+  - **segmented**: `segmented::segmented(&[(key, label), ..], &active, on_select)`, the pill control for
+    one of a few lists of the same kind ("Used" or "Unused").
+  - **pill::address_chip**: the chip in front of an address in a list: its coins, or "0 TX".
+  - **panels::receive**: `address_hero(Hero { .. })`, the QR tile with the address, its note and
+    "Verify on signing device" (Receive and an address's own page); `address_row(chip, addr, note,
+    dimmed, msg)` and `address_list(heading, rows, footer)`, the list of addresses. A row has no copy
+    button: it opens the address's page.
+  - **button**: `btn_verify_address`, `btn_new_address`, `btn_all_addresses`, `btn_back_to(list, msg)`.
 - **widget traits** (`widget/mod.rs`): `RowExt` / `ColumnExt::push_maybe` (dynamic building only), `SpaceExt`.
 
 ## Installer Layout

@@ -1,83 +1,139 @@
 mod modals;
 pub use modals::{
-    edit_label_modal, new_address_label_modal, new_address_processing_modal,
-    new_address_show_modal, qr_modal, verify_address_modal,
+    edit_label_modal, new_address_label_modal, new_address_processing_modal, qr_modal,
+    verify_address_modal,
 };
 
 use std::collections::HashMap;
 
 use iced::{
-    widget::{column, row},
+    widget::{column, qr_code},
     Alignment, Length,
 };
 
-use liana::miniscript::bitcoin;
+use liana::miniscript::bitcoin::{self, bip32::ChildNumber};
 
 use liana_ui::{
-    component::{button, form, panels::receive, text::new},
-    theme,
+    component::{
+        button,
+        empty::empty_state,
+        panels::{receive, READING_WIDTH},
+        text::new,
+    },
+    spacing::VSpacing,
     widget::*,
 };
 
 use crate::{app::menu::Menu, t};
 
-use super::message::Message;
+use super::message::{AddressesMessage, LabelMessage, Message};
 
-fn address_card<'a>(
-    row_index: usize,
-    address: &'a bitcoin::Address,
-    labels: &'a HashMap<String, String>,
-    labels_editing: &'a HashMap<String, form::Value<String>>,
-) -> Element<'a, Message> {
-    let addr = address.to_string();
-    let label = labels_editing
-        .get(&addr)
-        .map(|l| l.value.clone())
-        .or_else(|| labels.get(&addr).cloned())
-        .unwrap_or_default();
-    receive::address_card(
-        label,
-        address,
-        Message::Label(vec![addr.clone()], super::LabelMessage::Edit),
-        Message::Clipboard(addr),
-        Message::Select(row_index),
-        Message::ShowAddressQrCode(super::AddressQrSource::Row(row_index)),
-    )
+/// How many other addresses Receive lists under the one it shows. The rest
+/// are on the Addresses page.
+pub const OTHER_ADDRESSES_SHOWN: usize = 3;
+
+/// The address a page shows with its QR code.
+pub struct Shown<'a> {
+    pub address: &'a bitcoin::Address,
+    pub index: ChildNumber,
+    /// Made with `state::addresses::address_qr`.
+    pub qr: &'a qr_code::Data,
+    /// The signing device that has shown this address, if one has.
+    pub verified_on: Option<&'a str>,
+    /// Whether it is the vault's newest address.
+    pub is_newest: bool,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn receive<'a>(
-    prev_addresses: &'a [bitcoin::Address],
-    prev_labels: &'a HashMap<String, String>,
-    show_prev_addresses: bool,
-    labels_editing: &'a HashMap<String, form::Value<String>>,
-    is_last_page: bool,
-    processing: bool,
+/// The QR tile and the address beside it, for Receive and for an address's
+/// page on Addresses. `hint` is the grey line; `on_new` is Receive's "New
+/// address".
+pub fn address_hero<'a>(
+    shown: &Shown<'a>,
+    note: Option<&str>,
+    hint: String,
+    on_new: Option<Message>,
 ) -> Element<'a, Message> {
-    let title = Container::new(new::d2(Menu::Receive.title())).width(Length::Fill);
-    let generate = button::btn_generate_address(Some(Message::NextReceiveAddress));
-    let header = row![title, generate].align_y(Alignment::Center);
+    let addr = shown.address.to_string();
+    receive::address_hero(receive::Hero {
+        qr: shown.qr,
+        address: addr.clone(),
+        note: note.map(str::to_string),
+        verified: shown
+            .verified_on
+            .map(|device| t!("receive-verified-on", device = device)),
+        hint,
+        on_copy: Message::Clipboard(addr.clone()),
+        on_edit_note: Message::Label(vec![addr], LabelMessage::Edit),
+        on_verify: Message::Addresses(AddressesMessage::Verify),
+        on_new,
+    })
+}
 
-    let description =
-        new::b2(t!("receive-generate-new-address-help")).style(theme::text::secondary);
+/// Receive: the address to hand out now, and under it a short list of the
+/// other addresses still waiting for coins.
+pub fn receive<'a>(
+    shown: Option<Shown<'a>>,
+    addresses: &'a [bitcoin::Address],
+    indexes: &'a [ChildNumber],
+    labels: &'a HashMap<String, String>,
+) -> Element<'a, Message> {
+    let title = new::d2(Menu::Receive.title());
+    let Some(shown) = shown else {
+        // No address is waiting for coins: the page offers the one thing
+        // there is to do.
+        let page = column![
+            title,
+            column![
+                empty_state(t!("receive-empty")),
+                button::btn_new_address(Some(Message::NextReceiveAddress), true),
+            ]
+            .align_x(Alignment::Center)
+            .width(Length::Fill),
+        ]
+        .spacing(VSpacing::XL)
+        .max_width(READING_WIDTH);
+        return Container::new(page).center_x(Length::Fill).into();
+    };
 
-    let prev_header = (!prev_addresses.is_empty()).then_some(receive::previous_addresses_header(
-        show_prev_addresses,
-        Message::ToggleShowPreviousAddresses,
-    ));
+    let note = labels.get(&shown.address.to_string()).map(String::as_str);
+    let hero = address_hero(
+        &shown,
+        note,
+        t!("receive-fresh-address-hint"),
+        Some(Message::NextReceiveAddress),
+    );
 
-    // prev addresses are already ordered in descending order
-    let cards = show_prev_addresses.then_some({
-        prev_addresses.iter().enumerate().fold(
-            Column::new().spacing(14).width(Length::Fill),
-            |col, (i, address)| col.push(address_card(i, address, prev_labels, labels_editing)),
-        )
+    let others: Vec<Element<'a, Message>> = addresses
+        .iter()
+        .zip(indexes)
+        .filter(|(address, _)| *address != shown.address)
+        .take(OTHER_ADDRESSES_SHOWN)
+        .map(|(address, index)| {
+            let addr = address.to_string();
+            receive::address_row(
+                t!("addresses-chip-tx", count = 0),
+                &addr,
+                labels.get(&addr).cloned(),
+                false,
+                Message::Addresses(AddressesMessage::Open(*index)),
+            )
+        })
+        .collect();
+    let heading = (!others.is_empty()).then(|| {
+        if shown.is_newest {
+            t!("receive-previous-addresses")
+        } else {
+            t!("receive-other-addresses")
+        }
     });
+    let list = receive::address_list(
+        heading,
+        others,
+        Some(receive::all_addresses_link(Message::Menu(Menu::Addresses))),
+    );
 
-    let see_more = (!is_last_page && show_prev_addresses)
-        .then(|| button::btn_see_more(processing, Message::Next));
-
-    let top = column![header, description].spacing(20);
-    let body = column![prev_header, cards, see_more].spacing(20);
-    column![top, body].spacing(60).into()
+    let page = column![title, hero, list]
+        .spacing(VSpacing::XXXL)
+        .max_width(READING_WIDTH);
+    Container::new(page).center_x(Length::Fill).into()
 }

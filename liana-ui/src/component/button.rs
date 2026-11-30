@@ -811,6 +811,55 @@ pub fn btn_generate_address<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> 
     btn_primary(icon, label, BtnWidth::Auto, msg)
 }
 
+/// Talia: a button of a stack, as in the iPhone app and in
+/// `dialog::dialog` (decided 2026-11-30): the width of its column, its
+/// label centred, taller than a button in a row.
+const STACKED_BTN_PADDING: [u16; 2] = [13 /* Top/Bottom */, 24 /* Left/Right */];
+
+fn stacked<'a, T: Clone + 'a>(
+    label: impl Display,
+    style: fn(&Theme, Status) -> Style,
+    msg: Option<T>,
+) -> Button<'a, T> {
+    Button::new(
+        container(button_text(label))
+            .padding(STACKED_BTN_PADDING)
+            .center_x(Length::Fill),
+    )
+    .padding(0)
+    .width(Length::Fill)
+    .style(style)
+    .on_press_maybe(msg)
+}
+
+/// Talia: Receive's forward button (decided 2026-11-30): the address is
+/// shown on a signing device to be compared. White, the width of its column.
+pub fn btn_verify_address<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    stacked(t!("btn-verify-on-device"), theme::button::primary, msg)
+}
+
+/// Talia: Receive's second button, a fresh address (decided 2026-11-30).
+/// Neutral under the white one, or white and on its own when it is the only
+/// thing the page offers.
+pub fn btn_new_address<'a, T: Clone + 'a>(msg: Option<T>, primary: bool) -> Button<'a, T> {
+    if primary {
+        btn_primary(None, t!("btn-new-address"), BtnWidth::XL, msg)
+    } else {
+        stacked(t!("btn-new-address"), theme::button::secondary, msg)
+    }
+}
+
+/// Talia: from a page back to the list it was opened from, named by the
+/// list (decided 2026-11-30). At the page's left edge, above its title.
+pub fn btn_back_to<'a, T: Clone + 'a>(list: impl Display, msg: Option<T>) -> Button<'a, T> {
+    btn_flat(Some(icon::previous_icon()), list, BtnWidth::Auto, msg)
+}
+
+/// Talia: from a short list to the whole one (decided 2026-11-30).
+pub fn btn_all_addresses<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    btn_secondary(None, t!("btn-all-addresses"), BtnWidth::Auto, msg)
+}
+
 pub fn btn_add_key<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     auxiliary(Some(icon::plus_icon()), t!("btn-add-key"), msg)
 }
