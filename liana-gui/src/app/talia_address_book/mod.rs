@@ -457,8 +457,15 @@ mod tests {
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap()
                     .as_nanos();
-                let dir = std::env::temp_dir()
-                    .join(format!("talia-book-test-{}-{nanos}", std::process::id()));
+                // Tests run side by side in one process and the clock can
+                // repeat, so each folder also takes its own number.
+                static NEXT: std::sync::atomic::AtomicUsize =
+                    std::sync::atomic::AtomicUsize::new(0);
+                let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let dir = std::env::temp_dir().join(format!(
+                    "talia-book-test-{}-{nanos}-{n}",
+                    std::process::id()
+                ));
                 std::fs::create_dir_all(&dir).unwrap();
                 Self(dir)
             }
