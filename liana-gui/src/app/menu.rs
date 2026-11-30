@@ -161,7 +161,11 @@ fn menu_entry<'a>(
     reload: bool,
     menu_width: MenuWidth,
 ) -> Element<'a, Message> {
-    let selected = *active == menu;
+    // Talia: Refresh Coins is one entry whatever coins it was opened with.
+    let selected = match (active, &menu) {
+        (Menu::RefreshCoins(_), Menu::RefreshCoins(_)) => true,
+        _ => *active == menu,
+    };
     let msg = if selected && reload {
         Message::Reload
     } else {
@@ -189,12 +193,13 @@ fn menu_entry<'a>(
 
 impl Menu {
     /// Every entry of the menu, top to bottom.
-    pub const ENTRIES: [Menu; 9] = [
+    pub const ENTRIES: [Menu; 10] = [
         Menu::Home,
         Menu::CreateSpendTx,
         Menu::Receive,
         Menu::Addresses,
         Menu::PSBTs,
+        Menu::RefreshCoins(Vec::new()),
         Menu::Recovery,
         Menu::Transactions,
         Menu::Coins,
@@ -212,8 +217,8 @@ impl Menu {
             Menu::Coins => t!("menu-coins-utxos"),
             Menu::CreateSpendTx => t!("menu-send"),
             Menu::Recovery => t!("common-recovery"),
-            Menu::RefreshCoins(_)
-            | Menu::PsbtPreSelected(_)
+            Menu::RefreshCoins(_) => t!("menu-refresh-coins"),
+            Menu::PsbtPreSelected(_)
             | Menu::TransactionPreSelected(_)
             | Menu::SettingsPreSelected(_) => String::new(),
         }
@@ -230,8 +235,8 @@ impl Menu {
             Menu::Coins => icon::coins_icon(),
             Menu::CreateSpendTx => icon::send_icon(),
             Menu::Recovery => icon::recovery_icon(),
-            Menu::RefreshCoins(_)
-            | Menu::PsbtPreSelected(_)
+            Menu::RefreshCoins(_) => icon::reload_icon(),
+            Menu::PsbtPreSelected(_)
             | Menu::TransactionPreSelected(_)
             | Menu::SettingsPreSelected(_) => icon::home_icon(),
         }
@@ -294,12 +299,13 @@ mod tests {
                 fonts.load_font(font);
             }
         }
-        const IDS: [&str; 9] = [
+        const IDS: [&str; 10] = [
             "menu-dashboard",
             "menu-send",
             "menu-receive",
             "menu-addresses",
             "menu-drafts-approvals",
+            "menu-refresh-coins",
             "common-recovery",
             "menu-transactions",
             "menu-coins-utxos",

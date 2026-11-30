@@ -986,7 +986,7 @@ fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) {
     }
 }
 
-async fn sign_psbt_with_hot_signer(
+pub(crate) async fn sign_psbt_with_hot_signer(
     wallet: Arc<Wallet>,
     psbt: Psbt,
 ) -> (Fingerprint, Result<Psbt, Error>) {
@@ -1004,7 +1004,7 @@ async fn sign_psbt_with_hot_signer(
     }
 }
 
-async fn sign_psbt(
+pub(crate) async fn sign_psbt(
     wallet: Arc<Wallet>,
     hw: std::sync::Arc<dyn async_hwi::HWI + Send + Sync>,
     mut psbt: Psbt,

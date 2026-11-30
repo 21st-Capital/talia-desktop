@@ -49,6 +49,8 @@ pub enum Message {
     TaliaLayers(crate::app::talia_layers::Event),
     /// Talia: "Ask 21st Capital to rescue" (app/talia_rescue).
     TaliaRescue(crate::app::talia_rescue::Event),
+    /// Talia: Refresh Coins (app/talia_refresh).
+    TaliaRefresh(crate::app::talia_refresh::Event),
     /// Talia: the camera on Send (app/talia_send_scan).
     TaliaSendScan(crate::app::talia_send_scan::Event),
     UpdatePanelCache(/* is current panel */ bool),

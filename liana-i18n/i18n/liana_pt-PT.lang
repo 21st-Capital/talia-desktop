@@ -2801,6 +2801,8 @@ menu-hide => "Collapse menu" => NONE
 
 menu-receive => "Receive" => "Receber"
 
+menu-refresh-coins => "Refresh Coins" => NONE
+
 menu-send => "Send" => "Enviar"
 
 menu-settings => "Settings" => "Definições"
@@ -3186,6 +3188,308 @@ recovery-talia-rescue-not-yet
 => NONE;;
 
 recovery-talia-rescue-open => "The Rescue Key is open" => NONE
+
+refresh-all-coins => "Refresh all coins" => NONE
+
+refresh-all-signed => "All {$n} transactions are signed" => NONE
+
+refresh-another-key-line
+=> "Another key of this vault can sign here. Nothing is sent to us and there is nothing to wait for."
+=> NONE;;
+
+refresh-ask-cosign => "Ask 21st Capital to co-sign" => NONE
+
+refresh-cancel-confirm => "Cancel session" => NONE
+
+refresh-cancel-line
+=> "Every request of this refresh session is withdrawn. Nothing has been sent and your coins are untouched. You can start the refresh again any time."
+=> NONE;;
+
+refresh-cancel-session => "Cancel the session" => NONE
+
+refresh-cancel-signed-title
+=> "Cancel the session? Signed ones can still be sent."
+=> NONE;;
+
+refresh-cancel-title => "Cancel the whole session?" => NONE
+
+refresh-checking => "Checking the signatures…" => NONE
+
+refresh-coin-n => "Coin {$n}" => NONE
+
+refresh-coins => "Coins" => NONE
+
+refresh-cosign-not-prepared
+=> "The co-sign requests could not be prepared for this vault. Go back and sign the session again. Contact us if it keeps happening."
+=> NONE;;
+
+refresh-cosign-not-submitted => "Could not submit the requests." => NONE
+
+refresh-cosign-session => "Refresh session" => NONE
+
+refresh-cosign-title => "Request 21st Capital co-signature" => NONE
+
+refresh-device-gone
+=> "The signing device is no longer connected. Connect it and press its key again: the transactions already approved are kept."
+=> NONE;;
+
+refresh-device-info-text
+=> "Your signing device recognizes each of these as a transfer back to this vault, so it shows only the network fee. It verifies every destination itself. If the connection drops, press the key again: the transactions already approved are kept, and nothing has been sent."
+=> NONE;;
+
+refresh-device-info-title => "What your device shows" => NONE
+
+refresh-device-warning
+=> "If the device shows a full address, do NOT approve. That would mean the coins are leaving the vault."
+=> NONE;;
+
+refresh-done => "Done" => NONE
+
+refresh-email-label => "Code from your email" => NONE
+
+refresh-email-line
+=> "Open the link we emailed you and confirm the address check. The page then shows your 6-digit code."
+=> NONE;;
+
+refresh-email-link => "Email me the confirmation link" => NONE
+
+refresh-email-title => "The code from the confirmation page" => NONE
+
+refresh-failures-title => "Could not send" => NONE
+
+refresh-fee-each => "{$count} × {$fee}" => NONE
+
+refresh-fee-high => "The network fee is unusually high: {$fee}" => NONE
+
+refresh-fee-too-low
+=> "The network server refused the fee rate as too low. Start the refresh again and choose a higher priority."
+=> NONE;;
+
+refresh-info-text
+=> "The selected coins move to new addresses of this same vault. Only the network fee leaves it. Each coin’s clock starts again once its transaction confirms."
+=> NONE;;
+
+refresh-info-title => "What a refresh does" => NONE
+
+refresh-keep => "Keep it" => NONE
+
+refresh-key-already-signed
+=> "This key has already signed this refresh. Connect the other key of this vault."
+=> NONE;;
+
+refresh-log-in-to-check => "Please log in" => NONE
+
+refresh-more => "More signatures to go" => NONE
+
+refresh-more-many => "{$n} more signatures to go" => NONE
+
+refresh-more-one => "One more signature to go" => NONE
+
+refresh-n-coins => "{$n} coins" => NONE
+
+refresh-no-coins => "No coins to refresh" => NONE
+
+refresh-none-can => "None of these coins can be refreshed right now:" => NONE
+
+refresh-not-assembled => "could not be assembled for sending" => NONE
+
+refresh-not-cosigned-yet => "not co-signed yet" => NONE
+
+refresh-not-recorded
+=> "The requests could not be recorded on this computer, though 21st Capital has all of them. Do NOT start this refresh again. Contact us and we will finish those coins with you."
+=> NONE;;
+
+refresh-not-sent-all
+=> "None of the {$total} went out. Each is listed below with what the network said."
+=> NONE;;
+
+refresh-not-sent-one => "It did not go out. What the network said is below." => NONE
+
+refresh-not-sent-title => "Not sent" => NONE
+
+refresh-not-withdrawn => "Could not withdraw every request" => NONE
+
+refresh-one-coin => "1 coin" => NONE
+
+refresh-only-cosign-line
+=> "This vault holds no other key of yours on its primary path, so the next signature comes from us. We co-sign and email you, and you send the refresh afterwards."
+=> NONE;;
+
+refresh-or-cosign-line
+=> "Or ask us to co-sign. We co-sign and email you, and you send the refresh afterwards."
+=> NONE;;
+
+refresh-over-limit => "Over your co-signing limit." => NONE
+
+refresh-over-limit-own
+=> "A co-sign round covers up to {$max} transactions, and this refresh has {$n}. Sign with another of your own keys instead."
+=> NONE;;
+
+refresh-over-limit-stuck
+=> "One co-sign round covers up to {$max} transactions and this refresh has {$n}. Go back and pick fewer coins, then refresh the rest afterwards."
+=> NONE;;
+
+refresh-own-keys-line
+=> "Your own keys have signed every transaction. Nothing goes to 21st Capital."
+=> NONE;;
+
+refresh-partly-line
+=> "{$sent} of {$total} went out. The rest are listed above with what the network said."
+=> NONE;;
+
+refresh-partly-title => "Partly sent" => NONE
+
+refresh-preparing => "Preparing the session…" => NONE
+
+refresh-ready-all => "All co-signed · ready to refresh" => NONE
+
+refresh-ready-some
+=> "{$ready} of {$total} co-signed. We'll email you when the rest are ready."
+=> NONE;;
+
+refresh-ready-title => "Ready to send" => NONE
+
+refresh-refreshing => "Refreshing" => NONE
+
+refresh-refreshing-n => "Refreshing {$done} of {$total}…" => NONE
+
+refresh-rejected-title => "The session was rejected" => NONE
+
+refresh-requests-not-loaded => "Could not load co-sign requests." => NONE
+
+refresh-resend => "Resend the email" => NONE
+
+refresh-select-all => "Select all" => NONE
+
+refresh-send-all => "Send all {$n}" => NONE
+
+refresh-send-anyway => "Send anyway" => NONE
+
+refresh-sending => "Sending…" => NONE
+
+refresh-sent-all
+=> "All {$total} transactions are on their way. Each coin’s clock starts again once its transaction confirms."
+=> NONE;;
+
+refresh-sent-one
+=> "On its way. The coin’s clock starts again once its transaction confirms."
+=> NONE;;
+
+refresh-sent-title => "Refresh sent" => NONE
+
+refresh-session-line
+=> "Your device signs all of them in one go. If this vault needs more signatures after that, the next step shows what it takes."
+=> NONE;;
+
+refresh-session-many => "Refresh {$n} coins in one session" => NONE
+
+refresh-session-one => "Refresh 1 coin in one session" => NONE
+
+refresh-sign => "Sign refresh" => NONE
+
+refresh-sign-all => "Sign all on your device" => NONE
+
+refresh-sign-another => "Sign with another key" => NONE
+
+refresh-sign-title => "Sign the whole session on one device" => NONE
+
+refresh-signed-missing
+=> "A signed transaction is missing. Please try again."
+=> NONE;;
+
+refresh-skip-not-built => "could not be built as a refresh" => NONE
+
+refresh-skip-too-small => "{$coin}: too small to pay its own network fee" => NONE
+
+refresh-skipped-continue => "Continue with the other {$n}?" => NONE
+
+refresh-skipped-line
+=> "{$skipped} of {$total} coins can't get their own transaction right now:"
+=> NONE;;
+
+refresh-skipped-title => "Some coins were skipped" => NONE
+
+refresh-state-cosigned => "Co-signed" => NONE
+
+refresh-state-failed => "Failed" => NONE
+
+refresh-state-refreshed => "Refreshed" => NONE
+
+refresh-state-rejected => "Rejected" => NONE
+
+refresh-state-waiting => "Waiting…" => NONE
+
+refresh-step-authenticator => "STEP 2 OF 2 · AUTHENTICATOR" => NONE
+
+refresh-step-email => "STEP 1 OF 2 · EMAIL" => NONE
+
+refresh-stuck
+=> "This vault needs a signature that is not available on this computer."
+=> NONE;;
+
+refresh-title => "Refresh" => NONE
+
+refresh-to-one => "a new address of this vault" => NONE
+
+refresh-to-separate
+=> "{$count} separate transactions, all back to this vault"
+=> NONE;;
+
+refresh-total => "Total" => NONE
+
+refresh-total-fees => "Total fees" => NONE
+
+refresh-total-refreshed => "Total refreshed" => NONE
+
+refresh-transactions => "Transactions" => NONE
+
+refresh-try-rest => "Try the rest again" => NONE
+
+refresh-two-codes => "Two codes confirm all {$n} transactions." => NONE
+
+refresh-tx-back-many => "{$n} transactions back to this vault" => NONE
+
+refresh-tx-back-one => "1 transaction back to this vault" => NONE
+
+refresh-tx-count => "{$count} transactions to sign" => NONE
+
+refresh-tx-n-of => "Transaction {$n} of {$count}" => NONE
+
+refresh-tx-signed-of => "{$n} of {$count} transactions signed" => NONE
+
+refresh-unreachable
+=> "We could not reach 21st Capital. Check your connection and try again."
+=> NONE;;
+
+refresh-what-now-text
+=> "Each coin is its own transaction, so they are sent one after another. If one is refused, the others still go."
+=> NONE;;
+
+refresh-what-now-title => "What happens now" => NONE
+
+refresh-what-we-send-text
+=> "We send 21st Capital only what it needs to co-sign: the amount and the destination. It never sees your full wallet.\n\n1. We email you a link.\n2. The link asks you to confirm that you checked the receiving addresses yourself.\n3. The page then shows your first code.\n4. Your authenticator app gives the second code.\n\nOne round of codes covers the whole refresh."
+=> NONE;;
+
+refresh-what-we-send-title => "What we send" => NONE
+
+refresh-why-more-text
+=> "This refresh needs more than one signature, and the ones given so far are not enough yet."
+=> NONE;;
+
+refresh-why-more-title => "Why more than one signature" => NONE
+
+refresh-why-separate-text
+=> "Each coin gets its own small transaction back to a fresh address of this vault. Sending them separately means nothing on the public chain ties your coins together."
+=> NONE;;
+
+refresh-why-separate-title => "Why one transaction per coin" => NONE
+
+refresh-with-us-line
+=> "All {$n} requests are submitted. We'll email you when they are co-signed, and you then send the whole refresh from this page."
+=> NONE;;
+
+refresh-with-us-title => "The session is with 21st Capital" => NONE
 
 settings-alias => "Name" => NONE # "Alias"
 
