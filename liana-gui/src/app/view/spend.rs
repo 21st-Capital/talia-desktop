@@ -317,10 +317,13 @@ pub fn create_spend_tx<'a>(
         )
     });
     let self_transfer = (!is_self_send && !is_recovery).then(|| {
+        // Talia: the row is "Refresh", and leads to the Refresh Coins page
+        // (decided 2026-11-30). The self-transfer that showed only the fees
+        // is no longer reached from here.
         spend::add_row(
-            t!("common-self-transfer"),
-            icon::arrow_repeat(),
-            Message::CreateSpend(CreateSpendMessage::SelfTransfer),
+            t!("refresh-title"),
+            icon::reload_icon(),
+            Message::Menu(Menu::RefreshCoins(Vec::new())),
         )
     });
 

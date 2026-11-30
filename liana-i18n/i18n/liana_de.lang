@@ -3167,6 +3167,8 @@ menu-hide => "Collapse menu" => "Menü einklappen"
 
 menu-receive => "Receive" => "Empfangen"
 
+menu-refresh-coins => "Refresh Coins" => "Auffrischung"
+
 menu-send => "Send" => "Senden"
 
 menu-settings => "Settings" => "Einstellungen"
@@ -3608,6 +3610,372 @@ recovery-talia-rescue-not-yet
 recovery-talia-rescue-open
 => "The Rescue Key is open"
 => "Der Rescue-Schlüssel ist offen";;
+
+refresh-all-coins => "Refresh all coins" => "Alle Coins auffrischen"
+
+refresh-all-signed
+=> "All {$n} transactions are signed"
+=> "Alle {$n} Transaktionen sind signiert";;
+
+refresh-another-key-line
+=> "Another key of this vault can sign here. Nothing is sent to us and there is nothing to wait for."
+=> "Ein weiterer Schlüssel dieses Vaults kann hier signieren. Nichts geht an uns, und Sie müssen auf nichts warten.";;
+
+refresh-ask-cosign
+=> "Ask 21st Capital to co-sign"
+=> "21st Capital mitsignieren lassen";;
+
+refresh-cancel-confirm => "Cancel session" => "Sitzung abbrechen"
+
+refresh-cancel-line
+=> "Every request of this refresh session is withdrawn. Nothing has been sent and your coins are untouched. You can start the refresh again any time."
+=> "Jede Anfrage dieser Auffrischung wird zurückgezogen. Es wurde nichts gesendet, und Ihre Coins bleiben unberührt. Sie können die Auffrischung jederzeit neu starten.";;
+
+refresh-cancel-session => "Cancel the session" => "Sitzung abbrechen"
+
+refresh-cancel-signed-title
+=> "Cancel the session? Signed ones can still be sent."
+=> "Sitzung abbrechen? Signierte können weiterhin gesendet werden.";;
+
+refresh-cancel-title => "Cancel the whole session?" => "Die ganze Sitzung abbrechen?"
+
+refresh-checking => "Checking the signatures…" => "Signaturen werden geprüft …"
+
+refresh-coin-n => "Coin {$n}" => "Coin {$n}"
+
+refresh-coins => "Coins" => "Coins"
+
+refresh-cosign-not-prepared
+=> "The co-sign requests could not be prepared for this vault. Go back and sign the session again. Contact us if it keeps happening."
+=> "Die Co-Signing-Anfragen für diesen Vault liessen sich nicht vorbereiten. Gehen Sie zurück und signieren Sie die Sitzung erneut. Kontaktieren Sie uns, wenn das wieder passiert.";;
+
+refresh-cosign-not-submitted
+=> "Could not submit the requests."
+=> "Die Anfragen konnten nicht gesendet werden.";;
+
+refresh-cosign-session => "Refresh session" => "Auffrischung"
+
+refresh-cosign-title
+=> "Request 21st Capital co-signature"
+=> "Co-Signatur von 21st Capital anfordern";;
+
+refresh-device-gone
+=> "The signing device is no longer connected. Connect it and press its key again: the transactions already approved are kept."
+=> "Das Signiergerät ist nicht mehr verbunden. Verbinden Sie es und klicken Sie seinen Schlüssel erneut an: Bereits bestätigte Transaktionen bleiben erhalten.";;
+
+refresh-device-info-text
+=> "Your signing device recognizes each of these as a transfer back to this vault, so it shows only the network fee. It verifies every destination itself. If the connection drops, press the key again: the transactions already approved are kept, and nothing has been sent."
+=> "Ihr Signiergerät erkennt jede davon als Übertrag zurück an diesen Vault und zeigt daher nur die Netzwerkgebühr. Jedes Ziel prüft es selbst. Bricht die Verbindung ab, klicken Sie den Schlüssel erneut an: Bereits bestätigte Transaktionen bleiben erhalten, und nichts wurde gesendet.";;
+
+refresh-device-info-title => "What your device shows" => "Was Ihr Gerät anzeigt"
+
+refresh-device-warning
+=> "If the device shows a full address, do NOT approve. That would mean the coins are leaving the vault."
+=> "Zeigt das Gerät eine vollständige Adresse, bestätigen Sie NICHT. Das würde bedeuten, dass die Coins den Vault verlassen.";;
+
+refresh-done => "Done" => "Fertig"
+
+refresh-email-label => "Code from your email" => "Code aus Ihrer E-Mail"
+
+refresh-email-line
+=> "Open the link we emailed you and confirm the address check. The page then shows your 6-digit code."
+=> "Öffnen Sie den Link aus unserer E-Mail und bestätigen Sie die Adressprüfung. Die Seite zeigt dann Ihren 6-stelligen Code.";;
+
+refresh-email-link
+=> "Email me the confirmation link"
+=> "Bestätigungslink per E-Mail senden";;
+
+refresh-email-title
+=> "The code from the confirmation page"
+=> "Der Code von der Bestätigungsseite";;
+
+refresh-failures-title => "Could not send" => "Senden nicht möglich"
+
+refresh-fee-each => "{$count} × {$fee}" => "{$count} × {$fee}"
+
+refresh-fee-high
+=> "The network fee is unusually high: {$fee}"
+=> "Die Netzwerkgebühr ist ungewöhnlich hoch: {$fee}";;
+
+refresh-fee-too-low
+=> "The network server refused the fee rate as too low. Start the refresh again and choose a higher priority."
+=> "Der Netzwerkserver hat die Gebührenrate als zu niedrig abgelehnt. Starten Sie die Auffrischung erneut und wählen Sie eine höhere Priorität.";;
+
+refresh-info-text
+=> "The selected coins move to new addresses of this same vault. Only the network fee leaves it. Each coin’s clock starts again once its transaction confirms."
+=> "Die gewählten Coins gehen an neue Adressen desselben Vaults. Nur die Netzwerkgebühr verlässt ihn. Die Frist jedes Coins beginnt neu, sobald seine Transaktion bestätigt ist.";;
+
+refresh-info-title => "What a refresh does" => "Was eine Auffrischung bewirkt"
+
+refresh-keep => "Keep it" => "Behalten"
+
+refresh-key-already-signed
+=> "This key has already signed this refresh. Connect the other key of this vault."
+=> "Dieser Schlüssel hat diese Auffrischung bereits signiert. Verbinden Sie den anderen Schlüssel dieses Vaults.";;
+
+refresh-log-in-to-check => "Please log in" => "Bitte melden Sie sich an"
+
+refresh-more => "More signatures to go" => "Weitere Signaturen nötig"
+
+refresh-more-many => "{$n} more signatures to go" => "Noch {$n} Signaturen nötig"
+
+refresh-more-one => "One more signature to go" => "Noch eine Signatur nötig"
+
+refresh-n-coins => "{$n} coins" => "{$n} Coins"
+
+refresh-no-coins => "No coins to refresh" => "Keine Coins zum Auffrischen"
+
+refresh-none-can
+=> "None of these coins can be refreshed right now:"
+=> "Keiner dieser Coins lässt sich gerade auffrischen:";;
+
+refresh-not-assembled
+=> "could not be assembled for sending"
+=> "liess sich nicht zum Senden zusammensetzen";;
+
+refresh-not-cosigned-yet => "not co-signed yet" => "noch nicht mitsigniert"
+
+refresh-not-recorded
+=> "The requests could not be recorded on this computer, though 21st Capital has all of them. Do NOT start this refresh again. Contact us and we will finish those coins with you."
+=> "Die Anfragen konnten auf diesem Computer nicht gespeichert werden, 21st Capital hat aber alle. Starten Sie diese Auffrischung NICHT erneut. Kontaktieren Sie uns, und wir schliessen diese Coins mit Ihnen ab.";;
+
+refresh-not-sent-all
+=> "None of the {$total} went out. Each is listed below with what the network said."
+=> "Keine der {$total} wurde gesendet. Jede steht unten, mit der Antwort des Netzwerks.";;
+
+refresh-not-sent-one
+=> "It did not go out. What the network said is below."
+=> "Die Transaktion wurde nicht gesendet. Die Antwort des Netzwerks steht unten.";;
+
+refresh-not-sent-title => "Not sent" => "Nicht gesendet"
+
+refresh-not-withdrawn
+=> "Could not withdraw every request"
+=> "Nicht jede Anfrage liess sich zurückziehen";;
+
+refresh-one-coin => "1 coin" => "1 Coin"
+
+refresh-only-cosign-line
+=> "This vault holds no other key of yours on its primary path, so the next signature comes from us. We co-sign and email you, and you send the refresh afterwards."
+=> "Dieser Vault hat keinen weiteren Schlüssel von Ihnen auf seinem Hauptpfad, die nächste Signatur kommt also von uns. Wir signieren mit und schreiben Ihnen eine E-Mail, danach senden Sie die Auffrischung.";;
+
+refresh-or-cosign-line
+=> "Or ask us to co-sign. We co-sign and email you, and you send the refresh afterwards."
+=> "Oder lassen Sie uns mitsignieren. Wir signieren mit und schreiben Ihnen eine E-Mail, danach senden Sie die Auffrischung.";;
+
+refresh-over-limit => "Over your co-signing limit." => "Über Ihrem Co-Signing-Limit."
+
+refresh-over-limit-own
+=> "A co-sign round covers up to {$max} transactions, and this refresh has {$n}. Sign with another of your own keys instead."
+=> "Eine Co-Signing-Runde umfasst bis zu {$max} Transaktionen, diese Auffrischung hat {$n}. Signieren Sie stattdessen mit einem anderen eigenen Schlüssel.";;
+
+refresh-over-limit-stuck
+=> "One co-sign round covers up to {$max} transactions and this refresh has {$n}. Go back and pick fewer coins, then refresh the rest afterwards."
+=> "Eine Co-Signing-Runde umfasst bis zu {$max} Transaktionen, diese Auffrischung hat {$n}. Gehen Sie zurück, wählen Sie weniger Coins und frischen Sie den Rest danach auf.";;
+
+refresh-own-keys-line
+=> "Your own keys have signed every transaction. Nothing goes to 21st Capital."
+=> "Ihre eigenen Schlüssel haben jede Transaktion signiert. Nichts geht an 21st Capital.";;
+
+refresh-partly-line
+=> "{$sent} of {$total} went out. The rest are listed above with what the network said."
+=> "{$sent} von {$total} wurden gesendet. Die übrigen stehen oben, mit der Antwort des Netzwerks.";;
+
+refresh-partly-title => "Partly sent" => "Teilweise gesendet"
+
+refresh-preparing => "Preparing the session…" => "Auffrischung wird vorbereitet …"
+
+refresh-ready-all
+=> "All co-signed · ready to refresh"
+=> "Alle mitsigniert · bereit zur Auffrischung";;
+
+refresh-ready-some
+=> "{$ready} of {$total} co-signed. We'll email you when the rest are ready."
+=> "{$ready} von {$total} mitsigniert. Wir schreiben Ihnen eine E-Mail, sobald der Rest bereit ist.";;
+
+refresh-ready-title => "Ready to send" => "Bereit zum Senden"
+
+refresh-refreshing => "Refreshing" => "Auffrischung"
+
+refresh-refreshing-n
+=> "Refreshing {$done} of {$total}…"
+=> "Auffrischung {$done} von {$total} …";;
+
+refresh-rejected-title
+=> "The session was rejected"
+=> "Die Auffrischung wurde abgelehnt";;
+
+refresh-requests-not-loaded
+=> "Could not load co-sign requests."
+=> "Die Co-Signing-Anfragen konnten nicht geladen werden.";;
+
+refresh-resend => "Resend the email" => "E-Mail erneut senden"
+
+refresh-select-all => "Select all" => "Alle auswählen"
+
+refresh-send-all => "Send all {$n}" => "Alle {$n} senden"
+
+refresh-send-anyway => "Send anyway" => "Trotzdem senden"
+
+refresh-sending => "Sending…" => "Wird gesendet …"
+
+refresh-sent-all
+=> "All {$total} transactions are on their way. Each coin’s clock starts again once its transaction confirms."
+=> "Alle {$total} Transaktionen sind unterwegs. Die Frist jedes Coins beginnt neu, sobald seine Transaktion bestätigt ist.";;
+
+refresh-sent-one
+=> "On its way. The coin’s clock starts again once its transaction confirms."
+=> "Unterwegs. Die Frist des Coins beginnt neu, sobald seine Transaktion bestätigt ist.";;
+
+refresh-sent-title => "Refresh sent" => "Auffrischung gesendet"
+
+refresh-session-line
+=> "Your device signs all of them in one go. If this vault needs more signatures after that, the next step shows what it takes."
+=> "Ihr Gerät signiert alle in einem Durchgang. Braucht dieser Vault danach weitere Signaturen, zeigt der nächste Schritt, was nötig ist.";;
+
+refresh-session-many
+=> "Refresh {$n} coins in one session"
+=> "{$n} Coins in einem Durchgang auffrischen";;
+
+refresh-session-one
+=> "Refresh 1 coin in one session"
+=> "1 Coin in einem Durchgang auffrischen";;
+
+refresh-sign => "Sign refresh" => "Auffrischung signieren"
+
+refresh-sign-all => "Sign all on your device" => "Alle auf Ihrem Gerät signieren"
+
+refresh-sign-another
+=> "Sign with another key"
+=> "Mit einem anderen Schlüssel signieren";;
+
+refresh-sign-title
+=> "Sign the whole session on one device"
+=> "Die ganze Auffrischung auf einem Gerät signieren";;
+
+refresh-signed-missing
+=> "A signed transaction is missing. Please try again."
+=> "Eine signierte Transaktion fehlt. Bitte versuchen Sie es erneut.";;
+
+refresh-skip-not-built
+=> "could not be built as a refresh"
+=> "liess sich nicht als Auffrischung erstellen";;
+
+refresh-skip-too-small
+=> "{$coin}: too small to pay its own network fee"
+=> "{$coin}: zu klein für die eigene Netzwerkgebühr";;
+
+refresh-skipped-continue
+=> "Continue with the other {$n}?"
+=> "Mit den übrigen {$n} weitermachen?";;
+
+refresh-skipped-line
+=> "{$skipped} of {$total} coins can't get their own transaction right now:"
+=> "{$skipped} von {$total} Coins können gerade keine eigene Transaktion erhalten:";;
+
+refresh-skipped-title
+=> "Some coins were skipped"
+=> "Einige Coins wurden übersprungen";;
+
+refresh-state-cosigned => "Co-signed" => "Mitsigniert"
+
+refresh-state-failed => "Failed" => "Fehlgeschlagen"
+
+refresh-state-refreshed => "Refreshed" => "Aufgefrischt"
+
+refresh-state-rejected => "Rejected" => "Abgelehnt"
+
+refresh-state-waiting => "Waiting…" => "Wartet …"
+
+refresh-step-authenticator
+=> "STEP 2 OF 2 · AUTHENTICATOR"
+=> "SCHRITT 2 VON 2 · AUTHENTICATOR";;
+
+refresh-step-email => "STEP 1 OF 2 · EMAIL" => "SCHRITT 1 VON 2 · E-MAIL"
+
+refresh-stuck
+=> "This vault needs a signature that is not available on this computer."
+=> "Dieser Vault braucht eine Signatur, die auf diesem Computer nicht verfügbar ist.";;
+
+refresh-title => "Refresh" => "Auffrischung"
+
+refresh-to-one => "a new address of this vault" => "eine neue Adresse dieses Vaults"
+
+refresh-to-separate
+=> "{$count} separate transactions, all back to this vault"
+=> "{$count} einzelne Transaktionen, alle zurück in diesen Vault";;
+
+refresh-total => "Total" => "Gesamt"
+
+refresh-total-fees => "Total fees" => "Gebühren gesamt"
+
+refresh-total-refreshed => "Total refreshed" => "Insgesamt aufgefrischt"
+
+refresh-transactions => "Transactions" => "Transaktionen"
+
+refresh-try-rest => "Try the rest again" => "Rest erneut versuchen"
+
+refresh-two-codes
+=> "Two codes confirm all {$n} transactions."
+=> "Zwei Codes bestätigen alle {$n} Transaktionen.";;
+
+refresh-tx-back-many
+=> "{$n} transactions back to this vault"
+=> "{$n} Transaktionen zurück an diesen Vault";;
+
+refresh-tx-back-one
+=> "1 transaction back to this vault"
+=> "1 Transaktion zurück an diesen Vault";;
+
+refresh-tx-count
+=> "{$count} transactions to sign"
+=> "{$count} Transaktionen zu signieren";;
+
+refresh-tx-n-of => "Transaction {$n} of {$count}" => "Transaktion {$n} von {$count}"
+
+refresh-tx-signed-of
+=> "{$n} of {$count} transactions signed"
+=> "{$n} von {$count} Transaktionen signiert";;
+
+refresh-unreachable
+=> "We could not reach 21st Capital. Check your connection and try again."
+=> "21st Capital war nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.";;
+
+refresh-what-now-text
+=> "Each coin is its own transaction, so they are sent one after another. If one is refused, the others still go."
+=> "Jeder Coin ist eine eigene Transaktion, daher werden sie nacheinander gesendet. Wird eine abgelehnt, gehen die anderen trotzdem hinaus.";;
+
+refresh-what-now-title => "What happens now" => "Wie es weitergeht"
+
+refresh-what-we-send-text
+=> "We send 21st Capital only what it needs to co-sign: the amount and the destination. It never sees your full wallet.\n\n1. We email you a link.\n2. The link asks you to confirm that you checked the receiving addresses yourself.\n3. The page then shows your first code.\n4. Your authenticator app gives the second code.\n\nOne round of codes covers the whole refresh."
+=> "Wir senden 21st Capital nur, was es zum Mitsignieren braucht: den Betrag und das Ziel. Ihre ganze Wallet sieht es nie.\n\n1. Wir senden Ihnen einen Link per E-Mail.\n2. Über den Link bestätigen Sie, dass Sie die Empfangsadressen selbst geprüft haben.\n3. Die Seite zeigt dann Ihren ersten Code.\n4. Ihre Authenticator-App liefert den zweiten Code.\n\nEine Runde Codes gilt für die ganze Auffrischung.";;
+
+refresh-what-we-send-title => "What we send" => "Was wir senden"
+
+refresh-why-more-text
+=> "This refresh needs more than one signature, and the ones given so far are not enough yet."
+=> "Diese Auffrischung braucht mehr als eine Signatur, und die bisherigen reichen noch nicht.";;
+
+refresh-why-more-title
+=> "Why more than one signature"
+=> "Warum mehr als eine Signatur";;
+
+refresh-why-separate-text
+=> "Each coin gets its own small transaction back to a fresh address of this vault. Sending them separately means nothing on the public chain ties your coins together."
+=> "Jeder Coin erhält eine eigene kleine Transaktion zurück an eine neue Adresse dieses Vaults. Werden sie einzeln gesendet, verknüpft nichts auf der öffentlichen Blockchain Ihre Coins miteinander.";;
+
+refresh-why-separate-title
+=> "Why one transaction per coin"
+=> "Warum eine Transaktion pro Coin";;
+
+refresh-with-us-line
+=> "All {$n} requests are submitted. We'll email you when they are co-signed, and you then send the whole refresh from this page."
+=> "Alle {$n} Anfragen sind eingereicht. Wir schreiben Ihnen eine E-Mail, sobald sie mitsigniert sind, und Sie senden dann die ganze Auffrischung auf dieser Seite.";;
+
+refresh-with-us-title
+=> "The session is with 21st Capital"
+=> "Die Auffrischung liegt bei 21st Capital";;
 
 settings-alias => "Name" => "Name"
 

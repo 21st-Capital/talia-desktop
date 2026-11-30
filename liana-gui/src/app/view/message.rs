@@ -70,6 +70,8 @@ pub enum Message {
     TaliaLayers(crate::app::talia_layers::Action),
     /// Talia: "Ask 21st Capital to rescue" (app/talia_rescue).
     TaliaRescue(crate::app::talia_rescue::Action),
+    /// Talia: Refresh Coins (app/talia_refresh).
+    TaliaRefresh(crate::app::talia_refresh::Action),
     /// Talia: the scanner window on Send (app/talia_send_scan).
     TaliaSendScan(crate::app::talia_send_scan::Action),
     /// Talia: the address book's pages (app/talia_address_book).

@@ -184,6 +184,27 @@ pub fn menu_item_tooltip<'a, T: 'a>(
     .into()
 }
 
+/// Talia: the "!" beside a title (decided 2026-11-30): pressing it opens what
+/// the title needs explained, so the page itself stays a title and buttons.
+/// A small round mark, as calm as the menu's arrow.
+pub fn btn_info_mark<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    Button::new(
+        container(
+            text("!")
+                .size(scale::SMALL)
+                .font(MANROPE_SEMIBOLD)
+                .line_height(iced::widget::text::LineHeight::Relative(1.0)),
+        )
+        .center(INFO_MARK_SIZE),
+    )
+    .padding(0)
+    .style(theme::button::menu_toggle)
+    .on_press_maybe(msg)
+}
+
+/// The info mark's diameter.
+pub const INFO_MARK_SIZE: f32 = 24.0;
+
 /// The menu toggle's diameter.
 pub const MENU_TOGGLE_SIZE: f32 = 22.0;
 const MENU_TOGGLE_ICON_SIZE: u32 = scale::CAPTION;

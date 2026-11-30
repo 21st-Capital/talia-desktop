@@ -165,6 +165,8 @@ pub fn sidebar<'a>(
         entry(Menu::Receive),
         entry(Menu::Addresses),
         entry(Menu::PSBTs),
+        // Talia: Refresh Coins, right under Drafts (decided 2026-11-30).
+        entry(Menu::RefreshCoins(Vec::new())),
         divider,
         entry(Menu::Recovery),
         entry(Menu::Transactions),

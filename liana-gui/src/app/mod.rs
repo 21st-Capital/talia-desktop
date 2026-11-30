@@ -12,6 +12,9 @@ pub mod talia_autosave;
 /// Talia: "Ask 21st Capital to co-sign" (decided 2026-11-28).
 pub mod talia_cosign;
 pub mod talia_layers;
+/// Talia: Refresh Coins, the private refresh on a page of its own (decided
+/// 2026-11-30).
+pub mod talia_refresh;
 pub mod talia_rescue;
 pub mod talia_send_scan;
 pub mod view;
@@ -72,6 +75,8 @@ struct Panels<S: SettingsTrait> {
     receive: ReceivePanel,
     addresses: AddressesPanel,
     create_spend: CreateSpendPanel,
+    /// Talia: Refresh Coins (app/talia_refresh).
+    refresh: talia_refresh::RefreshPanel,
     settings: S::UI,
 }
 
@@ -128,6 +133,7 @@ impl<S: SettingsTrait> Panels<S> {
                 cache.blockheight() as u32,
                 cache.network,
             ),
+            refresh: talia_refresh::RefreshPanel::new(wallet.clone(), cache, &[], cache.network),
             settings: settings_ui,
         };
 
@@ -146,7 +152,7 @@ impl<S: SettingsTrait> Panels<S> {
             Menu::Coins => &self.coins,
             Menu::CreateSpendTx => &self.create_spend,
             Menu::Recovery => &self.recovery,
-            Menu::RefreshCoins(_) => &self.create_spend,
+            Menu::RefreshCoins(_) => &self.refresh,
             Menu::PsbtPreSelected(_) => &self.psbts,
         }
     }
@@ -163,7 +169,7 @@ impl<S: SettingsTrait> Panels<S> {
             Menu::Coins => &mut self.coins,
             Menu::CreateSpendTx => &mut self.create_spend,
             Menu::Recovery => &mut self.recovery,
-            Menu::RefreshCoins(_) => &mut self.create_spend,
+            Menu::RefreshCoins(_) => &mut self.refresh,
             Menu::PsbtPreSelected(_) => &mut self.psbts,
         }
     }
@@ -335,13 +341,17 @@ impl<S: SettingsTrait> App<S> {
                 );
             }
             menu::Menu::RefreshCoins(preselected) => {
-                self.panels.create_spend = CreateSpendPanel::new_self_send(
-                    self.wallet.clone(),
-                    self.cache.coins(),
-                    self.cache.blockheight() as u32,
-                    preselected,
-                    self.cache.network,
-                );
+                // Talia: a session under way comes back as it is; otherwise
+                // the page opens with these coins picked, or with all of
+                // them (decided 2026-11-30).
+                if !self.panels.refresh.keep_state() {
+                    self.panels.refresh = talia_refresh::RefreshPanel::new(
+                        self.wallet.clone(),
+                        &self.cache,
+                        preselected,
+                        self.cache.network,
+                    );
+                }
             }
             menu::Menu::CreateSpendTx => {
                 // redo the process of spending only if user want to start a new one.
@@ -738,6 +748,13 @@ impl<S: SettingsTrait> App<S> {
             Message::RbfChecked(res) => {
                 self.panels.transactions.set_rbf_check(res);
                 Task::none()
+            }
+            // Talia: a refresh goes on while another page is open: its
+            // answers always reach its own page (decided 2026-11-30).
+            Message::TaliaRefresh(_) => {
+                self.panels
+                    .refresh
+                    .update(self.daemon.clone(), &self.cache, message)
             }
             _ => self
                 .panels
