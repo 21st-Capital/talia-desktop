@@ -90,6 +90,10 @@ pub enum CreateSpendMessage {
     /// Talia: read this recipient's address with the camera (decided
     /// 2026-11-30).
     ScanAddress(usize),
+    /// Talia: fill this recipient from the clipboard (decided 2026-11-30),
+    /// and what the clipboard held.
+    PasteAddress(usize),
+    AddressPasted(usize, Option<String>),
     TxLabelEdited(String),
     DeleteRecipient(usize),
     SelfTransfer,

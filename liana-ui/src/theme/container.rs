@@ -122,6 +122,22 @@ pub fn tab_menu_panel(theme: &Theme) -> Style {
     }
 }
 
+/// Talia: a field's box around a value that is not valid (decided
+/// 2026-11-30).
+pub fn form_field_invalid(theme: &Theme) -> Style {
+    let field = theme.colors.text_inputs.invalid.active;
+    Style {
+        background: Some(Background::Color(field.background)),
+        border: Border {
+            radius: 4.0.into(),
+            width: 1.0,
+            color: field.border.unwrap_or(color::TRANSPARENT),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 pub fn form_field(theme: &Theme) -> Style {
     // Talia: the feerate box is drawn exactly like every other text field.
     if !theme.is_business() {

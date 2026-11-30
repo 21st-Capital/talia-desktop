@@ -2,8 +2,8 @@ use std::fmt::Display;
 
 use crate::{
     color,
-    component::text,
-    theme,
+    component::{text, tooltip::tooltip_custom},
+    font, icon, theme,
     widget::{text_input, *},
 };
 
@@ -67,9 +67,6 @@ pub struct Form<'a, Message> {
     warning: Option<String>,
     valid: bool,
     label: Option<Element<'a, Message>>,
-    /// Talia: something drawn at the right end of the input, such as a scan
-    /// button (decided 2026-11-30).
-    trailing: Option<Element<'a, Message>>,
     fee: bool,
 }
 
@@ -94,7 +91,6 @@ where
             warning: value.warning.clone(),
             valid: value.valid,
             label: None,
-            trailing: None,
             fee: false,
         }
     }
@@ -110,7 +106,6 @@ where
             warning: None, // no warning for disabled form
             valid: value.valid,
             label: None,
-            trailing: None,
             fee: false,
         }
     }
@@ -133,7 +128,6 @@ where
             warning: value.warning.clone(),
             valid: value.valid,
             label: None,
-            trailing: None,
             fee: false,
         }
     }
@@ -179,15 +173,8 @@ where
             warning: value.warning.clone(),
             valid: value.valid,
             label: None,
-            trailing: None,
             fee: false,
         }
-    }
-
-    /// Talia: `element` at the right end of the input (decided 2026-11-30).
-    pub fn trailing(mut self, element: impl Into<Element<'a, Message>>) -> Self {
-        self.trailing = Some(element.into());
-        self
     }
 
     pub fn label(mut self, label: impl Display) -> Self {
@@ -282,15 +269,6 @@ impl<'a, Message: 'a + Clone> Form<'a, Message> {
         } else {
             styled_input.into()
         };
-        let input: Element<'a, Message> = match self.trailing {
-            Some(trailing) => iced::widget::Row::new()
-                .push(input)
-                .push(trailing)
-                .spacing(10)
-                .align_y(iced::Alignment::Center)
-                .into(),
-            None => input,
-        };
         Container::new(
             Column::new()
                 .push_maybe(self.label)
@@ -305,5 +283,224 @@ impl<'a, Message: 'a + Clone> Form<'a, Message> {
                 .spacing(5),
         )
         .width(Length::Fill)
+    }
+}
+
+/// Talia: where a payment's address lands, as Talia for iPhone draws it
+/// (decided 2026-11-30). The address is pasted or scanned and never typed, so
+/// nothing here takes text: one field box, with Paste and Scan inside it at
+/// its right end while it is empty, and the address read only with Replace
+/// once it is in. A click anywhere else on the empty field pastes too. A long
+/// address is cut in the middle, only when it does not fit.
+pub struct AddressField<'a, Message> {
+    value: &'a Value<String>,
+    label: Option<String>,
+    placeholder: String,
+    warning: Option<String>,
+    paste: (String, Message),
+    scan: Option<(String, Message)>,
+    replace: (String, Message),
+}
+
+/// The field's height: that of the text fields beside it (16 px text on a
+/// 1.3 line, 10 px above and below).
+const ADDRESS_FIELD_HEIGHT: f32 = 40.8;
+/// The icons' size, as on the iPhone.
+const ADDRESS_ICON_SIZE: u32 = 22;
+/// An icon's click area.
+const ADDRESS_CONTROL: f32 = 34.0;
+/// The address's size: the mono face reads larger than the text face, so it
+/// sits two steps under the 16 px of the fields (the iPhone: 13 under 15).
+const ADDRESS_MONO_SIZE: f32 = 14.0;
+/// The face the address is set in: Menlo on the Mac, as on the iPhone.
+#[cfg(target_os = "macos")]
+const ADDRESS_FONT: iced::Font = iced::Font::with_name("Menlo");
+#[cfg(not(target_os = "macos"))]
+const ADDRESS_FONT: iced::Font = iced::Font::MONOSPACE;
+/// A mono character's width over its size, rounded up so an address is cut
+/// before it can touch Replace. Menlo's is 0.602; elsewhere the system's
+/// mono face is not known, so there is more room.
+#[cfg(target_os = "macos")]
+const MONO_ADVANCE: f32 = 0.603;
+#[cfg(not(target_os = "macos"))]
+const MONO_ADVANCE: f32 = 0.62;
+
+impl<'a, Message: 'a + Clone> AddressField<'a, Message> {
+    /// `paste` and `replace` are each a control's name and its message.
+    pub fn new(
+        placeholder: impl Display,
+        value: &'a Value<String>,
+        paste: (impl Display, Message),
+        replace: (impl Display, Message),
+    ) -> Self {
+        Self {
+            value,
+            label: None,
+            placeholder: placeholder.to_string(),
+            warning: None,
+            paste: (paste.0.to_string(), paste.1),
+            scan: None,
+            replace: (replace.0.to_string(), replace.1),
+        }
+    }
+
+    pub fn label(mut self, label: impl Display) -> Self {
+        self.label = Some(label.to_string());
+        self
+    }
+
+    /// What the field says under itself when the address is not valid.
+    pub fn warning(mut self, warning: impl Display) -> Self {
+        self.warning = Some(warning.to_string());
+        self
+    }
+
+    /// The Scan control, where there is a camera reader.
+    pub fn scan(mut self, scan: Option<(impl Display, Message)>) -> Self {
+        self.scan = scan.map(|(name, message)| (name.to_string(), message));
+        self
+    }
+}
+
+impl<'a, Message: 'a + Clone> From<AddressField<'a, Message>> for Element<'a, Message> {
+    fn from(field: AddressField<'a, Message>) -> Element<'a, Message> {
+        let invalid = !field.value.valid;
+        let field_box: Element<'a, Message> = if field.value.value.is_empty() {
+            let control = |glyph: iced::widget::Text<'a, theme::Theme>,
+                           (name, message): (String, Message)| {
+                tooltip_custom(
+                    text::caption(name),
+                    Button::new(
+                        Container::new(glyph.size(ADDRESS_ICON_SIZE))
+                            .center_x(Length::Fixed(ADDRESS_CONTROL))
+                            .center_y(Length::Fixed(ADDRESS_CONTROL)),
+                    )
+                    .padding(0)
+                    .style(theme::button::field_control)
+                    .on_press(message),
+                    iced::widget::tooltip::Position::Top,
+                )
+            };
+            let paste = field.paste.1.clone();
+            let row = Row::new()
+                .push(
+                    Container::new(
+                        text::p1_regular(field.placeholder).style(theme::text::field_placeholder),
+                    )
+                    .width(Length::Fill),
+                )
+                .push(control(icon::clipboard_icon(), field.paste))
+                .push_maybe(field.scan.map(|scan| control(icon::scan_icon(), scan)))
+                .height(Length::Fill)
+                .align_y(iced::Alignment::Center);
+            Button::new(row)
+                .padding(Padding {
+                    top: 0.0,
+                    bottom: 0.0,
+                    left: 10.0,
+                    right: 4.0,
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(ADDRESS_FIELD_HEIGHT))
+                .style(theme::button::field)
+                .on_press(paste)
+                .into()
+        } else {
+            let address = field.value.value.as_str();
+            let shown = iced::widget::responsive(move |size| {
+                let fits = (size.width / (ADDRESS_MONO_SIZE * MONO_ADVANCE)).floor() as usize;
+                Container::new(
+                    iced::widget::Text::new(cut_in_the_middle(address, fits))
+                        .font(ADDRESS_FONT)
+                        .size(ADDRESS_MONO_SIZE)
+                        .wrapping(iced::widget::text::Wrapping::None)
+                        .style(theme::text::primary),
+                )
+                .center_y(Length::Fill)
+                .into()
+            });
+            let replace = Button::new(
+                text::p1_regular(field.replace.0)
+                    .font(font::MEDIUM)
+                    .wrapping(iced::widget::text::Wrapping::None),
+            )
+            .padding([0, 8])
+            .style(theme::button::field_control)
+            .on_press(field.replace.1);
+            Container::new(
+                Row::new()
+                    .push(shown)
+                    .push(replace)
+                    .align_y(iced::Alignment::Center),
+            )
+            .padding(Padding {
+                top: 0.0,
+                bottom: 0.0,
+                left: 10.0,
+                right: 4.0,
+            })
+            .width(Length::Fill)
+            .height(Length::Fixed(ADDRESS_FIELD_HEIGHT))
+            .style(if invalid {
+                theme::container::form_field_invalid
+            } else {
+                theme::container::form_field
+            })
+            .into()
+        };
+        Column::new()
+            .push_maybe(field.label.map(text::new::b3))
+            .push(field_box)
+            .push_maybe(if invalid {
+                field
+                    .warning
+                    .map(|message| text::caption(message).color(color::RED))
+            } else {
+                None
+            })
+            .width(Length::Fill)
+            .spacing(5)
+            .into()
+    }
+}
+
+/// `text` whole when it has at most `fits` characters, else its two ends
+/// around "…", `fits` characters in all.
+fn cut_in_the_middle(text: &str, fits: usize) -> String {
+    let count = text.chars().count();
+    if count <= fits {
+        return text.to_string();
+    }
+    let kept = fits.saturating_sub(1);
+    let head = kept.div_ceil(2);
+    let tail = kept - head;
+    text.chars()
+        .take(head)
+        .chain(std::iter::once('…'))
+        .chain(text.chars().skip(count - tail))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cut_in_the_middle;
+
+    #[test]
+    fn an_address_that_fits_is_whole() {
+        assert_eq!(cut_in_the_middle("tb1qabcdef", 10), "tb1qabcdef");
+        assert_eq!(cut_in_the_middle("", 0), "");
+    }
+
+    #[test]
+    fn a_long_address_keeps_both_ends() {
+        assert_eq!(cut_in_the_middle("tb1qabcdefghij", 9), "tb1q…ghij");
+        assert_eq!(cut_in_the_middle("tb1qabcdefghij", 8), "tb1q…hij");
+        assert_eq!(cut_in_the_middle("tb1qabcdefghij", 1), "…");
+        assert_eq!(cut_in_the_middle("tb1qabcdefghij", 0), "…");
+    }
+
+    #[test]
+    fn text_that_is_not_ascii_is_cut_by_character() {
+        assert_eq!(cut_in_the_middle("äöüßäöüß", 5), "äö…üß");
     }
 }

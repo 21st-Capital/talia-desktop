@@ -188,6 +188,29 @@ pub struct DefineSpend {
 }
 
 impl DefineSpend {
+    /// Talia: a scanned or pasted payment into the recipient at `index`:
+    /// its address, and a payment request's amount and label (decided
+    /// 2026-11-30). The fields check them as if they had been entered.
+    fn fill_recipient(
+        &self,
+        index: usize,
+        payment: crate::app::talia_send_scan::Payment,
+    ) -> Task<Message> {
+        let Some(recipient) = self.recipients.get(index) else {
+            return Task::none();
+        };
+        let takes_amount = self.send_max_to_recipient != Some(index) && !recipient.is_recovery;
+        Task::batch(
+            crate::app::talia_send_scan::edits(payment, takes_amount)
+                .into_iter()
+                .map(|(field, value)| {
+                    Task::done(Message::View(view::Message::CreateSpend(
+                        view::CreateSpendMessage::RecipientEdited(index, field, value),
+                    )))
+                }),
+        )
+    }
+
     pub fn new(
         network: Network,
         wallet: Arc<Wallet>,
@@ -692,21 +715,7 @@ impl Step for DefineSpend {
                 }
                 Outcome::Read(payment) => {
                     self.scan = None;
-                    let edit = |field: &'static str, value: String| {
-                        Task::done(Message::View(view::Message::CreateSpend(
-                            view::CreateSpendMessage::RecipientEdited(index, field, value),
-                        )))
-                    };
-                    let mut tasks = vec![edit("address", payment.address)];
-                    if let Some(amount) = payment.amount_btc {
-                        if self.send_max_to_recipient != Some(index) {
-                            tasks.push(edit("amount", amount));
-                        }
-                    }
-                    if let Some(label) = payment.label {
-                        tasks.push(edit("label", label));
-                    }
-                    Task::batch(tasks)
+                    self.fill_recipient(index, payment)
                 }
             };
         }
@@ -718,6 +727,22 @@ impl Step for DefineSpend {
                             let (scan, task) = crate::app::talia_send_scan::SendScan::open(index);
                             self.scan = Some(scan);
                             return task;
+                        }
+                    }
+                    // Talia: Paste on the address field (decided 2026-11-30).
+                    view::CreateSpendMessage::PasteAddress(index) => {
+                        return iced::clipboard::read().map(move |text| {
+                            Message::View(view::Message::CreateSpend(
+                                view::CreateSpendMessage::AddressPasted(index, text),
+                            ))
+                        });
+                    }
+                    view::CreateSpendMessage::AddressPasted(index, text) => {
+                        let payment = text
+                            .as_deref()
+                            .and_then(crate::app::talia_send_scan::read_pasted);
+                        if let Some(payment) = payment {
+                            return self.fill_recipient(index, payment);
                         }
                     }
                     view::CreateSpendMessage::TxLabelEdited(label) => {

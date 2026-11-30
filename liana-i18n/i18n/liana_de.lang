@@ -2839,6 +2839,20 @@ tab-launcher => "Launcher" => "Start"
 
 tab-pending => "Pending" => "Ausstehend"
 
+talia-address-paste
+=> "Paste from the clipboard"
+=> "Aus der Zwischenablage einfügen";;
+
+talia-address-placeholder
+=> "Paste or scan the address"
+=> "Adresse einfügen oder scannen";;
+
+talia-address-placeholder-paste => "Paste the address" => "Adresse einfügen"
+
+talia-address-replace => "Replace" => "Ersetzen"
+
+talia-address-scan => "Scan the address" => "Adresse scannen"
+
 talia-backup-qr => "Show backup as QR code" => "Backup als QR-Code zeigen"
 
 talia-backup-qr-description

@@ -2839,6 +2839,16 @@ tab-launcher => "Launcher" => "Avvio"
 
 tab-pending => "Pending" => "In attesa"
 
+talia-address-paste => "Paste from the clipboard" => NONE
+
+talia-address-placeholder => "Paste or scan the address" => NONE
+
+talia-address-placeholder-paste => "Paste the address" => NONE
+
+talia-address-replace => "Replace" => NONE
+
+talia-address-scan => "Scan the address" => NONE
+
 talia-backup-qr => "Show backup as QR code" => NONE
 
 talia-backup-qr-description

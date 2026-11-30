@@ -2120,6 +2120,16 @@ tab-launcher => "Launcher"
 
 tab-pending => "Pending"
 
+talia-address-paste => "Paste from the clipboard"
+
+talia-address-placeholder => "Paste or scan the address"
+
+talia-address-placeholder-paste => "Paste the address"
+
+talia-address-replace => "Replace"
+
+talia-address-scan => "Scan the address"
+
 talia-backup-qr => "Show backup as QR code"
 
 talia-backup-qr-description

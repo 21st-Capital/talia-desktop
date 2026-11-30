@@ -161,6 +161,46 @@ fn round_button(p: &Button, status: Status, width: f32, radius: f32) -> Style {
     btn
 }
 
+/// Talia: the empty address field, a text field's box that is pressed
+/// rather than typed in (decided 2026-11-30).
+pub fn field(theme: &Theme, _status: Status) -> Style {
+    let field = theme.colors.text_inputs.primary.active;
+    Style {
+        background: Some(Background::Color(field.background)),
+        text_color: field.placeholder,
+        border: Border {
+            radius: 4.0.into(),
+            width: 1.0,
+            color: field.border.unwrap_or(Color::TRANSPARENT),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Talia: a control inside a field (Paste, Scan, Replace): the accent green
+/// alone, no circle and no fill, as on the iPhone (decided 2026-11-30). The
+/// pointer over it lights it up; pressed, it dims.
+pub fn field_control(theme: &Theme, status: Status) -> Style {
+    let accent = theme.colors.text.accent;
+    let toward_white = |c: Color, by: f32| Color {
+        r: c.r + (1.0 - c.r) * by,
+        g: c.g + (1.0 - c.g) * by,
+        b: c.b + (1.0 - c.b) * by,
+        a: c.a,
+    };
+    Style {
+        background: None,
+        text_color: match status {
+            Status::Active => accent,
+            Status::Hovered => toward_white(accent, 0.45),
+            Status::Pressed => Color { a: 0.6, ..accent },
+            Status::Disabled => theme.colors.text_inputs.primary.active.placeholder,
+        },
+        ..Default::default()
+    }
+}
+
 pub fn round_icon_btn(theme: &Theme, status: Status, radius: f32) -> Style {
     round_button(
         &theme.colors.buttons.list_entry,
