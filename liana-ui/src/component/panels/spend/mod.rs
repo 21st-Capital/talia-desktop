@@ -12,7 +12,8 @@ use bitcoin::{Amount, Denomination};
 use crate::{
     color,
     component::{
-        amount::{btc_plain, Currency, DisplayAmount, FiatAmount},
+        address,
+        amount::{btc_exact, btc_plain, Currency, DisplayAmount, FiatAmount},
         button,
         checkbox::{labelled_checkbox, radio_button},
         form,
@@ -279,7 +280,7 @@ pub fn recipient_card<'a, M: Clone + 'static>(
 /// An amount as the amount card's figure: every digit, no unit (the card
 /// names the coin beside it).
 pub fn figure_text(amount: &Amount) -> String {
-    btc_plain(amount).trim_end_matches(" BTC").to_string()
+    btc_exact(amount).trim_end_matches(" BTC").to_string()
 }
 
 const COIN_DISC: f32 = 44.0;
@@ -616,41 +617,14 @@ pub fn confirm_card<'a, M: 'a>(lines: Vec<ConfirmLine>) -> Element<'a, M> {
         .into()
 }
 
-/// How an address is split to be compared with the signing device's screen.
-pub const VERIFY_CHUNK: usize = 4;
-
-/// An address in groups of four, as the iPhone app shows it under VERIFY
-/// ADDRESS.
-pub fn address_chunks(address: &str) -> Vec<String> {
-    let chars: Vec<char> = address.chars().collect();
-    chars
-        .chunks(VERIFY_CHUNK)
-        .map(|c| c.iter().collect())
-        .collect()
-}
-
-/// Talia: VERIFY ADDRESS (decided 2026-11-30): the whole address in the mono
-/// face, in groups of four that alternate off-white and gold, so it can be
-/// compared with the signing device group by group.
+/// Talia: VERIFY ADDRESS (decided 2026-11-30): the small capitals over the
+/// whole address in groups of four, so it can be compared with the signing
+/// device group by group. The groups are [`address::address_chunks`], the
+/// same drawing Receive uses.
 pub fn verify_address<'a, M: 'a>(address: &str) -> Element<'a, M> {
-    let chunks = address_chunks(address)
-        .into_iter()
-        .enumerate()
-        .map(|(i, chunk)| {
-            let text = new::mono_large(chunk);
-            if i % 2 == 0 {
-                text.style(theme::text::hero)
-            } else {
-                text.style(theme::text::warning)
-            }
-            .into()
-        });
     column![
         eyebrow(t!("spend-verify-address")),
-        iced::widget::Row::with_children(chunks)
-            .spacing(14)
-            .wrap()
-            .vertical_spacing(6),
+        address::address_chunks(address),
     ]
     .spacing(10)
     .into()
@@ -731,19 +705,6 @@ mod tests {
             }),
             [(FeeLevel::High, 8), (FeeLevel::Low, 1)]
         );
-    }
-
-    #[test]
-    fn an_address_is_verified_in_groups_of_four() {
-        let chunks = address_chunks("bc1qf4vxxmnesj8e4fdsh0rdrh887t7ssyc72ggygn");
-        assert_eq!(chunks.len(), 11);
-        assert_eq!(chunks[0], "bc1q");
-        assert_eq!(chunks[10], "gn");
-        assert_eq!(
-            chunks.concat(),
-            "bc1qf4vxxmnesj8e4fdsh0rdrh887t7ssyc72ggygn"
-        );
-        assert!(address_chunks("").is_empty());
     }
 
     #[test]

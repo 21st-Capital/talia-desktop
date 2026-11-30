@@ -21,8 +21,20 @@ impl DisplayAmount for Amount {
 
 /// Talia: an amount as the iPhone app writes it where it is the thing to
 /// read, the balance and the history: every digit in one weight and colour,
-/// eight decimals, no grouping (decided 2026-11-30). "0.43999604 BTC".
+/// no grouping, no trailing zeros (decided 2026-11-30). "0.43999604 BTC",
+/// "0.0015 BTC", "2 BTC".
 pub fn btc_plain(a: &Amount) -> String {
+    let exact = btc_exact(a);
+    let figure = exact.trim_end_matches(" BTC");
+    let figure = figure.trim_end_matches('0').trim_end_matches('.');
+    format!("{figure} BTC")
+}
+
+/// Talia: an amount with all eight decimals, "0.00150000 BTC", where the
+/// figure is compared digit by digit with a signing device or is the text of
+/// an amount field: the Confirm card and a draft being signed, as on the
+/// iPhone (decided 2026-11-30). Everywhere else use [`btc_plain`].
+pub fn btc_exact(a: &Amount) -> String {
     let sats = a.to_sat();
     format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
 }
@@ -414,10 +426,15 @@ mod plain_tests {
     #[test]
     fn plain_amounts_keep_eight_decimals_and_no_grouping() {
         assert_eq!(btc_plain(&Amount::from_sat(43_999_604)), "0.43999604 BTC");
-        assert_eq!(btc_plain(&Amount::from_sat(0)), "0.00000000 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(0)), "0 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(150_000)), "0.0015 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(586_410)), "0.0058641 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(1_000_000_000)), "10 BTC");
+        assert_eq!(btc_exact(&Amount::from_sat(150_000)), "0.00150000 BTC");
+        assert_eq!(btc_exact(&Amount::from_sat(0)), "0.00000000 BTC");
         assert_eq!(
             btc_plain(&Amount::from_sat(2_100_000_000_000_000)),
-            "21000000.00000000 BTC"
+            "21000000 BTC"
         );
     }
 }

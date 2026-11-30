@@ -92,8 +92,8 @@ pub fn title(direction: Direction) -> String {
     }
 }
 
-/// The amount as a row writes it: "+0.05000000 BTC" received,
-/// "−0.03000000 BTC" sent, no sign when the vault paid itself.
+/// The amount as a row writes it: "+0.05 BTC" received,
+/// "−0.03 BTC" sent, no sign when the vault paid itself.
 pub fn signed_amount(direction: Direction, amount: Amount) -> String {
     let sign = match direction {
         Direction::In => "+",
@@ -408,10 +408,10 @@ mod tests {
     #[test]
     fn amounts_carry_the_sign_of_their_direction() {
         let amount = Amount::from_sat(5_000_000);
-        assert_eq!(signed_amount(Direction::In, amount), "+0.05000000 BTC");
+        assert_eq!(signed_amount(Direction::In, amount), "+0.05 BTC");
         assert_eq!(
             signed_amount(Direction::Out, Amount::from_sat(3_000_000)),
-            "\u{2212}0.03000000 BTC"
+            "\u{2212}0.03 BTC"
         );
         assert_eq!(
             signed_amount(Direction::Refresh, Amount::from_sat(123_456_789)),
@@ -444,7 +444,7 @@ mod tests {
             .amount(Amount::from_sat(5_000_000));
         assert_eq!(received.title, "Received");
         assert_eq!(received.lines(), ["Monthly top-up"]);
-        assert_eq!(received.amount_text().as_deref(), Some("+0.05000000 BTC"));
+        assert_eq!(received.amount_text().as_deref(), Some("+0.05 BTC"));
 
         let waiting = Entry::new(Direction::Out)
             .amount(Amount::from_sat(3_000_000))

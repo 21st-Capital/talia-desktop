@@ -12,7 +12,7 @@ use liana::{
 };
 use liana_ui::{
     component::{
-        amount::{btc_plain, sats_plain},
+        amount::{btc_exact, btc_plain, sats_plain},
         button::{self, btn_bump_fee, btn_cancel_transaction, btn_delete, btn_previous, btn_save},
         dialog, facts, form, keys, ledger, notice,
         panels::{psbts, transactions, READING_WIDTH},
@@ -330,7 +330,11 @@ pub fn tx_view<'a>(
     } else {
         (
             Some(transactions::hero_kicker(kind, note.as_deref())),
-            btc_plain(&amount),
+            // A draft is checked against the signing device: every digit.
+            match &detail {
+                TxDetail::Psbt { .. } => btc_exact(&amount),
+                TxDetail::Transaction(_) => btc_plain(&amount),
+            },
         )
     };
     let fiat = fiat_converter

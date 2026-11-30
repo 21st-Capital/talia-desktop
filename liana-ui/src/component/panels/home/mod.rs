@@ -91,7 +91,7 @@ pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
 }
 
 /// The line under the hero for coins no block holds yet:
-/// "+0.01000000 BTC waiting for confirmation", with their value in money.
+/// "+0.01 BTC waiting for confirmation", with their value in money.
 pub fn unconfirmed_balance<'a, M: 'a>(amount: &Amount, fiat: Option<String>) -> Element<'a, M> {
     let line = t!(
         "home-unconfirmed-amount",

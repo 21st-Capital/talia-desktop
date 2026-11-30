@@ -421,7 +421,7 @@ pub fn create_spend_tx<'a>(
     let confirm = spend::confirm_card(vec![
         spend::ConfirmLine::new(
             t!("spend-confirm-sending"),
-            sending.map(|a| btc_plain(&a)).unwrap_or_default(),
+            sending.map(|a| btc_exact(&a)).unwrap_or_default(),
         )
         .small(
             sending

@@ -35,11 +35,14 @@ use crate::{
     t,
 };
 
-/// What a chip says: the address's coins, or how many transactions paid it.
+/// What a chip says, as on the iPhone's Addresses page (decided
+/// 2026-11-30): the address's coins, "0 TX" for one never paid, "EMPTY" for
+/// a used one that holds nothing now.
 pub fn chip_label(chip: Chip) -> String {
     match chip {
         Chip::Balance(amount) => btc_plain(&amount),
-        Chip::Transactions(count) => t!("addresses-chip-tx", count = count),
+        Chip::Transactions(0) => t!("addresses-chip-tx", count = 0),
+        Chip::Transactions(_) => t!("addresses-chip-empty"),
     }
 }
 
@@ -128,7 +131,7 @@ pub fn address_page<'a>(
     // to hand it out again.
     let hint = match chip {
         Chip::Transactions(0) => t!("receive-fresh-address-hint"),
-        Chip::Transactions(_) => format!("{}. {}", chip_label(chip), t!("addresses-used-hint")),
+        Chip::Transactions(_) => t!("addresses-used-hint"),
         Chip::Balance(_) => format!("{}. {}", chip_label(chip), t!("addresses-used-hint")),
     };
     let shown = Shown {
@@ -145,4 +148,26 @@ pub fn address_page<'a>(
     .spacing(VSpacing::XXXL)
     .max_width(READING_WIDTH);
     Container::new(page).center_x(Length::Fill).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chip_reads_as_on_the_phone() {
+        assert_eq!(
+            chip_label(Chip::Balance(liana::miniscript::bitcoin::Amount::from_sat(
+                150_000
+            ))),
+            "0.0015 BTC"
+        );
+        // "0 TX" with the isolation marks Fluent puts around a number.
+        let unused: String = chip_label(Chip::Transactions(0))
+            .chars()
+            .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+            .collect();
+        assert_eq!(unused, "0 TX");
+        assert_eq!(chip_label(Chip::Transactions(3)), "EMPTY");
+    }
 }
