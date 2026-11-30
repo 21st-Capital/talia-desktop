@@ -13,7 +13,11 @@ extern crate serde;
 extern crate serde_json;
 
 use liana::miniscript::bitcoin;
-use liana_ui::widget::{Column, Container, Element};
+use liana_ui::{
+    component::text::new,
+    icon,
+    widget::{Button, Column, Container, Element, Row},
+};
 
 mod bitcoind_upgrade;
 mod cache;
@@ -40,6 +44,8 @@ use crate::{
         api::{ListCurrenciesResult, PriceApi, PriceApiError},
         Currency, PriceClient, PriceSource,
     },
+    t,
+    update_notice::{self, NoticeError, Version},
 };
 
 use iced::window::Id;
@@ -61,6 +67,10 @@ where
     window_config: Option<WindowConfig>,
     global_cache: GlobalCache,
     version: &'static str,
+    /// A newer version, announced by a signed notice (decided 2026-11-30).
+    newer_version: Option<Version>,
+    next_update_check: Instant,
+    update_check_running: bool,
     #[cfg(feature = "debugger")]
     debug_view: Option<(usize, usize)>,
     #[cfg(feature = "debugger")]
@@ -111,6 +121,9 @@ where
     WindowSize(Size),
 
     Fiat(FiatMessage),
+
+    UpdateNotice(Result<Option<Version>, NoticeError>),
+    OpenDownloadPage,
 }
 
 #[derive(Debug)]
@@ -182,6 +195,9 @@ where
         let window_config =
             GlobalSettings::load_window_config(&GlobalSettings::path(&config.liana_directory));
         let window_init = window_config.is_some().then_some(true);
+        update_notice::set_enabled(GlobalSettings::load_update_notice(&GlobalSettings::path(
+            &config.liana_directory,
+        )));
 
         #[cfg(feature = "debugger")]
         let debug_stacks: &'static [&'static debug::DebugStack] = {
@@ -203,6 +219,11 @@ where
                 window_config,
                 version,
                 global_cache: GlobalCache::default(),
+                newer_version: None,
+                // A few seconds after start, so the first look does not
+                // compete with opening the vault.
+                next_update_check: Instant::now() + Duration::from_secs(5),
+                update_check_running: false,
                 #[cfg(feature = "debugger")]
                 debug_view: None,
                 #[cfg(feature = "debugger")]
@@ -614,8 +635,43 @@ where
             }
             #[cfg(feature = "debugger")]
             Message::DebugNoOp => Task::none(),
+            Message::UpdateNotice(res) => {
+                self.update_check_running = false;
+                match res {
+                    Ok(newer) => {
+                        if let Some(v) = newer {
+                            info!("Talia Desktop {v} is available");
+                        }
+                        self.newer_version = newer;
+                        self.next_update_check = Instant::now() + update_notice::CHECK_EVERY;
+                    }
+                    Err(e) => {
+                        tracing::warn!("New version notice: {e}");
+                        self.next_update_check = Instant::now() + update_notice::RETRY_AFTER;
+                    }
+                }
+                Task::none()
+            }
+            Message::OpenDownloadPage => {
+                let german = liana_i18n::current_locale() == liana_i18n::SupportedLocale::De;
+                if let Err(e) = open::that_detached(update_notice::download_page(german)) {
+                    error!("Failed to open the download page: {e}");
+                }
+                Task::none()
+            }
             Message::Tick => {
                 let mut tasks = vec![];
+
+                if update_notice::is_enabled()
+                    && !self.update_check_running
+                    && Instant::now() >= self.next_update_check
+                {
+                    self.update_check_running = true;
+                    tasks.push(Task::perform(
+                        update_notice::fetch_newer(),
+                        Message::UpdateNotice,
+                    ));
+                }
 
                 // These are the required (source, currency) pairs for which the global price is stale.
                 let mut stale_pairs = HashSet::<(PriceSource, Currency)>::new();
@@ -818,6 +874,49 @@ where
     }
 
     fn base_view(&self) -> Element<'_, Message<M>> {
+        let panes = self.panes_view();
+        match self.update_banner() {
+            Some(banner) => Column::new()
+                .push(Container::new(panes).height(Length::Fill))
+                .push(banner)
+                .into(),
+            None => panes,
+        }
+    }
+
+    /// "Talia Desktop 16.4 available" at the bottom right, while a signed
+    /// notice announces a newer version and the setting is on.
+    fn update_banner(&self) -> Option<Element<'_, Message<M>>> {
+        let version = self.newer_version.filter(|_| update_notice::is_enabled())?;
+        let link: Element<'_, ()> = Button::new(
+            Row::new()
+                .push(
+                    icon::import_icon()
+                        .size(15)
+                        .style(liana_ui::theme::text::accent),
+                )
+                .push(
+                    new::caption(t!("update-notice-available", version = version.to_string()))
+                        .style(liana_ui::theme::text::accent),
+                )
+                .spacing(6)
+                .align_y(iced::Alignment::Center),
+        )
+        .style(liana_ui::theme::button::link)
+        .padding([2, 8])
+        .on_press(())
+        .into();
+        Some(
+            Container::new(link.map(|()| Message::OpenDownloadPage))
+                .width(Length::Fill)
+                .align_right(Length::Fill)
+                .padding([4, 16])
+                .style(liana_ui::theme::pane_grid::pane_grid_background)
+                .into(),
+        )
+    }
+
+    fn panes_view(&self) -> Element<'_, Message<M>> {
         if self.panes.len() == 1 {
             if let Some((&id, pane)) = self.panes.iter().nth(0) {
                 return Column::new()

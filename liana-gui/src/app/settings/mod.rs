@@ -655,6 +655,10 @@ pub mod global {
             skip_serializing_if = "Option::is_none"
         )]
         pub sidebar_collapsed: Option<bool>,
+        /// Look for a signed "new version" notice (decided 2026-11-30). On
+        /// unless switched off in Settings.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub update_notice: Option<bool>,
     }
 
     impl GlobalSettings {
@@ -707,6 +711,18 @@ pub mod global {
 
         pub fn update_sidebar_collapsed(path: &PathBuf, collapsed: bool) -> Result<(), String> {
             Self::update(path, |s| s.sidebar_collapsed = Some(collapsed), true)
+        }
+
+        pub fn load_update_notice(path: &PathBuf) -> bool {
+            let mut ret = None;
+            if let Err(e) = Self::update(path, |s| ret = s.update_notice, false) {
+                tracing::error!("Failed to load the new version setting: {e}");
+            }
+            ret.unwrap_or(true)
+        }
+
+        pub fn update_update_notice(path: &PathBuf, enabled: bool) -> Result<(), String> {
+            Self::update(path, |s| s.update_notice = Some(enabled), true)
         }
 
         pub fn load_bitbox_settings(path: &PathBuf) -> Result<Option<BitboxSettings>, String> {
@@ -763,6 +779,7 @@ pub mod global {
                 && global_settings.window_config.is_none()
                 && global_settings.locale.is_none()
                 && global_settings.sidebar_collapsed.is_none()
+                && global_settings.update_notice.is_none()
             {
                 write = false;
             }
@@ -1021,6 +1038,29 @@ mod test {
             true,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn test_update_notice_setting() {
+        let dir = env::temp_dir().join(format!("talia-update-notice-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("global_settings.json");
+        let _ = std::fs::remove_file(&path);
+
+        // No file yet: on, and reading writes nothing.
+        assert!(GlobalSettings::load_update_notice(&path));
+        assert!(!path.exists());
+
+        // A file from an earlier version, without the field: on.
+        std::fs::write(&path, r#"{"bitbox": null, "window_config": null}"#).unwrap();
+        assert!(GlobalSettings::load_update_notice(&path));
+
+        GlobalSettings::update_update_notice(&path, false).unwrap();
+        assert!(!GlobalSettings::load_update_notice(&path));
+        GlobalSettings::update_update_notice(&path, true).unwrap();
+        assert!(GlobalSettings::load_update_notice(&path));
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

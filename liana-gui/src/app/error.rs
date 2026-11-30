@@ -26,6 +26,7 @@ pub enum Error {
     FiatPrice(PriceApiError),
     NoAvailableCurrencies,
     SaveLanguage(String),
+    SaveUpdateNotice(String),
 }
 
 impl std::fmt::Display for Error {
@@ -72,6 +73,7 @@ impl std::fmt::Display for Error {
             Self::FiatPrice(e) => write!(f, "Fiat price error: {e}"),
             Self::NoAvailableCurrencies => write!(f, "No available currencies in the list."),
             Self::SaveLanguage(e) => write!(f, "Failed to save language setting: {e}"),
+            Self::SaveUpdateNotice(e) => write!(f, "Failed to save new version setting: {e}"),
         }
     }
 }

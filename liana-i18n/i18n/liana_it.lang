@@ -3723,6 +3723,12 @@ settings-select-device => "Pick the signing device" => NONE # "Seleziona disposi
 
 settings-socket-address => "Socket address" => NONE # "Indirizzo socket:"
 
+settings-update-notice => "Tell me about new versions" => NONE
+
+settings-update-notice-tooltip
+=> "Once a day, Talia Desktop checks whether 21st Capital has signed a new version. It only shows a link to the download page and never downloads anything itself."
+=> NONE;;
+
 settings-updated => "Updated" => "Aggiornato"
 
 settings-user-email => "User email" => "Email utente"
@@ -4028,6 +4034,8 @@ tx-note-edit => "edit" => NONE
 tx-to => "To" => NONE
 
 tx-unrecognised-destination => "Unrecognised destination" => NONE
+
+update-notice-available => "Talia Desktop {$version} available" => NONE
 
 warning-coin-selection
 => "The coins for this transaction could not be selected"
