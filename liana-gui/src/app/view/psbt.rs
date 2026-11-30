@@ -367,8 +367,21 @@ pub fn sign_action<'a>(
     // A device is signing: its own step, with what to approve on it.
     // The client asked about a key whose device is not plugged in: how to
     // start it, or which device it is (decided 2026-11-30).
+    // Talia: once the transaction is on the device, waiting for the
+    // client's signature or refusal there (or the device registers the
+    // vault on its way), the window cannot be closed: the client finishes
+    // on the device first (decided 2026-11-30). Not before: the steps to
+    // start a device keep their Back.
+    let on_the_device = !devices.signing.is_empty() || devices.registering.is_some();
     let guided = signers::signing_guide(aliases, &devices)
-        .map(|(key, guide)| (key, guide, vec![cancel.clone()]))
+        .map(|(key, guide)| {
+            let actions = if on_the_device {
+                Vec::new()
+            } else {
+                vec![cancel.clone()]
+            };
+            (key, guide, actions)
+        })
         .or_else(|| {
             signers::start_guide(signers, aliases, &devices).map(|(key, guide)| {
                 // While the Krux's camera is open, its own Back is the one

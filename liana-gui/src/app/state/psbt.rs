@@ -367,14 +367,11 @@ impl PsbtState {
                 }
             }
             Message::View(view::Message::Spend(view::SpendTxMessage::Cancel)) => {
-                if let Some(PsbtModal::Sign(SignModal {
-                    display_modal,
-                    signing,
-                    ..
-                })) = &mut self.modal
-                {
-                    if !signing.is_empty() {
-                        *display_modal = false;
+                // Talia: the transaction is on the device: the window stays
+                // until the device has answered (decided 2026-11-30). It
+                // used to hide, leaving the device waiting unseen.
+                if let Some(PsbtModal::Sign(modal)) = &self.modal {
+                    if modal.on_the_device() {
                         return Task::none();
                     }
                 }
@@ -862,6 +859,13 @@ impl SignModal {
         !self.signing.is_empty()
     }
 
+    /// Talia: the transaction is on a device, waiting for the client's
+    /// signature or refusal there, or a device registers the vault on its
+    /// way to it (decided 2026-11-30).
+    pub fn on_the_device(&self) -> bool {
+        !self.signing.is_empty() || self.registering.is_some()
+    }
+
     fn devices(&self) -> Devices<'_> {
         Devices {
             connected: &self.hws.list,
@@ -1300,7 +1304,12 @@ impl Modal for SignModal {
                     self.requests,
                 ),
             )
-            .on_blur(Some(view::Message::Spend(view::SpendTxMessage::Cancel)))
+            // Talia: no closing by a click beside it while the transaction
+            // is on the device (decided 2026-11-30).
+            .on_blur(
+                (!self.on_the_device())
+                    .then_some(view::Message::Spend(view::SpendTxMessage::Cancel)),
+            )
             .into()
         } else {
             content
