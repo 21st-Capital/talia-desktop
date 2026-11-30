@@ -720,6 +720,9 @@ impl RefreshPanel {
             payments: Some(0),
             total: fee.clone(),
             fee,
+            // A BitBox's first page names how many keys the vault has.
+            keys: crate::view::device::register_facts(&self.wallet.main_descriptor, self.network)
+                .keys,
             ..device::Facts::default()
         }
     }

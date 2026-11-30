@@ -478,6 +478,22 @@ pub struct VerifyAddressModal {
     facts: liana_ui::component::device::Facts,
     /// The address as a code, for a Krux's camera.
     krux: crate::talia_krux::Krux,
+    /// Talia: the client's own keys to check the address with, and the one
+    /// picked (decided 2026-11-30): every key of the vault's spending path
+    /// but 21st Capital's and one kept on this computer. With one key there
+    /// is nothing to pick.
+    keys: Vec<view::receive::KeyChoice>,
+    key: Option<Fingerprint>,
+    /// The devices kept for the keys: the vault's own, and what this
+    /// computer's other vaults keep (`settings::key_devices_everywhere`).
+    known: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    elsewhere: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    /// The key's device was found and asked to show the address: once per
+    /// pick, so a refusal is not asked again by itself.
+    started: bool,
+    wallet: Arc<Wallet>,
+    data_dir: LianaDirectory,
+    network: Network,
 }
 
 impl VerifyAddressModal {
@@ -488,20 +504,159 @@ impl VerifyAddressModal {
         address: Address,
         derivation_index: ChildNumber,
     ) -> Self {
-        Self {
+        let elsewhere = crate::app::settings::key_devices_everywhere(&data_dir);
+        let known = wallet.key_devices.clone();
+        let ours = crate::app::talia_cosign::our_keys();
+        let hot = wallet.signer.as_ref().map(|signer| signer.fingerprint());
+        let policy = wallet.main_descriptor.policy();
+        let signers =
+            view::signers::Signers::new(policy.primary_path(), &HashSet::new(), ours.as_ref());
+        let fingerprints: Vec<Fingerprint> = signers
+            .keys
+            .iter()
+            .filter(|key| key.owner == view::signers::Owner::Client)
+            .map(|key| key.fingerprint)
+            .filter(|fingerprint| Some(*fingerprint) != hot)
+            .collect();
+        let mut modal = Self {
             warning: None,
             chosen_hws: HashSet::new(),
-            hws: HardwareWallets::new(data_dir, network).with_wallet(wallet),
+            hws: HardwareWallets::new(data_dir.clone(), network).with_wallet(wallet.clone()),
             picked: Default::default(),
             krux: crate::talia_krux::Krux::showing(&[address.to_string()]),
             facts: liana_ui::component::device::Facts {
                 testnet: crate::view::device::testnet(network),
                 address: Some(address.to_string()),
+                keys: crate::view::device::register_facts(&wallet.main_descriptor, network).keys,
                 ..Default::default()
             },
             address,
             derivation_index,
             qr_section_open: false,
+            keys: Vec::new(),
+            key: None,
+            known,
+            elsewhere,
+            started: false,
+            wallet,
+            data_dir,
+            network,
+        };
+        modal.keys = fingerprints
+            .into_iter()
+            .map(|fingerprint| view::receive::KeyChoice {
+                fingerprint,
+                name: modal
+                    .wallet
+                    .keys_aliases
+                    .get(&fingerprint)
+                    .filter(|alias| !alias.trim().is_empty())
+                    .cloned()
+                    .unwrap_or_else(|| crate::t!("keys-vault-key")),
+                model: modal.recorded(fingerprint),
+            })
+            .collect();
+        // One key: nothing to pick, straight to its device.
+        if let [only] = modal.keys.as_slice() {
+            let fingerprint = only.fingerprint;
+            modal.choose(fingerprint);
+        }
+        modal
+    }
+
+    /// The device the vault keeps for this key, or the one this computer's
+    /// other vaults keep for it.
+    fn recorded(&self, fingerprint: Fingerprint) -> Option<liana_ui::component::device::Model> {
+        view::signers::KeptDevices {
+            known: &self.known,
+            registered: &self.wallet.hardware_wallets,
+        }
+        .recorded(fingerprint)
+        .or_else(|| self.elsewhere.get(&fingerprint).copied())
+    }
+
+    /// The key picked: its device's steps straight when its model is known,
+    /// a Ledger's models when only the brand is, "Which device?" otherwise.
+    fn choose(&mut self, fingerprint: Fingerprint) {
+        use liana_ui::component::device::Model;
+        self.key = Some(fingerprint);
+        self.started = false;
+        self.picked = match self.recorded(fingerprint) {
+            Some(Model::Ledger) => crate::view::device::Picked {
+                brand: Some(liana_ui::component::device::Brand::Ledger),
+                ..Default::default()
+            },
+            model => crate::view::device::Picked::of(model),
+        };
+    }
+
+    /// Talia: the answer to "Which device?" for the key picked is kept at
+    /// once, as signing keeps it (decided 2026-11-30): asked once per key.
+    fn keep_answer(
+        &mut self,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+        model: liana_ui::component::device::Model,
+    ) -> Task<Message> {
+        let Some(fingerprint) = self.key else {
+            return Task::none();
+        };
+        if self.known.get(&fingerprint) == Some(&model) {
+            return Task::none();
+        }
+        self.known.insert(fingerprint, model);
+        if let Some(choice) = self.keys.iter_mut().find(|k| k.fingerprint == fingerprint) {
+            choice.model = Some(model);
+        }
+        Task::perform(
+            crate::app::state::settings::wallet::remember_key_devices(
+                self.data_dir.clone(),
+                self.network,
+                self.wallet.clone(),
+                self.known.clone().into_iter().collect(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+            ),
+            Message::WalletUpdated,
+        )
+    }
+
+    /// The key's device plugged in and ready, its model known: it is asked
+    /// to show the address at once, as signing starts by itself.
+    fn start(&mut self) -> Task<Message> {
+        let Some(fingerprint) = self.key else {
+            return Task::none();
+        };
+        if self.started || !self.chosen_hws.is_empty() || self.picked.model.is_none() {
+            return Task::none();
+        }
+        let found = self.hws.list.iter().position(|hw| {
+            matches!(hw, HardwareWallet::Supported { fingerprint: fg, registered, .. }
+                if *fg == fingerprint && *registered != Some(false))
+        });
+        match found {
+            Some(i) => {
+                self.started = true;
+                self.verify(i)
+            }
+            None => Task::none(),
+        }
+    }
+
+    fn verify(&mut self, i: usize) -> Task<Message> {
+        if let Some(HardwareWallet::Supported {
+            device,
+            fingerprint,
+            ..
+        }) = self.hws.list.get(i)
+        {
+            self.warning = None;
+            self.chosen_hws.insert(*fingerprint);
+            let fg = *fingerprint;
+            Task::perform(
+                verify_address(device.clone(), self.derivation_index),
+                move |res| Message::Verified(fg, res),
+            )
+        } else {
+            Task::none()
         }
     }
 
@@ -542,6 +697,12 @@ impl VerifyAddressModal {
             self.picked,
             &self.facts,
             &self.krux,
+            match self.key {
+                None => view::receive::VerifyStep::Keys(&self.keys),
+                Some(_) => view::receive::VerifyStep::Device {
+                    back: self.keys.len() > 1,
+                },
+            },
         )
     }
 
@@ -551,21 +712,38 @@ impl VerifyAddressModal {
 
     pub fn update(
         &mut self,
-        _daemon: Arc<dyn Daemon + Sync + Send>,
+        daemon: Arc<dyn Daemon + Sync + Send>,
         _cache: &Cache,
         message: Message,
     ) -> Task<Message> {
         match message {
             Message::HardwareWallets(msg) => match self.hws.update(msg) {
-                Ok(cmd) => cmd.map(Message::HardwareWallets),
+                Ok(cmd) => Task::batch([cmd.map(Message::HardwareWallets), self.start()]),
                 Err(e) => {
                     self.warning = Some(e.into());
                     Task::none()
                 }
             },
+            Message::View(view::Message::Device(view::DeviceMessage::Key(fingerprint))) => {
+                self.choose(fingerprint);
+                self.start()
+            }
+            Message::View(view::Message::Device(view::DeviceMessage::Back)) => {
+                if self.keys.len() > 1 {
+                    self.key = None;
+                    self.picked = Default::default();
+                }
+                Task::none()
+            }
             Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
                 self.picked.update(answer);
-                Task::none()
+                match answer {
+                    crate::view::device::Message::Pick(model) => {
+                        let keep = self.keep_answer(&daemon, model);
+                        Task::batch([keep, self.start()])
+                    }
+                    _ => Task::none(),
+                }
             }
             Message::Verified(fg, res) => {
                 self.chosen_hws.remove(&fg);
@@ -574,24 +752,7 @@ impl VerifyAddressModal {
                 }
                 Task::none()
             }
-            Message::View(view::Message::SelectHardwareWallet(i)) => {
-                if let Some(HardwareWallet::Supported {
-                    device,
-                    fingerprint,
-                    ..
-                }) = self.hws.list.get(i)
-                {
-                    self.warning = None;
-                    self.chosen_hws.insert(*fingerprint);
-                    let fg = *fingerprint;
-                    Task::perform(
-                        verify_address(device.clone(), self.derivation_index),
-                        move |res| Message::Verified(fg, res),
-                    )
-                } else {
-                    Task::none()
-                }
-            }
+            Message::View(view::Message::SelectHardwareWallet(i)) => self.verify(i),
             _ => Task::none(),
         }
     }
@@ -1052,5 +1213,56 @@ mod tests {
                 derive(3)
             ))
         );
+    }
+
+    /// The address check starts from the client's keys (decided
+    /// 2026-11-30): several keys are listed, one key goes straight to its
+    /// device, a known model skips "Which device?", a Ledger known by its
+    /// brand alone asks only its model.
+    #[test]
+    fn the_address_check_starts_from_the_keys() {
+        use liana_ui::component::device::{Brand, Model};
+        let root = std::env::temp_dir().join(format!("talia-verify-keys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let secp = secp256k1::Secp256k1::verification_only();
+        let descriptor = LianaDescriptor::from_str(DESC).unwrap();
+        let index = ChildNumber::from_normal_idx(1).unwrap();
+        let address = descriptor
+            .receive_descriptor()
+            .derive(index, &secp)
+            .address(Network::Signet);
+        let first = Fingerprint::from_str("ffd63c8d").unwrap();
+        let second = Fingerprint::from_str("de6eb005").unwrap();
+        let modal = |devices: HashMap<Fingerprint, Model>| {
+            let wallet = Arc::new(Wallet::new(descriptor.clone()).with_key_devices(devices));
+            VerifyAddressModal::new(
+                datadir.clone(),
+                wallet,
+                Network::Signet,
+                address.clone(),
+                index,
+            )
+        };
+
+        // Two keys: the list, with each device the vault keeps.
+        let both = modal(HashMap::from([(first, Model::LedgerFlex)]));
+        assert_eq!(both.key, None);
+        let listed: Vec<_> = both.keys.iter().map(|k| (k.fingerprint, k.model)).collect();
+        assert_eq!(listed, [(first, Some(Model::LedgerFlex)), (second, None)]);
+
+        // A key whose model is known: its device's steps, no question.
+        let mut picked = both;
+        picked.choose(first);
+        assert_eq!(picked.picked.model, Some(Model::LedgerFlex));
+        // A key whose device is not known: "Which device?".
+        picked.choose(second);
+        assert_eq!(picked.picked, crate::view::device::Picked::default());
+        // A Ledger known by its brand alone: its models.
+        let mut ledger = modal(HashMap::from([(second, Model::Ledger)]));
+        ledger.choose(second);
+        assert_eq!(ledger.picked.model, None);
+        assert_eq!(ledger.picked.brand, Some(Brand::Ledger));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

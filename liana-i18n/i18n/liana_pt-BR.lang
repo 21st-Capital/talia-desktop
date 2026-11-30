@@ -4087,6 +4087,8 @@ tx-unrecognised-destination => "Unrecognised destination" => NONE
 
 update-notice-available => "Talia Desktop {$version} available" => NONE
 
+verify-which-key => "Check with which key?" => NONE
+
 warning-coin-selection
 => "The coins for this transaction could not be selected"
 => NONE;;

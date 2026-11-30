@@ -32,6 +32,27 @@ use crate::app::view::message::{
 };
 
 #[allow(clippy::too_many_arguments)]
+/// Talia: one of the client's keys the address can be checked with, with
+/// the device the vault keeps for it (decided 2026-11-30).
+#[derive(Debug, Clone)]
+pub struct KeyChoice {
+    pub fingerprint: Fingerprint,
+    pub name: String,
+    pub model: Option<liana_ui::component::device::Model>,
+}
+
+/// Talia: the step the address check is at (decided 2026-11-30, as on the
+/// iPhone): the client's keys to pick from, or the picked key's device.
+pub enum VerifyStep<'a> {
+    /// "Check with which key?": every key of the client's own, known
+    /// device or not.
+    Keys(&'a [KeyChoice]),
+    /// The key's device: straight to its steps when the vault knows it,
+    /// "Which device?" first when not. `back` leads to the keys.
+    Device { back: bool },
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn verify_address_modal<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
@@ -42,7 +63,53 @@ pub fn verify_address_modal<'a>(
     picked: crate::view::device::Picked,
     facts: &liana_ui::component::device::Facts,
     krux: &'a crate::talia_krux::Krux,
+    step: VerifyStep<'a>,
 ) -> Element<'a, Message> {
+    use liana_ui::component::{
+        badge::Tile,
+        keys::{self, Key, State},
+    };
+    let back =
+        match step {
+            VerifyStep::Keys(choices) => {
+                let rows =
+                    choices.iter().map(|choice| {
+                        let key = match choice.model {
+                            Some(model) => Key::new(Tile::DeviceMuted, choice.name.clone())
+                                .device(Some(model), true)
+                                .text(model.name()),
+                            None => Key::new(Tile::Device, choice.name.clone()),
+                        };
+                        keys::row(key.mono(keys::fingerprint(choice.fingerprint)).state(
+                            State::Ready(Message::Device(DeviceMessage::Key(choice.fingerprint))),
+                        ))
+                    });
+                let list = Column::new()
+                    .push(
+                        liana_ui::component::text::new::h3_semi(t!("verify-which-key"))
+                            .style(liana_ui::theme::text::hero),
+                    )
+                    .extend(rows)
+                    .spacing(10);
+                let content = Column::new()
+                    .push_maybe(warning.map(|w| warn(Some(w))))
+                    .push(receive::modal::verify_address_modal(
+                        address,
+                        &derivation_index,
+                    ))
+                    .push(list)
+                    .spacing(20)
+                    .width(Length::Fill);
+                return modal::modal_view(
+                    Some(t!("btn-verify-on-device")),
+                    None,
+                    Some(Message::Close),
+                    modal::ModalWidth::L,
+                    liana_ui::component::scrollable::vertical_thin(content),
+                );
+            }
+            VerifyStep::Device { back } => back,
+        };
     // Talia: the model is asked first. Then its own device showing the
     // address shows its own step (decided 2026-11-30).
     let chosen = |hw: &HardwareWallet| {
@@ -65,6 +132,13 @@ pub fn verify_address_modal<'a>(
                 .map(Message::Krux),
         ),
     ));
+    // Back to the keys, when there was a choice of key.
+    devices = devices.push_maybe(back.then(|| {
+        liana_ui::component::button::btn_text_link(
+            t!("btn-back"),
+            Some(Message::Device(DeviceMessage::Back)),
+        )
+    }));
     devices = devices.push(optional_section(
         qr_section_open,
         t!("common-other-options"),

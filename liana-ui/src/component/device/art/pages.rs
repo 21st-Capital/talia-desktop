@@ -1253,6 +1253,20 @@ impl Pen<'_> {
                     }
                 }
             }
+            Page::NovaPolicy(title) => {
+                cross(self);
+                next(self);
+                self.nova_row(x, y, f, title, mid, 2.0, Align::Center);
+                if let Some(keys) = facts.keys {
+                    let count = format!("{keys} key{}", if keys == 1 { "" } else { "s" });
+                    for (i, words) in [coin, "policy with", count.as_str()]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        self.nova_row(x, y, f, words, mid, 22.0 + 12.0 * i as f32, Align::Center);
+                    }
+                }
+            }
             Page::NovaAddress => {
                 cross(self);
                 // The tick where the ">" sits elsewhere: that edge confirms.

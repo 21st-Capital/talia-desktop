@@ -418,7 +418,16 @@ impl PsbtState {
                     cache.network,
                     self.saved,
                     self.tx.recovery_timelock(),
-                    crate::view::device::sign_facts(&self.tx),
+                    liana_ui::component::device::Facts {
+                        // A BitBox's first page names how many keys the
+                        // vault has (decided 2026-11-30).
+                        keys: crate::view::device::register_facts(
+                            &self.wallet.main_descriptor,
+                            cache.network,
+                        )
+                        .keys,
+                        ..crate::view::device::sign_facts(&self.tx)
+                    },
                 );
                 let cmd = modal.load(daemon);
                 self.modal = Some(PsbtModal::Sign(modal));

@@ -3402,6 +3402,8 @@ tx-unrecognised-destination => "Unrecognised destination"
 
 update-notice-available => "Talia Desktop {$version} available"
 
+verify-which-key => "Check with which key?"
+
 warning-coin-selection => "The coins for this transaction could not be selected"
 
 warning-daemon-communication => "Talia Desktop lost the connection to the vault"

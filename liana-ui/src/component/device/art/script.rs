@@ -76,6 +76,11 @@ pub enum Page {
     Signed(bool),
     /// "Register" over what the vault is.
     NovaItem,
+    /// Talia: the Nova's first page of a signature ("Spend from") or of an
+    /// address check ("Receive to"): its title over what the vault is, the
+    /// ">" at the right edge to go on (decided 2026-11-30, as on the
+    /// iPhone and the device itself).
+    NovaPolicy(&'static str),
     NovaAddress,
 }
 
@@ -359,14 +364,25 @@ fn plan(family: Family, screen: Screen, facts: &Facts, ms: f32) -> (Shot, f32) {
             } else {
                 0.0
             };
-            output + NOVA_TOTAL.iter().sum::<f32>()
+            nova_policy_page(facts) + output + NOVA_TOTAL.iter().sum::<f32>()
         }
         (Family::Nova, Screen::Register) => NOVA_ITEM + NOVA_TOTAL.iter().sum::<f32>(),
-        (Family::Nova, Screen::Address) => swipe_page() + SIDE_GONE,
+        (Family::Nova, Screen::Address) => nova_policy_page(facts) + swipe_page() + SIDE_GONE,
         (Family::Nova, Screen::Pin | Screen::OpenApp)
         | (Family::Touch | Family::Nano, Screen::Side | Screen::Password) => 0.0,
     };
     (shot, length)
+}
+
+/// Talia: how long the Nova's first page ("Spend from", "Receive to")
+/// stays before its ">" is tapped: none when the vault's keys are not
+/// known (decided 2026-11-30).
+fn nova_policy_page(facts: &Facts) -> f32 {
+    if facts.keys.is_some() {
+        NOVA_ITEM
+    } else {
+        0.0
+    }
 }
 
 /// A swiped page from its start to its turn.
@@ -806,6 +822,17 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
             }
         }
         (Family::Nova, Screen::Sign) => {
+            // What the vault is, first; its ">" tapped to go on.
+            let head = nova_policy_page(facts);
+            if ms < head {
+                shot.page = Page::NovaPolicy("Spend from");
+                if let Some(hint) = tap(Control::EdgeTop, ms, head, true) {
+                    shot.hints.push(hint);
+                    shot.word = Some(Word::Tap);
+                }
+                return shot;
+            }
+            let ms = ms - head;
             let total = if facts.payment.is_some() {
                 swipe_page()
             } else {
@@ -849,6 +876,16 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
             );
         }
         (Family::Nova, Screen::Address) => {
+            let head = nova_policy_page(facts);
+            if ms < head {
+                shot.page = Page::NovaPolicy("Receive to");
+                if let Some(hint) = tap(Control::EdgeTop, ms, head, true) {
+                    shot.hints.push(hint);
+                    shot.word = Some(Word::Tap);
+                }
+                return shot;
+            }
+            let ms = ms - head;
             let at = swipe_page();
             shot.page = if ms < at {
                 Page::NovaAddress
@@ -950,6 +987,28 @@ mod tests {
         // next state's page, never the loop's.
         assert_eq!(at(4060.0).page, Page::Off);
         assert_eq!(cycle(Family::Nova, Screen::Sign, &f), 5050.0);
+    }
+
+    /// The Nova's first page names the vault before anything else (decided
+    /// 2026-11-30): "Spend from" when signing, "Receive to" when checking an
+    /// address, its ">" tapped to go on; none when the keys are not known.
+    #[test]
+    fn the_nova_says_what_it_spends_from_first() {
+        let f = Facts {
+            keys: Some(5),
+            ..Facts::default()
+        };
+        let sign = |ms| shot(Family::Nova, Screen::Sign, &f, ms);
+        assert_eq!(sign(0.0).page, Page::NovaPolicy("Spend from"));
+        assert_eq!(sign(NOVA_ITEM - 200.0).word, Some(Word::Tap));
+        assert_eq!(sign(NOVA_ITEM).page, Page::NovaTotal);
+        assert_eq!(
+            cycle(Family::Nova, Screen::Sign, &f),
+            NOVA_ITEM + cycle(Family::Nova, Screen::Sign, &Facts::default())
+        );
+        let check = |ms| shot(Family::Nova, Screen::Address, &f, ms);
+        assert_eq!(check(0.0).page, Page::NovaPolicy("Receive to"));
+        assert_eq!(check(NOVA_ITEM + 10.0).page, Page::NovaAddress);
     }
 
     #[test]
