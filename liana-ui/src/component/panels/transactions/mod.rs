@@ -12,8 +12,9 @@ use crate::{
 
 /// Talia: the top of a transaction's page, as on the iPhone (decided
 /// 2026-11-30): a quiet line saying what it is ("Sent · Rent Nov"), the
-/// amount centred in the largest type on the page, its value in money, then
-/// where it stands as lines of coloured text. A self-transfer has no amount
+/// amount in the largest type on the page, its value in money, then where it
+/// stands as lines of coloured text. It starts on the left like the balance
+/// on Home (decided 2026-11-30). A self-transfer has no amount
 /// to show: its name is the figure and its note the quiet line.
 pub fn hero<'a, M: 'a>(
     kicker: Option<String>,
@@ -24,7 +25,7 @@ pub fn hero<'a, M: 'a>(
     let kicker = kicker.map(|kicker| new::caption_semi(kicker).style(theme::text::secondary));
     let figure = new::d0(figure)
         .style(theme::text::hero)
-        .align_x(Horizontal::Center);
+        .align_x(Horizontal::Left);
     let fiat = fiat.map(|fiat| new::b3(fiat).style(theme::text::secondary));
     let statuses = (!statuses.is_empty()).then(|| {
         statuses.into_iter().fold(
@@ -34,7 +35,7 @@ pub fn hero<'a, M: 'a>(
     });
     column![kicker, figure, fiat, statuses]
         .spacing(VSpacing::XS)
-        .align_x(Horizontal::Center)
+        .align_x(Horizontal::Left)
         .width(Length::Fill)
         .into()
 }

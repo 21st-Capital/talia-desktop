@@ -55,9 +55,9 @@ pub enum SyncProgress {
 }
 
 /// Talia: the balance is the hero of Home, as on the iPhone (decided
-/// 2026-11-30). The vault's name in a quiet line, the balance centred under it
-/// in the largest type on the page and in one weight, its value in money
-/// below. While `syncing` the figure pulses and the money line is hidden;
+/// 2026-11-30). The vault's name in a quiet line, the balance under it in the
+/// largest type on the page and in one weight, its value in money below. All
+/// of it starts on the left, as the desktop page reads (decided 2026-11-30). While `syncing` the figure pulses and the money line is hidden;
 /// pair it with [`syncing`] for the progress line.
 pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
     vault_name: impl std::fmt::Display,
@@ -69,7 +69,7 @@ pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
     let figure = |style: fn(&theme::Theme) -> iced::widget::text::Style| {
         new::d0(btc_plain(amount))
             .style(style)
-            .align_x(Horizontal::Center)
+            .align_x(Horizontal::Left)
     };
     let figure: Element<'a, M> = if syncing {
         spinner::Carousel::new(
@@ -85,7 +85,7 @@ pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
         .map(|to_fiat| new::b3(to_fiat(*amount).to_display_string()).style(theme::text::secondary));
     column![name, figure, fiat]
         .spacing(VSpacing::XS)
-        .align_x(Horizontal::Center)
+        .align_x(Horizontal::Left)
         .width(Length::Fill)
         .into()
 }
@@ -103,7 +103,7 @@ pub fn unconfirmed_balance<'a, M: 'a>(amount: &Amount, fiat: Option<String>) -> 
     };
     new::caption(line)
         .style(theme::text::secondary)
-        .align_x(Horizontal::Center)
+        .align_x(Horizontal::Left)
         .width(Length::Fill)
         .into()
 }
@@ -130,7 +130,7 @@ pub fn syncing<'a, M: Clone + 'a>(progress: SyncProgress) -> Element<'a, M> {
     ]
     .align_y(Alignment::End);
     column![line]
-        .align_x(Horizontal::Center)
+        .align_x(Horizontal::Left)
         .width(Length::Fill)
         .into()
 }
