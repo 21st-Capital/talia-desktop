@@ -784,8 +784,14 @@ impl Step for DefineSpend {
                 }
             };
         }
-        // Talia: the address book (decided 2026-11-30).
+        // Talia: the address book (decided 2026-11-30), and the vault's own
+        // Electrum server for its spent-coins check (none on Bitcoin Core
+        // and Liana Connect).
         self.book.ensure_loaded(cache);
+        self.book
+            .set_server(crate::app::talia_address_book::check::server_of(
+                daemon.config().and_then(|c| c.bitcoin_backend.as_ref()),
+            ));
         let message = match message {
             Message::View(view::Message::TaliaAddressBook(action))
             | Message::View(view::Message::CreateSpend(view::CreateSpendMessage::AddressBook(
@@ -1122,7 +1128,10 @@ impl Step for DefineSpend {
             }
             _ => {}
         };
-        Task::none()
+        // Talia: a saved Private Address on a recipient is checked for spent
+        // coins, once per session (decided 2026-11-30).
+        self.book
+            .check_shown(self.recipients.iter().map(|r| &r.address))
     }
 
     fn apply(&self, draft: &mut TransactionDraft) {

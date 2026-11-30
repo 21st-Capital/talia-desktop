@@ -3408,6 +3408,7 @@ dependencies = [
  "chrono",
  "dirs",
  "dispatch2",
+ "electrum-client",
  "email_address",
  "flate2",
  "fs2",
