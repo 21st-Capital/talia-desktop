@@ -20,6 +20,7 @@ use crate::{
     daemon::{model::*, FeerateEstimate},
     export::ImportExportMessage,
     hw::HardwareWalletMessage,
+    node::bitcoind::Bitcoind,
     services::fiat::{
         api::{ListCurrenciesResult, PriceApiError},
         PriceSource,
@@ -51,6 +52,9 @@ pub enum Message {
     /// Talia: the camera on Send (app/talia_send_scan).
     TaliaSendScan(crate::app::talia_send_scan::Event),
     UpdatePanelCache(/* is current panel */ bool),
+    /// Talia: the node was tried again, with the managed node if it was started
+    /// again (decided 2026-11-30).
+    NodeReconnected(Option<Bitcoind>, Result<(), Error>),
     View(view::Message),
     LoadDaemonConfig(Box<DaemonConfig>),
     DaemonConfigLoaded(Result<(), Error>),

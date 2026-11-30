@@ -1,7 +1,8 @@
 use crate::{
+    app::wallet::{sync_status, SyncStatus},
     daemon::{
         model::{Coin, ListCoinsResult},
-        Daemon, DaemonError, FeerateEstimate,
+        Daemon, DaemonBackend, DaemonError, FeerateEstimate,
     },
     dir::LianaDirectory,
     services::fiat::{
@@ -69,6 +70,28 @@ impl Cache {
     pub fn last_poll_timestamp(&self) -> Option<u32> {
         self.daemon_cache.last_poll_timestamp
     }
+
+    /// Talia: why the vault's node cannot be reached, while the vault is open
+    /// without it (decided 2026-11-30).
+    pub fn node_unreachable(&self) -> Option<&str> {
+        self.daemon_cache.node_unreachable.as_deref()
+    }
+
+    /// The vault's sync status. Talia: a vault open without its node shows what it
+    /// last knew as it is, with the notice over every page, rather than a sync
+    /// that cannot progress (decided 2026-11-30).
+    pub fn sync_status(&self, daemon_backend: DaemonBackend) -> SyncStatus {
+        if self.node_unreachable().is_some() {
+            return SyncStatus::Synced;
+        }
+        sync_status(
+            daemon_backend,
+            self.blockheight(),
+            self.sync_progress(),
+            self.last_poll_timestamp(),
+            self.last_poll_at_startup,
+        )
+    }
 }
 
 /// The cache for dynamic daemon data.
@@ -81,6 +104,9 @@ pub struct DaemonCache {
     /// The most recent `last_poll_timestamp`.
     pub last_poll_timestamp: Option<u32>,
     pub last_tick: std::time::Instant,
+    /// Talia: why the vault's node cannot be reached, while the vault is open
+    /// without it.
+    pub node_unreachable: Option<String>,
 }
 
 /// only used for tests.
@@ -93,6 +119,7 @@ impl std::default::Default for DaemonCache {
             sync_progress: 1.0,
             last_poll_timestamp: None,
             last_tick: Instant::now(),
+            node_unreachable: None,
         }
     }
 }
@@ -151,5 +178,34 @@ impl FiatPriceRequest {
             res: client.get_price(self.currency).await,
             request: self,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::node::NodeType;
+
+    #[test]
+    fn a_vault_open_without_its_node_shows_what_it_last_knew() {
+        let backend = DaemonBackend::EmbeddedLianad(Some(NodeType::Bitcoind));
+        let mut cache = Cache::default();
+        cache.daemon_cache.blockheight = 200;
+        cache.daemon_cache.sync_progress = 0.0;
+        cache.last_poll_at_startup = Some(1_700_000_000);
+        cache.daemon_cache.last_poll_timestamp = Some(1_700_000_000);
+        assert_eq!(
+            cache.sync_status(backend.clone()),
+            SyncStatus::BlockchainSync(0.0)
+        );
+
+        cache.daemon_cache.node_unreachable = Some("Connection refused".to_string());
+        assert_eq!(cache.node_unreachable(), Some("Connection refused"));
+        assert_eq!(cache.sync_status(backend.clone()), SyncStatus::Synced);
+
+        // Once the node answers again, the first poll is awaited as at startup.
+        cache.daemon_cache.node_unreachable = None;
+        cache.daemon_cache.sync_progress = 1.0;
+        assert_eq!(cache.sync_status(backend), SyncStatus::LatestWalletSync);
     }
 }

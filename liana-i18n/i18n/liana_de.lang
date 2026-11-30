@@ -545,6 +545,10 @@ btn-previous-arrow => "< Previous" => "< Zurück"
 
 btn-processing => "Processing..." => "Läuft..."
 
+btn-reconnect => "Reconnect" => "Neu verbinden"
+
+btn-reconnecting => "Reconnecting…" => "Wird neu verbunden …"
+
 btn-register-on-device => "Register on device" => "Auf dem Gerät registrieren"
 
 btn-reload => "Reload" => "Neu laden"
@@ -2683,6 +2687,10 @@ node-electrum-skip-certificate-check
 => "Skip the certificate check (self-signed certificate only)"
 => "Zertifikat nicht prüfen (nur bei selbst signiertem Zertifikat)";;
 
+node-offline-notice
+=> "Connection to your node is lost. Coins and history may be out of date."
+=> "Die Verbindung zu Ihrem Node ist unterbrochen. Coins und Verlauf sind möglicherweise nicht aktuell.";;
+
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions."
 => "Ein fremder Node kann Ihnen falsche Guthaben und Transaktionen anzeigen.";;
@@ -3612,6 +3620,10 @@ warning-http-error-code
 warning-internal-error => "Internal error" => "Interner Fehler"
 
 warning-invalid-fields => "Some fields are invalid" => "Einige Felder sind ungültig"
+
+warning-node-unreachable
+=> "Talia Desktop cannot reach the node. Check that it is running and that its address is right."
+=> "Talia Desktop erreicht den Node nicht. Prüfen Sie, ob er läuft und ob seine Adresse stimmt.";;
 
 warning-not-implemented
 => "This is not available with this connection"

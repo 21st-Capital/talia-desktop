@@ -36,7 +36,10 @@ use crate::{
         config::Config as GUIConfig,
         wallet::{Wallet, WalletError},
     },
-    daemon::{client, embedded::EmbeddedDaemon, model::*, Daemon, DaemonError},
+    daemon::{
+        client, embedded::EmbeddedDaemon, model::*, stand_in::vault_has_database, Daemon,
+        DaemonError,
+    },
     node::{
         bitcoind::{internal_bitcoind_debug_log_path, Bitcoind, StartInternalBitcoindError},
         NodeType,
@@ -165,8 +168,12 @@ impl Loader {
         info: GetInfoResult,
     ) -> Task<Message> {
         // If the node is not Bitcoin Core or otherwise the wallet was previously synced (blockheight > 0),
-        // load the application directly.
-        if daemon.backend().node_type() != Some(NodeType::Bitcoind) || info.block_height > 0 {
+        // load the application directly. Talia: so is a vault open without its node,
+        // which has no sync to wait for (decided 2026-11-30).
+        if daemon.backend().node_type() != Some(NodeType::Bitcoind)
+            || info.block_height > 0
+            || daemon.node_unreachable().is_some()
+        {
             return Task::perform(
                 load_application(
                     self.wallet_settings.clone(),
@@ -454,6 +461,7 @@ pub async fn load_application(
             coins,
             sync_progress: info.sync,
             last_poll_timestamp: info.last_poll_timestamp,
+            node_unreachable: daemon.node_unreachable(),
             ..Default::default()
         },
         fiat_price: None,
@@ -566,25 +574,47 @@ pub async fn start_bitcoind_and_daemon(
         .to_path_buf();
     config_path.push("daemon.toml");
     let config = Config::from_file(Some(config_path)).map_err(Error::Config)?;
-    let bitcoind = match (start_internal_bitcoind, &config.bitcoin_backend) {
-        (true, Some(BitcoinBackend::Bitcoind(bitcoind_config))) => Some(
-            Bitcoind::maybe_start(
-                config.bitcoin_config.network,
-                bitcoind_config.clone(),
-                &liana_datadir_path,
-            )
-            .map_err(Error::Bitcoind)?,
-        ),
-        _ => None,
+    let managed_node = start_internal_bitcoind
+        && matches!(config.bitcoin_backend, Some(BitcoinBackend::Bitcoind(_)));
+    let (bitcoind, managed_node_error) = match (start_internal_bitcoind, &config.bitcoin_backend) {
+        (true, Some(BitcoinBackend::Bitcoind(bitcoind_config))) => match Bitcoind::maybe_start(
+            config.bitcoin_config.network,
+            bitcoind_config.clone(),
+            &liana_datadir_path,
+        ) {
+            Ok(bitcoind) => (Some(bitcoind), None),
+            Err(e) => (None, Some(e)),
+        },
+        _ => (None, None),
     };
 
     debug!("starting liana daemon");
 
-    // A Testnet4 vault on a listed public server may move on to the next one
-    // of that list; Bitcoin never does (decided 2026-11-30).
-    let daemon = crate::talia_servers::start_with_fallback(config, EmbeddedDaemon::start, |e| {
-        matches!(e, DaemonError::Start(StartupError::Electrum(_)))
-    })?;
+    // Talia: a node that cannot be reached, the managed one included, leaves a vault
+    // that has its own data open without it, with a notice and a way to reconnect
+    // (decided 2026-11-30). Any other failure stops here as before. A Testnet4 vault
+    // on a listed public server first tries the next one of that list; Bitcoin
+    // never does (decided 2026-11-30).
+    let daemon = match managed_node_error {
+        Some(e) if vault_has_database(&config) => {
+            warn!(
+                "The managed node did not start, opening the vault without it: {}",
+                e
+            );
+            EmbeddedDaemon::start_offline(config, e.to_string()).map_err(|offline| {
+                warn!("Could not open the vault without its node: {}", offline);
+                Error::Bitcoind(e)
+            })?
+        }
+        Some(e) => return Err(Error::Bitcoind(e)),
+        None => crate::talia_servers::start_with_fallback(
+            config.clone(),
+            EmbeddedDaemon::start,
+            |e| matches!(e, DaemonError::Start(StartupError::Electrum(_))),
+        )
+        .or_else(|e| EmbeddedDaemon::offline_after(config, e))?,
+    }
+    .with_managed_node(managed_node);
     let info = daemon.get_info().await?;
 
     Ok((Arc::new(daemon), bitcoind, info))
@@ -639,5 +669,116 @@ impl From<ConfigError> for Error {
 impl From<DaemonError> for Error {
     fn from(error: DaemonError) -> Self {
         Error::Daemon(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use liana::temp_dir::TempDir;
+    use lianad::StartupError;
+
+    use super::*;
+    use crate::daemon::embedded::test_vault;
+
+    /// A vault in a Talia Desktop directory, its engine settings saved as the
+    /// installer saves them, opened with its node before if `synced_before`.
+    fn vault(
+        dir: &TempDir,
+        backend: BitcoinBackend,
+        synced_before: bool,
+    ) -> (LianaDirectory, WalletSettings) {
+        let liana_dir = LianaDirectory::new(dir.path().to_path_buf());
+        let settings = WalletSettings {
+            name: "Vault".to_string(),
+            alias: None,
+            descriptor_checksum: "jz5sm0xn".to_string(),
+            pinned_at: Some(1),
+            keys: Vec::new(),
+            hardware_wallets: Vec::new(),
+            remote_backend_auth: None,
+            start_internal_bitcoind: None,
+            fiat_price: None,
+            encrypted_backup_privacy_mode: false,
+        };
+        let data_dir = liana_dir
+            .network_directory(bitcoin::Network::Regtest)
+            .lianad_data_directory(&settings.wallet_id());
+        std::fs::create_dir_all(data_dir.path()).unwrap();
+        let config = test_vault::config(data_dir.path(), backend);
+        if synced_before {
+            test_vault::create(&config);
+        }
+        std::fs::write(
+            data_dir.path().join("daemon.toml"),
+            toml::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        (liana_dir, settings)
+    }
+
+    fn no_node(dir: &Path) -> BitcoinBackend {
+        test_vault::bitcoind_away(dir)
+    }
+
+    #[tokio::test]
+    async fn a_vault_whose_node_is_away_opens_without_it() {
+        for backend in ["electrum", "bitcoind"] {
+            let dir = TempDir::new();
+            let backend = match backend {
+                "electrum" => test_vault::electrum_away(),
+                _ => no_node(dir.path()),
+            };
+            let (liana_dir, settings) = vault(&dir, backend, true);
+            let (daemon, bitcoind, info) =
+                start_bitcoind_and_daemon(liana_dir, false, bitcoin::Network::Regtest, settings)
+                    .await
+                    .unwrap();
+            assert!(daemon.node_unreachable().is_some());
+            assert!(!daemon.managed_node());
+            assert!(bitcoind.is_none());
+            assert_eq!(info.block_height, test_vault::TIP_HEIGHT);
+            daemon.stop().await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_vault_whose_managed_node_did_not_start_opens_without_it() {
+        let dir = TempDir::new();
+        let (liana_dir, settings) = vault(&dir, no_node(dir.path()), true);
+        // No managed node is installed in the test directory, so it cannot start.
+        let (daemon, bitcoind, info) =
+            start_bitcoind_and_daemon(liana_dir, true, bitcoin::Network::Regtest, settings)
+                .await
+                .unwrap();
+        let reason = daemon.node_unreachable().unwrap();
+        assert!(reason.contains("not found"), "{}", reason);
+        assert!(daemon.managed_node());
+        assert!(bitcoind.is_none());
+        assert_eq!(info.block_height, test_vault::TIP_HEIGHT);
+        daemon.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_vault_that_never_opened_still_needs_its_node() {
+        let dir = TempDir::new();
+        let (liana_dir, settings) = vault(&dir, no_node(dir.path()), false);
+        assert!(matches!(
+            start_bitcoind_and_daemon(
+                liana_dir.clone(),
+                false,
+                bitcoin::Network::Regtest,
+                settings.clone()
+            )
+            .await,
+            Err(Error::Daemon(DaemonError::Start(StartupError::Bitcoind(_))))
+        ));
+        assert!(matches!(
+            start_bitcoind_and_daemon(liana_dir, true, bitcoin::Network::Regtest, settings).await,
+            Err(Error::Bitcoind(
+                StartInternalBitcoindError::ExecutableNotFound
+            ))
+        ));
     }
 }

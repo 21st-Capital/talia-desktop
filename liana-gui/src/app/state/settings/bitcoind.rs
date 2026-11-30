@@ -177,7 +177,10 @@ impl State for BitcoindSettingsState {
                 .as_ref()
                 .map(|settings| settings.edit)
                 == Some(true);
-        let can_do_rescan = !self.rescan_settings.processing && !settings_edit;
+        // Talia: a rescan needs the node (decided 2026-11-30).
+        let can_do_rescan = !self.rescan_settings.processing
+            && !settings_edit
+            && cache.node_unreachable().is_none();
         view::settings::node::bitcoind_settings(
             cache,
             self.warning.as_ref(),
@@ -393,7 +396,8 @@ impl BitcoindSettings {
                 self.bitcoin_config.network,
                 &self.bitcoind_config,
                 cache.blockheight(),
-                Some(cache.blockheight() != 0),
+                // Talia: a node that cannot be reached is not running.
+                Some(cache.blockheight() != 0 && cache.node_unreachable().is_none()),
                 can_edit && !self.daemon_is_external && !self.bitcoind_is_internal,
             )
         }
@@ -520,7 +524,8 @@ impl ElectrumSettings {
                 self.bitcoin_config.network,
                 &self.electrum_config,
                 cache.blockheight(),
-                Some(cache.blockheight() != 0),
+                // Talia: a node that cannot be reached is not running.
+                Some(cache.blockheight() != 0 && cache.node_unreachable().is_none()),
                 can_edit && !self.daemon_is_external,
             )
         }

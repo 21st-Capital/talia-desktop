@@ -43,6 +43,7 @@ impl From<&Error> for WarningMessage {
                 DaemonError::DaemonStopped => WarningMessage(t!("warning-daemon-stopped")),
                 DaemonError::CoinSelectionError => WarningMessage(t!("warning-coin-selection")),
                 DaemonError::NotImplemented => WarningMessage(t!("warning-not-implemented")),
+                DaemonError::NodeUnreachable(_) => WarningMessage(t!("warning-node-unreachable")),
             },
             Error::Unexpected(_) => WarningMessage(t!("warning-unknown-error")),
             Error::HardwareWallet(_) => WarningMessage(t!("warning-hardware-wallet-error")),

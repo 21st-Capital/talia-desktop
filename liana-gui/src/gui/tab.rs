@@ -704,6 +704,7 @@ pub fn create_app_with_remote_backend(
                 // We ignore last poll fields for remote backend.
                 last_poll_timestamp: None,
                 last_tick: Instant::now(),
+                node_unreachable: None,
             },
             fiat_price: None,
             feerate_estimate: None,

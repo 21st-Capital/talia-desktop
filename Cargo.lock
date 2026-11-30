@@ -3435,6 +3435,7 @@ dependencies = [
  "qrcode",
  "reqwest",
  "rfd",
+ "rusqlite",
  "rust-ini",
  "rustls",
  "security-framework",
