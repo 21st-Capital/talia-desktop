@@ -69,41 +69,10 @@ pub fn psbt_view<'a>(
         talia_cosign,
         talia_layers,
         talia_rescue,
+        autosave: None,
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
     dashboard(&Menu::PSBTs, cache, warning, content)
-}
-
-/// Talia: saving a draft asks in the iPhone app's dialog (decided
-/// 2026-11-30): the title is the question, Save is the white button, and
-/// Cancel closes the dialog and stays on the transaction.
-pub fn save_action<'a>(warning: Option<&Error>, saved: bool) -> Element<'a, Message> {
-    let warning = warning.map(|w| warn(Some(w)).into());
-    if saved {
-        dialog::dialog_with_body(
-            t!("psbt-transaction-saved"),
-            warning,
-            vec![dialog::primary(
-                t!("btn-ok"),
-                Some(Message::Spend(SpendTxMessage::Cancel)),
-            )],
-        )
-    } else {
-        dialog::dialog_with_body(
-            t!("psbt-save-transaction"),
-            warning,
-            vec![
-                dialog::primary(
-                    t!("btn-save"),
-                    Some(Message::Spend(SpendTxMessage::Confirm)),
-                ),
-                dialog::neutral(
-                    t!("btn-cancel"),
-                    Some(Message::Spend(SpendTxMessage::Cancel)),
-                ),
-            ],
-        )
-    }
 }
 
 /// Return the modal view to broadcast a transaction.

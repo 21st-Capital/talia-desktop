@@ -249,6 +249,8 @@ btn-template-help
 => "Something’s wrong with this template?"
 => "Un problème avec ce modèle ?";;
 
+btn-try-again => "Try again" => NONE
+
 btn-try-other-paths
 => "Try other derivation paths"
 => "Essayer d'autres chemins de dérivation";;
@@ -2357,6 +2359,12 @@ policy-signatures
 
 policy-wallet-policy => "Who can spend" => NONE # "La politique du portefeuille :"
 
+psbt-autosave-failed => "Not saved to Drafts" => NONE
+
+psbt-autosave-saved => "Saved to Drafts" => NONE
+
+psbt-autosave-saving => "Saving to Drafts" => NONE
+
 psbt-broadcast-conflicts-one
 => "This transaction spends the same coins and will be dropped, with any that depend on it:"
 => NONE;; # "La transaction suivante dépense une ou plusieurs entrées de la transaction à diffuser et sera abandonnée, ainsi que toutes les autres transactions qui en dépendent :"
@@ -2390,8 +2398,6 @@ psbt-device-sign-failed => "The device could not sign" => NONE # "L'appareil n'a
 psbt-payments
 => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
 => "{ $count ->\n    [one] 1 paiement\n   *[other] {$count} paiements\n}";;
-
-psbt-save-transaction => "Save this draft?" => NONE # "Enregistrer cette transaction"
 
 psbt-sign-save-before-export
 => "Sign or save the transaction first to export it"
@@ -2492,8 +2498,6 @@ psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..." => NONE
 psbt-talia-rescue-title => "Rescue by 21st Capital" => NONE
 
 psbt-transaction-broadcast => "Transaction sent" => NONE # "Transaction diffusée"
-
-psbt-transaction-saved => "Draft saved" => NONE # "Transaction enregistrée"
 
 psbts-empty
 => "No drafts. A transaction you create waits here until it is signed and sent."
@@ -2818,8 +2822,6 @@ spend-recipient-address-invalid
 spend-recipient-amount-invalid
 => "A recipient's amount is missing or not valid"
 => NONE;; # "Un montant de destinataire est manquant ou invalide"
-
-spend-save-as-draft => "Save as draft" => NONE
 
 spend-select-coins-to-cover-amount
 => "Select coins to cover the amount"

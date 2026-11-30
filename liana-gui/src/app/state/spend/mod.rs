@@ -132,6 +132,11 @@ impl State for CreateSpendPanel {
 
     fn interrupt(&mut self) {
         self.steps.get_mut(self.current).unwrap().interrupt();
+        // Talia: leaving Send ends the attempt: its draft stays in Drafts
+        // and is never replaced (app/talia_autosave, decided 2026-11-30).
+        for step in self.steps.iter_mut() {
+            step.end_attempt();
+        }
     }
 
     fn update(

@@ -233,6 +233,8 @@ btn-starting-rescan => "Starting rescan..."
 
 btn-template-help => "Something’s wrong with this template?"
 
+btn-try-again => "Try again"
+
 btn-try-other-paths => "Try other derivation paths"
 
 btn-unlock-all => "Unlock all"
@@ -1883,6 +1885,12 @@ policy-signatures
 
 policy-wallet-policy => "Who can spend"
 
+psbt-autosave-failed => "Not saved to Drafts"
+
+psbt-autosave-saved => "Saved to Drafts"
+
+psbt-autosave-saving => "Saving to Drafts"
+
 psbt-broadcast-conflicts-one
 => "This transaction spends the same coins and will be dropped, with any that depend on it:";;
 
@@ -1909,8 +1917,6 @@ psbt-delete-this => "Delete this draft?"
 psbt-device-sign-failed => "The device could not sign"
 
 psbt-payments => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
-
-psbt-save-transaction => "Save this draft?"
 
 psbt-sign-save-before-export => "Sign or save the transaction first to export it"
 
@@ -1991,8 +1997,6 @@ psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..."
 psbt-talia-rescue-title => "Rescue by 21st Capital"
 
 psbt-transaction-broadcast => "Transaction sent"
-
-psbt-transaction-saved => "Draft saved"
 
 psbts-empty
 => "No drafts. A transaction you create waits here until it is signed and sent.";;
@@ -2250,8 +2254,6 @@ spend-priority-time-medium => "about 30 minutes"
 spend-recipient-address-invalid => "A recipient's address is missing or not valid"
 
 spend-recipient-amount-invalid => "A recipient's amount is missing or not valid"
-
-spend-save-as-draft => "Save as draft"
 
 spend-select-coins-to-cover-amount => "Select coins to cover the amount"
 

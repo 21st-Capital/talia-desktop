@@ -98,6 +98,8 @@ pub trait Step {
     fn subscription(&self) -> Subscription<Message> {
         Subscription::none()
     }
+    /// Talia: the client left Send: the attempt is over (app/talia_autosave).
+    fn end_attempt(&mut self) {}
 }
 
 /// Filter the coins that should be available for selection.
@@ -189,8 +191,6 @@ pub struct DefineSpend {
     /// Talia: Coin Control is folded under its own row until it is asked
     /// for, or needed (a self-transfer, a recovery) (decided 2026-11-30).
     coin_control_open: bool,
-    /// Talia: "Save as draft" asked for the transaction: once built, save it.
-    save_after_generate: bool,
     /// Talia: the address book (decided 2026-11-30).
     book: Book,
 }
@@ -259,7 +259,6 @@ impl DefineSpend {
             is_first_step,
             scan: None,
             coin_control_open: recovery_timelock.is_some(),
-            save_after_generate: false,
             book: Book::new(network),
         }
     }
@@ -811,23 +810,6 @@ impl Step for DefineSpend {
             },
             message => message,
         };
-        // Talia: "Save as draft" builds the transaction as "Sign transaction"
-        // does, and saves it once it is there.
-        let message = match message {
-            Message::View(view::Message::CreateSpend(
-                view::CreateSpendMessage::GenerateAndSave,
-            )) => {
-                self.save_after_generate = true;
-                Message::View(view::Message::CreateSpend(
-                    view::CreateSpendMessage::Generate,
-                ))
-            }
-            Message::View(view::Message::CreateSpend(view::CreateSpendMessage::Generate)) => {
-                self.save_after_generate = false;
-                message
-            }
-            message => message,
-        };
         match message {
             Message::View(view::Message::CreateSpend(msg)) => {
                 match msg {
@@ -1068,15 +1050,9 @@ impl Step for DefineSpend {
             Message::Psbt(res) => match res {
                 Ok(psbt) => {
                     self.generated = Some(psbt);
-                    let next = Task::perform(async {}, |_| Message::View(view::Message::Next));
-                    if std::mem::take(&mut self.save_after_generate) {
-                        // Talia: "Save as draft": the transaction's page opens
-                        // and saves it.
-                        return next.chain(Task::done(Message::View(view::Message::Spend(
-                            view::SpendTxMessage::Save,
-                        ))));
-                    }
-                    return next;
+                    // Talia: the transaction's screen opens and saves it
+                    // (app/talia_autosave).
+                    return Task::perform(async {}, |_| Message::View(view::Message::Next));
                 }
                 Err(e) => self.warning = Some(e),
             },
@@ -1444,6 +1420,10 @@ pub struct SaveSpend {
     wallet: Arc<Wallet>,
     spend: Option<(psbt::PsbtState, Vec<CreateRecoveryWarning>)>,
     curve: secp256k1::Secp256k1<secp256k1::VerifyOnly>,
+    /// Talia: the client left Send since `spend` was built: its draft is his
+    /// now, in Drafts, and the next build never replaces it
+    /// (app/talia_autosave).
+    attempt_over: bool,
 }
 
 impl SaveSpend {
@@ -1452,6 +1432,7 @@ impl SaveSpend {
             wallet,
             spend: None,
             curve: secp256k1::Secp256k1::verification_only(),
+            attempt_over: false,
         }
     }
 }
@@ -1488,10 +1469,17 @@ impl Step for SaveSpend {
             }
         }
 
-        self.spend = Some((
-            psbt::PsbtState::new(self.wallet.clone(), tx, false),
-            warnings,
-        ));
+        // Talia: one attempt, one draft (app/talia_autosave): the draft this
+        // attempt saved before is replaced once this one is saved.
+        let replaces = self
+            .spend
+            .as_ref()
+            .filter(|_| !self.attempt_over)
+            .and_then(|(old, _)| old.draft_to_replace());
+        self.attempt_over = false;
+        let mut state = psbt::PsbtState::new(self.wallet.clone(), tx, false);
+        state.autosave.replaces = replaces;
+        self.spend = Some((state, warnings));
     }
 
     fn reload_wallet(&mut self, wallet: Arc<Wallet>) {
@@ -1502,6 +1490,10 @@ impl Step for SaveSpend {
         if let Some((psbt_state, _)) = &mut self.spend {
             psbt_state.interrupt()
         }
+    }
+
+    fn end_attempt(&mut self) {
+        self.attempt_over = true;
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -1519,6 +1511,13 @@ impl Step for SaveSpend {
         message: Message,
     ) -> Task<Message> {
         if let Some((psbt_state, _)) = &mut self.spend {
+            // Talia: the payment saves itself as its screen opens
+            // (app/talia_autosave, decided 2026-11-30).
+            if matches!(message, Message::View(view::Message::Next))
+                && psbt_state.autosave.status.is_none()
+            {
+                return psbt_state.autosave(daemon);
+            }
             psbt_state.update(daemon, cache, message)
         } else {
             Task::none()
@@ -1546,6 +1545,7 @@ impl Step for SaveSpend {
             psbt_state.talia_layers_card(cache),
             psbt_state.rebuilt_for_layer,
             psbt_state.talia_rescue_offered(),
+            psbt_state.autosave.status,
         );
         if let Some(modal) = &psbt_state.modal {
             modal.as_ref().view(content)
@@ -1726,6 +1726,11 @@ fn recovery_paths(wallet: &Wallet, coins: &[Coin], tip_height: i32) -> Vec<Recov
         })
         .collect()
 }
+
+/// Talia: a new payment saves itself (app/talia_autosave).
+#[cfg(test)]
+#[path = "autosave_tests.rs"]
+mod autosave_tests;
 
 #[cfg(test)]
 mod tests {
