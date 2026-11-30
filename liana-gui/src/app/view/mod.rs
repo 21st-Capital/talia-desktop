@@ -30,7 +30,7 @@ use iced::{
 };
 
 use liana_ui::{
-    component::{button, scrollable, text::new},
+    component::{button, pill, scrollable, text::new},
     icon::cross_icon,
     image::*,
     theme,
@@ -40,7 +40,7 @@ use liana_ui::{
 use crate::app::{
     cache::Cache,
     error::Error,
-    menu::{Menu, MenuWidth, ICONS_ONLY_UNDER, MENU_PADDING},
+    menu::{menu_layout, Menu, MenuLayout, MenuWidth, ICONS_ONLY_UNDER, MENU_PADDING},
 };
 use crate::t;
 
@@ -48,7 +48,12 @@ pub const DASHBOARD_SCROLLABLE: Id = Id::new("dashboard");
 
 /// The room over the menu's first row, with the logo in it.
 const LOGO_BLOCK_HEIGHT: f32 = 64.0;
-/// The wordmark over the menu of tiles (its drawing is 240.8 by 50).
+/// The wordmark's height: a little over the menu's labels, so it reads as
+/// the app's name and not as a headline.
+const LOGO_HEIGHT: f32 = 26.0;
+/// The wordmark's drawing is 240.8 by 50.
+const LOGO_WIDTH: f32 = LOGO_HEIGHT * 240.8 / 50.0;
+/// The wordmark over the narrower menu of tiles.
 const LOGO_HEIGHT_TILES: f32 = 20.0;
 const LOGO_WIDTH_TILES: f32 = LOGO_HEIGHT_TILES * 240.8 / 50.0;
 /// The mark alone, over the rail.
@@ -90,8 +95,18 @@ pub fn sidebar<'a>(
     menu_width: MenuWidth,
 ) -> Container<'a, Message> {
     let small = menu_width.is_small();
-    let logo: Element<'a, Message> = match (small, cache.variant) {
+    let layout = menu_layout();
+    let tiles = layout == MenuLayout::Tiles;
+    let logo: Element<'a, Message> = match (small || tiles, cache.variant) {
+        (false, liana_ui::Variant::LianaBusiness) => liana_business_logo()
+            .width(LOGO_WIDTH)
+            .height(LOGO_HEIGHT)
+            .into(),
         (false, liana_ui::Variant::Liana) => liana_wallet_logo()
+            .width(LOGO_WIDTH)
+            .height(LOGO_HEIGHT)
+            .into(),
+        (true, liana_ui::Variant::Liana) if !small => liana_wallet_logo()
             .width(LOGO_WIDTH_TILES)
             .height(LOGO_HEIGHT_TILES)
             .into(),
@@ -99,34 +114,49 @@ pub fn sidebar<'a>(
             .width(LOGO_MARK_SIZE)
             .height(LOGO_MARK_SIZE)
             .into(),
-        (_, liana_ui::Variant::LianaBusiness) => liana_blue_logo()
+        (true, liana_ui::Variant::LianaBusiness) => liana_blue_logo()
             .width(LOGO_MARK_SIZE)
             .height(LOGO_MARK_SIZE)
             .into(),
     };
-    // The logo is centred like the tiles under it.
+    // Over rows the logo starts where their icons start; over tiles and on
+    // the rail it is centred like them.
     let logo = Container::new(logo)
         .height(LOGO_BLOCK_HEIGHT)
-        .align_y(iced::alignment::Vertical::Center)
-        .center_x(Length::Fill);
+        .align_y(iced::alignment::Vertical::Center);
+    let logo = if small || tiles {
+        logo.center_x(Length::Fill)
+    } else {
+        logo.padding([0, 12])
+    };
 
-    // A rescan says how far it is under the logo, in words: the menu of
-    // tiles is too narrow for the pill.
+    // A rescan says how far it is under the logo: the pill where a row's
+    // width holds it, its words alone in the narrower menu of tiles.
     let rescan: Option<Element<'a, Message>> =
         cache.rescan_progress().filter(|_| !small).map(|progress| {
-            Container::new(
-                new::small_caption(t!(
-                    "pill-rescan-progress",
-                    progress = format!("{:.0}", progress * 100.0)
-                ))
-                .style(theme::text::secondary)
-                .center(),
-            )
-            .center_x(Length::Fill)
-            .into()
+            if tiles {
+                Container::new(
+                    new::small_caption(t!(
+                        "pill-rescan-progress",
+                        progress = format!("{:.0}", progress * 100.0)
+                    ))
+                    .style(theme::text::secondary)
+                    .center(),
+                )
+                .center_x(Length::Fill)
+                .into()
+            } else {
+                pill::rescan(progress, true).into()
+            }
         });
 
     let entry = |menu: Menu| menu.entry(active, menu_width);
+    // The two groups are told apart by a hairline only where the layout
+    // keeps them as groups.
+    let divider = (layout == MenuLayout::Groups).then(|| {
+        Container::new(iced::widget::rule::horizontal(1).style(theme::rule::separator))
+            .padding([MENU_ROW_GAP * 4.0, 12.0])
+    });
     let entries = column![
         logo,
         rescan,
@@ -137,6 +167,7 @@ pub fn sidebar<'a>(
         entry(Menu::PSBTs),
         // Talia: Refresh Coins, right under Drafts (decided 2026-11-30).
         entry(Menu::RefreshCoins(Vec::new())),
+        divider,
         entry(Menu::Recovery),
         entry(Menu::Transactions),
         entry(Menu::Coins),
