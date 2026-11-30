@@ -183,6 +183,8 @@ pub struct DefineSpend {
     /// Whether this is the first step of the spend creation.
     /// Required in order to know whether the user can navigate to a previous step.
     is_first_step: bool,
+    /// Talia: the camera reading a recipient's address (decided 2026-11-30).
+    scan: Option<crate::app::talia_send_scan::SendScan>,
 }
 
 impl DefineSpend {
@@ -224,6 +226,7 @@ impl DefineSpend {
             amount_left_to_select: None,
             warning: None,
             is_first_step,
+            scan: None,
         }
     }
 
@@ -671,9 +674,52 @@ impl Step for DefineSpend {
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
+        // Talia: the scanner window on Send (decided 2026-11-30).
+        if matches!(
+            message,
+            Message::TaliaSendScan(_) | Message::View(view::Message::TaliaSendScan(_))
+        ) {
+            use crate::app::talia_send_scan::Outcome;
+            let Some(scan) = self.scan.as_mut() else {
+                return Task::none();
+            };
+            let index = scan.index;
+            return match scan.update(message) {
+                Outcome::Stay(task) => task,
+                Outcome::Closed => {
+                    self.scan = None;
+                    Task::none()
+                }
+                Outcome::Read(payment) => {
+                    self.scan = None;
+                    let edit = |field: &'static str, value: String| {
+                        Task::done(Message::View(view::Message::CreateSpend(
+                            view::CreateSpendMessage::RecipientEdited(index, field, value),
+                        )))
+                    };
+                    let mut tasks = vec![edit("address", payment.address)];
+                    if let Some(amount) = payment.amount_btc {
+                        if self.send_max_to_recipient != Some(index) {
+                            tasks.push(edit("amount", amount));
+                        }
+                    }
+                    if let Some(label) = payment.label {
+                        tasks.push(edit("label", label));
+                    }
+                    Task::batch(tasks)
+                }
+            };
+        }
         match message {
             Message::View(view::Message::CreateSpend(msg)) => {
                 match msg {
+                    view::CreateSpendMessage::ScanAddress(index) => {
+                        if self.scan.is_none() && index < self.recipients.len() {
+                            let (scan, task) = crate::app::talia_send_scan::SendScan::open(index);
+                            self.scan = Some(scan);
+                            return task;
+                        }
+                    }
                     view::CreateSpendMessage::TxLabelEdited(label) => {
                         self.tx_label.valid =
                             crate::app::state::label::is_valid_label_value(&label);
@@ -963,7 +1009,7 @@ impl Step for DefineSpend {
             .recipients
             .iter()
             .any(|r| r.estimated_max.is_some() || r.dust_warning.is_some());
-        view::spend::create_spend_tx(
+        let content = view::spend::create_spend_tx(
             cache,
             converter.as_ref(),
             &self.recipients,
@@ -981,7 +1027,18 @@ impl Step for DefineSpend {
             self.warning.as_ref(),
             self.is_first_step,
             max_under_dust,
-        )
+        );
+        match &self.scan {
+            Some(scan) => scan.view(content),
+            None => content,
+        }
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        match &self.scan {
+            Some(scan) => scan.subscription(),
+            None => Subscription::none(),
+        }
     }
 
     fn reload_wallet(&mut self, wallet: Arc<Wallet>) {

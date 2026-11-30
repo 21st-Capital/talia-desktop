@@ -2467,6 +2467,10 @@ psbt-talia-rescue-not-ours
 => "This vault holds no 21st Capital Rescue Key we can find."
 => "Dieser Vault enthält keinen Rescue-Schlüssel von 21st Capital, den wir finden können.";;
 
+psbt-talia-rescue-not-saved
+=> "Talia Desktop could not save the rescue. Try again."
+=> "Talia Desktop konnte die Rettung nicht speichern. Versuchen Sie es erneut.";;
+
 psbt-talia-rescue-sending
 => "Sending the rescue to 21st Capital..."
 => "Die Rettung wird an 21st Capital gesendet...";;
@@ -2874,6 +2878,10 @@ talia-scan-reading => "Reading the vault..." => "Vault wird gelesen..."
 talia-scan-title
 => "Hold the QR code up to the camera"
 => "Halten Sie den QR-Code vor die Kamera";;
+
+talia-send-scan-not-address
+=> "This QR code holds no bitcoin address."
+=> "Dieser QR-Code enthält keine Bitcoin-Adresse.";;
 
 time-days-ago
 => "{ $count ->\n    [one] 1 day ago\n   *[other] {$count} days ago\n}"

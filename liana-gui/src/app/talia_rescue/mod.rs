@@ -40,9 +40,14 @@ use liana_ui::{
 };
 use serde::Deserialize;
 
+use std::{collections::HashMap, sync::Arc};
+
 use crate::{
     app::{message::Message, talia_cosign, view},
-    daemon::model::{SpendStatus, SpendTx},
+    daemon::{
+        model::{LabelItem, SpendStatus, SpendTx},
+        Daemon,
+    },
     installer::talia_keys::{Endpoints, HandoffError},
     t,
 };
@@ -63,7 +68,12 @@ pub enum Action {
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    Sent(Result<String, RescueError>),
+    /// The website's address, or why not; `saved`: the rescue was saved to
+    /// Drafts & approvals on the way (decided 2026-11-30).
+    Sent {
+        result: Result<String, RescueError>,
+        saved: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,6 +87,9 @@ pub enum RescueError {
     AlreadyOpen,
     /// The transaction is not one rescue to one address.
     NotARescue,
+    /// The rescue could not be saved to Drafts & approvals, where its signed
+    /// file is later opened.
+    NotSaved,
     TooMany,
     Unreachable,
     /// The backend's own words for a refusal this app has none for.
@@ -91,6 +104,7 @@ impl RescueError {
             Self::NotOurs => t!("psbt-talia-rescue-not-ours"),
             Self::AlreadyOpen => t!("psbt-talia-rescue-already-open"),
             Self::NotARescue => t!("psbt-talia-rescue-not-a-rescue"),
+            Self::NotSaved => t!("psbt-talia-rescue-not-saved"),
             Self::TooMany => t!("psbt-talia-cosign-too-many"),
             Self::Unreachable => t!("installer-talia-keys-unreachable"),
             Self::Server(message) => message.clone(),
@@ -123,19 +137,15 @@ pub fn rescue_timelocks(policy: &LianaPolicy, rescue: &[Fingerprint]) -> Vec<u16
         .collect()
 }
 
-/// Whether the screen offers "Ask 21st Capital to rescue": a saved rescue
-/// waiting for signatures, on the Rescue Key's layer, to one address.
-pub fn offered(
-    tx: &SpendTx,
-    policy: &LianaPolicy,
-    saved: bool,
-    rescue: Option<&[Fingerprint]>,
-) -> bool {
+/// Whether the screen offers "Ask 21st Capital to rescue": a rescue waiting
+/// for signatures, on the Rescue Key's layer, to one address. Saved or not:
+/// the button saves it first (decided 2026-11-30), so the signed file can be
+/// opened into it later.
+pub fn offered(tx: &SpendTx, policy: &LianaPolicy, rescue: Option<&[Fingerprint]>) -> bool {
     let Some(rescue) = rescue else {
         return false;
     };
-    saved
-        && tx.status == SpendStatus::Unsigned
+    tx.status == SpendStatus::Unsigned
         && tx.psbt.unsigned_tx.output.len() == 1
         && tx
             .recovery_timelock()
@@ -283,14 +293,42 @@ pub async fn send(rescue: Rescue, german: bool) -> Result<String, RescueError> {
 }
 
 /// The task the button starts.
-pub fn send_task(rescue: Result<Rescue, RescueError>) -> Task<Message> {
+pub fn send_task(rescue: Result<Rescue, RescueError>, save: Option<SaveFirst>) -> Task<Message> {
     let german = liana_i18n::current_locale() == SupportedLocale::De;
-    match rescue {
-        Ok(rescue) => Task::perform(send(rescue, german), |res| {
-            Message::TaliaRescue(Event::Sent(res))
-        }),
-        Err(e) => Task::done(Message::TaliaRescue(Event::Sent(Err(e)))),
-    }
+    let rescue = match rescue {
+        Ok(rescue) => rescue,
+        Err(e) => {
+            return Task::done(Message::TaliaRescue(Event::Sent {
+                result: Err(e),
+                saved: false,
+            }))
+        }
+    };
+    Task::perform(
+        async move {
+            let mut saved = false;
+            if let Some(save) = save {
+                if let Err(e) = save.daemon.update_spend_tx(&save.psbt).await {
+                    tracing::warn!("Talia rescue: could not save the rescue: {e}");
+                    return (Err(RescueError::NotSaved), false);
+                }
+                if let Err(e) = save.daemon.update_labels(&save.labels).await {
+                    tracing::warn!("Talia rescue: could not save the rescue's label: {e}");
+                }
+                saved = true;
+            }
+            (send(rescue, german).await, saved)
+        },
+        |(result, saved)| Message::TaliaRescue(Event::Sent { result, saved }),
+    )
+}
+
+/// A rescue not saved yet, saved before it is sent: the transaction and its
+/// labels, as Liana's own Save does.
+pub struct SaveFirst {
+    pub daemon: Arc<dyn Daemon + Sync + Send>,
+    pub psbt: Psbt,
+    pub labels: HashMap<LabelItem, Option<String>>,
 }
 
 /// The modal over the PSBT screen while the rescue goes out and after.
@@ -303,16 +341,18 @@ pub enum RescueModal {
 impl RescueModal {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::TaliaRescue(Event::Sent(res)) if matches!(self, Self::Sending) => match res {
-                Ok(url) => {
-                    *self = Self::Open { url: url.clone() };
-                    Task::done(Message::View(view::Message::OpenUrl(url)))
+            Message::TaliaRescue(Event::Sent { result, .. }) if matches!(self, Self::Sending) => {
+                match result {
+                    Ok(url) => {
+                        *self = Self::Open { url: url.clone() };
+                        Task::done(Message::View(view::Message::OpenUrl(url)))
+                    }
+                    Err(e) => {
+                        *self = Self::Failed(e);
+                        Task::none()
+                    }
                 }
-                Err(e) => {
-                    *self = Self::Failed(e);
-                    Task::none()
-                }
-            },
+            }
             Message::View(view::Message::TaliaRescue(Action::OpenAgain)) => match self {
                 Self::Open { url } => {
                     Task::done(Message::View(view::Message::OpenUrl(url.clone())))
