@@ -17,7 +17,7 @@ use liana_ui::{
             self, btn_bump_fee, btn_cancel_transaction, btn_delete, btn_previous, btn_try_again,
         },
         dialog, facts, form, keys, ledger, notice,
-        panels::{psbts, transactions, READING_WIDTH},
+        panels::{psbts, transactions},
         status::{status_text, Status, Tone},
         text::{format_datetime, new},
     },
@@ -492,9 +492,7 @@ pub fn tx_view<'a>(
             .max_width(TWO_COLUMNS_WIDTH)
             .into()
         }
-        signing => Container::new(column![facts, signing, rest].spacing(VSpacing::XXL))
-            .max_width(READING_WIDTH)
-            .into(),
+        signing => Container::new(column![facts, signing, rest].spacing(VSpacing::XXL)).into(),
     };
     Container::new(content).center_x(Length::Fill).into()
 }

@@ -7,10 +7,7 @@ use liana_ui::{
     component::{
         button::{btn_import, btn_new},
         empty::empty_state,
-        panels::{
-            psbts::{self, PsbtSigs},
-            READING_WIDTH,
-        },
+        panels::psbts::{self, PsbtSigs},
         text::new,
     },
     spacing::{HSpacing, VSpacing},
@@ -63,8 +60,7 @@ pub fn psbts_view<'a>(
 
     let page = column![header, filter, list]
         .align_x(Alignment::Center)
-        .spacing(VSpacing::XL)
-        .max_width(READING_WIDTH);
+        .spacing(VSpacing::XL);
     Container::new(page).center_x(Length::Fill).into()
 }
 

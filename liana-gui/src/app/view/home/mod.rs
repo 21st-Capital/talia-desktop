@@ -9,10 +9,7 @@ use liana_ui::{
         button::btn_see_more,
         empty::empty_state,
         ledger,
-        panels::{
-            home::{self, payment, SyncProgress, WalletOrigin},
-            READING_WIDTH,
-        },
+        panels::home::{self, payment, SyncProgress, WalletOrigin},
         text::new,
     },
     spacing::VSpacing,
@@ -128,9 +125,7 @@ pub fn home_view<'a>(
     ]
     .spacing(VSpacing::M);
 
-    let page = column![hero, rescan_warn, expire_warning, payment_list]
-        .spacing(VSpacing::XXL)
-        .max_width(READING_WIDTH);
+    let page = column![hero, rescan_warn, expire_warning, payment_list].spacing(VSpacing::XXL);
     Container::new(page)
         .center_x(iced::Length::Fill)
         .align_y(Alignment::Start)

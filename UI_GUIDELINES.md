@@ -46,7 +46,8 @@ Paths are under `liana-ui/src/` unless noted.
   text and `GREY_3` for the quietest. There is no second gold and no blue.
 - **Rhythm.** Spacing steps are 4, 8, 12, 16, 20, 24, 30, 40 (`VSpacing`). Every page of the app starts
   `view::PAGE_TOP` (40) under the top of the page, is 14 parts of 16 of the room right of the menu,
-  and a page of rows is centred at `panels::READING_WIDTH`.
+  and every page, its rows and its fields fill that column: no page caps its own width (decided
+  2026-11-30). Dialogs and tooltips keep their own widths.
 - **Styling and color.** Style through the theme, never a hardcoded hex or `Color`:
   `theme::text::{primary,secondary,tertiary,...}`, `theme::card::*`, `theme::button::*`, `theme::pill::*`,
   `theme::badge::*`, `theme::container::*`. Applied as a closure: `.style(theme::text::secondary)`.
@@ -111,7 +112,6 @@ Use these; do not build equivalents.
     every amount that is read. `amount::btc_exact` keeps all eight decimals and is only for a figure
     compared with a signing device or typed into a field: the Confirm card, a draft's page, the amount
     card's own text.
-  - `panels::READING_WIDTH`: the width a page of rows is centred at.
   - **Fields**: `theme::text_input::FIELD_RADIUS` is the one corner of every field (text fields, the
     address field, the feerate box); read it through `field_radius(theme)` / `field_fill(theme, base)`.
   - **button::btn_forward / btn_beside_forward / btn_wide_destructive**: the page's one white forward

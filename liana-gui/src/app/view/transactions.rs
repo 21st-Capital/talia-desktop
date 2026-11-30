@@ -7,7 +7,7 @@ use liana_ui::{
         button::{btn_export, btn_see_more},
         empty::empty_state,
         ledger,
-        panels::{home::payment, READING_WIDTH},
+        panels::home::payment,
         text::new,
     },
     spacing::{HSpacing, VSpacing},
@@ -51,8 +51,7 @@ pub fn transactions_view(
 
     let page = column![header, list, see_more]
         .align_x(Alignment::Center)
-        .spacing(VSpacing::XL)
-        .max_width(READING_WIDTH);
+        .spacing(VSpacing::XL);
     Container::new(page).center_x(Length::Fill).into()
 }
 

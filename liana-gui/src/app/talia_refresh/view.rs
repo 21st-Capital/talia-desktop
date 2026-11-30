@@ -51,8 +51,6 @@ use super::api;
 const TWO_COLUMNS_FROM: f32 = 450.0 + COLUMN_GAP + CONFIRM_MIN_WIDTH;
 const CONFIRM_MIN_WIDTH: f32 = 330.0;
 const COLUMN_GAP: f32 = 40.0;
-/// The width of a step that is one column of words and buttons.
-const STEP_WIDTH: f32 = 560.0;
 const ROW_PADDING: [u16; 2] = [12, 0];
 const CARD_PADDING: [u16; 2] = [18, 20];
 
@@ -139,9 +137,8 @@ fn step<'a>(
     col = col
         .push(Space::with_height(VSpacing::XS.pixels() as f32))
         .push(actions);
-    Container::new(col.max_width(STEP_WIDTH))
-        .center_x(Length::Fill)
-        .into()
+    // Fills the page column, as Settings does (decided 2026-11-30).
+    Container::new(col).width(Length::Fill).into()
 }
 
 fn forward<'a>(label: String, action: Option<Action>) -> Option<Element<'a, Message>> {

@@ -42,8 +42,6 @@ use crate::app::{
     view::{dashboard, Message},
 };
 
-const PAGE_WIDTH: f32 = 640.0;
-
 fn act(action: EliteAction) -> Message {
     Message::TaliaAccount(Action::Elite(action))
 }
@@ -174,7 +172,8 @@ fn framed<'a>(
     let head = head
         .push(chevron())
         .push(button::breadcrumb(kind.title()).on_press(open(kind)));
-    let content = column![head, Container::new(body).max_width(PAGE_WIDTH)].spacing(VSpacing::L);
+    // Fills the page column, as Settings does (decided 2026-11-30).
+    let content = column![head, Container::new(body).width(Length::Fill)].spacing(VSpacing::L);
     dashboard(&Menu::Settings, cache, None, content)
 }
 

@@ -14,12 +14,7 @@ use iced::{
 use liana::miniscript::bitcoin::{self, bip32::ChildNumber};
 
 use liana_ui::{
-    component::{
-        button,
-        empty::empty_state,
-        panels::{receive, READING_WIDTH},
-        text::new,
-    },
+    component::{button, empty::empty_state, panels::receive, text::new},
     spacing::VSpacing,
     widget::*,
 };
@@ -90,8 +85,7 @@ pub fn receive<'a>(
             .align_x(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(VSpacing::XL)
-        .max_width(READING_WIDTH);
+        .spacing(VSpacing::XL);
         return Container::new(page).center_x(Length::Fill).into();
     };
 
@@ -132,8 +126,6 @@ pub fn receive<'a>(
         Some(receive::all_addresses_link(Message::Menu(Menu::Addresses))),
     );
 
-    let page = column![title, hero, list]
-        .spacing(VSpacing::XXXL)
-        .max_width(READING_WIDTH);
+    let page = column![title, hero, list].spacing(VSpacing::XXXL);
     Container::new(page).center_x(Length::Fill).into()
 }

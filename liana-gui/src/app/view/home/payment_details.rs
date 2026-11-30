@@ -7,7 +7,7 @@ use liana_ui::{
     component::{
         amount::btc_plain,
         dialog, facts, form, ledger,
-        panels::{transactions, READING_WIDTH},
+        panels::transactions,
         status::{Status, Tone},
         text::format_datetime,
     },
@@ -94,8 +94,7 @@ pub fn payment_details_view<'a>(
         t!("btn-see-more-details"),
         Some(Message::Menu(Menu::TransactionPreSelected(tx.txid))),
     ));
-    let content = Container::new(column![hero, details, see_details].spacing(VSpacing::XL))
-        .max_width(READING_WIDTH);
+    let content = Container::new(column![hero, details, see_details].spacing(VSpacing::XL));
 
     dashboard(
         &Menu::Home,

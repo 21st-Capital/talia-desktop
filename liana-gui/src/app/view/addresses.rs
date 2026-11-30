@@ -11,13 +11,7 @@ use iced::{
 use liana::miniscript::bitcoin::Address;
 use liana_ui::{
     component::{
-        amount::btc_plain,
-        button,
-        empty::empty_state,
-        form,
-        panels::{receive, READING_WIDTH},
-        segmented,
-        text::new,
+        amount::btc_plain, button, empty::empty_state, form, panels::receive, segmented, text::new,
     },
     spacing::VSpacing,
     widget::{Column, Container, Element},
@@ -108,8 +102,7 @@ pub fn addresses_view<'a>(
         column![tabs, search_field].spacing(VSpacing::SM),
         rows,
     ]
-    .spacing(VSpacing::XL)
-    .max_width(READING_WIDTH);
+    .spacing(VSpacing::XL);
     Container::new(page).center_x(Length::Fill).into()
 }
 
@@ -145,8 +138,7 @@ pub fn address_page<'a>(
         column![back, new::d2(t!("common-address"))].spacing(VSpacing::S),
         address_hero(&shown, note, hint, None),
     ]
-    .spacing(VSpacing::XXXL)
-    .max_width(READING_WIDTH);
+    .spacing(VSpacing::XXXL);
     Container::new(page).center_x(Length::Fill).into()
 }
 

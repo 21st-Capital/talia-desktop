@@ -10,7 +10,7 @@ use liana::miniscript::bitcoin::Network;
 use liana_ui::{
     component::{
         button, dialog, empty, form,
-        panels::{address_book as parts, spend::verify_address, READING_WIDTH},
+        panels::{address_book as parts, spend::verify_address},
         text::new,
     },
     spacing::VSpacing,
@@ -28,10 +28,6 @@ use crate::{
     },
     t,
 };
-
-/// The width a page of the book reads at: a column of cards, not the whole
-/// panel.
-const PAGE_WIDTH: f32 = 640.0;
 
 fn act(action: Action) -> Message {
     Message::TaliaAddressBook(action)
@@ -57,9 +53,8 @@ fn network_name(network: Network) -> &'static str {
 }
 
 fn page<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    Container::new(Container::new(content).max_width(PAGE_WIDTH.min(READING_WIDTH)))
-        .center_x(Length::Fill)
-        .into()
+    // Fills the page column, as Settings does (decided 2026-11-30).
+    Container::new(content).width(Length::Fill).into()
 }
 
 /// What Send shows under a recipient's address: the saved addresses, "Save

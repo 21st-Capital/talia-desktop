@@ -38,9 +38,6 @@ use crate::app::{
     view::{dashboard, Message},
 };
 
-/// The width an account page reads at: a column of fields and rows.
-const PAGE_WIDTH: f32 = 640.0;
-
 fn act(action: Action) -> Message {
     Message::TaliaAccount(action)
 }
@@ -325,7 +322,8 @@ fn framed<'a>(
         Some(kind.title()),
         Some(act(Action::Open(kind))),
     );
-    let content = column![head, Container::new(body).max_width(PAGE_WIDTH)].spacing(VSpacing::L);
+    // Fills the page column, as Settings does (decided 2026-11-30).
+    let content = column![head, Container::new(body).width(Length::Fill)].spacing(VSpacing::L);
     dashboard(&Menu::Settings, cache, None, content)
 }
 
