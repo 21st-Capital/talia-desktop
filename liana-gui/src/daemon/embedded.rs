@@ -5,13 +5,14 @@ use lianad::{
     electrum_client::{self, ElectrumApi},
     DaemonControl, DaemonHandle, StartupError,
 };
+use std::sync::LazyLock;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc, Arc,
     },
-    thread,
+    thread::{self, ThreadId},
     time::{Duration, Instant},
 };
 use tokio::sync::Mutex;
@@ -40,6 +41,11 @@ const ELECTRUM_CHECK_EVERY: Duration = Duration::from_secs(30);
 /// Talia: seconds a check of an Electrum server waits for its answer. A
 /// Bitcoin Core node gets the engine's own three seconds.
 const ELECTRUM_CHECK_TIMEOUT: u8 = 10;
+
+/// Talia: a Bitcoin Core node that just answered is not asked again before
+/// this. Every call that reaches the node is checked first, as the engine's
+/// own calls wait a minute on a node that went away, then end the app.
+const BITCOIND_CHECKED_FOR: Duration = Duration::from_secs(2);
 
 /// Talia: a node that does not answer is asked once more after this pause, so a
 /// moment's hiccup does not close the vault's connection.
@@ -128,9 +134,7 @@ fn retire(
     thread::Builder::new()
         .name("Talia engine stop".to_string())
         .spawn(move || {
-            if let Err(e) = handle.stop() {
-                tracing::warn!("Internal daemon failed to stop: {}", e);
-            }
+            stop_engine(handle);
             drop(stand_in);
             counter.fetch_sub(1, Ordering::SeqCst);
             let _ = stopped.send(());
@@ -138,6 +142,55 @@ fn retire(
         .expect("Spawning a thread must never fail.");
     if !wait.is_zero() && wait_for_stop.recv_timeout(wait).is_err() {
         tracing::warn!("The internal daemon is still stopping, it finishes in the background.");
+    }
+}
+
+/// Talia: the pollers of engines the app let go of (decided 2026-11-30). One
+/// that was asking a node when the node went away keeps asking for a minute,
+/// then the engine gives up with a panic. That panic ends only its own thread:
+/// the app opened the vault without the node meanwhile.
+static RETIRED_POLLERS: LazyLock<std::sync::Mutex<HashSet<ThreadId>>> =
+    LazyLock::new(Default::default);
+
+fn retired_pollers() -> std::sync::MutexGuard<'static, HashSet<ThreadId>> {
+    RETIRED_POLLERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Talia: whether the current thread is the poller of an engine the app let
+/// go of. The app's panic hook lets such a thread end on its own.
+pub fn is_retired_poller() -> bool {
+    retired_pollers().contains(&thread::current().id())
+}
+
+/// Talia: stop an engine without counting on its poller: one stuck asking a
+/// node that went away ends on its own, and nothing waits on it but the thread
+/// that stops it.
+fn stop_engine(handle: DaemonHandle) {
+    match handle {
+        DaemonHandle::Controller {
+            poller_sender,
+            poller_handle,
+            control,
+        } => {
+            let poller = poller_handle.thread().id();
+            retired_pollers().insert(poller);
+            // Without anyone left to talk to it, the poller stops at its next wait.
+            drop(control);
+            drop(poller_sender);
+            if poller_handle.join().is_err() {
+                tracing::warn!("The poller of a stopped engine ended on a node that went away.");
+            } else {
+                tracing::info!("Bitcoin poller stopped.");
+            }
+            retired_pollers().remove(&poller);
+        }
+        server => {
+            if let Err(e) = server.stop() {
+                tracing::warn!("Internal daemon failed to stop: {}", e);
+            }
+        }
     }
 }
 
@@ -373,19 +426,26 @@ impl Daemon for EmbeddedDaemon {
         let Some(backend) = self.config.bitcoin_backend.clone() else {
             return Ok(());
         };
-        if let BitcoinBackend::Electrum(_) = backend {
-            let Ok(mut last_check) = self.link.last_check.lock() else {
-                return Ok(());
-            };
-            if last_check.is_some_and(|at| at.elapsed() < ELECTRUM_CHECK_EVERY) {
+        let checked_for = match backend {
+            BitcoinBackend::Electrum(_) => ELECTRUM_CHECK_EVERY,
+            BitcoinBackend::Bitcoind(_) => BITCOIND_CHECKED_FOR,
+        };
+        if let Ok(last_check) = self.link.last_check.lock() {
+            if last_check.is_some_and(|at| at.elapsed() < checked_for) {
                 return Ok(());
             }
-            *last_check = Some(Instant::now());
         }
         let answer = tokio::task::spawn_blocking(move || node_answers(&backend)).await;
-        if let Ok(Err(reason)) = answer {
-            tracing::warn!("The vault's node stopped answering: {}", reason);
-            self.go_offline(reason).await;
+        match answer {
+            Ok(Err(reason)) => {
+                tracing::warn!("The vault's node stopped answering: {}", reason);
+                self.go_offline(reason).await;
+            }
+            _ => {
+                if let Ok(mut last_check) = self.link.last_check.lock() {
+                    *last_check = Some(Instant::now());
+                }
+            }
         }
         Ok(())
     }
@@ -431,6 +491,8 @@ impl Daemon for EmbeddedDaemon {
     }
 
     async fn get_info(&self) -> Result<GetInfoResult, DaemonError> {
+        // Talia: the engine asks a Bitcoin Core node for its sync here.
+        self.check_node().await?;
         self.command(|daemon| Ok(daemon.get_info())).await
     }
 
@@ -987,8 +1049,10 @@ mod tests {
         assert_eq!(daemon.get_info().await.unwrap().block_height, TIP_HEIGHT);
         assert!(daemon.stand_in_calls().is_empty());
 
-        // Away again while open: the next check opens the vault without it.
+        // Away again while open: the next check opens the vault without it. (A
+        // node that just answered is not asked again for two seconds.)
         node.set_down(true);
+        *daemon.link.last_check.lock().unwrap() = None;
         daemon.check_node().await.unwrap();
         assert!(daemon.node_unreachable().is_some());
         assert_eq!(daemon.list_coins(&[], &[]).await.unwrap().coins.len(), 1);

@@ -83,6 +83,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn setup_panic_hook(liana_directory: &LianaDirectory) {
     let bitcoind_dir = liana_directory.bitcoind_directory();
     std::panic::set_hook(Box::new(move |panic_info| {
+        // Talia: the poller of an engine the app already let go of, when its node
+        // went away, ends on its own; the vault is open without the node
+        // (decided 2026-11-30).
+        if liana_gui::daemon::embedded::is_retired_poller() {
+            error!(
+                "The poller of a stopped engine gave up on its node: {}",
+                panic_info
+            );
+            return;
+        }
         error!("Panic occurred");
         if let Err(e) = delete_all_bitcoind_locks_for_process(bitcoind_dir.clone()) {
             error!("Failed to delete internal bitcoind locks: {}", e);
