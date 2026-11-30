@@ -1515,6 +1515,90 @@ device-version-unsupported
 => "Device version not supported, upgrade to version > {$version}"
 => "Versão do dispositivo não suportada, atualize para uma versão > {$version}";;
 
+devices-address-info
+=> "Check the address on the {$device} against the one above and confirm it there."
+=> NONE;;
+
+devices-address-info-bitbox
+=> "Check the address on the {$device} against the one above, swiping along its lower edge to see the rest, then tap the top right edge."
+=> NONE;;
+
+devices-address-info-nano
+=> "Check the address on the {$device} against the one above, then press both buttons on “Confirm”."
+=> NONE;;
+
+devices-address-info-touch
+=> "Check the address on the {$device} against the one above, then tap Confirm."
+=> NONE;;
+
+devices-another => "Another device" => NONE
+
+devices-job-address => "Verify the address" => NONE
+
+devices-job-register => "Register the vault" => NONE
+
+devices-job-sign => "Sign the transaction" => NONE
+
+devices-not-connected => "Not connected yet" => NONE
+
+devices-password-info
+=> "If the {$device} is already unlocked, this takes just a moment."
+=> NONE;;
+
+devices-pin-info-touch
+=> "Press the side button if it is off. The keys change places each time."
+=> NONE;;
+
+devices-plug => "Plug the {$device} in first." => NONE
+
+devices-plug-bitbox => "Plug the {$device} in first." => NONE
+
+devices-register-info
+=> "Check each key on the {$device} and approve it there."
+=> NONE;;
+
+devices-register-info-bitbox
+=> "Check the vault page by page on the {$device}. On its last page, hold the top right edge, then the bottom right edge too."
+=> NONE;;
+
+devices-register-info-nano
+=> "Check the vault page by page on the {$device}, then press both buttons on “Register account”."
+=> NONE;;
+
+devices-register-info-touch
+=> "Check the vault page by page on the {$device}, then tap Approve."
+=> NONE;;
+
+devices-sign-info
+=> "Move through the pages on the {$device}. Approve on the last page."
+=> NONE;;
+
+devices-sign-info-bitbox
+=> "Tap the top right edge to move through its pages. Swipe along the lower edge to see the whole address. On the Total page, hold the top right edge, then the bottom right edge too."
+=> NONE;;
+
+devices-sign-info-nano
+=> "Press the right button to move through the pages. On “Sign transaction”, press both buttons."
+=> NONE;;
+
+devices-sign-info-touch
+=> "Tap the arrow at the bottom to move through the pages. On the last page, hold to sign."
+=> NONE;;
+
+devices-step-app => "Open the {$app} app" => NONE
+
+devices-step-password => "Enter your password" => NONE
+
+devices-step-pin => "Enter your PIN on the {$device}" => NONE
+
+devices-step-side => "Tap the side facing you" => NONE
+
+devices-which-add => "Which device will hold this key?" => NONE
+
+devices-which-key => "Which device holds your key?" => NONE
+
+devices-which-using => "Which device are you using?" => NONE
+
 download-stalled
 => "Download failed, check your internet connection"
 => "A transferência falhou, verifique a sua ligação à internet";;

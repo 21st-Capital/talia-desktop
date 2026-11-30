@@ -75,6 +75,9 @@ pub struct ShareXpubs {
     xpubs_signer: SignerXpubs,
     modal: Option<ExportModal>,
     accounts: HashMap<Fingerprint, ChildNumber>,
+    /// Talia: the device the client picked while none is plugged in
+    /// (decided 2026-11-30).
+    picked: crate::view::device::Picked,
 }
 
 impl ShareXpubs {
@@ -85,6 +88,7 @@ impl ShareXpubs {
             xpubs_signer: SignerXpubs::new(signer),
             modal: None,
             accounts: Default::default(),
+            picked: Default::default(),
         }
     }
 }
@@ -134,6 +138,7 @@ impl Step for ShareXpubs {
             Message::UseHotSigner => {
                 self.xpubs_signer.select(self.network);
             }
+            Message::Device(answer) => self.picked.update(answer),
             Message::UserActionDone(done) => {
                 self.xpubs_signer.did_backup = done;
             }
@@ -233,6 +238,18 @@ impl Step for ShareXpubs {
                     }
                 })
                 .collect(),
+            // Nothing plugged in: which device, then how to start it.
+            crate::view::device::ask(
+                self.picked,
+                None,
+                crate::t!("devices-which-using"),
+                liana_ui::component::device::Job::Key,
+                liana_ui::component::device::Facts {
+                    testnet: crate::view::device::testnet(network),
+                    ..Default::default()
+                },
+                Message::Device,
+            ),
             self.xpubs_signer.view(),
         );
 

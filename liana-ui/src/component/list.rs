@@ -611,10 +611,24 @@ pub fn entry_device_list<'a, M: Clone + 'static>(
     width: EntryWidth,
     msg: Option<M>,
 ) -> Element<'a, M> {
+    let mark = badge::tile(Tile::Device).into();
+    entry_device_list_marked(mark, title, subtitle, trailing, width, msg)
+}
+
+/// Talia: [`entry_device_list`] with the row's mark given: a signing
+/// device's own outline (`component::device::mark`; decided 2026-11-30).
+pub fn entry_device_list_marked<'a, M: Clone + 'static>(
+    mark: Element<'a, M>,
+    title: impl Display,
+    subtitle: Option<impl Display>,
+    trailing: DeviceStatus,
+    width: EntryWidth,
+    msg: Option<M>,
+) -> Element<'a, M> {
     let designation = Container::new(item_body(title, subtitle)).width(KEY_ALIAS_WIDTH);
     let trailing: Option<Element<'a, M>> = trailing.into();
     let trailing = trailing.map(|status| row![Space::fill_width(), status]);
-    let content = row![badge::tile(Tile::Device), designation, trailing]
+    let content = row![mark, designation, trailing]
         .spacing(ENTRY_H_SPACING)
         .align_y(Alignment::Center)
         .width(Length::Fill);

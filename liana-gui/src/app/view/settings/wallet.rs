@@ -493,34 +493,45 @@ pub fn register_wallet_modal<'a>(
     hws: &'a [HardwareWallet],
     processing: bool,
     chosen_hw: Option<usize>,
-    registered: &HashSet<Fingerprint>,
+    registered: &'a HashSet<Fingerprint>,
+    picked: crate::view::device::Picked,
+    facts: &liana_ui::component::device::Facts,
 ) -> Element<'a, Message> {
-    let signers =
-        hws.iter()
-            .enumerate()
-            .fold(Column::new().spacing(VSpacing::S), |col, (i, hw)| {
-                col.push(device_list_entry(
-                    hw,
-                    HwRowMode::Registration {
-                        chosen: Some(i) == chosen_hw,
-                        processing,
-                        complete: hw
-                            .fingerprint()
-                            .map(|f| registered.contains(&f))
-                            .unwrap_or(false)
-                            || if let HardwareWallet::Supported { registered, .. } = hw {
-                                registered == &Some(true)
-                            } else {
-                                false
-                            },
-                        descriptor: None,
-                        device_must_support_taproot: false,
-                    },
-                    move || Message::SelectHardwareWallet(i),
-                ))
-            });
+    // Talia: nothing plugged in asks which device, a device registering
+    // shows its own step (decided 2026-11-30).
+    let signers = crate::view::device::station(
+        hws,
+        |i, _| processing && Some(i) == chosen_hw,
+        move |i, hw| {
+            device_list_entry(
+                hw,
+                HwRowMode::Registration {
+                    chosen: Some(i) == chosen_hw,
+                    processing,
+                    complete: hw
+                        .fingerprint()
+                        .map(|f| registered.contains(&f))
+                        .unwrap_or(false)
+                        || if let HardwareWallet::Supported { registered, .. } = hw {
+                            registered == &Some(true)
+                        } else {
+                            false
+                        },
+                    descriptor: None,
+                    device_must_support_taproot: false,
+                },
+                move || Message::SelectHardwareWallet(i),
+            )
+        },
+        picked,
+        t!("devices-which-using"),
+        liana_ui::component::device::Job::Register,
+        facts.clone(),
+        |answer| Message::Device(crate::app::view::DeviceMessage::Guide(answer)),
+    );
 
-    let title = new::h3_semi(t!("settings-select-device")).width(Length::Fill);
+    let title =
+        (!hws.is_empty()).then(|| new::h3_semi(t!("settings-select-device")).width(Length::Fill));
     let devices = column![title, signers]
         .spacing(VSpacing::S)
         .width(Length::Fill);

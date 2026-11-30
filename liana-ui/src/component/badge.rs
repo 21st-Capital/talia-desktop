@@ -130,6 +130,16 @@ pub fn tile<'a, M>(tile: Tile) -> Container<'a, M> {
     tile_with_tone(tile, tone)
 }
 
+/// Talia: the same tile holding a drawing instead of an icon: a signing
+/// device's own outline (`component::device::mark`; decided 2026-11-30).
+pub fn tile_holding<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
+    let size = TileSize::DEFAULT;
+    Container::new(content)
+        .style(move |theme| tile_style(theme, TileStyle::Accent, size.radius))
+        .center_x(size.size)
+        .center_y(size.size)
+}
+
 pub fn tile_accent<'a, M>(tile: Tile) -> Container<'a, M> {
     tile_with_tone(tile, Some(TileStyle::Accent))
 }

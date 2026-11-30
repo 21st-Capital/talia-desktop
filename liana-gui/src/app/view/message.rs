@@ -17,6 +17,17 @@ pub trait Close {
     fn close() -> Self;
 }
 
+/// Talia: what a window's signing-device guide is told (decided 2026-11-30).
+#[derive(Debug, Clone)]
+pub enum DeviceMessage {
+    /// How to start the device of this key.
+    Key(Fingerprint),
+    /// An answer in "Which device?".
+    Guide(crate::view::device::Message),
+    /// Back to the window's own list.
+    Back,
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     Scroll(f32),
@@ -39,6 +50,8 @@ pub enum Message {
     Next,
     Previous,
     SelectHardwareWallet(usize),
+    /// Talia: the signing-device guide (decided 2026-11-30).
+    Device(DeviceMessage),
     CreateRbf(CreateRbfMessage),
     ShowAddressQrCode(AddressQrSource),
     ShowQrOptSection(bool),

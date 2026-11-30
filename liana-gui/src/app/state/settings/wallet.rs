@@ -328,6 +328,11 @@ pub struct RegisterWalletModal {
     hws: HardwareWallets,
     registered: HashSet<Fingerprint>,
     processing: bool,
+    /// Talia: the device the client picked while none is plugged in, and
+    /// what a device's registration of this vault prints (decided
+    /// 2026-11-30).
+    picked: crate::view::device::Picked,
+    facts: liana_ui::component::device::Facts,
 }
 
 impl RegisterWalletModal {
@@ -341,6 +346,8 @@ impl RegisterWalletModal {
             warning: None,
             chosen_hw: None,
             hws: HardwareWallets::new(data_dir, network).with_wallet(wallet.clone()),
+            picked: Default::default(),
+            facts: crate::view::device::register_facts(&wallet.main_descriptor, network),
             wallet,
             processing: false,
             registered,
@@ -356,6 +363,8 @@ impl RegisterWalletModal {
             self.processing,
             self.chosen_hw,
             &self.registered,
+            self.picked,
+            &self.facts,
         )
     }
 
@@ -370,6 +379,10 @@ impl RegisterWalletModal {
         message: Message,
     ) -> Task<Message> {
         match message {
+            Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
+                self.picked.update(answer);
+                Task::none()
+            }
             Message::View(view::Message::Reload) => {
                 self.chosen_hw = None;
                 self.warning = None;

@@ -11,7 +11,7 @@ use liana_ui::{
     component::{
         button::btn_show_qr_section,
         form, label,
-        modal::{self, modal_no_devices_placeholder, optional_section},
+        modal::{self, optional_section},
         panels::receive,
         text::text,
     },
@@ -27,8 +27,11 @@ use crate::{
     t,
 };
 
-use crate::app::view::message::{AddressQrSource, LabelMessage, Message, NewAddressMessage};
+use crate::app::view::message::{
+    AddressQrSource, DeviceMessage, LabelMessage, Message, NewAddressMessage,
+};
 
+#[allow(clippy::too_many_arguments)]
 pub fn verify_address_modal<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
@@ -36,23 +39,25 @@ pub fn verify_address_modal<'a>(
     address: &Address,
     derivation_index: ChildNumber,
     qr_section_open: bool,
+    picked: crate::view::device::Picked,
+    facts: &liana_ui::component::device::Facts,
 ) -> Element<'a, Message> {
-    let mut devices = Column::new().spacing(10);
-    if hws.is_empty() {
-        devices = devices.push(modal_no_devices_placeholder());
-    } else {
-        for (i, hw) in hws.iter().enumerate() {
-            devices = devices.push(hw::hw_list_view_verify_address(
-                i,
-                hw,
-                if let HardwareWallet::Supported { fingerprint, .. } = hw {
-                    chosen_hws.contains(fingerprint)
-                } else {
-                    false
-                },
-            ));
-        }
-    }
+    // Talia: nothing plugged in asks which device, a device showing the
+    // address shows its own step (decided 2026-11-30).
+    let chosen = |hw: &HardwareWallet| {
+        hw.fingerprint()
+            .is_some_and(|fingerprint| chosen_hws.contains(&fingerprint))
+    };
+    let mut devices = Column::new().spacing(10).push(crate::view::device::station(
+        hws,
+        |_, hw| chosen(hw),
+        |i, hw| hw::hw_list_view_verify_address(i, hw, chosen(hw)),
+        picked,
+        t!("devices-which-using"),
+        liana_ui::component::device::Job::Address,
+        facts.clone(),
+        |answer| Message::Device(DeviceMessage::Guide(answer)),
+    ));
     devices = devices.push(optional_section(
         qr_section_open,
         t!("common-other-options"),
@@ -75,7 +80,9 @@ pub fn verify_address_modal<'a>(
             address,
             &derivation_index,
         ))
-        .push(text(t!("receive-select-device")).width(Length::Fill))
+        .push_maybe(
+            (!hws.is_empty()).then(|| text(t!("receive-select-device")).width(Length::Fill)),
+        )
         .push(devices)
         .spacing(20)
         .width(Length::Fill);

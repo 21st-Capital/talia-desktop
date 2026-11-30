@@ -312,6 +312,9 @@ pub struct RegisterDescriptor {
     /// whether a signing device is used, to explicit this step is not required if the user isn't
     /// using a signing device.
     created_desc: bool,
+    /// Talia: the device the client picked while none is plugged in
+    /// (decided 2026-11-30).
+    picked: crate::view::device::Picked,
 }
 
 impl RegisterDescriptor {
@@ -325,6 +328,7 @@ impl RegisterDescriptor {
             registered: Default::default(),
             error: Default::default(),
             done: Default::default(),
+            picked: Default::default(),
         }
     }
 
@@ -401,6 +405,7 @@ impl Step for RegisterDescriptor {
             Message::Reload => {
                 return self.load();
             }
+            Message::Device(answer) => self.picked.update(answer),
             Message::UserActionDone(done) => {
                 self.done = done;
             }
@@ -444,6 +449,7 @@ impl Step for RegisterDescriptor {
             self.chosen_hw,
             self.done,
             self.created_desc,
+            self.picked,
         )
     }
 }

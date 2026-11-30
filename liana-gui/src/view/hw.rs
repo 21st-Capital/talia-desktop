@@ -76,6 +76,7 @@ where
             signing,
             can_sign,
         } => signing_entry(
+            super::device::mark(hw),
             kind,
             fingerprint,
             alias.as_ref(),
@@ -92,6 +93,7 @@ where
             descriptor,
             device_must_support_taproot,
         } => registration_entry(
+            super::device::mark(hw),
             kind,
             version.as_ref(),
             fingerprint,
@@ -138,11 +140,19 @@ pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element
             DeviceStatus::Locked(pairing_code.clone()),
         ),
     };
-    device_list_row(fingerprint, Some(kind), None::<&str>, status, None)
+    device_list_row(
+        super::device::mark(hw),
+        fingerprint,
+        Some(kind),
+        None::<&str>,
+        status,
+        None,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
 fn signing_entry<'a, M: Clone + 'static>(
+    mark: Element<'a, M>,
     kind: &'a DeviceKind,
     fingerprint: &'a Fingerprint,
     alias: Option<&'a String>,
@@ -168,6 +178,7 @@ fn signing_entry<'a, M: Clone + 'static>(
         (alias, DeviceStatus::None, select_msg)
     };
     device_list_row(
+        mark,
         Some(format!("#{fingerprint}")),
         Some(kind),
         alias,
@@ -178,6 +189,7 @@ fn signing_entry<'a, M: Clone + 'static>(
 
 #[allow(clippy::too_many_arguments)]
 fn registration_entry<'a, M: Clone + 'static>(
+    mark: Element<'a, M>,
     kind: &'a DeviceKind,
     version: Option<&'a Version>,
     fingerprint: &'a Fingerprint,
@@ -210,6 +222,7 @@ fn registration_entry<'a, M: Clone + 'static>(
         (alias, DeviceStatus::None, select_msg)
     };
     device_list_row(
+        mark,
         Some(format!("#{fingerprint}")),
         Some(kind),
         alias,
@@ -219,6 +232,7 @@ fn registration_entry<'a, M: Clone + 'static>(
 }
 
 fn device_list_row<'a, M, F, K, A>(
+    mark: Element<'a, M>,
     fingerprint: Option<F>,
     kind: Option<K>,
     alias: Option<A>,
@@ -243,5 +257,12 @@ where
         (None, None) => None,
     };
 
-    list::entry_device_list(title, subtitle, status, EntryWidth::Standard, on_press)
+    list::entry_device_list_marked(
+        mark,
+        title,
+        subtitle,
+        status,
+        EntryWidth::Standard,
+        on_press,
+    )
 }

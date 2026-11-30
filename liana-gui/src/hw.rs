@@ -16,6 +16,7 @@ use async_hwi::{
 };
 use iced::futures::{SinkExt, Stream};
 use liana::miniscript::bitcoin::{bip32::Fingerprint, hashes::hex::FromHex, Network};
+use liana_ui::component::device::Model;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
@@ -112,6 +113,34 @@ impl HardwareWallet {
 
     pub fn is_supported(&self) -> bool {
         matches!(self, Self::Supported { .. })
+    }
+
+    /// Talia: which product this is, for its drawing and its guide (decided
+    /// 2026-11-30). See [`model_of`].
+    pub fn model(&self) -> Option<Model> {
+        model_of(self.kind(), self.id())
+    }
+}
+
+/// Marks a BitBox02 Nova in a device's id: both BitBoxes share one USB
+/// product id and differ in the product name they report.
+const NOVA_MARK: &str = "-nova";
+
+/// Talia: the product behind a connected device (decided 2026-11-30). The
+/// device library names the brand only; the id this module gives a device
+/// ends with its USB product id, which names a Ledger's model, and with
+/// [`NOVA_MARK`] for a BitBox02 Nova.
+pub fn model_of(kind: &DeviceKind, id: &str) -> Option<Model> {
+    match kind {
+        DeviceKind::Ledger => Some(
+            id.rsplit('-')
+                .next()
+                .and_then(|product| product.parse::<u16>().ok())
+                .map(Model::of_ledger_product)
+                .unwrap_or(Model::Ledger),
+        ),
+        DeviceKind::BitBox02 if id.ends_with(NOVA_MARK) => Some(Model::BitBoxNova),
+        other => Model::of_kind(&other.to_string()),
     }
 }
 
@@ -542,11 +571,15 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
 
             for device_info in api.device_list() {
                 if async_hwi::bitbox::is_bitbox02(device_info) {
+                    let nova = device_info
+                        .product_string()
+                        .is_some_and(|product| product.contains("Nova"));
                     let id = format!(
-                        "bitbox-{:?}-{}-{}",
+                        "bitbox-{:?}-{}-{}{}",
                         device_info.path(),
                         device_info.vendor_id(),
-                        device_info.product_id()
+                        device_info.product_id(),
+                        if nova { NOVA_MARK } else { "" }
                     );
                     if state.connected_supported_hws.contains(&id) {
                         still.push(id);
@@ -935,4 +968,48 @@ pub fn is_compatible_with_tapminiscript(
                     (None, None) => true,
                 }
         })
+}
+
+#[cfg(test)]
+mod model_tests {
+    use super::*;
+
+    #[test]
+    fn a_connected_device_names_its_model() {
+        // The ids as `refresh` builds them: path, vendor id, product id.
+        let ledger = |product: u16| format!("ledger-\"DevSrvsID:4295\"-11415-{product}");
+        assert_eq!(
+            model_of(&DeviceKind::Ledger, &ledger(0x7011)),
+            Some(Model::LedgerFlex)
+        );
+        assert_eq!(
+            model_of(&DeviceKind::Ledger, &ledger(0x4015)),
+            Some(Model::LedgerNanoX)
+        );
+        // No product id to read: still a Ledger, drawn as the plain slab.
+        assert_eq!(
+            model_of(&DeviceKind::Ledger, "made-up"),
+            Some(Model::Ledger)
+        );
+        assert_eq!(
+            model_of(&DeviceKind::LedgerSimulator, "ledger-simulator"),
+            Some(Model::Ledger)
+        );
+        assert_eq!(
+            model_of(&DeviceKind::BitBox02, "bitbox-\"x\"-1003-9219-nova"),
+            Some(Model::BitBoxNova)
+        );
+        assert_eq!(
+            model_of(&DeviceKind::BitBox02, "bitbox-\"x\"-1003-9219"),
+            Some(Model::BitBox02)
+        );
+        assert_eq!(
+            model_of(&DeviceKind::Jade, "jade-/dev/tty"),
+            Some(Model::Jade)
+        );
+        assert_eq!(
+            model_of(&DeviceKind::Coldcard, "coldcard-x-1-2"),
+            Some(Model::Coldcard)
+        );
+    }
 }

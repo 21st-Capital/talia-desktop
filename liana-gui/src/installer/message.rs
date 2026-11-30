@@ -47,6 +47,8 @@ pub enum Message {
     Close,
     Reload,
     Select(usize),
+    /// Talia: an answer in "Which device?" (decided 2026-11-30).
+    Device(crate::view::device::Message),
     UseHotSigner,
     Installed(settings::WalletId, Result<settings::WalletSettings, Error>),
     CreateTaprootDescriptor(bool),
