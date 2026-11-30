@@ -83,6 +83,16 @@ pub fn simple(theme: &Theme) -> Style {
     card_with_shadow(&theme.colors.cards.simple, false)
 }
 
+/// Talia: the hairline that parts a card in two, or two groups on the page:
+/// the card's own edge colour, drawn as a one-pixel fill (decided
+/// 2026-11-30).
+pub fn hairline(theme: &Theme) -> Style {
+    Style {
+        background: theme.colors.cards.simple.border.map(Background::Color),
+        ..Default::default()
+    }
+}
+
 pub fn button_simple(theme: &Theme) -> Style {
     card_with_shadow(&theme.colors.cards.simple, true)
 }
