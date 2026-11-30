@@ -1337,7 +1337,8 @@ impl RefreshPanel {
                     }
                 }
             }
-            Action::LogIn => return state::redirect(Menu::Settings),
+            // The 21st Capital account is under Services (decided 2026-11-30).
+            Action::LogIn => return state::redirect(Menu::Services),
             Action::SendAll => return self.send_all(daemon, false),
             Action::SendAnyway => return self.send_all(daemon, true),
             Action::CloseFeeAsk => self.fee_ask = None,

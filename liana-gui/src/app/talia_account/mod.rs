@@ -40,6 +40,7 @@ pub mod elite_view;
 pub mod estate;
 pub mod http;
 pub mod membership;
+pub mod panel;
 pub mod store;
 pub mod view;
 

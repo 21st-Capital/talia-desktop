@@ -174,6 +174,8 @@ pub fn sidebar<'a>(
         entry(Menu::Recovery),
         entry(Menu::Transactions),
         entry(Menu::Coins),
+        // Talia: the 21st Capital account, above Settings (decided 2026-11-30).
+        entry(Menu::Services),
         entry(Menu::Settings),
         Space::with_height(MENU_PADDING),
     ]

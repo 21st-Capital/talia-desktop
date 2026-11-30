@@ -21,7 +21,6 @@ use crate::{
         message::Message,
         settings::SettingsUI,
         state::State,
-        talia_account::{self, Account},
         view::{self},
         wallet::Wallet,
         Config,
@@ -50,8 +49,6 @@ pub struct LianaSettingsUI {
     daemon_backend: DaemonBackend,
     internal_bitcoind: bool,
     config: Arc<Config>,
-    /// Talia: the 21st Capital account at the top of the list.
-    account: Account,
 }
 
 impl LianaSettingsUI {
@@ -73,22 +70,7 @@ impl LianaSettingsUI {
             daemon_backend,
             internal_bitcoind,
             config,
-            account: Account::new(),
         }
-    }
-
-    /// Talia: the account's page, or the list with the account's rows on
-    /// top and its dialog over it.
-    fn list_or_account_page<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
-        if let Some(page) = &self.account.page {
-            return talia_account::view::page(cache, &self.account, page);
-        }
-        let list = view::settings::list_with(
-            cache,
-            self.daemon_backend == DaemonBackend::RemoteBackend,
-            talia_account::view::section(&self.account),
-        );
-        talia_account::view::over_list(&self.account, list)
     }
 }
 
@@ -111,7 +93,6 @@ impl SettingsUI<Message> for LianaSettingsUI {
             daemon_backend,
             internal_bitcoind,
             config,
-            account: Account::new(),
         };
         (ui, Task::none())
     }
@@ -122,32 +103,6 @@ impl SettingsUI<Message> for LianaSettingsUI {
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
-        // Talia: the 21st Capital account's own messages.
-        let message = match message {
-            Message::View(view::Message::TaliaAccount(action)) => {
-                let task = self
-                    .account
-                    .update_action(action, &self.wallet, cache.network);
-                if self.account.page.is_some() {
-                    self.setting = None;
-                }
-                return task;
-            }
-            Message::TaliaAccount(talia_account::Event::FormReady) => {
-                self.account.refresh_this_vault(&self.wallet, cache.network);
-                return Task::none();
-            }
-            Message::TaliaAccount(talia_account::Event::OpenForm) => {
-                self.account.refresh_this_vault(&self.wallet, cache.network);
-                let url = talia_account::form_url(&self.wallet, cache.network);
-                return Task::done(Message::View(view::Message::OpenUrl(url)));
-            }
-            Message::TaliaAccount(event) => return self.account.update_event(event),
-            other => other,
-        };
-        if let Message::View(view::Message::Settings(_)) = &message {
-            self.account.close_page();
-        }
         match &message {
             Message::View(view::Message::Settings(view::SettingsMessage::GeneralSection)) => {
                 self.setting = Some(general::GeneralSettingsState::new(self.wallet.clone()).into());
@@ -235,7 +190,7 @@ impl SettingsUI<Message> for LianaSettingsUI {
         let content = if let Some(setting) = &self.setting {
             setting.view(cache)
         } else {
-            self.list_or_account_page(cache)
+            view::settings::list(cache, self.daemon_backend == DaemonBackend::RemoteBackend)
         };
         content.map(Message::View)
     }
@@ -247,7 +202,7 @@ impl SettingsUI<Message> for LianaSettingsUI {
     ) -> Task<Message> {
         self.setting = None;
         self.wallet = wallet;
-        self.account.reload()
+        Task::none()
     }
 }
 
@@ -271,7 +226,7 @@ impl State for LianaSettingsUI {
         if let Some(setting) = &self.setting {
             setting.view(cache)
         } else {
-            self.list_or_account_page(cache)
+            view::settings::list(cache, self.daemon_backend == DaemonBackend::RemoteBackend)
         }
     }
 

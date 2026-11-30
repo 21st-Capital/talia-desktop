@@ -15,7 +15,7 @@ use liana_ui::{
         button::{self, EntryWidth},
         card, checkbox, dialog, empty, form,
         list::{entry_titled, list_entry_row_static},
-        panels::{setting::header, spend::eyebrow},
+        panels::spend::eyebrow,
         status::{status_text, Tone},
         text::{format_date, new},
         tooltip::{help_text, tooltip_custom},
@@ -151,10 +151,36 @@ pub fn section(account: &Account) -> Vec<Element<'static, Message>> {
             ]
         }
     };
-    let mut all = rows;
-    // The app's own settings follow under their heading, as on the phone.
-    all.push(eyebrow(t!("account-app-section")).into());
-    all
+    rows
+}
+
+/// The breadcrumb of the account's pages: "Services", then each page of
+/// the trail ("Services > Elite Services > Co-signing limits"). Every part
+/// goes back to its page.
+pub(super) fn crumbs<'a>(trail: &[PageKind]) -> Element<'a, Message> {
+    let mut head =
+        row![button::breadcrumb(t!("menu-services")).on_press(Message::Menu(Menu::Services))]
+            .spacing(HSpacing::M)
+            .align_y(Alignment::Center);
+    for kind in trail {
+        head = head
+            .push(icon::chevron_right().size(30))
+            .push(button::breadcrumb(kind.title()).on_press(act(Action::Open(*kind))));
+    }
+    head.into()
+}
+
+/// Services, the menu's page for the 21st Capital account (decided
+/// 2026-11-30): its title, then the log-in row signed out, or the account's
+/// heading and rows signed in, with the sign-in or "Log out?" dialog over it.
+pub fn services<'a>(cache: &'a Cache, account: &'a Account) -> Element<'a, Message> {
+    let title = row![button::breadcrumb(t!("menu-services"))];
+    let content = section(account)
+        .into_iter()
+        .fold(Column::new().push(title), |col, row| col.push(row))
+        .spacing(VSpacing::L)
+        .width(Length::Fill);
+    over_list(account, dashboard(&Menu::Services, cache, None, content))
 }
 
 /// The dialog over the Settings list, if one is open: the sign-in steps or
@@ -311,21 +337,16 @@ pub fn sign_in_dialog<'a>(form: &'a SignInForm) -> Element<'a, Message> {
     }
 }
 
-/// A page under Settings: the breadcrumb, then the page at its reading
-/// width.
+/// A page under Services: the breadcrumb, then the page.
 fn framed<'a>(
     cache: &'a Cache,
     kind: PageKind,
     body: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    let head = header(
-        Some(Message::Menu(Menu::Settings)),
-        Some(kind.title()),
-        Some(act(Action::Open(kind))),
-    );
+    let head = crumbs(&[kind]);
     // Fills the page column, as Settings does (decided 2026-11-30).
     let content = column![head, Container::new(body).width(Length::Fill)].spacing(VSpacing::L);
-    dashboard(&Menu::Settings, cache, None, content)
+    dashboard(&Menu::Services, cache, None, content)
 }
 
 fn quiet<'a>(line: String) -> Element<'a, Message> {
@@ -531,7 +552,7 @@ pub fn delete<'a>(form: &'a DeleteForm) -> Element<'a, Message> {
     );
     let keep = button::btn_beside_forward(
         t!("account-delete-keep"),
-        Some(Message::Menu(Menu::Settings)),
+        Some(Message::Menu(Menu::Services)),
     );
     column![
         title,
@@ -880,15 +901,6 @@ fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, 
     rows
 }
 
-/// A made-up Settings list for the offscreen renders: the account's rows on
-/// top of the app's.
-pub fn list_for_render<'a>(cache: &'a Cache, account: &'a Account) -> Element<'a, Message> {
-    over_list(
-        account,
-        crate::app::view::settings::list_with(cache, false, section(account)),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -899,12 +911,13 @@ mod tests {
         let mut account = Account::new();
         assert!(section(&account).is_empty());
         account.status = Status::SignedOut;
-        // The log-in row, then the app's heading.
-        assert_eq!(section(&account).len(), 2);
+        // The log-in row alone.
+        assert_eq!(section(&account).len(), 1);
+        // With "Please log in again" under it.
         account.expired = true;
-        assert_eq!(section(&account).len(), 3);
+        assert_eq!(section(&account).len(), 2);
         account.status = Status::SignedIn(Who::default());
-        // Heading, eight rows, the app's heading.
-        assert_eq!(section(&account).len(), 10);
+        // The heading and eight rows; the app's own settings are not here.
+        assert_eq!(section(&account).len(), 9);
     }
 }
