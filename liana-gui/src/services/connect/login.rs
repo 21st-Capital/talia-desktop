@@ -262,9 +262,9 @@ impl LianaLiteLogin {
                                 .await
                                 .map_err(|e| {
                                     if e.status() == Some(reqwest::StatusCode::NOT_FOUND) {
-                                        Error::Unexpected(
-                                            "connect-remote-servers-unresponsive".to_string(),
-                                        )
+                                        Error::Unexpected(crate::t!(
+                                            "connect-remote-servers-unresponsive"
+                                        ))
                                     } else {
                                         Error::Unexpected(e.to_string())
                                     }

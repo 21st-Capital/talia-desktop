@@ -686,7 +686,12 @@ impl SelectKeySource {
                         {
                             Some(crate::t!("installer-key-fetch-wrong-network"))
                         }
-                        _ => Some(eh.to_string()),
+                        // Talia: the device's error in plain words, its own
+                        // in the log (decided 2026-11-30).
+                        _ => {
+                            tracing::warn!("Reading a key from the signing device: {eh}");
+                            Some(crate::hw::error_message(&eh))
+                        }
                     },
                     _ => None,
                 };
@@ -1282,14 +1287,16 @@ impl SelectKeySource {
             HwState::Unsupported(ur) => {
                 enabled = false;
                 match ur {
+                    // Talia: the version named is the first that works,
+                    // and a Ledger's is its Bitcoin app's (decided
+                    // 2026-11-30): it read "upgrade to version > 2.1.0".
                     UnsupportedReason::Version {
                         minimal_supported_version,
                     } => {
                         enabled = true;
-                        Some(crate::t!(
-                            "device-version-unsupported",
-                            version = minimal_supported_version
-                        ))
+                        let ledger = device.3.map(|model| model.brand())
+                            == Some(liana_ui::component::device::Brand::Ledger);
+                        Some(crate::hw::outdated_text(ledger, minimal_supported_version))
                     }
                     UnsupportedReason::Method(m) => {
                         Some(crate::t!("installer-device-method-unsupported", method = m))

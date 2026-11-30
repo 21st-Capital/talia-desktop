@@ -496,12 +496,24 @@ fn ledger_app_name(data: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(name).to_string())
 }
 
-fn ledger_screen_of(code: u16, data: &[u8]) -> LedgerScreen {
+/// Talia: the Bitcoin app of the other network counts as another app
+/// (decided 2026-11-30). "Bitcoin" signs for the main network only and
+/// "Bitcoin Test" for the test networks: with the wrong one open the Ledger
+/// was listed as ready and then refused the vault with a device error. Now
+/// its step is to open the right app.
+fn ledger_screen_of(code: u16, data: &[u8], network: Network) -> LedgerScreen {
     if code != 0x9000 {
         return LedgerScreen::Locked;
     }
     match ledger_app_name(data) {
-        Some(name) if name.starts_with("Bitcoin") => LedgerScreen::Bitcoin,
+        Some(name) if name.starts_with("Bitcoin") => {
+            let test_app = name.starts_with("Bitcoin Test");
+            if test_app == (network != Network::Bitcoin) {
+                LedgerScreen::Bitcoin
+            } else {
+                LedgerScreen::Other(name)
+            }
+        }
         Some(name) => LedgerScreen::Other(name),
         None => LedgerScreen::Locked,
     }
@@ -514,6 +526,7 @@ fn ledger_screen(
     api: &ledger::HidApi,
     device: &ledger::DeviceInfo,
     id: &str,
+    network: Network,
     busy: Arc<std::sync::Mutex<HashSet<String>>>,
 ) -> Result<LedgerScreen, String> {
     let transport = ledger_transport_hidapi::TransportNativeHID::open_device(api, device)
@@ -542,7 +555,7 @@ fn ledger_screen(
         let _ = sender.send(answer);
     });
     match receiver.recv_timeout(LEDGER_ANSWERS_WITHIN) {
-        Ok(Ok((code, data))) => Ok(ledger_screen_of(code, &data)),
+        Ok(Ok((code, data))) => Ok(ledger_screen_of(code, &data, network)),
         Ok(Err(e)) => Err(format!("no answer: {e}")),
         Err(_) => Err(format!("no answer within {LEDGER_ANSWERS_WITHIN:?}")),
     }
@@ -988,7 +1001,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     version: None,
                     reason,
                 };
-                match ledger_screen(api, detected, &id, state.ledger_busy.clone()) {
+                match ledger_screen(api, detected, &id, state.network, state.ledger_busy.clone()) {
                     Ok(LedgerScreen::Bitcoin) => {
                         note_ledger(&mut state.ledger_notes, &id, "Bitcoin app open".into());
                     }
@@ -1299,6 +1312,65 @@ fn ledger_version_supported(version: &Version) -> bool {
     }
 }
 
+/// Talia: what a signing device's error means for the client, in plain
+/// words (decided 2026-11-30). Every error used to read "Signing device
+/// error", with the device library's own words behind "Learn more"; a
+/// refusal on the device now says so, and an unplugged device asks to be
+/// plugged in again. The device library words some errors only as text (a
+/// Ledger's link, a BitBox's), which is read here; the rest keep the general
+/// sentence.
+pub fn error_message(error: &HWIError) -> String {
+    match error {
+        HWIError::UserRefused => crate::t!("hw-error-refused"),
+        HWIError::DeviceDisconnected | HWIError::DeviceNotFound => {
+            crate::t!("hw-error-disconnected")
+        }
+        HWIError::NetworkMismatch => crate::t!("hw-error-wrong-network"),
+        HWIError::UnsupportedVersion => crate::t!("hw-error-update"),
+        HWIError::UnimplementedMethod => crate::t!("hw-error-not-available"),
+        HWIError::DeviceDidNotSign => crate::t!("hw-error-did-not-sign"),
+        HWIError::Device(said) => {
+            let said = said.to_lowercase();
+            if said.contains("pairing code rejected") {
+                crate::t!("hw-error-refused")
+            } else if said.starts_with("transport(")
+                || said.starts_with("hid error")
+                || said.starts_with("communication error")
+            {
+                crate::t!("hw-error-disconnected")
+            } else if said.starts_with("firmware version") {
+                crate::t!("hw-error-update")
+            } else {
+                crate::t!("hw-error-other")
+            }
+        }
+        _ => crate::t!("hw-error-other"),
+    }
+}
+
+/// Talia: what an outdated device is to update (decided 2026-11-30). A
+/// Ledger's version is its Bitcoin app's, not its firmware's: a Ledger with a
+/// recent firmware and an old app was told to install a firmware it had.
+pub fn outdated_message(kind: &DeviceKind, minimal_supported_version: &str) -> String {
+    outdated_text(
+        matches!(kind, DeviceKind::Ledger | DeviceKind::LedgerSimulator),
+        minimal_supported_version,
+    )
+}
+
+/// [`outdated_message`], for a device known by its brand alone.
+pub fn outdated_text(ledger: bool, minimal_supported_version: &str) -> String {
+    let version = minimal_supported_version.to_string();
+    if ledger {
+        crate::t!("device-update-ledger-app", version = version)
+    } else {
+        crate::t!(
+            "device-install-firmware-version-or-later",
+            version = version
+        )
+    }
+}
+
 // Kind and minimal version of devices supporting tapminiscript.
 // We cannot use a lazy_static HashMap yet, because DeviceKind does not implement Hash.
 const DEVICES_COMPATIBLE_WITH_TAPMINISCRIPT: [(DeviceKind, Option<Version>); 5] = [
@@ -1427,9 +1499,6 @@ mod model_tests {
 mod open_ask_tests {
     use super::*;
 
-    /// Talia: a Ledger on its dashboard is asked, asked again after a
-    /// refusal a few times, and left alone once it showed "Open app?"
-    /// (decided 2026-11-30).
     /// Talia: a device is said not to sign a taproot vault only when that
     /// is known (decided 2026-11-30): not while its version is unread.
     #[test]
@@ -1473,29 +1542,66 @@ mod open_ask_tests {
             data.extend_from_slice(&[5, b'2', b'.', b'4', b'.', b'1', 1, 0]);
             data
         };
-        assert_eq!(ledger_screen_of(0x5515, &[]), LedgerScreen::Locked);
+        let main = Network::Bitcoin;
+        let test = Network::Testnet4;
+        assert_eq!(ledger_screen_of(0x5515, &[], main), LedgerScreen::Locked);
         assert_eq!(
-            ledger_screen_of(0x9000, &answer("BOLOS")),
+            ledger_screen_of(0x9000, &answer("BOLOS"), main),
             LedgerScreen::Other("BOLOS".into())
         );
         assert_eq!(
-            ledger_screen_of(0x9000, &answer("Bitcoin Test")),
+            ledger_screen_of(0x9000, &answer("Bitcoin Test"), test),
             LedgerScreen::Bitcoin
         );
         assert_eq!(
-            ledger_screen_of(0x9000, &answer("Bitcoin")),
+            ledger_screen_of(0x9000, &answer("Bitcoin"), main),
             LedgerScreen::Bitcoin
         );
         assert_eq!(
-            ledger_screen_of(0x9000, &answer("Ethereum")),
+            ledger_screen_of(0x9000, &answer("Ethereum"), main),
             LedgerScreen::Other("Ethereum".into())
         );
         assert_eq!(
-            ledger_screen_of(0x9000, &[0x02, 0x00]),
+            ledger_screen_of(0x9000, &[0x02, 0x00], main),
             LedgerScreen::Locked
         );
     }
 
+    /// Talia: the Bitcoin app of the other network is not this vault's
+    /// app (decided 2026-11-30): its step is to open the right one.
+    #[test]
+    fn the_other_networks_bitcoin_app_is_another_app() {
+        let answer = |name: &str| {
+            let mut data = vec![0x01, name.len() as u8];
+            data.extend_from_slice(name.as_bytes());
+            data
+        };
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Bitcoin Test"), Network::Bitcoin),
+            LedgerScreen::Other("Bitcoin Test".into())
+        );
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Bitcoin"), Network::Testnet4),
+            LedgerScreen::Other("Bitcoin".into())
+        );
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Bitcoin"), Network::Signet),
+            LedgerScreen::Other("Bitcoin".into())
+        );
+        // The legacy apps go by the same names.
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Bitcoin Legacy"), Network::Bitcoin),
+            LedgerScreen::Bitcoin
+        );
+        assert_eq!(
+            ledger_screen_of(0x9000, &answer("Bitcoin Test Legacy"), Network::Testnet),
+            LedgerScreen::Bitcoin
+        );
+    }
+
+    /// Talia: a Ledger on its dashboard is asked, asked again after a
+    /// refusal a few times, and left alone once it showed "Open app?"
+    /// (decided 2026-11-30).
     #[test]
     fn a_ledger_is_asked_again_after_a_refusal() {
         let now = std::time::Instant::now();

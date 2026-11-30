@@ -76,7 +76,7 @@ pub enum EntryRegisterStatus {
 }
 
 /// The trailing status shown on a hardware-device entry.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceStatus {
     None,
     AlreadyUsed,
@@ -89,6 +89,10 @@ pub enum DeviceStatus {
     ConnectionError,
     Locked(Option<String>),
     OutdatedFirmware(String),
+    /// Talia: a line the caller words, for a state the others do not name
+    /// (decided 2026-11-30): a Ledger whose app is closed, or whose Bitcoin
+    /// app is too old.
+    Note(String),
     Signed,
     Registered,
     Selected,
@@ -152,6 +156,7 @@ impl<'a, M: 'static> From<DeviceStatus> for Option<Element<'a, M>> {
                 ))
                 .into(),
             ),
+            DeviceStatus::Note(note) => Some(text::new::b5_medium(note).into()),
             DeviceStatus::Signed => Some(device_success_mark(Some(t!("device-signed")))),
             DeviceStatus::Registered => Some(device_success_mark(Some(t!("device-registered")))),
             DeviceStatus::Selected => Some(device_success_mark(None)),

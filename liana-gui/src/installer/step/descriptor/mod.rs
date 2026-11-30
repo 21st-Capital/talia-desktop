@@ -430,6 +430,7 @@ impl Step for RegisterDescriptor {
                     }
                     Err(e) => {
                         if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
+                            tracing::warn!("Registering the vault on the signing device: {e}");
                             self.error = Some(e)
                         }
                     }

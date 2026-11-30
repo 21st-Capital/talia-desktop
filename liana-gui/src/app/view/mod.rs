@@ -23,6 +23,7 @@ pub mod transactions;
 pub use fiat::FiatAmountConverter;
 pub use message::*;
 use warning::warn;
+pub use warning::{command_message, plain_daemon_error};
 
 use iced::{
     widget::{column, responsive, row, stack, Id, Space},

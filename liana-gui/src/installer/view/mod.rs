@@ -523,7 +523,7 @@ pub fn hardware_wallet_xpubs<'a>(
     };
     Container::new(
         Column::new()
-            .push_maybe(error.map(|e| card::legacy_warning(e.to_string()).width(Length::Fill)))
+            .push_maybe(error.map(|e| card::legacy_warning(e.message()).width(Length::Fill)))
             .push(bttn)
             .push_maybe(if xpubs.is_none() {
                 None
@@ -648,7 +648,7 @@ pub fn register_descriptor<'a>(
     let warning =
         (!created_desc).then_some(new::b5_bold(t!("installer-register-descriptor-optional")));
     let error_card =
-        error.map(|e| card::error(t!("installer-register-descriptor-failed"), e.to_string()));
+        error.map(|e| card::error(t!("installer-register-descriptor-failed"), e.message()));
 
     let devices_title = Container::new(if created_desc {
         new::b5_bold(t!("installer-select-device-register"))
@@ -1883,7 +1883,7 @@ pub fn connection_step_select_account<'a>(
     );
     let list_content = column![
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),
@@ -1951,7 +1951,7 @@ pub fn connection_step_enter_email<'a>(
     let content = column![
         Container::new(email_form).width(Length::Fill),
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),
@@ -2010,7 +2010,7 @@ pub fn connection_step_enter_otp<'a>(
     let content = column![
         Container::new(otp_form).width(Length::Fill),
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),
@@ -2055,7 +2055,7 @@ pub fn connection_step_connected<'a>(
     let msg_next = (!processing).then_some(Message::Next);
     let content = column![
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),

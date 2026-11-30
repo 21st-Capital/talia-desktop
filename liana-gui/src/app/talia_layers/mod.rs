@@ -54,7 +54,7 @@ use crate::{
     app::{menu::Menu, message::Message, view, view::coins::expire_message_units},
     daemon::{
         model::{Coin, CreateSpendResult, LabelItem, SpendStatus, SpendTx},
-        Daemon,
+        Daemon, DaemonError,
     },
     t,
 };
@@ -79,8 +79,22 @@ pub enum LayerError {
     NotEnough { available: Amount },
     /// The payment pays one address twice, which a rebuild cannot keep.
     NotRebuildable,
-    /// The daemon refused or failed.
+    /// The daemon refused or failed: what the client reads.
     Daemon(String),
+}
+
+/// Talia: the daemon's refusal in plain words, or this card's own sentence
+/// when it has none; its own words go to the log (decided 2026-11-30). The
+/// card read "Could not prepare the transaction for this layer: Daemon
+/// unexpected error: ...".
+fn daemon_failure(error: DaemonError) -> LayerError {
+    tracing::warn!("Building a payment for a later layer: {error}");
+    let plain = match &error {
+        DaemonError::Unexpected(raw) | DaemonError::Rpc(_, raw) => view::command_message(raw),
+        DaemonError::NodeUnreachable(_) => Some(t!("warning-node-unreachable")),
+        _ => None,
+    };
+    LayerError::Daemon(plain.unwrap_or_else(|| t!("psbt-talia-layers-failed")))
 }
 
 impl LayerError {
@@ -91,7 +105,9 @@ impl LayerError {
                 amount = btc_plain(available)
             ),
             Self::NotRebuildable => t!("psbt-talia-layers-not-rebuildable"),
-            Self::Daemon(e) => format!("{}: {}", t!("psbt-talia-layers-failed"), e),
+            // Talia: said once (decided 2026-11-30): the card's own sentence
+            // read twice over, "...for this layer: ...for this layer".
+            Self::Daemon(message) => message.clone(),
         }
     }
 }
@@ -457,7 +473,7 @@ pub async fn rebuild(
         let answer = daemon
             .create_spend_tx(&outpoints, &destinations, asked, payment.change.clone())
             .await
-            .map_err(|e| LayerError::Daemon(e.to_string()))?;
+            .map_err(daemon_failure)?;
         match answer {
             CreateSpendResult::InsufficientFunds { missing } => {
                 if same_coins {
@@ -497,7 +513,7 @@ pub async fn rebuild(
         daemon
             .update_spend_tx(&psbt)
             .await
-            .map_err(|e| LayerError::Daemon(e.to_string()))?;
+            .map_err(daemon_failure)?;
         let new_txid = psbt.unsigned_tx.compute_txid();
         if let Some(label) = tx.labels.get(&old_txid.to_string()) {
             let mut labels = HashMap::new();
@@ -1052,5 +1068,24 @@ mod tests {
         let other = payment_of(&tx, false).unwrap();
         assert_eq!(other.destinations.len(), 1);
         assert!(other.change.is_none());
+    }
+
+    /// Talia: a payment not built says why, once (decided 2026-11-30).
+    #[test]
+    fn a_layer_payment_not_built_says_why_once() {
+        let failed = t!("psbt-talia-layers-failed");
+        let message = |e| daemon_failure(e).message();
+        assert_eq!(
+            message(DaemonError::Unexpected(
+                "Invalid feerate: 0 sats/vb.".to_string()
+            )),
+            t!("warning-fee-rate-invalid")
+        );
+        assert_eq!(
+            message(DaemonError::Unexpected("Daemon panic: x".to_string())),
+            failed
+        );
+        assert_eq!(message(DaemonError::DaemonStopped), failed);
+        assert_eq!(LayerError::Daemon(failed.clone()).message(), failed);
     }
 }

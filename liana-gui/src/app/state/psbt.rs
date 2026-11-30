@@ -467,15 +467,16 @@ impl PsbtState {
                             self.autosave.status = Some(talia_autosave::Status::Saved);
                             // The save replaced it already.
                             self.autosave.replaces = None;
-                            if matches!(&self.warning, Some(Error::Unexpected(m)) if *m == not_saved)
-                            {
+                            if matches!(&self.warning, Some(Error::Message(m)) if *m == not_saved) {
                                 self.warning = None;
                             }
                         }
                         Err(e) => {
                             tracing::warn!("Talia: the draft {txid} could not be saved: {e}");
                             self.autosave.status = Some(talia_autosave::Status::Failed);
-                            self.warning = Some(Error::Unexpected(not_saved));
+                            // Talia: the sentence itself, not "Unknown
+                            // error" (decided 2026-11-30).
+                            self.warning = Some(Error::Message(not_saved));
                         }
                     }
                 }

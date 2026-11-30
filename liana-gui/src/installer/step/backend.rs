@@ -347,9 +347,9 @@ impl Step for RemoteBackendLogin {
                                 .await
                                 .map_err(|e| {
                                     if e.status() == Some(reqwest::StatusCode::NOT_FOUND) {
-                                        Error::Unexpected(
-                                            "connect-remote-servers-unresponsive".to_string(),
-                                        )
+                                        Error::Unexpected(crate::t!(
+                                            "connect-remote-servers-unresponsive"
+                                        ))
                                     } else {
                                         Error::Unexpected(e.to_string())
                                     }
@@ -617,7 +617,7 @@ pub async fn connect_with_existing_account(
         .await
         .map_err(|e| {
             if e.status() == Some(reqwest::StatusCode::NOT_FOUND) {
-                Error::Unexpected("connect-remote-servers-unresponsive".to_string())
+                Error::Unexpected(crate::t!("connect-remote-servers-unresponsive"))
             } else {
                 Error::Unexpected(e.to_string())
             }
@@ -631,10 +631,10 @@ pub async fn connect_with_existing_account(
     );
 
     let mut tokens = cache::Account::from_cache_by_email(&network_dir, &client.email)
-        .map_err(|_| Error::Unexpected("connect-account-missing-from-cache".to_string()))?
-        .ok_or(Error::Unexpected(
-            "connect-account-missing-from-cache".to_string(),
-        ))?
+        .map_err(|_| Error::Unexpected(crate::t!("connect-account-missing-from-cache")))?
+        .ok_or(Error::Unexpected(crate::t!(
+            "connect-account-missing-from-cache"
+        )))?
         .tokens;
 
     if tokens.is_expired() {

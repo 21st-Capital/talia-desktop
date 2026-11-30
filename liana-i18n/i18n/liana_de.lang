@@ -1665,6 +1665,10 @@ device-unrelated-wallet
 => "This signing device is not part of this vault."
 => "Dieses Signiergerät gehört nicht zu diesem Vault.";;
 
+device-update-ledger-app
+=> "Update the Ledger's Bitcoin app to {$version} or later"
+=> "Aktualisieren Sie die Bitcoin-App des Ledger auf {$version} oder neuer";;
+
 device-version-unsupported
 => "Update this device to version {$version} or later"
 => "Aktualisieren Sie dieses Gerät auf Version {$version} oder neuer";;
@@ -1843,6 +1847,66 @@ export-encrypted-descriptor-include-paths-tooltip
 => "Including them makes recovery faster. Leaving them out is more private, but recovering from this file can take several minutes on some signing devices."
 => "Mit ihnen geht eine Wiederherstellung schneller. Ohne sie ist die Datei privater, aber die Wiederherstellung kann auf manchen Signiergeräten einige Minuten dauern.";;
 
+export-error-backup-network
+=> "This backup is for another network."
+=> "Dieses Backup ist für ein anderes Netzwerk.";;
+
+export-error-backup-not-imported
+=> "The backup could not be imported completely. Please try again."
+=> "Das Backup konnte nicht vollständig importiert werden. Bitte versuchen Sie es erneut.";;
+
+export-error-backup-other-vault
+=> "This backup is of another vault."
+=> "Dieses Backup gehört zu einem anderen Vault.";;
+
+export-error-backup-several
+=> "This backup holds several vaults. Only a backup of one vault can be imported."
+=> "Dieses Backup enthält mehrere Vaults. Nur das Backup eines einzelnen Vaults kann importiert werden.";;
+
+export-error-backup-unreadable
+=> "This backup file could not be read."
+=> "Diese Backup-Datei konnte nicht gelesen werden.";;
+
+export-error-encryption
+=> "The backup could not be encrypted."
+=> "Das Backup konnte nicht verschlüsselt werden.";;
+
+export-error-file
+=> "The file could not be read or saved."
+=> "Die Datei konnte nicht gelesen oder gespeichert werden.";;
+
+export-error-format
+=> "Talia Desktop does not know the format of this file."
+=> "Talia Desktop kennt das Format dieser Datei nicht.";;
+
+export-error-key-network
+=> "This key is for another network."
+=> "Dieser Schlüssel ist für ein anderes Netzwerk.";;
+
+export-error-key-unreadable
+=> "The key in this file could not be read."
+=> "Der Schlüssel in dieser Datei konnte nicht gelesen werden.";;
+
+export-error-not-this-vault
+=> "This transaction is not of this vault, or its coins are already spent."
+=> "Diese Transaktion gehört nicht zu diesem Vault, oder ihre Coins sind bereits ausgegeben.";;
+
+export-error-other
+=> "This did not finish. Please try again."
+=> "Das wurde nicht abgeschlossen. Bitte versuchen Sie es erneut.";;
+
+export-error-other-transaction
+=> "This file holds another transaction."
+=> "Diese Datei enthält eine andere Transaktion.";;
+
+export-error-psbt
+=> "This file is not a transaction Talia Desktop can read."
+=> "Diese Datei ist keine Transaktion, die Talia Desktop lesen kann.";;
+
+export-error-vault-unreadable
+=> "The vault in this file could not be read."
+=> "Der Vault in dieser Datei konnte nicht gelesen werden.";;
+
 export-labels-conflict
 => "The labels differ. What do you want to do?"
 => "Die Labels widersprechen sich. Wie möchten Sie fortfahren?";;
@@ -1972,6 +2036,34 @@ hw-descriptor-not-registered
 hw-display-address-unavailable
 => "This device cannot show the address. \n Check it with the QR code in the options below."
 => "Dieses Gerät kann die Adresse nicht anzeigen. \n Prüfen Sie sie mit dem QR-Code in den Optionen unten.";;
+
+hw-error-did-not-sign
+=> "The signing device did not sign."
+=> "Das Signiergerät hat nicht signiert.";;
+
+hw-error-disconnected
+=> "The signing device was disconnected. Connect it and try again."
+=> "Das Signiergerät wurde getrennt. Schliessen Sie es an und versuchen Sie es erneut.";;
+
+hw-error-not-available
+=> "This signing device cannot do this."
+=> "Dieses Signiergerät kann das nicht.";;
+
+hw-error-other
+=> "The signing device could not finish. Check that it is connected and unlocked, then try again."
+=> "Das Signiergerät konnte nicht abschliessen. Prüfen Sie, ob es angeschlossen und entsperrt ist, und versuchen Sie es erneut.";;
+
+hw-error-refused
+=> "You declined on the signing device."
+=> "Sie haben auf dem Signiergerät abgelehnt.";;
+
+hw-error-update
+=> "The signing device needs an update. Update it and try again."
+=> "Das Signiergerät braucht ein Update. Aktualisieren Sie es und versuchen Sie es erneut.";;
+
+hw-error-wrong-network
+=> "The signing device is set up for another network."
+=> "Das Signiergerät ist für ein anderes Netzwerk eingerichtet.";;
 
 hw-no-taproot-miniscript
 => "This device cannot sign Taproot vaults. Use another device, or a Segwit vault."
@@ -2248,6 +2340,10 @@ installer-enter-correct-path
 installer-enter-correct-user
 => "Please enter a valid user"
 => "Bitte geben Sie einen gültigen Benutzer ein";;
+
+installer-error-files
+=> "Talia Desktop could not save the vault's files on this computer."
+=> "Talia Desktop konnte die Dateien des Vaults nicht auf diesem Computer speichern.";;
 
 installer-existing-node-description
 => "Select this option if you already have a Bitcoin node running locally or remotely. Talia Desktop will connect to it."
@@ -3262,6 +3358,44 @@ node-electrum-skip-certificate-check
 node-offline-notice
 => "Connection to your node is lost. Coins and history may be out of date."
 => "Die Verbindung zu Ihrem Node ist unterbrochen. Coins und Verlauf sind möglicherweise nicht aktuell.";;
+
+node-reason-address
+=> "The node's address could not be found. Check the address."
+=> "Die Adresse des Nodes wurde nicht gefunden. Prüfen Sie die Adresse.";;
+
+node-reason-certificate
+=> "The node's security certificate could not be verified."
+=> "Das Sicherheitszertifikat des Nodes konnte nicht geprüft werden.";;
+
+node-reason-closing
+=> "The last connection to the node is still closing. Try again in a moment."
+=> "Die letzte Verbindung zum Node wird noch geschlossen. Versuchen Sie es gleich nochmals.";;
+
+node-reason-cookie
+=> "The node's sign-in file could not be read. Check that the node is running."
+=> "Die Anmeldedatei des Nodes konnte nicht gelesen werden. Prüfen Sie, ob der Node läuft.";;
+
+node-reason-login
+=> "The node refused the sign-in. Check its user and password."
+=> "Der Node hat die Anmeldung abgelehnt. Prüfen Sie Benutzer und Passwort.";;
+
+node-reason-network
+=> "The node is on another Bitcoin network."
+=> "Der Node ist in einem anderen Bitcoin-Netzwerk.";;
+
+node-reason-offline
+=> "The node cannot be reached from this computer. Check the internet connection."
+=> "Der Node ist von diesem Computer aus nicht erreichbar. Prüfen Sie die Internetverbindung.";;
+
+node-reason-other => "The node did not answer." => "Der Node hat nicht geantwortet."
+
+node-reason-refused
+=> "The node refused the connection. Check that it is running."
+=> "Der Node hat die Verbindung abgelehnt. Prüfen Sie, ob er läuft.";;
+
+node-reason-timeout
+=> "The node did not answer in time."
+=> "Der Node hat nicht rechtzeitig geantwortet.";;
 
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions."
@@ -4559,9 +4693,25 @@ update-notice-available
 
 verify-which-key => "Check with which key?" => "Mit welchem Schlüssel prüfen?"
 
+warning-already-sent
+=> "This transaction was already sent."
+=> "Diese Transaktion wurde bereits gesendet.";;
+
+warning-amount-too-small
+=> "An amount is too small to send."
+=> "Ein Betrag ist zu klein zum Senden.";;
+
+warning-broadcast-failed
+=> "The transaction could not be sent to the network."
+=> "Die Transaktion konnte nicht ans Netzwerk gesendet werden.";;
+
 warning-coin-selection
 => "The coins for this transaction could not be selected"
 => "Die Coins für diese Transaktion konnten nicht ausgewählt werden";;
+
+warning-coins-already-spent
+=> "Some of these coins are already spent."
+=> "Einige dieser Coins sind bereits ausgegeben.";;
 
 warning-daemon-communication
 => "This vault stopped responding. Restart Talia Desktop."
@@ -4581,9 +4731,21 @@ warning-descriptor-analysis
 => "The transaction could not be prepared for signing: {$error}"
 => "Die Transaktion konnte nicht zum Signieren vorbereitet werden: {$error}";;
 
-warning-fiat-price
-=> "The price in your currency could not be loaded: {$error}"
-=> "Der Preis in Ihrer Währung konnte nicht geladen werden: {$error}";;
+warning-fee-rate-at-least
+=> "Choose a fee rate of at least {$feerate} sat/vB."
+=> "Wählen Sie eine Gebührenrate von mindestens {$feerate} sat/vB.";;
+
+warning-fee-rate-invalid
+=> "This fee rate cannot be used. Choose at least 1 sat/vB."
+=> "Diese Gebührenrate geht nicht. Wählen Sie mindestens 1 sat/vB.";;
+
+warning-fee-too-high
+=> "The fee is unusually high. Lower it and try again."
+=> "Die Gebühr ist ungewöhnlich hoch. Senken Sie sie und versuchen Sie es erneut.";;
+
+warning-fee-too-low
+=> "The fee is too low for the network. Raise it and try again."
+=> "Die Gebühr ist zu niedrig für das Netzwerk. Erhöhen Sie sie und versuchen Sie es erneut.";;
 
 warning-hardware-wallet-error
 => "The signing device could not finish"
@@ -4603,23 +4765,51 @@ warning-internal-error
 
 warning-invalid-fields => "Some fields are invalid" => "Einige Felder sind ungültig"
 
+warning-layer-not-open
+=> "No coins can use this later layer yet."
+=> "Noch keine Coins können diese spätere Ebene nutzen.";;
+
 warning-node-unreachable
 => "Talia Desktop cannot reach the node. Check that it is running and that its address is right."
 => "Talia Desktop erreicht den Node nicht. Prüfen Sie, ob er läuft und ob seine Adresse stimmt.";;
+
+warning-not-enough-coins
+=> "Not enough coins to pay this amount and its fee."
+=> "Nicht genug Coins für diesen Betrag und seine Gebühr.";;
+
+warning-not-fully-signed
+=> "This transaction is not fully signed yet."
+=> "Diese Transaktion ist noch nicht vollständig signiert.";;
 
 warning-not-implemented
 => "This is not available with this connection"
 => "Diese Funktion gibt es mit dieser Verbindung nicht";;
 
+warning-not-replaceable
+=> "This transaction cannot be replaced."
+=> "Diese Transaktion kann nicht ersetzt werden.";;
+
+warning-prices-unavailable
+=> "Prices could not be loaded. Please try again later."
+=> "Die Preise konnten nicht geladen werden. Bitte versuchen Sie es später erneut.";;
+
+warning-rescan-running
+=> "A rescan is already running. Wait for it to finish."
+=> "Ein erneuter Scan läuft bereits. Warten Sie, bis er fertig ist.";;
+
 warning-restore-backup
 => "The backup could not be restored: {$error}"
 => "Das Backup konnte nicht wiederhergestellt werden: {$error}";;
 
-warning-spend-creation
-=> "The transaction could not be created: '{$error}'."
-=> "Die Transaktion konnte nicht erstellt werden: „{$error}“.";;
+warning-spend-failed
+=> "The transaction could not be created."
+=> "Die Transaktion konnte nicht erstellt werden.";;
 
 warning-unknown-error => "Something went wrong" => "Etwas ist schiefgelaufen"
+
+warning-wait-not-over
+=> "This transaction cannot be sent yet: its wait is not over."
+=> "Diese Transaktion kann noch nicht gesendet werden: Ihre Wartezeit ist noch nicht vorbei.";;
 
 warning-wallet-error
 => "Something went wrong with this vault"

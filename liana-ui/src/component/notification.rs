@@ -12,7 +12,16 @@ use iced::{
 };
 use liana_i18n::t;
 
+/// A warning with its error behind "Learn more". Talia: an empty `error`
+/// draws the message alone (decided 2026-11-30): a message that says it all
+/// has nothing to learn more about.
 pub fn warning<'a, T: 'a + Clone>(message: String, error: String) -> Container<'a, T> {
+    if error.trim().is_empty() {
+        return Container::new(text::p1_bold(message).color(color::LIGHT_BLACK))
+            .padding(15)
+            .style(theme::banner::warning)
+            .width(Length::Fill);
+    }
     let message_clone = message.clone();
     Container::new(Container::new(
         collapse::Collapse::new(
