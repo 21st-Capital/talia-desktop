@@ -955,7 +955,22 @@ pub fn btn_new_address<'a, T: Clone + 'a>(msg: Option<T>, primary: bool) -> Butt
 /// Talia: from a page back to the list it was opened from, named by the
 /// list (decided 2026-11-30). At the page's left edge, above its title.
 pub fn btn_back_to<'a, T: Clone + 'a>(list: impl Display, msg: Option<T>) -> Button<'a, T> {
-    btn_flat(Some(icon::previous_icon()), list, BtnWidth::Auto, msg)
+    // Talia: it has no ground of its own, so no room is kept at its left:
+    // the arrow stands on the page's left edge, over the title's first
+    // letter (decided 2026-11-30).
+    let arrow = icon::previous_icon()
+        .size(BUTTON_TEXT_COMPACT_SPEC.size.expect("size"))
+        .width(Length::Shrink);
+    let face = row![arrow, button_text(list)]
+        .spacing(10)
+        .align_y(Vertical::Center);
+    Button::new(container(face).padding(Padding {
+        left: 0.0,
+        ..Padding::from(BTN_PADDING)
+    }))
+    .style(theme::button::transparent)
+    .padding(0)
+    .on_press_maybe(msg)
 }
 
 /// Talia: from a short list to the whole one (decided 2026-11-30).

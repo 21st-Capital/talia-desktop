@@ -152,7 +152,8 @@ pub fn address_page<'a>(
         column![back, new::d2(t!("common-address"))].spacing(VSpacing::S),
         address_hero(&shown, note, hint, None),
     ]
-    .spacing(VSpacing::XXXL);
+    // Talia: as far under the title as on Receive (decided 2026-11-30).
+    .spacing(VSpacing::XL);
     Container::new(page).center_x(Length::Fill).into()
 }
 

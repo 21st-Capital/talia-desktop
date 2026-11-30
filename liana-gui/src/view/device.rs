@@ -139,25 +139,27 @@ pub fn key_list<'a, M: Clone + 'a>(
         keys::{self, Key, State as KeyState},
         text::new,
     };
-    choices
-        .iter()
-        .fold(
-            Column::new()
-                .push(new::h3_semi(question).style(liana_ui::theme::text::hero))
-                .spacing(10),
-            |list, choice| {
-                let key = match choice.model {
-                    Some(model) => Key::new(Tile::DeviceMuted, choice.name.clone())
-                        .device(Some(model), true)
-                        .text(model.name()),
-                    None => Key::new(Tile::Device, choice.name.clone()),
-                };
-                list.push(keys::row(
-                    key.mono(keys::fingerprint(choice.fingerprint))
-                        .state(KeyState::Ready(on_key(choice.fingerprint))),
-                ))
-            },
-        )
+    let rows = choices.iter().fold(
+        Column::new().spacing(liana_ui::component::device::LIST_GAP),
+        |list, choice| {
+            let key = match choice.model {
+                Some(model) => Key::new(Tile::DeviceMuted, choice.name.clone())
+                    .device(Some(model), true)
+                    .text(model.name()),
+                None => Key::new(Tile::Device, choice.name.clone()),
+            };
+            list.push(keys::row(
+                key.mono(keys::fingerprint(choice.fingerprint))
+                    .state(KeyState::Ready(on_key(choice.fingerprint))),
+            ))
+        },
+    );
+    // Talia: spaced as the list of devices that follows it in the same
+    // window (decided 2026-11-30).
+    Column::new()
+        .push(new::h3_semi(question).style(liana_ui::theme::text::hero))
+        .push(rows)
+        .spacing(liana_ui::component::device::QUESTION_GAP)
         .into()
 }
 

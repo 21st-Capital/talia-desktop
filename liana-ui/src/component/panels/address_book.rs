@@ -17,7 +17,12 @@ use iced::{
 use liana_i18n::t;
 
 use crate::{
-    component::{button, panels::spend::eyebrow, text::new},
+    component::{
+        button,
+        panels::spend::{eyebrow, EYEBROW_GAP},
+        segmented,
+        text::new,
+    },
     icon,
     spacing::{HSpacing, VSpacing},
     theme,
@@ -94,7 +99,7 @@ pub fn send_list<'a, M: Clone + 'a>(rows: Vec<SavedRow<M>>) -> Element<'a, M> {
         .padding([4, 0])
         .width(Length::Fill)
         .style(theme::card::simple);
-    column![head, card].spacing(VSpacing::S).into()
+    column![head, card].spacing(EYEBROW_GAP).into()
 }
 
 /// Under an address that is saved: the name it is saved under, and the gold
@@ -176,26 +181,17 @@ pub fn page_head<'a, M: Clone + 'a>(
     .into()
 }
 
-/// The two categories as one control, the chosen one filled.
+/// The two categories as one control, the chosen one filled: the segmented
+/// control of Addresses' "Used" and "Unused". Talia: two buttons of nearly
+/// one colour did not show which was chosen (decided 2026-11-30).
 pub fn category_picker<'a, M: Clone + 'a>(choices: Vec<(String, bool, M)>) -> Element<'a, M> {
-    let mut picker = iced::widget::Row::new().spacing(HSpacing::S);
-    for (label, chosen, on_press) in choices {
-        let face = Container::new(new::button_text(label))
-            .padding([11, 16])
-            .center_x(Length::Fill);
-        picker = picker.push(
-            Button::new(face)
-                .padding(0)
-                .width(Length::Fill)
-                // The chosen one is the filled one; neither is the page's
-                // forward button, so neither is white.
-                .style(if chosen {
-                    theme::button::secondary
-                } else {
-                    theme::button::tertiary
-                })
-                .on_press(on_press),
-        );
-    }
-    picker.into()
+    let chosen = choices.iter().position(|(_, chosen, _)| *chosen);
+    let options: Vec<(Option<usize>, String)> = choices
+        .iter()
+        .enumerate()
+        .map(|(i, (label, _, _))| (Some(i), label.clone()))
+        .collect();
+    segmented::segmented(&options, &chosen, |key| {
+        choices[key.unwrap_or_default()].2.clone()
+    })
 }

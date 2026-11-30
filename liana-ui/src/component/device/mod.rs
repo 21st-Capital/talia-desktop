@@ -142,6 +142,13 @@ pub fn opened(models: &[Model], open: Option<Brand>) -> Option<Brand> {
 /// row per brand with its mark, its name and a grey line naming its models;
 /// a brand with one product goes straight on, one with several opens its
 /// models, each with its own outline and the brand's name as the way back.
+/// Talia: between two rows of a list a device window asks a question with
+/// ("Which device are you using?", "Check with which key?"), and between
+/// the question and its rows (decided 2026-11-30). One pair of numbers, so
+/// a window's two steps do not jump.
+pub const LIST_GAP: VSpacing = VSpacing::S;
+pub const QUESTION_GAP: VSpacing = VSpacing::M;
+
 pub fn picker<'a, M: Clone + 'a>(
     question: impl Display,
     models: &[Model],
@@ -187,8 +194,8 @@ pub fn picker<'a, M: Clone + 'a>(
                 rows.push(entry(mark, brand.title(), brand.line(models), msg))
             }),
     };
-    column![question, rows.spacing(VSpacing::XS).width(Length::Fill)]
-        .spacing(VSpacing::M)
+    column![question, rows.spacing(LIST_GAP).width(Length::Fill)]
+        .spacing(QUESTION_GAP)
         .width(Length::Fill)
         .into()
 }

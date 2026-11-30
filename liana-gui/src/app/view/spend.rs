@@ -487,7 +487,7 @@ pub fn create_spend_tx<'a>(
         add_payment,
         self_transfer,
     ]
-    .spacing(VSpacing::L);
+    .spacing(spend::FORM_GAP);
     let confirm_column = column![
         new::d4(t!("spend-confirm")).style(theme::text::hero),
         confirm,
