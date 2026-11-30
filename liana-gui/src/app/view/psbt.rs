@@ -17,7 +17,7 @@ use liana::{
 use liana_ui::{
     component::{
         button::{self, btn_broadcast},
-        form,
+        dialog, form,
         list::DeviceStatus,
         modal::{self, modal_view, ModalWidth},
         notification,
@@ -172,42 +172,36 @@ pub fn broadcast_action<'a>(
     modal_view(None::<String>, None, None, width, content)
 }
 
+/// Talia: the iPhone app's dialog (decided 2026-11-30). The title is the
+/// question, so there is no "Are you sure?" under it; Delete is the one red
+/// button and Cancel the neutral one, stacked at full width.
 pub fn delete_action<'a>(warning: Option<&Error>, deleted: bool) -> Element<'a, Message> {
-    let content = if deleted {
-        let go_back = button::btn_go_back_to_psbts(Some(Message::Close));
-        row![Space::fill_width(), go_back, Space::fill_width(),]
+    let warning = warning.map(|w| warn(Some(w)).into());
+    if deleted {
+        dialog::dialog_with_body(
+            t!("psbt-delete-success"),
+            warning,
+            vec![dialog::primary(
+                t!("btn-go-back-to-psbts"),
+                Some(Message::Close),
+            )],
+        )
     } else {
-        let cancel = button::btn_cancel(Some(Message::Spend(SpendTxMessage::Cancel)));
-        let delete = button::btn_delete(Some(Message::Spend(SpendTxMessage::Confirm)));
-        row![
-            Space::fill_width(),
-            cancel,
-            Space::with_width(HSpacing::XL),
-            delete,
-            Space::fill_width(),
-        ]
-    };
-
-    let warning = warning.map(|w| warn(Some(w)));
-    let message = if deleted {
-        t!("psbt-delete-success")
-    } else {
-        t!("common-are-you-sure")
-    };
-    let text = row![
-        Space::fill_width(),
-        new::caption(message),
-        Space::fill_width()
-    ];
-    let content = column![warning, text, Space::fill_height(), content].height(100);
-
-    modal_view(
-        Some(t!("psbt-delete-this")),
-        None,
-        None,
-        ModalWidth::S,
-        content,
-    )
+        dialog::dialog_with_body(
+            t!("psbt-delete-this"),
+            warning,
+            vec![
+                dialog::destructive(
+                    t!("btn-delete"),
+                    Some(Message::Spend(SpendTxMessage::Confirm)),
+                ),
+                dialog::neutral(
+                    t!("btn-cancel"),
+                    Some(Message::Spend(SpendTxMessage::Cancel)),
+                ),
+            ],
+        )
+    }
 }
 
 pub fn inputs_view<'a>(
