@@ -607,12 +607,12 @@ pub async fn start_bitcoind_and_daemon(
             })?
         }
         Some(e) => return Err(Error::Bitcoind(e)),
-        None => crate::talia_servers::start_with_fallback(
-            config.clone(),
-            EmbeddedDaemon::start,
-            |e| matches!(e, DaemonError::Start(StartupError::Electrum(_))),
-        )
-        .or_else(|e| EmbeddedDaemon::offline_after(config, e))?,
+        None => {
+            crate::talia_servers::start_with_fallback(config.clone(), EmbeddedDaemon::start, |e| {
+                matches!(e, DaemonError::Start(StartupError::Electrum(_)))
+            })
+            .or_else(|e| EmbeddedDaemon::offline_after(config, e))?
+        }
     }
     .with_managed_node(managed_node);
     let info = daemon.get_info().await?;
