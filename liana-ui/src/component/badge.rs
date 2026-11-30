@@ -33,6 +33,17 @@ pub enum Tile {
     LogOut,
     /// Talia: Elite Services, the iPhone app's crown.
     Elite,
+    /// Talia: the iPhone app's people (Estate Plan, Vault owners, Setup
+    /// meeting), star (Membership, a one-vault plan), diamond (a plan of
+    /// three vaults or more), headset (Support) and limit gauge (Co-signing
+    /// limits) (decided 2026-11-30).
+    People,
+    Star,
+    Diamond,
+    Support,
+    Gauge,
+    /// Talia: Support's "Schedule a meeting", the iPhone app's phone.
+    Phone,
     DeviceMuted,
     Registering,
     RegFailed,
@@ -228,8 +239,14 @@ tile_specs! {
     (Device, usb_icon, Neutral, DEFAULT),
     (Account, person_icon, Neutral, DEFAULT),
     (Delete, trash_icon, Neutral, DEFAULT),
-    (LogOut, arrow_right, Neutral, DEFAULT),
+    (LogOut, logout_icon, Neutral, DEFAULT),
     (Elite, crown_icon, Neutral, DEFAULT),
+    (People, users_group_icon, Neutral, DEFAULT),
+    (Star, star_icon, Neutral, DEFAULT),
+    (Diamond, diamond_icon, Neutral, DEFAULT),
+    (Support, headset_icon, Neutral, DEFAULT),
+    (Gauge, limit_gauge_icon, Neutral, DEFAULT),
+    (Phone, phone_icon, Neutral, DEFAULT),
     (DeviceMuted, usb_icon, Muted, DEFAULT),
     (Registering, usb_icon, Accent, L),
     (RegFailed, warning_icon, Danger, L),

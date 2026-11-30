@@ -94,6 +94,43 @@ pub fn crown_icon<'a>() -> Text<'a> {
     talia_icon('\u{E006}')
 }
 
+/// The iPhone app's own account and Elite Services icons, drawn into our font
+/// from its paths by build_font.py (decided 2026-11-30).
+/// Tabler: users-group. Estate Plan, Vault owners, Setup meeting.
+pub fn users_group_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E008}')
+}
+
+/// Tabler: star. Membership, a one-vault plan.
+pub fn star_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E009}')
+}
+
+/// Tabler: headset. Support.
+pub fn headset_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E00A}')
+}
+
+/// Tabler: logout. Log out.
+pub fn logout_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E00B}')
+}
+
+/// The iPhone app's limit gauge. Co-signing limits.
+pub fn limit_gauge_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E00C}')
+}
+
+/// Tabler: phone. Support's "Schedule a meeting".
+pub fn phone_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E00E}')
+}
+
+/// Tabler: diamond. A plan of three vaults or more.
+pub fn diamond_icon<'a>() -> Text<'a> {
+    talia_icon('\u{E00D}')
+}
+
 /// Tabler: address-book, drawn into our font by build_font.py (decided
 /// 2026-11-30). The address book's control in Send's address field.
 pub fn address_book_icon<'a>() -> Text<'a> {

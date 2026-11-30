@@ -229,14 +229,14 @@ fn notice_dialog<'a>(notice: &Notice, close: Message) -> Element<'a, Message> {
 /// Elite Services: the services this client has, each a row.
 pub fn elite_page<'a>(cache: &'a Cache, account: &'a Account) -> Element<'a, Message> {
     let limits = row_entry(
-        Tile::KeyExternal,
+        Tile::Gauge,
         t!("account-elite-limits"),
         t!("account-elite-limits-line"),
         open(PageKind::Limits),
     );
     let owners = account.elite.own_plan_slots.then(|| {
         row_entry(
-            Tile::Account,
+            Tile::People,
             t!("account-elite-owners"),
             t!("account-elite-owners-line"),
             open(PageKind::Owners),
@@ -248,12 +248,12 @@ pub fn elite_page<'a>(cache: &'a Cache, account: &'a Account) -> Element<'a, Mes
         .as_ref()
         .map(|_| match account.meeting_booked() {
             Some(at) => row_static(
-                Tile::Layer,
+                Tile::People,
                 t!("account-elite-meeting"),
                 t!("account-meeting-booked-for", when = meeting_when(at)),
             ),
             None => row_entry(
-                Tile::Layer,
+                Tile::People,
                 t!("account-elite-meeting"),
                 t!("account-elite-meeting-line"),
                 act(EliteAction::OpenMeeting),

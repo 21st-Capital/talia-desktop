@@ -103,7 +103,7 @@ pub fn section(account: &Account) -> Vec<Element<'static, Message>> {
                     Some(act(Action::Open(PageKind::Profile))),
                 ),
                 row_entry(
-                    Tile::KeyImported,
+                    Tile::People,
                     t!("account-estate"),
                     t!("account-estate-line"),
                     Some(act(Action::Open(PageKind::Estate))),
@@ -116,7 +116,7 @@ pub fn section(account: &Account) -> Vec<Element<'static, Message>> {
                     Some(Message::Menu(Menu::Recovery)),
                 ),
                 row_entry(
-                    Tile::Org,
+                    Tile::Star,
                     t!("account-membership"),
                     t!("account-membership-line"),
                     Some(act(Action::Open(PageKind::Membership))),
@@ -130,7 +130,7 @@ pub fn section(account: &Account) -> Vec<Element<'static, Message>> {
                     Some(act(Action::Open(PageKind::Elite))),
                 ),
                 row_entry(
-                    Tile::About,
+                    Tile::Support,
                     t!("account-support"),
                     t!("account-support-line"),
                     Some(act(Action::Open(PageKind::Support))),
@@ -463,7 +463,7 @@ pub fn support<'a>(account: &Account) -> Element<'a, Message> {
     // Booked in the app when signed in, as on the phone; otherwise the
     // website's booking page.
     let meeting = row_entry(
-        Tile::Layer,
+        Tile::Phone,
         t!("account-meeting"),
         t!("account-meeting-line"),
         Some(act(Action::Elite(EliteAction::BookSupport))),
@@ -604,12 +604,17 @@ fn plan_deadline(plan: &Plan, state: Membership) -> Option<String> {
     }
 }
 
+/// The plan's icon, as the iPhone app picks it (`billing.planIcon`, decided
+/// 2026-11-30): a diamond for three vaults or more, a crown for two, a star
+/// for one, else a shield. A lifetime membership counts as two at least.
 fn plan_tile(plan: &Plan) -> Tile {
     let limit = api::tier_vault_limit(plan.tier.as_deref(), plan.plan_name.as_deref());
-    if limit >= 2 || plan.lifetime {
-        Tile::Org
-    } else {
-        Tile::KeyService
+    let limit = if plan.lifetime { limit.max(2) } else { limit };
+    match limit {
+        3.. => Tile::Diamond,
+        2 => Tile::Elite,
+        1 => Tile::Star,
+        _ => Tile::KeyService,
     }
 }
 
@@ -698,7 +703,7 @@ fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, 
     let read = |id: u64, name: String| (!saving).then(|| estate_msg(EstateAction::Read(id, name)));
     if let Some(all) = &overview.all_vaults_plan {
         rows.push(row_entry(
-            Tile::KeyImported,
+            Tile::People,
             t!("account-estate-all"),
             t!("account-estate-read"),
             read(all.id, t!("account-estate-all")),
@@ -714,7 +719,7 @@ fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, 
         };
         if let Some(name) = &vault.held_by {
             let line = t!("account-estate-held", name = name.clone());
-            rows.push(row_static(Tile::KeyImported, title, line));
+            rows.push(row_static(Tile::People, title, line));
             continue;
         }
         let (line, msg) = if let Some(plan) = &vault.plan {
@@ -731,13 +736,13 @@ fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, 
             )
         } else {
             rows.push(row_static(
-                Tile::KeyImported,
+                Tile::People,
                 title,
                 t!("account-estate-waiting"),
             ));
             continue;
         };
-        rows.push(row_entry(Tile::KeyImported, title, line, msg));
+        rows.push(row_entry(Tile::People, title, line, msg));
     }
     rows
 }
