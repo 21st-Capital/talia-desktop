@@ -21,7 +21,7 @@ use liana_ui::{
     icon,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Element, Row, SpaceExt},
+    widget::{Container, Element, Row, SpaceExt},
 };
 
 use crate::{
@@ -44,6 +44,9 @@ use crate::{
 
 /// The room of eight mono characters at the body size.
 const FINGERPRINT_WIDTH: f32 = 76.0;
+/// The copy button beside a fingerprint, so the key label's title starts
+/// where its fields start.
+const COPY_BUTTON_WIDTH: f32 = 46.0;
 
 #[allow(clippy::too_many_arguments)]
 pub fn wallet_settings<'a>(
@@ -78,10 +81,15 @@ pub fn wallet_settings<'a>(
     // Talia: the vault graph of this vault's own policy, as on the setup
     // screens; a shape the graph cannot draw keeps the sentences (decided
     // 2026-11-30).
+    // The graph lives in one container, its own dark ground, and fills it
+    // (decided 2026-11-30).
     let policy = descriptor.policy();
-    let policy_body = spending_policy(cache, &policy, keys_aliases, provider_keys)
-        .unwrap_or_else(|| display_policy(policy, keys_aliases, provider_keys));
-    let policy_card = card::simple(policy_body).width(Length::Fill);
+    let policy_card = match spending_policy(cache, &policy, keys_aliases, provider_keys) {
+        Some(body) => liana_ui::component::timeline::ground_card(body),
+        None => {
+            card::simple(display_policy(policy, keys_aliases, provider_keys)).width(Length::Fill)
+        }
+    };
 
     // -------------------------- Aliases card ---------------------------
     let w_alias_title = new::h3_semi(t!("settings-wallet-alias")).into();
@@ -113,8 +121,20 @@ pub fn wallet_settings<'a>(
             .into()
     }
 
+    // Each column says what it holds (decided 2026-11-30): the fingerprint
+    // over the fingerprints and their copy buttons, the key label over the
+    // names.
+    let column_titles = row![
+        Container::new(new::caption(t!("settings-key-fingerprint")).style(theme::text::secondary))
+            .width(FINGERPRINT_WIDTH + HSpacing::S.pixels() as f32 + COPY_BUTTON_WIDTH),
+        new::caption(t!("settings-key-label")).style(theme::text::secondary),
+    ]
+    .spacing(HSpacing::S)
+    .align_y(Alignment::Center)
+    .into();
+
     let mut col_content: Vec<Element<'a, Message>> =
-        vec![w_alias_title, w_alias_input, k_alias_title];
+        vec![w_alias_title, w_alias_input, k_alias_title, column_titles];
 
     for (fg, name) in keys_aliases.iter() {
         col_content.push(key_alias_entry(fg, name));

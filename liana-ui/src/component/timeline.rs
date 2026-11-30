@@ -59,14 +59,32 @@ pub fn vault_graph<'a, M: 'a>(lanes: Vec<VaultLane>, footnote: String) -> Option
     let graph = Graph::of_vault(lanes, footnote)?;
     let height = Rows::of(&graph).canvas_height();
     Some(
-        crate::widget::Container::new(
-            Canvas::<Graph, M, Theme, Renderer>::new(graph)
-                .width(iced::Length::Fill)
-                .height(height),
-        )
-        .max_width(CANVAS_WIDTH)
-        .into(),
+        Canvas::<Graph, M, Theme, Renderer>::new(graph)
+            .width(iced::Length::Fill)
+            .height(height)
+            .into(),
     )
+}
+
+/// Talia: the one container a vault graph lives in (decided 2026-11-30): the
+/// graph's own dark ground, its corner and hairline, as wide as the page
+/// gives it, holding the title, the graph and what follows.
+pub fn ground_card<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+) -> crate::widget::Container<'a, M> {
+    crate::widget::Container::new(content)
+        .padding(PAD)
+        .width(iced::Length::Fill)
+        .style(|_| iced::widget::container::Style {
+            background: Some(iced::Background::Color(GROUND)),
+            border: iced::Border {
+                color: GROUND_BORDER,
+                width: HAIRLINE,
+                radius: GROUND_RADIUS.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
 }
 
 /// The later lanes a vault's graph has room for on its axis.
@@ -77,6 +95,9 @@ pub const VAULT_GRAPH_LATER_LANES_MAX: usize = 4;
 struct Graph {
     lanes: Vec<GraphLane>,
     footnote: String,
+    /// Drawn on a card that is its ground already (the vault's Spending
+    /// Policy card): no panel of its own and no margin (decided 2026-11-30).
+    bare: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -103,6 +124,7 @@ impl Graph {
                 })
                 .collect(),
             footnote: template.footnote(),
+            bare: false,
         }
     }
 
@@ -144,7 +166,11 @@ impl Graph {
                 }
             })
             .collect();
-        Some(Self { lanes, footnote })
+        Some(Self {
+            lanes,
+            footnote,
+            bare: true,
+        })
     }
 
     /// The gridlines, in time order: the receipt, then where each later lane
@@ -450,6 +476,7 @@ impl<M> canvas::Program<M, Theme, Renderer> for Graph {
         let mut frame = Frame::new(renderer, bounds.size());
         Painter {
             width: bounds.width,
+            pad: if self.bare { 0.0 } else { PAD },
             frame: &mut frame,
         }
         .draw(self);
@@ -460,6 +487,8 @@ impl<M> canvas::Program<M, Theme, Renderer> for Graph {
 struct Painter<'a> {
     /// The graph's own width: the setup graph's, or what a page gives it.
     width: f32,
+    /// Its margin inside its own panel; none when drawn bare.
+    pad: f32,
     frame: &'a mut Frame,
 }
 
@@ -473,11 +502,13 @@ impl Painter<'_> {
             .map(|text| text.bounds.width + CARD_INSET_LEFT + CARD_INSET_RIGHT)
             .fold(CARD_WIDTH_MIN, f32::max)
             .min(CARD_WIDTH_MAX);
-        let x_start = PAD + TILE_WIDTH + TILE_GAP + card_width + LINE_GAP;
-        let x_end = self.width - PAD;
+        let x_start = self.pad + TILE_WIDTH + TILE_GAP + card_width + LINE_GAP;
+        let x_end = self.width - self.pad;
         let x_of = |ratio: f32| x_start + ((x_end - x_start) * ratio).round();
 
-        self.ground();
+        if !graph.bare {
+            self.ground();
+        }
         let events = graph.events();
         // Every label keeps to the narrowest step between two gridlines.
         let step = events
@@ -552,14 +583,14 @@ impl Painter<'_> {
     /// name. A lane with a single key centres it.
     fn key_tile(&mut self, top: f32, lane: &Lane) {
         let tile = Path::rounded_rectangle(
-            Point::new(PAD, top),
+            Point::new(self.pad, top),
             Size::new(TILE_WIDTH, lane.height),
             BOX_RADIUS.into(),
         );
         self.frame.fill(&tile, AMBER);
 
         let key = glyph(KEY_GLYPH, KEY_GLYPH_SIZE, WHITE);
-        let x = PAD + TILE_WIDTH / 2.0;
+        let x = self.pad + TILE_WIDTH / 2.0;
         for i in 0..lane.names.len() {
             let y = if lane.names.len() == 1 {
                 top + lane.height / 2.0
@@ -578,7 +609,7 @@ impl Painter<'_> {
     /// The green card: the lane's title in bold, then each key's name on its
     /// own line. Hard edges all round.
     fn key_card(&mut self, top: f32, width: f32, lane: &Lane) {
-        let left = PAD + TILE_WIDTH + TILE_GAP;
+        let left = self.pad + TILE_WIDTH + TILE_GAP;
         let card = Path::rounded_rectangle(
             Point::new(left, top),
             Size::new(width, lane.height),
@@ -683,12 +714,12 @@ impl Painter<'_> {
         let note = fit(
             label(footnote, font::REGULAR, FOOTNOTE_INK),
             FOOTNOTE_SIZES,
-            self.width - 2.0 * PAD,
+            self.width - 2.0 * self.pad,
             2,
         );
         self.text(
             &note.text,
-            Point::new(PAD, top),
+            Point::new(self.pad, top),
             advanced_text::Alignment::Left,
             Vertical::Top,
         );

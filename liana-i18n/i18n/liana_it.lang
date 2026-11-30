@@ -3729,6 +3729,10 @@ settings-import-wallet-description
 
 settings-invitation-sent => "Invitation was sent" => "Invito inviato"
 
+settings-key-fingerprint => "Fingerprint" => NONE
+
+settings-key-label => "Key label" => NONE
+
 settings-language => "Language" => "Lingua"
 
 settings-language-description

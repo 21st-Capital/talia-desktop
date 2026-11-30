@@ -3733,6 +3733,10 @@ settings-import-wallet-description
 
 settings-invitation-sent => "Invitation was sent" => "Invitation envoyée"
 
+settings-key-fingerprint => "Fingerprint" => NONE
+
+settings-key-label => "Key label" => NONE
+
 settings-language => "Language" => "Langue"
 
 settings-language-description

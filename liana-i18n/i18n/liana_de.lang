@@ -4133,6 +4133,10 @@ settings-import-wallet-description
 
 settings-invitation-sent => "Invitation was sent" => "Einladung wurde gesendet"
 
+settings-key-fingerprint => "Fingerprint" => "Fingerprint"
+
+settings-key-label => "Key label" => "Schlüsselname"
+
 settings-language => "Language" => "Sprache"
 
 settings-language-description

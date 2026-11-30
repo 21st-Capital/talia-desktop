@@ -3084,6 +3084,10 @@ settings-import-wallet-description
 
 settings-invitation-sent => "Invitation was sent"
 
+settings-key-fingerprint => "Fingerprint"
+
+settings-key-label => "Key label"
+
 settings-language => "Language"
 
 settings-language-description => "Choose the language used by the application."
