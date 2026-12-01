@@ -61,9 +61,21 @@ fn price_of_day(currency: Currency, day: i64) -> Option<f64> {
         .copied()
 }
 
-/// The price of one BTC in `currency` on the day of `time`, if known.
+/// How far from a day its price may come: mempool.space keeps one price a
+/// week before 2022, so the nearest is at most 3 days away.
+const NEAREST_DAYS: i64 = 3;
+
+/// The price of one BTC in `currency` on the day of `time`, if known, else
+/// the nearest day's within `NEAREST_DAYS`, as mempool.space answers a day
+/// it has no price for (decided 2026-12-01: its series is weekly before
+/// 2022).
 pub fn price(currency: Currency, time: DateTime<Utc>) -> Option<f64> {
-    price_of_day(currency, day(time))
+    let day = day(time);
+    price_of_day(currency, day).or_else(|| {
+        (1..=NEAREST_DAYS).find_map(|apart| {
+            price_of_day(currency, day - apart).or_else(|| price_of_day(currency, day + apart))
+        })
+    })
 }
 
 /// Talia: the price kept for the latest of the last days before `now`, to
@@ -375,6 +387,18 @@ mod tests {
         assert!(keep(Currency::SEK, HashMap::from([(10, 9.0), (12, 3.0)])));
         assert_eq!(price_of_day(Currency::SEK, 10), Some(1.0));
         assert_eq!(price_of_day(Currency::SEK, 12), Some(3.0));
+    }
+
+    /// A day with no price of its own takes the nearest day's within three
+    /// days, as mempool.space's weekly prices before 2022 need.
+    #[test]
+    fn a_day_without_a_price_takes_the_nearest() {
+        let at = |day: i64| DateTime::from_timestamp(day * 86_400 + 43_200, 0).unwrap();
+        keep(Currency::CHF, HashMap::from([(1_000, 7.0), (1_007, 8.0)]));
+        assert_eq!(price(Currency::CHF, at(1_000)), Some(7.0));
+        assert_eq!(price(Currency::CHF, at(1_003)), Some(7.0));
+        assert_eq!(price(Currency::CHF, at(1_004)), Some(8.0));
+        assert_eq!(price(Currency::CHF, at(990)), None);
     }
 
     /// The recent price is the latest kept of the days before today.
