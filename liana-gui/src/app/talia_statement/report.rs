@@ -107,11 +107,12 @@ fn csv_field(v: &str) -> String {
 }
 
 /// Talia: a transaction's own note goes into the CSV with a single quote in
-/// front when it starts like a spreadsheet formula, so opening the file can
-/// never run it (decided 2026-12-01). Same rule as the phone's `csvNote`, so
-/// both apps still write the same bytes.
+/// front when it starts like a spreadsheet formula (= + - @, or a tab or
+/// carriage return before one), so opening the file can never run it
+/// (decided 2026-12-01). Same rule as the phone's `csvNote`, so both apps
+/// still write the same bytes.
 fn csv_note(v: &str) -> String {
-    if v.starts_with(['=', '+', '-', '@']) {
+    if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         csv_field(&format!("'{v}"))
     } else {
         csv_field(v)
@@ -1005,6 +1006,8 @@ pub(super) mod tests {
             ("=HYPERLINK(\"x\")", "\"'=HYPERLINK(\"\"x\"\")\""),
             ("+1", "'+1"),
             ("@SUM(A1)", "'@SUM(A1)"),
+            ("\t=1", "'\t=1"),
+            ("\r=1", "\"'\r=1\""),
             ("rent", "rent"),
             ("a-b", "a-b"),
         ] {
