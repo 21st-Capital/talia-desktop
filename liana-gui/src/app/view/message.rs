@@ -33,6 +33,10 @@ pub enum DeviceMessage {
     Rename(String),
     SaveName,
     KeepName,
+    /// Talia: "This key is on a Coldcard": "Replace" and "Keep" (decided
+    /// 2026-12-02).
+    ReplaceDevice,
+    KeepDevice,
 }
 
 #[derive(Debug, Clone)]

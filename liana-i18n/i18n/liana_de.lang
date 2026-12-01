@@ -4221,6 +4221,16 @@ rename-key-keep => "Keep name" => "Namen behalten"
 
 rename-key-title => "Rename this key?" => "Diesen Schlüssel umbenennen?"
 
+replace-device-keep => "Keep {$device}" => "{$device} behalten"
+
+replace-device-line
+=> "Replace {$old} with {$new}?"
+=> "{$old} durch {$new} ersetzen?";;
+
+replace-device-title
+=> "This key is on a {$device}"
+=> "Dieser Schlüssel ist auf einem {$device}";;
+
 settings-alias => "Name" => "Name"
 
 settings-alias-too-long

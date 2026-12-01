@@ -4,8 +4,10 @@
 //! "Replace device" that is not the one the key had), a small dialog offers
 //! to rename the key: one field holding its label, "Save" and "Keep name".
 //! Saving goes through the save Settings uses for key names, so the new
-//! label shows everywhere at once. While the dialog is open, the window's
-//! device waits: nothing starts on it behind the dialog.
+//! label shows everywhere at once.
+//!
+//! A device found by itself for a key that has another one asks first
+//! (`ReplaceDevice`, decided 2026-12-02), and its "Replace" leads here.
 
 use std::sync::Arc;
 
@@ -49,10 +51,19 @@ impl RenameKey {
         previous: Option<Model>,
         picked: Model,
     ) -> Option<Self> {
-        // Talia: 21st Capital's keys keep their fixed label (decided
-        // 2026-12-01).
-        let ours = crate::app::talia_cosign::ours_in(wallet, None).contains(&fingerprint);
-        (asked && !ours && replaces(previous, picked)).then(|| Self {
+        if !asked || !replaces(previous, picked) {
+            return None;
+        }
+        Self::for_key(wallet, fingerprint)
+    }
+
+    /// The dialog for this key, its label in the field. Never for one of
+    /// 21st Capital's keys, whose labels are fixed (decided 2026-12-01).
+    pub fn for_key(wallet: &Wallet, fingerprint: Fingerprint) -> Option<Self> {
+        if crate::app::talia_cosign::ours_in(wallet, None).contains(&fingerprint) {
+            return None;
+        }
+        Some(Self {
             fingerprint,
             label: form::Value {
                 value: wallet
@@ -111,6 +122,19 @@ impl RenameKey {
             move |res| Message::KeyRenamed(fingerprint, res.map(|_| label)),
         )
     }
+}
+
+/// Talia: "This key is on a Coldcard" (decided 2026-12-02): a plugged-in
+/// device proved a key whose kept device is another one. Nothing is written
+/// down before the client answers "Replace"; "Keep" writes nothing, and the
+/// window does not ask again about that key and model while it is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReplaceDevice {
+    pub fingerprint: Fingerprint,
+    /// The device the vault keeps for the key.
+    pub old: Model,
+    /// The device that just proved the key.
+    pub new: Model,
 }
 
 /// The vault with this key's new label.

@@ -43,6 +43,9 @@ enum Modal {
         fingerprint: Fingerprint,
         open: Option<liana_ui::component::device::Brand>,
     },
+    /// Talia: "Rename this key?" after "Replace" gave a key another device
+    /// (decided 2026-12-02).
+    RenameKey(crate::app::state::rename_key::RenameKey),
 }
 
 impl Modal {
@@ -227,6 +230,12 @@ impl State for WalletSettingsState {
                 .on_blur(Some(view::Message::Close))
                 .into()
             }
+            Modal::RenameKey(rename) => modal::Modal::new(
+                content,
+                view::rename_key::rename_key_dialog(&rename.label, rename.saving),
+            )
+            .on_blur(Some(view::Message::Device(view::DeviceMessage::KeepName)))
+            .into(),
         }
     }
 
@@ -235,7 +244,7 @@ impl State for WalletSettingsState {
             Modal::None => Subscription::none(),
             Modal::RegisterWallet(modal) => modal.subscription(),
             Modal::ImportExport(modal) => super::export_progress(modal),
-            Modal::KeyDevice { .. } => Subscription::none(),
+            Modal::KeyDevice { .. } | Modal::RenameKey(_) => Subscription::none(),
         }
     }
 
@@ -312,6 +321,31 @@ impl State for WalletSettingsState {
                 }
                 Task::none()
             }
+            // "Rename this key?" after a Replace here.
+            Message::View(view::Message::Device(ref message))
+                if matches!(self.modal, Modal::RenameKey(_))
+                    && crate::app::state::rename_key::is_dialogs(message) =>
+            {
+                let Modal::RenameKey(dialog) = std::mem::replace(&mut self.modal, Modal::None)
+                else {
+                    return Task::none();
+                };
+                let mut rename = Some(dialog);
+                let save = crate::app::state::rename_key::answer(&mut rename, message);
+                let task = match (save, rename.as_mut()) {
+                    (Some(true), Some(dialog)) => dialog.save(
+                        self.data_dir.clone(),
+                        cache.network,
+                        self.wallet.clone(),
+                        daemon,
+                    ),
+                    _ => Task::none(),
+                };
+                if let Some(dialog) = rename {
+                    self.modal = Modal::RenameKey(dialog);
+                }
+                task
+            }
             // The device list of one key: a brand opens its models, a model
             // becomes the key's device, as "Replace device" keeps it.
             Message::View(view::Message::Device(view::DeviceMessage::Guide(answer)))
@@ -328,6 +362,26 @@ impl State for WalletSettingsState {
                         self.modal = Modal::None;
                         if self.wallet.key_devices.get(&fingerprint) == Some(&model) {
                             return Task::none();
+                        }
+                        let previous = match self.holders.get(&fingerprint) {
+                            Some(view::settings::wallet::KeyHolder::Device(previous)) => *previous,
+                            _ => None,
+                        };
+                        // The page shows the new device at once, and a name
+                        // saved meanwhile keeps it.
+                        let mut wallet = self.wallet.as_ref().clone();
+                        wallet.key_devices.insert(fingerprint, model);
+                        self.set_wallet(Arc::new(wallet));
+                        // Talia: a device replaced here asks for the key's
+                        // name too, as everywhere else (decided 2026-12-02).
+                        if let Some(rename) = crate::app::state::rename_key::RenameKey::offer(
+                            &self.wallet,
+                            fingerprint,
+                            true,
+                            previous,
+                            model,
+                        ) {
+                            self.modal = Modal::RenameKey(rename);
                         }
                         self.saving_device = true;
                         return Task::perform(
@@ -484,6 +538,21 @@ impl State for WalletSettingsState {
                 match &mut self.modal {
                     Modal::RegisterWallet(m) => {
                         m.update(daemon, cache, Message::KeyRenamed(fingerprint, res))
+                    }
+                    Modal::RenameKey(_) => {
+                        let Modal::RenameKey(dialog) =
+                            std::mem::replace(&mut self.modal, Modal::None)
+                        else {
+                            return Task::none();
+                        };
+                        let mut rename = Some(dialog);
+                        if let Some(e) = crate::app::state::rename_key::saved(&mut rename, res) {
+                            self.warning = Some(e);
+                        }
+                        if let Some(dialog) = rename {
+                            self.modal = Modal::RenameKey(dialog);
+                        }
+                        Task::none()
                     }
                     _ => Task::none(),
                 }
@@ -1069,26 +1138,80 @@ pub async fn remember_key_devices(
     Ok(Arc::new(updated))
 }
 
-/// What a plugged-in or scanned device teaches about the vault's keys: each
-/// key whose kept device differs from the one that just proved it. A Ledger
-/// of unknown model never replaces a known one.
-pub fn devices_to_remember(
+/// Talia: what a device that just proved a key says about the device the
+/// vault keeps for it (decided 2026-12-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceNews {
+    /// Nothing new: the record already says it, or says more.
+    Known,
+    /// Written down without a word: the key had no device, or a brand's
+    /// model is learnt ("Ledger" to "Ledger Nano X").
+    Record,
+    /// Another device than the one kept (another brand, or another model of
+    /// the same brand): the client is asked first. It holds the kept one.
+    Ask(liana_ui::component::device::Model),
+}
+
+/// What `found` proving a key says, given the device kept for it. A Ledger
+/// of unknown model never replaces a known one, and the two BitBoxes answer
+/// alike: a BitBox02 kept learns it is a Nova, a Nova is never asked about
+/// as a BitBox02.
+pub fn device_news(
+    kept: Option<liana_ui::component::device::Model>,
+    found: liana_ui::component::device::Model,
+) -> DeviceNews {
+    use liana_ui::component::device::{Brand, Model};
+    let Some(kept) = kept else {
+        return DeviceNews::Record;
+    };
+    if kept == found || !found.is_exact() && kept.brand() == found.brand() {
+        return DeviceNews::Known;
+    }
+    if kept.brand() != found.brand() {
+        return DeviceNews::Ask(kept);
+    }
+    if !kept.is_exact() {
+        return DeviceNews::Record;
+    }
+    if kept.brand() == Brand::BitBox {
+        return if found == Model::BitBoxNova {
+            DeviceNews::Record
+        } else {
+            DeviceNews::Known
+        };
+    }
+    DeviceNews::Ask(kept)
+}
+
+/// What plugged-in or scanned devices teach about the vault's `keys`: the
+/// keys to write down at once, and the ones to ask about (key, device kept,
+/// device found). `kept` is the device the vault keeps for a key.
+#[allow(clippy::type_complexity)]
+pub fn devices_learnt(
     keys: &HashSet<Fingerprint>,
-    known: &std::collections::HashMap<Fingerprint, liana_ui::component::device::Model>,
+    kept: impl Fn(Fingerprint) -> Option<liana_ui::component::device::Model>,
     found: impl IntoIterator<Item = (Fingerprint, liana_ui::component::device::Model)>,
-) -> Vec<(Fingerprint, liana_ui::component::device::Model)> {
-    found
-        .into_iter()
-        .filter(|(fingerprint, model)| {
-            keys.contains(fingerprint)
-                && match known.get(fingerprint) {
-                    None => true,
-                    Some(kept) => {
-                        kept != model && (model.is_exact() || kept.brand() != model.brand())
-                    }
-                }
-        })
-        .collect()
+) -> (
+    Vec<(Fingerprint, liana_ui::component::device::Model)>,
+    Vec<(
+        Fingerprint,
+        liana_ui::component::device::Model,
+        liana_ui::component::device::Model,
+    )>,
+) {
+    let mut record = Vec::new();
+    let mut ask = Vec::new();
+    for (fingerprint, model) in found {
+        if !keys.contains(&fingerprint) {
+            continue;
+        }
+        match device_news(kept(fingerprint), model) {
+            DeviceNews::Known => {}
+            DeviceNews::Record => record.push((fingerprint, model)),
+            DeviceNews::Ask(old) => ask.push((fingerprint, old, model)),
+        }
+    }
+    (record, ask)
 }
 
 #[cfg(test)]
@@ -1101,27 +1224,52 @@ mod key_device_tests {
         Fingerprint::from_str(hex).unwrap()
     }
 
+    /// Talia: a device found for a key is written down by itself only when
+    /// it replaces nothing; another device is asked about first (decided
+    /// 2026-12-02).
     #[test]
-    fn a_device_that_proved_a_key_corrects_its_record() {
+    fn another_device_for_a_key_is_asked_about_first() {
+        use DeviceNews::*;
+        // No device kept: first knowledge, written down.
+        assert_eq!(device_news(None, Model::Coldcard), Record);
+        // The same again, or a Ledger of unknown model: nothing new.
+        assert_eq!(device_news(Some(Model::Coldcard), Model::Coldcard), Known);
+        assert_eq!(device_news(Some(Model::LedgerFlex), Model::Ledger), Known);
+        // A brand's model learnt: written down without a word.
+        assert_eq!(device_news(Some(Model::Ledger), Model::LedgerNanoX), Record);
+        assert_eq!(
+            device_news(Some(Model::BitBox02), Model::BitBoxNova),
+            Record
+        );
+        assert_eq!(device_news(Some(Model::BitBoxNova), Model::BitBox02), Known);
+        // Another device: asked, the kept one named.
+        assert_eq!(
+            device_news(Some(Model::LedgerNanoX), Model::Coldcard),
+            Ask(Model::LedgerNanoX)
+        );
+        assert_eq!(
+            device_news(Some(Model::LedgerNanoX), Model::LedgerFlex),
+            Ask(Model::LedgerNanoX)
+        );
+        assert_eq!(
+            device_news(Some(Model::Ledger), Model::Jade),
+            Ask(Model::Ledger)
+        );
+
         let keys = HashSet::from([fp("aaaaaaaa"), fp("bbbbbbbb")]);
-        let mut known = HashMap::new();
-        let found = |known: &HashMap<_, _>, model| {
-            devices_to_remember(&keys, known, [(fp("aaaaaaaa"), model)])
-        };
-        // Never seen: kept.
-        assert_eq!(found(&known, Model::Ledger).len(), 1);
-        known.insert(fp("aaaaaaaa"), Model::Ledger);
-        // Seen again as it is kept: nothing to write.
-        assert!(found(&known, Model::Ledger).is_empty());
-        // Its model learnt: corrected.
-        assert_eq!(found(&known, Model::LedgerFlex).len(), 1);
-        known.insert(fp("aaaaaaaa"), Model::LedgerFlex);
-        // A Ledger of unknown model never replaces a known one.
-        assert!(found(&known, Model::Ledger).is_empty());
-        // Another device altogether: corrected.
-        assert_eq!(found(&known, Model::Krux).len(), 1);
-        // A key that is not this vault's is never kept.
-        assert!(devices_to_remember(&keys, &known, [(fp("cccccccc"), Model::Jade)]).is_empty());
+        let known = HashMap::from([(fp("aaaaaaaa"), Model::LedgerNanoX)]);
+        let (record, ask) = devices_learnt(
+            &keys,
+            |fg| known.get(&fg).copied(),
+            [
+                (fp("aaaaaaaa"), Model::Coldcard),
+                (fp("bbbbbbbb"), Model::Jade),
+                // A key that is not this vault's is never kept.
+                (fp("cccccccc"), Model::Krux),
+            ],
+        );
+        assert_eq!(record, [(fp("bbbbbbbb"), Model::Jade)]);
+        assert_eq!(ask, [(fp("aaaaaaaa"), Model::LedgerNanoX, Model::Coldcard)]);
     }
 }
 
@@ -1485,8 +1633,59 @@ mod key_holder_tests {
             &mut state,
             guide(crate::view::device::Message::Pick(Model::LedgerNanoX)),
         );
+        // A key that had no device: nothing replaced, no name asked.
         assert!(state.modal.is_none());
         assert!(state.saving_device);
+        assert_eq!(
+            state.holders[&b],
+            KeyHolder::Device(Some(Model::LedgerNanoX))
+        );
+
+        // Talia: "Replace" here asks for the key's name too (decided
+        // 2026-12-02); "Keep name" closes it.
+        state.saving_device = false;
+        say(
+            &mut state,
+            view::Message::Settings(view::SettingsMessage::ChooseKeyDevice(b)),
+        );
+        say(
+            &mut state,
+            guide(crate::view::device::Message::Pick(Model::Coldcard)),
+        );
+        assert!(matches!(&state.modal, Modal::RenameKey(r) if r.fingerprint == b));
+        assert_eq!(state.holders[&b], KeyHolder::Device(Some(Model::Coldcard)));
+        let device = |m| view::Message::Device(m);
+        say(
+            &mut state,
+            device(view::DeviceMessage::Rename("Coldcard at home".into())),
+        );
+        assert!(matches!(&state.modal, Modal::RenameKey(r) if r.label.value == "Coldcard at home"));
+        say(&mut state, device(view::DeviceMessage::KeepName));
+        assert!(state.modal.is_none());
+        // Saved: the dialog closes and the field beside it shows the label.
+        say(
+            &mut state,
+            view::Message::Settings(view::SettingsMessage::ChooseKeyDevice(b)),
+        );
+        say(
+            &mut state,
+            guide(crate::view::device::Message::Pick(Model::Jade)),
+        );
+        assert!(matches!(&state.modal, Modal::RenameKey(_)));
+        let _ = state.update(
+            daemon.clone(),
+            &cache,
+            Message::KeyRenamed(b, Ok("Jade at home".into())),
+        );
+        assert!(state.modal.is_none());
+        assert_eq!(
+            state
+                .keys_aliases
+                .iter()
+                .find(|(fg, _)| *fg == b)
+                .map(|(_, v)| v.value.as_str()),
+            Some("Jade at home")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

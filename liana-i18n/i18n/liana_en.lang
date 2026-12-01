@@ -3122,6 +3122,12 @@ rename-key-keep => "Keep name"
 
 rename-key-title => "Rename this key?"
 
+replace-device-keep => "Keep {$device}"
+
+replace-device-line => "Replace {$old} with {$new}?"
+
+replace-device-title => "This key is on a {$device}"
+
 settings-alias => "Name"
 
 settings-alias-too-long => "Please enter a shorter name"

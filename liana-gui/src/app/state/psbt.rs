@@ -815,6 +815,14 @@ pub struct SignModal {
     /// Talia: "Rename this key?", after "Replace device" gave the key
     /// another device (decided 2026-12-01).
     rename: Option<super::rename_key::RenameKey>,
+    /// Talia: "This key is on a Coldcard", while it waits for the client,
+    /// and the keys and devices the client kept the old device for (decided
+    /// 2026-12-02): not asked again while the window is open.
+    replace: Option<super::rename_key::ReplaceDevice>,
+    declined: HashSet<(Fingerprint, liana_ui::component::device::Model)>,
+    /// The transaction was signed while a question was open: the window
+    /// closes once it is answered.
+    close_pending: bool,
 }
 
 impl SignModal {
@@ -840,6 +848,9 @@ impl SignModal {
             network,
             ended: None,
             rename: None,
+            replace: None,
+            declined: HashSet::new(),
+            close_pending: false,
             policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
@@ -935,7 +946,6 @@ impl SignModal {
         if !self.signing.is_empty()
             || self.registering.is_some()
             || self.ended.is_some()
-            || self.rename.is_some()
             || self.signed.contains(&fp)
             || self.asked_to_register.contains(&fp)
         {
@@ -999,8 +1009,9 @@ impl SignModal {
     /// do on it but the signature the client asked for, so it is asked at
     /// once (decided 2026-11-30, as the iPhone goes on by itself).
     fn started(&self) -> Option<usize> {
-        // Not behind "Rename this key?" either.
-        if self.registering.is_some() || self.rename.is_some() {
+        // A question about the key's device or name does not hold the
+        // device's own work (decided 2026-12-02).
+        if self.registering.is_some() {
             return None;
         }
         let fp = self.guide?;
@@ -1048,20 +1059,97 @@ impl SignModal {
         )
     }
 
+    ///
+    /// Talia: a device that replaces the one kept for a key is asked about
+    /// first, "This key is on a Coldcard" (decided 2026-12-02); only a key
+    /// without a device, or a brand's model learnt, is written down by
+    /// itself. 21st Capital's keys and the key on this computer are never
+    /// asked about.
     fn remember(
         &mut self,
         daemon: &Arc<dyn Daemon + Sync + Send>,
         found: Vec<(Fingerprint, liana_ui::component::device::Model)>,
     ) -> Task<Message> {
-        let new = crate::app::state::settings::wallet::devices_to_remember(
-            &self.wallet.descriptor_keys(),
-            &self.known,
-            found,
-        );
+        let ours = crate::app::talia_cosign::ours_in(&self.wallet, None);
+        let hot = self
+            .wallet
+            .signer
+            .as_ref()
+            .map(|signer| signer.fingerprint());
+        let keys: HashSet<Fingerprint> = self
+            .wallet
+            .descriptor_keys()
+            .into_iter()
+            .filter(|fp| !ours.contains(fp) && Some(*fp) != hot)
+            .collect();
+        let (new, ask) = {
+            let kept = view::signers::KeptDevices {
+                known: &self.known,
+                registered: &self.wallet.hardware_wallets,
+            };
+            crate::app::state::settings::wallet::devices_learnt(
+                &keys,
+                |fp| kept.recorded(fp),
+                found,
+            )
+        };
+        if self.replace.is_none() && self.rename.is_none() {
+            self.replace = ask
+                .into_iter()
+                .find(|(fp, _, model)| !self.declined.contains(&(*fp, *model)))
+                .map(|(fingerprint, old, new)| super::rename_key::ReplaceDevice {
+                    fingerprint,
+                    old,
+                    new,
+                });
+        }
         if new.is_empty() {
             return Task::none();
         }
         self.known.extend(new.iter().copied());
+        Task::perform(
+            crate::app::state::settings::wallet::remember_key_devices(
+                self.datadir.clone(),
+                self.network,
+                self.wallet.clone(),
+                self.known.clone().into_iter().collect(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+            ),
+            Message::WalletUpdated,
+        )
+    }
+}
+
+impl SignModal {
+    /// The window closes now if it was signed while a question was open,
+    /// and none is left.
+    fn closes_now(&mut self) -> Task<Message> {
+        if self.close_pending && self.replace.is_none() && self.rename.is_none() {
+            self.close_pending = false;
+            return Task::done(Message::View(view::Message::Spend(
+                view::SpendTxMessage::Cancel,
+            )));
+        }
+        Task::none()
+    }
+
+    /// "Replace": the device found becomes the key's, written down as an
+    /// answer to "Which device?" is, then "Rename this key?". "Keep":
+    /// nothing is written, and the window does not ask again.
+    fn answer_replace(
+        &mut self,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+        replace: bool,
+    ) -> Task<Message> {
+        let Some(asked) = self.replace.take() else {
+            return Task::none();
+        };
+        if !replace {
+            self.declined.insert((asked.fingerprint, asked.new));
+            return self.closes_now();
+        }
+        self.known.insert(asked.fingerprint, asked.new);
+        self.rename = super::rename_key::RenameKey::for_key(&self.wallet, asked.fingerprint);
         Task::perform(
             crate::app::state::settings::wallet::remember_key_devices(
                 self.datadir.clone(),
@@ -1200,24 +1288,26 @@ impl Modal for SignModal {
                                     );
                                 }
                             }
-                            // "Keep name": the device may start now.
-                            Some(false) => {
-                                if let Some(i) = self.started() {
-                                    return self.sign_with(i, tx);
-                                }
-                            }
+                            Some(false) => return self.closes_now(),
                             None => {}
                         }
                         return Task::none();
+                    }
+                    view::DeviceMessage::ReplaceDevice => {
+                        return self.answer_replace(&daemon, true);
+                    }
+                    view::DeviceMessage::KeepDevice => {
+                        return self.answer_replace(&daemon, false);
                     }
                     // The device's last word has shown: a signature closes
                     // the window as it always did, a refusal goes back to
                     // the keys.
                     view::DeviceMessage::Ended => {
                         if let Some((_, true)) = self.ended.take() {
-                            return Task::done(Message::View(view::Message::Spend(
-                                view::SpendTxMessage::Cancel,
-                            )));
+                            // Talia: an open question is answered first
+                            // (decided 2026-12-02).
+                            self.close_pending = true;
+                            return self.closes_now();
                         }
                         return Task::none();
                     }
@@ -1258,10 +1348,7 @@ impl Modal for SignModal {
                 if let Some(e) = super::rename_key::saved(&mut self.rename, res) {
                     self.error = Some(e);
                 }
-                return match self.started() {
-                    Some(i) => self.sign_with(i, tx),
-                    None => Task::none(),
-                };
+                return self.closes_now();
             }
             Message::View(view::Message::Spend(view::SpendTxMessage::SelectHotSigner)) => {
                 return Task::perform(
@@ -1388,6 +1475,16 @@ impl Modal for SignModal {
             ),
         )
         .into();
+        if let (true, Some(asked)) = (self.display_modal, &self.replace) {
+            // Talia: "This key is on a Coldcard" in the window's place; a
+            // click beside it keeps the old device (decided 2026-12-02).
+            return modal::Modal::new(
+                content,
+                view::rename_key::replace_device_dialog(asked.old, asked.new),
+            )
+            .on_blur(Some(view::Message::Device(view::DeviceMessage::KeepDevice)))
+            .into();
+        }
         if let (true, Some(rename)) = (self.display_modal, &self.rename) {
             // Talia: "Rename this key?" in the window's place; a click
             // beside it keeps the name (decided 2026-12-01).
@@ -1828,7 +1925,6 @@ mod tests {
         say(&mut modal, pick(Model::Coldcard));
         let dialog = modal.rename.as_ref().unwrap();
         assert_eq!(dialog.label.value, "Ledger in the safe");
-        assert!(modal.started().is_none() && modal.unregistered().is_none());
         say(
             &mut modal,
             view::DeviceMessage::Rename("Coldcard at home".into()),
@@ -1859,6 +1955,119 @@ mod tests {
             modal.wallet.keys_aliases.get(&key).map(String::as_str),
             Some("Coldcard at home")
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Talia: a device found by itself for a key the vault keeps on
+    /// another device asks "This key is on a Coldcard" first; nothing is
+    /// written before "Replace", "Keep" is not asked again, and a key
+    /// without a device is written down by itself. "Replace" leads to
+    /// "Rename this key?", and a transaction signed meanwhile closes the
+    /// window only once the questions are answered (decided 2026-12-02).
+    #[tokio::test]
+    async fn another_device_for_a_key_is_asked_about_first() {
+        use super::super::rename_key::ReplaceDevice;
+        use iced::futures::StreamExt;
+        use liana::miniscript::bitcoin::secp256k1;
+        use liana_ui::component::device::Model;
+        async fn yields(task: Task<Message>) -> Vec<Message> {
+            let mut out = Vec::new();
+            if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+                while let Some(action) = stream.next().await {
+                    if let iced_runtime::Action::Output(message) = action {
+                        out.push(message);
+                    }
+                }
+            }
+            out
+        }
+        let desc = LianaDescriptor::from_str(DESC).unwrap();
+        let key = Fingerprint::from_str("f714c228").unwrap();
+        let other = Fingerprint::from_str("2522f23c").unwrap();
+        let mut wallet =
+            Wallet::new(desc.clone()).with_key_devices(HashMap::from([(key, Model::LedgerNanoX)]));
+        wallet.keys_aliases.insert(key, "Ledger in the safe".into());
+        let root = std::env::temp_dir().join(format!("talia-replace-ask-{}", std::process::id()));
+        let mut modal = SignModal::new(
+            HashSet::new(),
+            Arc::new(wallet),
+            LianaDirectory::new(root.clone()),
+            Network::Signet,
+            true,
+            None,
+            Default::default(),
+        );
+        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        let secp = secp256k1::Secp256k1::verification_only();
+        let mut tx = SpendTx::new(
+            None,
+            Psbt::from_str(PSBT).unwrap(),
+            Vec::new(),
+            &desc,
+            &secp,
+            Network::Testnet,
+        );
+        let device = |m| Message::View(view::Message::Device(m));
+
+        // A Coldcard proves the Ledger's key: asked, nothing written.
+        let _ = modal.remember(&daemon, vec![(key, Model::Coldcard)]);
+        assert_eq!(
+            modal.replace,
+            Some(ReplaceDevice {
+                fingerprint: key,
+                old: Model::LedgerNanoX,
+                new: Model::Coldcard
+            })
+        );
+        assert_eq!(modal.known.get(&key), Some(&Model::LedgerNanoX));
+        // "Keep Ledger Nano X": nothing written, and not asked again.
+        let _ = modal.update(
+            daemon.clone(),
+            device(view::DeviceMessage::KeepDevice),
+            &mut tx,
+        );
+        assert_eq!(modal.replace, None);
+        let _ = modal.remember(&daemon, vec![(key, Model::Coldcard)]);
+        assert_eq!(modal.replace, None);
+        assert_eq!(modal.known.get(&key), Some(&Model::LedgerNanoX));
+        // A key without a device: written down by itself.
+        let _ = modal.remember(&daemon, vec![(other, Model::Jade)]);
+        assert_eq!(modal.known.get(&other), Some(&Model::Jade));
+        assert_eq!(modal.replace, None);
+
+        // Another Ledger: asked; "Replace" writes it and asks for a name.
+        let _ = modal.remember(&daemon, vec![(key, Model::LedgerFlex)]);
+        assert!(modal
+            .replace
+            .is_some_and(|asked| asked.new == Model::LedgerFlex));
+        let _ = modal.update(
+            daemon.clone(),
+            device(view::DeviceMessage::ReplaceDevice),
+            &mut tx,
+        );
+        assert_eq!(modal.known.get(&key), Some(&Model::LedgerFlex));
+        assert_eq!(
+            modal.rename.as_ref().map(|r| r.label.value.as_str()),
+            Some("Ledger in the safe")
+        );
+        // Signed meanwhile: the window waits for the name's answer.
+        modal.ended = Some((key, true));
+        let sent =
+            yields(modal.update(daemon.clone(), device(view::DeviceMessage::Ended), &mut tx)).await;
+        assert!(sent.is_empty());
+        let sent = yields(modal.update(
+            daemon.clone(),
+            device(view::DeviceMessage::KeepName),
+            &mut tx,
+        ))
+        .await;
+        assert!(matches!(
+            sent.as_slice(),
+            [Message::View(view::Message::Spend(
+                view::SpendTxMessage::Cancel
+            ))]
+        ));
         let _ = std::fs::remove_dir_all(&root);
     }
 

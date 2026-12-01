@@ -27,4 +27,34 @@ pub fn rename_key_dialog<'a>(label: &'a form::Value<String>, saving: bool) -> El
     )
 }
 
+/// Talia: "This key is on a Coldcard" (decided 2026-12-02): a plugged-in
+/// device proved a key the vault keeps on another device. One line names
+/// the kept one; "Replace" leads to "Rename this key?", "Keep" keeps it.
+pub fn replace_device_dialog<'a>(
+    old: liana_ui::component::device::Model,
+    new: liana_ui::component::device::Model,
+) -> Element<'a> {
+    // Without the isolation marks Fluent sets around a name, which keep
+    // a line from wrapping before it.
+    let plain = crate::app::talia_account::plain;
+    dialog::dialog(
+        plain(t!("replace-device-title", device = new.name())),
+        Some(plain(t!(
+            "replace-device-line",
+            old = old.name(),
+            new = new.name()
+        ))),
+        vec![
+            dialog::primary(
+                t!("btn-replace"),
+                Some(Message::Device(DeviceMessage::ReplaceDevice)),
+            ),
+            dialog::neutral(
+                plain(t!("replace-device-keep", device = old.name())),
+                Some(Message::Device(DeviceMessage::KeepDevice)),
+            ),
+        ],
+    )
+}
+
 type Element<'a> = liana_ui::widget::Element<'a, Message>;
