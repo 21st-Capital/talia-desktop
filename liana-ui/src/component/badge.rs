@@ -154,14 +154,7 @@ pub fn tile_holding<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<
 /// Talia: the tile of a row in a long list in a small window: a little
 /// smaller, so six rows fit (the "Which device?" list; decided 2026-11-30).
 pub fn tile_holding_compact<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
-    tile_holding_sized(
-        content,
-        TileSize {
-            size: 36,
-            radius: 10.0,
-            icon_size: 20,
-        },
-    )
+    tile_holding_sized(content, COMPACT)
 }
 
 fn tile_holding_sized<'a, M: 'a>(
@@ -178,11 +171,30 @@ pub fn tile_accent<'a, M>(tile: Tile) -> Container<'a, M> {
     tile_with_tone(tile, Some(TileStyle::Accent))
 }
 
+/// The size of `tile_holding_compact`.
+const COMPACT: TileSize = TileSize {
+    size: 36,
+    radius: 10.0,
+    icon_size: 20,
+};
+
+/// Talia: a tile beside a field, the size of a compact device outline (a
+/// key's device on Settings > Vault; decided 2026-12-01).
+pub fn tile_compact<'a, M>(tile: Tile) -> Container<'a, M> {
+    let tone = tile_spec(tile).tone;
+    let tone = (tone != TileStyle::Neutral).then_some(tone);
+    tile_sized(tile, tone, COMPACT)
+}
+
 fn tile_with_tone<'a, M>(name: Tile, tone: Option<TileStyle>) -> Container<'a, M> {
+    let size = tile_spec(name).size;
+    tile_sized(name, tone, size)
+}
+
+fn tile_sized<'a, M>(name: Tile, tone: Option<TileStyle>, size: TileSize) -> Container<'a, M> {
     let none = tone.is_none();
     let spec = tile_spec(name);
     let tone = tone.unwrap_or(spec.tone);
-    let size = spec.size;
     let icon =
         spec.icon
             .width(size.size)

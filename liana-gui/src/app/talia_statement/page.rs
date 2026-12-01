@@ -102,6 +102,9 @@ pub enum Outcome {
 
 pub struct StatementPage {
     pub vault_name: String,
+    /// Talia: the start of the saved file's name (decided 2026-12-01): the
+    /// name the client gave the vault, else "talia", never a "Liana-" one.
+    pub file_stem: String,
     pub descriptor: liana::descriptors::LianaDescriptor,
     pub network: liana::miniscript::bitcoin::Network,
     pub account_number: Option<String>,
@@ -130,11 +133,12 @@ pub struct StatementPage {
 
 impl StatementPage {
     pub fn new(wallet: &Wallet, network: liana::miniscript::bitcoin::Network) -> Self {
-        let vault_name = wallet
-            .alias
-            .clone()
-            .filter(|a| !a.trim().is_empty())
-            .unwrap_or_else(|| wallet.name.clone());
+        let alias = wallet.alias.clone().filter(|a| !a.trim().is_empty());
+        let file_stem = match &alias {
+            Some(alias) => slug_name(alias),
+            None => "talia".to_string(),
+        };
+        let vault_name = alias.unwrap_or_else(|| wallet.name.clone());
         // Only a vault holding a 21st Capital key has an account with us; a
         // purely self-custodial one prints no such line.
         let ours = match crate::app::talia_cosign::our_keys() {
@@ -154,6 +158,7 @@ impl StatementPage {
         .map(|n| n.to_string());
         Self {
             vault_name,
+            file_stem,
             timelocked: is_timelocked(&wallet.main_descriptor),
             descriptor: wallet.main_descriptor.clone(),
             network,
@@ -332,7 +337,7 @@ impl StatementPage {
         };
         let name = format!(
             "{}-statement-{}-{}.{extension}",
-            slug_name(&self.vault_name),
+            self.file_stem,
             if self.start.is_empty() {
                 "start"
             } else {
@@ -417,6 +422,19 @@ mod tests {
         page
     }
     const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    /// Talia: a statement is saved under the vault's own name, or "talia"
+    /// for a vault the client never named (decided 2026-12-01).
+    #[test]
+    fn a_statement_file_never_takes_a_liana_name() {
+        assert_eq!(page().file_stem, "talia");
+        let wallet = crate::app::wallet::Wallet::new(
+            liana::descriptors::LianaDescriptor::from_str(DESC).unwrap(),
+        )
+        .with_alias(Some("Testvault 1510".into()));
+        let page = StatementPage::new(&wallet, liana::miniscript::bitcoin::Network::Testnet4);
+        assert_eq!(page.file_stem, "testvault-1510");
+    }
 
     #[test]
     fn a_preset_fills_both_dates_and_a_picked_date_makes_it_custom() {

@@ -430,6 +430,13 @@ fn sign_page<'a>(_panel: &'a RefreshPanel) -> Element<'a, Message> {
 fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
     let step = panel.sign.as_ref()?;
     let count = panel.legs.len();
+    // Talia: "Rename this key?" in the window's place (decided 2026-12-01).
+    if let Some(rename) = &step.rename {
+        return Some(app_view::rename_key::rename_key_dialog(
+            &rename.label,
+            rename.saving,
+        ));
+    }
     if step.checking {
         return Some(dialog::dialog(
             t!("refresh-all-signed", n = count),
@@ -1064,9 +1071,18 @@ pub fn page<'a>(panel: &'a RefreshPanel, cache: &'a Cache) -> Element<'a, Messag
                 .sign
                 .as_ref()
                 .is_some_and(|step| step.checking || !step.signing.is_empty());
+            let renaming = panel
+                .sign
+                .as_ref()
+                .is_some_and(|step| step.rename.is_some());
             (
                 sign_window(panel),
-                (!busy).then_some(Message::Spend(app_view::SpendTxMessage::Cancel)),
+                if renaming {
+                    // A click beside "Rename this key?" keeps the name.
+                    Some(Message::Device(app_view::DeviceMessage::KeepName))
+                } else {
+                    (!busy).then_some(Message::Spend(app_view::SpendTxMessage::Cancel))
+                },
             )
         } else {
             (None, None)

@@ -294,7 +294,13 @@ impl State for AddressesPanel {
         match &self.modal {
             Modal::None => content,
             Modal::Verify(m) => modal::Modal::new(content, m.view())
-                .on_blur(Some(view::Message::Close))
+                // Talia: beside "Rename this key?", a click keeps the name
+                // (decided 2026-12-01).
+                .on_blur(Some(if m.renaming() {
+                    view::Message::Device(view::DeviceMessage::KeepName)
+                } else {
+                    view::Message::Close
+                }))
                 .into(),
             Modal::ShowQrCode(m) => modal::Modal::new(content, m.view())
                 .on_blur(Some(view::Message::Close))

@@ -346,6 +346,40 @@ pub struct LianaWalletSettings {
     /// Leave the common derivation paths of BIP138 out of the encrypted descriptor backup.
     #[serde(default)]
     pub encrypted_backup_privacy_mode: bool,
+    /// Talia: the name each signing device holds this vault under, kept
+    /// when the device registers it (decided 2026-12-01). Left out of the
+    /// file while empty, and unknown to a version that does not have it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub device_names: Vec<DeviceName>,
+}
+
+/// Talia: the name one signing device registered a vault under (decided
+/// 2026-12-01). A Coldcard and a Jade find the vault by it, and a Ledger's
+/// registration token holds it. `kind` is the device kind as
+/// `HardwareWalletConfig` writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct DeviceName {
+    pub kind: String,
+    pub fingerprint: Fingerprint,
+    pub name: String,
+}
+
+impl DeviceName {
+    /// Sets the name `kind` and `fingerprint` hold the vault under,
+    /// replacing an older one.
+    pub fn record(names: &mut Vec<DeviceName>, kind: &str, fingerprint: Fingerprint, name: &str) {
+        match names
+            .iter_mut()
+            .find(|n| n.kind == kind && n.fingerprint == fingerprint)
+        {
+            Some(kept) => kept.name = name.to_string(),
+            None => names.push(DeviceName {
+                kind: kind.to_string(),
+                fingerprint,
+                name: name.to_string(),
+            }),
+        }
+    }
 }
 
 impl LianaWalletSettings {
@@ -1388,5 +1422,66 @@ mod key_device_tests {
             model: None,
         };
         assert_eq!(bitbox.model(), None);
+    }
+}
+
+#[cfg(test)]
+mod device_name_tests {
+    use super::*;
+    use std::str::FromStr;
+
+    /// Talia: the name each device holds the vault under is kept, and a file
+    /// without it, an older one, still reads (decided 2026-12-01).
+    #[test]
+    fn device_names_survive_the_settings_file() {
+        let old = serde_json::json!({
+            "name": "Liana-vtyjf875",
+            "alias": "Testvault 1510",
+            "descriptor_checksum": "vtyjf875",
+            "pinned_at": 1,
+            "keys": [],
+            "hardware_wallets": [],
+            "remote_backend_auth": null,
+            "start_internal_bitcoind": null,
+        });
+        let mut wallet: LianaWalletSettings = serde_json::from_value(old).unwrap();
+        assert!(wallet.device_names.is_empty());
+        // Left out of the file while empty, so an older version reads it
+        // as it wrote it.
+        let written = serde_json::to_value(&wallet).unwrap();
+        assert!(written.get("device_names").is_none());
+
+        let coldcard = Fingerprint::from_str("aabbccdd").unwrap();
+        DeviceName::record(
+            &mut wallet.device_names,
+            "coldcard",
+            coldcard,
+            "Liana-vtyjf875",
+        );
+        DeviceName::record(
+            &mut wallet.device_names,
+            "coldcard",
+            coldcard,
+            "Testvault 1510",
+        );
+        DeviceName::record(
+            &mut wallet.device_names,
+            "ledger",
+            coldcard,
+            "Testvault 1510",
+        );
+        // One name per device: a new registration replaces the old one.
+        assert_eq!(wallet.device_names.len(), 2);
+        let written = serde_json::to_string(&wallet).unwrap();
+        let read: LianaWalletSettings = serde_json::from_str(&written).unwrap();
+        assert_eq!(read.device_names, wallet.device_names);
+        assert_eq!(
+            read.device_names[0],
+            DeviceName {
+                kind: "coldcard".into(),
+                fingerprint: coldcard,
+                name: "Testvault 1510".into(),
+            }
+        );
     }
 }

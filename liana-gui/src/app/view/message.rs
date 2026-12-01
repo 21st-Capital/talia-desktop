@@ -28,6 +28,11 @@ pub enum DeviceMessage {
     Back,
     /// The device's last word has shown long enough.
     Ended,
+    /// Talia: the "Rename this key?" dialog after "Replace device" (decided
+    /// 2026-12-01): the label typed, "Save", and "Keep name".
+    Rename(String),
+    SaveName,
+    KeepName,
 }
 
 #[derive(Debug, Clone)]
@@ -216,6 +221,9 @@ pub enum SettingsMessage {
     AboutSection,
     RegisterWallet,
     FingerprintAliasEdited(Fingerprint, String),
+    /// Talia: "Replace" or "Choose" beside a key on Settings > Vault: the
+    /// device list for that key (decided 2026-12-01).
+    ChooseKeyDevice(Fingerprint),
     WalletAliasEdited(String),
     Save,
     GeneralSection,

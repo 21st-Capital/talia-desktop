@@ -14,6 +14,7 @@ pub mod psbt;
 pub mod psbts;
 pub mod receive;
 pub mod recovery;
+pub mod rename_key;
 pub mod settings;
 pub mod signers;
 pub mod spend;

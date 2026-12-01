@@ -447,6 +447,9 @@ impl Installer<'_, Message> for LianaInstaller {
         remote_backend: Option<BackendClient>,
         user_flow: UserFlow,
     ) -> (Box<LianaInstaller>, Task<Message>) {
+        // Talia: 21st Capital's keys as last fetched, so a key of ours
+        // pasted here takes its fixed label (decided 2026-12-01).
+        crate::app::talia_cosign::load_kept(&destination_path);
         let signer = Arc::new(Mutex::new(Signer::generate(network).unwrap()));
         let context = Context::new(
             network,
@@ -633,6 +636,7 @@ pub async fn install_local_wallet(
         start_internal_bitcoind: Some(ctx.internal_bitcoind.is_some()),
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        device_names: Vec::new(),
     };
 
     let cfg: lianad::config::Config = extract_daemon_config(&ctx, &wallet_settings)?;
@@ -858,6 +862,7 @@ pub async fn create_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        device_names: Vec::new(),
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
@@ -941,6 +946,7 @@ pub async fn import_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        device_names: Vec::new(),
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());

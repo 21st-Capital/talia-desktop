@@ -45,7 +45,24 @@ use crate::{
 };
 use liana_connect::keys::{self, api::KeyKind};
 
-const MAX_ALIAS_LEN: usize = 24;
+pub(crate) const MAX_ALIAS_LEN: usize = 24;
+
+/// Talia: the fixed label of one of 21st Capital's keys (decided
+/// 2026-12-01): a key of ours, however it enters the vault (pasted,
+/// scanned, from a file or a device), is never asked for a label; it takes
+/// the name the app gives it, and keeps it. Ours as this run knows them,
+/// else as the list kept on this computer does.
+fn our_fixed_name(ours: &Option<OurKeys>, fingerprint: Fingerprint) -> Option<String> {
+    use crate::app::talia_cosign::{our_key_in, OurKey};
+    match our_key_in(ours.as_ref()?, fingerprint)? {
+        OurKey::Cosigner => Some(crate::t!("installer-talia-cosigner")),
+        OurKey::Rescue => Some(crate::t!("installer-talia-rescue-key")),
+    }
+}
+
+/// 21st Capital's co-signers and Rescue Keys, as a window read them when it
+/// opened.
+type OurKeys = (Vec<Fingerprint>, Option<Vec<Fingerprint>>);
 pub const ALIAS_INPUT_ID: &str = "key_alias";
 
 pub fn new_multixkey_from_xpub(
@@ -233,6 +250,9 @@ pub struct SelectKeySource {
     /// open, so a device the client went back from is not taken again until
     /// it is plugged in anew (decided 2026-11-30).
     auto_picked: std::collections::HashSet<Fingerprint>,
+    /// Talia: 21st Capital's keys, whose labels are fixed (decided
+    /// 2026-12-01).
+    ours: Option<OurKeys>,
 }
 
 impl SelectKeySource {
@@ -268,6 +288,7 @@ impl SelectKeySource {
             picked_device: Default::default(),
             krux: Default::default(),
             auto_picked: Default::default(),
+            ours: crate::app::talia_cosign::our_keys_or_kept(None),
         }
     }
 
@@ -667,8 +688,17 @@ impl SelectKeySource {
         match key {
             Ok(mut key) => {
                 key.account = self.accounts.get(&key.fingerprint).copied();
+                // Talia: one of ours takes its fixed label at once, never
+                // asked (decided 2026-12-01).
+                let fixed = our_fixed_name(&self.ours, key.fingerprint);
+                if let Some(name) = &fixed {
+                    key.name = name.clone();
+                }
                 self.selected_key = SelectedKey::New(Box::new(key));
                 self.details_error = None;
+                if let Some(name) = fixed {
+                    return self.apply_fixed_name(name);
+                }
             }
             Err(e) => {
                 self.details_error = match e {
@@ -750,10 +780,11 @@ impl SelectKeySource {
         Task::none()
     }
     fn xpub_valid(&mut self, fingerprint: Fingerprint, key: DescriptorXKey<Xpub>) -> Task<Message> {
+        let fixed = our_fixed_name(&self.ours, fingerprint);
         let key = Key {
             source: KeySource::Manual,
             fingerprint,
-            name: "".to_string(),
+            name: fixed.clone().unwrap_or_default(),
             key: DescriptorPublicKey::XPub(key),
             account: None,
         };
@@ -765,7 +796,23 @@ impl SelectKeySource {
         self.form_alias.value = "".to_string();
         self.form_alias.valid = true;
         let _ = self.on_next();
+        // Talia: one of ours is never asked for a label (decided
+        // 2026-12-01): it takes its fixed one and goes in at once.
+        if let (Some(name), SelectedKey::New(_)) = (fixed, &self.selected_key) {
+            return self.apply_fixed_name(name);
+        }
         self.focus_alias()
+    }
+
+    /// Talia: one of 21st Capital's keys goes into the vault under its fixed
+    /// label, past the step that asks for one (decided 2026-12-01).
+    fn apply_fixed_name(&mut self, name: String) -> Task<Message> {
+        self.form_alias.value = name;
+        self.form_alias.valid = true;
+        self.form_alias.warning = None;
+        self.step = Step::Details;
+        self.processing = false;
+        self.on_next()
     }
     fn on_paste_xpub(&mut self) -> Task<Message> {
         clipboard::read().map(|t| {
@@ -842,6 +889,15 @@ impl SelectKeySource {
             tracing::error!(
                 "SelectKeySource::on_update_alias(): alias of existing key cannot be edited"
             );
+            return Task::none();
+        }
+        // Talia: nor the fixed label of one of ours (decided 2026-12-01).
+        if self
+            .selected_key
+            .fingerprint()
+            .and_then(|fg| our_fixed_name(&self.ours, fg))
+            .is_some()
+        {
             return Task::none();
         }
         self.form_alias.warning = None;
@@ -1067,7 +1123,7 @@ impl SelectKeySource {
             pick_account,
             &self.form_alias,
             self.details_error.clone(),
-            |s| Self::route(SelectKeySourceMessage::Alias(s)),
+            Some(|s| Self::route(SelectKeySourceMessage::Alias(s))),
             apply,
             Some(Self::route(SelectKeySourceMessage::Retry)),
             None,
@@ -1558,7 +1614,9 @@ pub fn details_view<'a, Alias>(
     pick_account: Option<Container<'a, Message>>,
     alias: &'a form::Value<String>,
     error: Option<String>,
-    alias_msg: Alias,
+    // Talia: `None` for a fixed label (21st Capital's keys), shown as text
+    // (decided 2026-12-01).
+    alias_msg: Option<Alias>,
     apply_msg: Option<Message>,
     retry_msg: Option<Message>,
     replace_message: Option<Message>,
@@ -1612,12 +1670,14 @@ where
             p1_bold(crate::t!("installer-key-name-alias")),
             Space::with_width(Length::Fill)
         ])
-        .push(row![
-            p1_regular(crate::t!("installer-key-name-help")),
-            Space::with_width(Length::Fill)
-        ])
-        .push(
-            container(
+        .push(alias_msg.is_some().then(|| {
+            row![
+                p1_regular(crate::t!("installer-key-name-help")),
+                Space::with_width(Length::Fill)
+            ]
+        }))
+        .push(match alias_msg {
+            Some(alias_msg) => container(
                 form::Form::new(
                     &crate::t!("installer-key-alias-placeholder"),
                     alias,
@@ -1628,7 +1688,8 @@ where
                 .on_submit_maybe(submit),
             )
             .width(300),
-        )
+            None => container(p1_regular(alias.value.clone())).width(300),
+        })
         .push(Space::with_height(10))
         .push_maybe(if pick_account.is_some() {
             Some(
@@ -1666,6 +1727,9 @@ pub struct EditKeyAlias {
     form_alias: form::Value<String>,
     path_kind: PathKind,
     coordinates: Vec<(usize, usize)>,
+    /// Talia: one of 21st Capital's keys: its label is read, never edited
+    /// (decided 2026-12-01).
+    fixed: bool,
 }
 
 impl EditKeyAlias {
@@ -1676,8 +1740,12 @@ impl EditKeyAlias {
         path_kind: PathKind,
         coordinates: Vec<(usize, usize)>,
     ) -> Self {
+        let fixed = our_fixed_name(
+            &crate::app::talia_cosign::our_keys_or_kept(None),
+            fingerprint,
+        );
         let form_alias = form::Value {
-            value: alias,
+            value: fixed.clone().unwrap_or(alias),
             warning: None,
             valid: true,
         };
@@ -1687,6 +1755,7 @@ impl EditKeyAlias {
             form_alias,
             path_kind,
             coordinates,
+            fixed: fixed.is_some(),
         }
     }
 }
@@ -1695,6 +1764,7 @@ impl super::DescriptorEditModal for EditKeyAlias {
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         if let Message::EditKeyAlias(msg) = message {
             match msg {
+                EditKeyAliasMessage::Alias(_) | EditKeyAliasMessage::Save if self.fixed => {}
                 EditKeyAliasMessage::Alias(alias) => {
                     self.form_alias.warning = None;
                     self.form_alias.valid = true;
@@ -1731,14 +1801,14 @@ impl super::DescriptorEditModal for EditKeyAlias {
 
     fn view<'a>(&'a self, _hws: &'a HardwareWallets) -> Element<'a, Message> {
         let header = modal::header(None::<String>, None, Some(Message::Close));
-        let apply = (self.form_alias.valid && !self.form_alias.value.is_empty())
+        let apply = (!self.fixed && self.form_alias.valid && !self.form_alias.value.is_empty())
             .then(|| Message::EditKeyAlias(EditKeyAliasMessage::Save));
         details_view(
             header,
             None,
             &self.form_alias,
             None,
-            |s| Message::EditKeyAlias(EditKeyAliasMessage::Alias(s)),
+            (!self.fixed).then_some(|s| Message::EditKeyAlias(EditKeyAliasMessage::Alias(s))),
             apply,
             None,
             Some(Message::EditKeyAlias(EditKeyAliasMessage::Replace)),
@@ -1877,6 +1947,53 @@ mod auto_pick_tests {
         window
             .picked_device
             .update(crate::view::device::Message::Pick(model));
+    }
+
+    /// What a task yields, the messages it would send at once.
+    async fn yields(task: Task<Message>) -> Vec<Message> {
+        use iced::futures::StreamExt;
+        let mut out = Vec::new();
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Output(message) = action {
+                    out.push(message);
+                }
+            }
+        }
+        out
+    }
+
+    /// Talia: our co-signer's key pasted takes its fixed label and goes in
+    /// at once: no label is asked, and none can be typed over it (decided
+    /// 2026-12-01). A client's key pasted is still asked for one.
+    #[tokio::test]
+    async fn our_cosigner_pasted_takes_its_fixed_label() {
+        let xpub = "[f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j";
+        let cosigner = Fingerprint::from_str("f714c228").unwrap();
+        let fixed = crate::t!("installer-talia-cosigner");
+
+        let mut ours = window(false);
+        ours.ours = Some((vec![cosigner], None));
+        let sent = yields(ours.on_update_xpub(xpub.to_string())).await;
+        let [Message::DefineDescriptor(message::DefineDescriptor::KeysEdited(_, key))] =
+            sent.as_slice()
+        else {
+            panic!("our key goes in at once, without its label asked: {:?}", sent);
+        };
+        assert!(matches!(key, SelectedKey::New(k) if k.name == fixed));
+        let _ = ours.on_update_alias("My co-signer".into());
+        assert_eq!(ours.form_alias.value, fixed);
+
+        // The client's own key: the label is asked first.
+        let mut client = window(false);
+        client.ours = Some((vec![Fingerprint::from_str("aabbccdd").unwrap()], None));
+        let sent = yields(client.on_update_xpub(xpub.to_string())).await;
+        assert!(!sent.iter().any(|m| matches!(
+            m,
+            Message::DefineDescriptor(message::DefineDescriptor::KeysEdited(..))
+        )));
+        assert!(client.step == Step::Details);
+        assert_eq!(client.form_alias.value, "");
     }
 
     /// The model comes first (decided 2026-11-30): with a device plugged

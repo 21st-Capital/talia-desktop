@@ -3751,6 +3751,10 @@ refresh-with-us-title => "The session is with 21st Capital" => NONE
 
 register-which-key => "Register on which key?" => NONE
 
+rename-key-keep => "Keep name" => NONE
+
+rename-key-title => "Rename this key?" => NONE
+
 settings-alias => "Name" => NONE # "Alias"
 
 settings-alias-too-long => "Please enter a shorter name" => NONE # "Inserisci un alias non troppo lungo"
@@ -3854,6 +3858,12 @@ settings-import-wallet-description
 => NONE;; # "Carica un file di backup per aggiornare le informazioni del portafoglio."
 
 settings-invitation-sent => "Invitation was sent" => "Invito inviato"
+
+settings-key-device => "Device" => NONE
+
+settings-key-device-choose => "Choose" => NONE
+
+settings-key-device-not-set => "Not set" => NONE
 
 settings-key-fingerprint => "Fingerprint" => NONE
 

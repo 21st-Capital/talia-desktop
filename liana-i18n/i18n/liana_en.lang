@@ -3118,6 +3118,10 @@ refresh-with-us-title => "The session is with 21st Capital"
 
 register-which-key => "Register on which key?"
 
+rename-key-keep => "Keep name"
+
+rename-key-title => "Rename this key?"
+
 settings-alias => "Name"
 
 settings-alias-too-long => "Please enter a shorter name"
@@ -3201,6 +3205,12 @@ settings-import-wallet-description
 => "Open a backup file to update this vault's details.";;
 
 settings-invitation-sent => "Invitation was sent"
+
+settings-key-device => "Device"
+
+settings-key-device-choose => "Choose"
+
+settings-key-device-not-set => "Not set"
 
 settings-key-fingerprint => "Fingerprint"
 

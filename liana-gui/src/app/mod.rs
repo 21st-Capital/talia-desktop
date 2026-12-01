@@ -755,6 +755,19 @@ impl<S: SettingsTrait> App<S> {
                     Message::WalletUpdated(Ok(wallet)),
                 )
             }
+            // Talia: a key renamed after "Replace device" (decided
+            // 2026-12-01): every page opened from now on names it so; the
+            // open one is told.
+            Message::KeyRenamed(fingerprint, res) => {
+                if let Ok(label) = &res {
+                    self.wallet = state::rename_key::renamed(&self.wallet, fingerprint, label);
+                }
+                self.panels.current_mut().update(
+                    self.daemon.clone(),
+                    &self.cache,
+                    Message::KeyRenamed(fingerprint, res),
+                )
+            }
             Message::View(view::Message::ToggleSidebar) => {
                 self.cache.sidebar_collapsed = !self.cache.sidebar_collapsed;
                 let path = settings::global::GlobalSettings::path(&self.cache.datadir_path);

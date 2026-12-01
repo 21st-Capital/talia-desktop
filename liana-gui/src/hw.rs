@@ -225,6 +225,15 @@ impl HardwareWallets {
         self
     }
 
+    /// Talia: the vault as it is now, its devices kept in view until the
+    /// next poll (decided 2026-12-01). Its registrations are part of the
+    /// poll's name, so a device that has just registered it is read again
+    /// with the name and token it now holds.
+    pub fn set_wallet(&mut self, wallet: Arc<Wallet>) {
+        self.aliases.clone_from(&wallet.keys_aliases);
+        self.wallet = Some(wallet);
+    }
+
     pub fn set_alias(&mut self, fg: Fingerprint, new_alias: String) {
         // remove all (fingerprint, alias) with same alias.
         self.aliases.retain(|_, a| *a != new_alias);
@@ -398,6 +407,14 @@ fn registrations_key(wallet: Option<&Wallet>) -> u64 {
             hw.fingerprint.hash(&mut hasher);
             hw.kind.hash(&mut hasher);
             hw.token.hash(&mut hasher);
+        }
+        // And the names the devices hold it under (decided 2026-12-01): a
+        // Coldcard or a Jade that has just registered it is opened again
+        // with its new name.
+        for kept in &wallet.device_names {
+            kept.fingerprint.hash(&mut hasher);
+            kept.kind.hash(&mut hasher);
+            kept.name.hash(&mut hasher);
         }
     }
     hasher.finish()
@@ -913,19 +930,22 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         if let Ok((cc, _)) =
                             coldcard::api::Coldcard::open(AsRefWrap { inner: api }, sn, None)
                         {
-                            let device: Arc<dyn HWI + Send + Sync> =
-                                if let Some(wallet) = &state.wallet {
-                                    coldcard::Coldcard::from(cc)
-                                        .with_wallet_name(wallet.name.clone())
-                                        .into()
-                                } else {
-                                    coldcard::Coldcard::from(cc).into()
-                                };
-                            match (
-                                device.get_master_fingerprint().await,
-                                device.get_version().await,
-                            ) {
+                            // Talia: the fingerprint first, then the name
+                            // this Coldcard holds the vault under (decided
+                            // 2026-12-01): its own, where it was kept.
+                            let cc = coldcard::Coldcard::from(cc);
+                            match (cc.get_master_fingerprint().await, cc.get_version().await) {
                                 (Ok(fingerprint), Ok(version)) => {
+                                    let device: Arc<dyn HWI + Send + Sync> =
+                                        if let Some(wallet) = &state.wallet {
+                                            cc.with_wallet_name(wallet.name_on(
+                                                &DeviceKind::Coldcard.to_string(),
+                                                fingerprint,
+                                            ))
+                                            .into()
+                                        } else {
+                                            cc.into()
+                                        };
                                     if version
                                         >= (Version {
                                             major: 6,
@@ -946,7 +966,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                                     } else {
                                         hws.push(HardwareWallet::Unsupported {
                                             id,
-                                            kind: device.device_kind(),
+                                            kind: DeviceKind::Coldcard,
                                             version: Some(version),
                                             reason: UnsupportedReason::Version {
                                                 minimal_supported_version: "Edge firmware v6.2.1"
@@ -1157,8 +1177,12 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
                         .iter()
                         .find(|cfg| cfg.fingerprint == fingerprint)
                     {
+                        // Talia: with the name this Ledger registered
+                        // the vault under, which its token holds (decided
+                        // 2026-12-01).
+                        let name = w.name_on(&cfg.kind, fingerprint);
                         device = device
-                            .with_wallet(&w.name, &w.main_descriptor.to_string(), Some(cfg.token()))
+                            .with_wallet(&name, &w.main_descriptor.to_string(), Some(cfg.token()))
                             .expect("Configuration must be correct");
                         registered = true;
                     }
@@ -1255,8 +1279,11 @@ async fn handle_jade_device(
                 if let Some(wallet) = &wallet {
                     if wallet.descriptor_keys().contains(&fingerprint) {
                         let desc = wallet.main_descriptor.to_string();
-                        let device = device.with_wallet(wallet.name.clone());
-                        let registered = device.is_wallet_registered(&wallet.name, &desc).await?;
+                        // Talia: the name this Jade holds the vault
+                        // under, where it was kept (decided 2026-12-01).
+                        let name = wallet.name_on(&kind.to_string(), fingerprint);
+                        let device = device.with_wallet(name.clone());
+                        let registered = device.is_wallet_registered(&name, &desc).await?;
                         Ok(HardwareWallet::Supported {
                             id: id.clone(),
                             kind,
@@ -1666,5 +1693,32 @@ mod open_ask_tests {
         assert!(!open_ask_due(&asks, "ledger"), "done: never again");
         asks.insert("ledger".to_string(), ask(OPEN_ASK_ATTEMPTS, false, now));
         assert!(!open_ask_due(&asks, "ledger"), "enough attempts");
+    }
+}
+
+#[cfg(test)]
+mod registration_tests {
+    use super::*;
+    use std::str::FromStr;
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    /// Talia: a device that has just registered the vault under a new name
+    /// starts a new poll, so a Coldcard is opened again with that name
+    /// (decided 2026-12-01).
+    #[test]
+    fn a_new_device_name_reads_the_devices_again() {
+        let wallet = Wallet::new(liana::descriptors::LianaDescriptor::from_str(DESC).unwrap())
+            .with_name("Liana-vtyjf875".into());
+        let before = registrations_key(Some(&wallet));
+        let mut after = wallet.clone();
+        crate::app::settings::DeviceName::record(
+            &mut after.device_names,
+            "coldcard",
+            Fingerprint::from_str("de6eb005").unwrap(),
+            "Testvault 1510",
+        );
+        assert_ne!(before, registrations_key(Some(&after)));
+        assert_eq!(before, registrations_key(Some(&wallet)));
     }
 }

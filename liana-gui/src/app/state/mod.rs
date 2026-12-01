@@ -6,6 +6,7 @@ mod label;
 mod psbt;
 mod psbts;
 mod receive;
+pub mod rename_key;
 pub mod settings;
 mod spend;
 mod transactions;

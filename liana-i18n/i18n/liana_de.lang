@@ -4217,6 +4217,10 @@ register-which-key
 => "Register on which key?"
 => "Mit welchem Schlüssel registrieren?";;
 
+rename-key-keep => "Keep name" => "Namen behalten"
+
+rename-key-title => "Rename this key?" => "Diesen Schlüssel umbenennen?"
+
 settings-alias => "Name" => "Name"
 
 settings-alias-too-long
@@ -4328,6 +4332,12 @@ settings-import-wallet-description
 => "Öffnen Sie eine Backup-Datei, um die Angaben dieses Vaults zu aktualisieren.";;
 
 settings-invitation-sent => "Invitation was sent" => "Einladung wurde gesendet"
+
+settings-key-device => "Device" => "Gerät"
+
+settings-key-device-choose => "Choose" => "Auswählen"
+
+settings-key-device-not-set => "Not set" => "Nicht festgelegt"
 
 settings-key-fingerprint => "Fingerprint" => "Fingerprint"
 
