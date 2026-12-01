@@ -3205,6 +3205,10 @@ keys-ours-request-online
 => "21st Capital · request online"
 => "21st Capital · Anfrage online";;
 
+keys-ours-requested
+=> "Requested · the signed file comes by email"
+=> "Angefragt · die signierte Datei kommt per E-Mail";;
+
 keys-ours-rescue-online
 => "21st Capital · rescue request online"
 => "21st Capital · Rescue-Anfrage online";;

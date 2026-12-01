@@ -13,6 +13,7 @@
 //! Nothing of Liana's own logic changes: no descriptor, signing, spend or
 //! daemon code. The screen gains one button and one modal.
 
+pub mod requested;
 pub mod trim;
 
 use std::{str::FromStr, sync::RwLock, time::Duration};

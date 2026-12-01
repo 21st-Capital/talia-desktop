@@ -2865,6 +2865,8 @@ keys-ours-name => "21st Capital" => NONE
 
 keys-ours-request-online => "21st Capital · request online" => NONE
 
+keys-ours-requested => "Requested · the signed file comes by email" => NONE
+
 keys-ours-rescue-online => "21st Capital · rescue request online" => NONE
 
 keys-ours-sign-first => "21st Capital · sign your own key first" => NONE

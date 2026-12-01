@@ -642,6 +642,9 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
         cosign: *talia_cosign && !currently_signing,
         rescue: *talia_rescue && !currently_signing,
         sign: waiting && !currently_signing,
+        cosign_requested: talia_cosign::requested::was_requested(
+            &tx.psbt.unsigned_tx.compute_txid(),
+        ),
     };
     let (title, line) = if waiting || tx.status == SpendStatus::Broadcastable {
         let (title, line) = keys::heading(progress);

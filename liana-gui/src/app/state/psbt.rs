@@ -303,6 +303,9 @@ impl PsbtState {
             rescue: self.talia_rescue_offered(),
             // The window has its own way to each key.
             sign: false,
+            cosign_requested: talia_cosign::requested::was_requested(
+                &self.tx.psbt.unsigned_tx.compute_txid(),
+            ),
         };
         if let Some(PsbtModal::Sign(modal)) = &mut self.modal {
             modal.requests = requests;
@@ -334,6 +337,16 @@ impl PsbtState {
         // Talia: a rescue saved on its way to our website (decided 2026-11-30).
         if let Message::TaliaRescue(talia_rescue::Event::Sent { saved: true, .. }) = &message {
             self.saved = true;
+        }
+        // Talia: the co-sign request reached 21st Capital: the draft keeps
+        // that mark, also after a restart (decided 2026-12-01).
+        if let Message::TaliaCosign(talia_cosign::Event::Sent(Ok(_))) = &message {
+            if matches!(
+                self.modal,
+                Some(PsbtModal::TaliaCosign(CosignModal::Sending))
+            ) {
+                talia_cosign::requested::mark(self.tx.psbt.unsigned_tx.compute_txid());
+            }
         }
         // Talia: a key renamed in the signing window: the page names it so
         // too (decided 2026-12-01). The window itself is told below.

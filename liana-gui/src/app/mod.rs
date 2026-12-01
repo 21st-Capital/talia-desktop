@@ -233,6 +233,9 @@ impl<S: SettingsTrait> App<S> {
         // Talia: our keys as last fetched, so a draft's page knows them from
         // its first frame (decided 2026-12-01).
         crate::app::talia_cosign::load_kept(&data_dir);
+        // Talia: the drafts 21st Capital was asked to co-sign (decided
+        // 2026-12-01).
+        crate::app::talia_cosign::requested::load(&data_dir);
 
         // TECHNICAL DEBT: Settings initialization task is dropped.
         //
