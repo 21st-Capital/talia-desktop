@@ -46,9 +46,16 @@ pub struct Glass {
     /// they sit on.
     pub surface: iced::Color,
     pub surface_raised: iced::Color,
-    /// The round marks of the history: money in, money out.
+    /// A history row under the pointer, and pressed, inside its day's card:
+    /// solid lifts of the card's own ground.
+    pub row_hover: iced::Color,
+    pub row_pressed: iced::Color,
+    /// The round marks of the history: money in, money out, on the page.
     pub tx_in_tint: iced::Color,
     pub tx_out_tint: iced::Color,
+    /// The same marks inside a card, stronger so they show on its ground.
+    pub tx_in_tint_card: iced::Color,
+    pub tx_out_tint_card: iced::Color,
     /// The gold-framed notice: its fill and its frame.
     pub notice_fill: iced::Color,
     pub notice_edge: iced::Color,

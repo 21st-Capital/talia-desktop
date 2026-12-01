@@ -3,8 +3,9 @@
 //! A round mark (green arrow down for coins arriving, red arrow up for coins
 //! leaving), "Received" or "Sent" as the headline with the note under it, and
 //! the amount at the right: green with a plus when received, with a minus
-//! when sent. Rows are flat on the page and grouped under date lines. A row
-//! never reads "(No label)": without a note the headline stands alone.
+//! when sent. Rows are grouped under date lines, each day one card with its
+//! rows parted by hairlines (option A, picked 2026-12-01). A row never reads
+//! "(No label)": without a note the headline stands alone.
 //!
 //! Home, Transactions and Drafts all draw this row, so a change here changes
 //! all three. A page builds its rows like this:
@@ -51,7 +52,10 @@ use crate::{
 /// The mark's diameter.
 pub const MARK_SIZE: u32 = 44;
 const ARROW_SIZE: u32 = 20;
-const ROW_PADDING: [u16; 2] = [10 /* Top/Bottom */, 8 /* Left/Right */];
+/// A row's room above and below, and at its left and right inside a day's
+/// card.
+const ROW_PADDING: [u16; 2] = [10 /* Top/Bottom */, ROW_INSET /* Left/Right */];
+const ROW_INSET: u16 = 14;
 
 /// Which way the coins went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,13 +78,33 @@ impl From<PaymentKind> for Direction {
     }
 }
 
-/// The round mark of a row.
+/// The round mark of a row, drawn on the page.
 pub fn mark<'a, M: 'a>(direction: Direction) -> Container<'a, M> {
     let (glyph, style): (_, fn(&theme::Theme) -> _) = match direction {
         Direction::In => (icon::arrow_down(), theme::badge::tx_in),
         Direction::Out => (icon::send_icon(), theme::badge::tx_out),
         Direction::Refresh => (icon::reload_icon(), theme::badge::tx_out),
     };
+    mark_with(glyph, style)
+}
+
+/// Talia: the round mark of a row inside a card (decided 2026-12-01): its
+/// own tints, so the green and the red circle show on the card's ground in
+/// Light and Dark; the page's tints melt into a dark card. Every history row
+/// now sits in a card: a day's on Home and Transactions, its own on Drafts.
+pub fn mark_on_card<'a, M: 'a>(direction: Direction) -> Container<'a, M> {
+    let (glyph, style): (_, fn(&theme::Theme) -> _) = match direction {
+        Direction::In => (icon::arrow_down(), theme::badge::tx_in_on_card),
+        Direction::Out => (icon::send_icon(), theme::badge::tx_out_on_card),
+        Direction::Refresh => (icon::reload_icon(), theme::badge::tx_out_on_card),
+    };
+    mark_with(glyph, style)
+}
+
+fn mark_with<'a, M: 'a>(
+    glyph: crate::widget::Text<'a>,
+    style: fn(&theme::Theme) -> iced::widget::container::Style,
+) -> Container<'a, M> {
     Container::new(glyph.size(ARROW_SIZE))
         .center_x(MARK_SIZE)
         .center_y(MARK_SIZE)
@@ -201,62 +225,17 @@ impl Entry {
     }
 }
 
-/// Talia: how the history list is drawn, a design trial (decided
-/// 2026-12-01). `TALIA_LIST_OPTION=A|B|C` picks a look; without it the list
-/// stays as it was. Read once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ListLook {
-    /// Rows flat on the page: the look before the trial.
-    Flat,
-    /// A: each day is one card, its rows parted by hairlines.
-    DayCards,
-    /// B: each row is its own card.
-    RowCards,
-    /// C: flat rows on alternating bands, in a narrower column.
-    Bands,
-}
-
-impl ListLook {
-    fn parse(value: Option<&str>) -> Self {
-        match value.map(str::trim) {
-            Some("A") | Some("a") => ListLook::DayCards,
-            Some("B") | Some("b") => ListLook::RowCards,
-            Some("C") | Some("c") => ListLook::Bands,
-            _ => ListLook::Flat,
-        }
-    }
-}
-
-/// The look chosen for this run.
-pub fn list_look() -> ListLook {
-    static LOOK: std::sync::OnceLock<ListLook> = std::sync::OnceLock::new();
-    *LOOK.get_or_init(|| ListLook::parse(std::env::var("TALIA_LIST_OPTION").ok().as_deref()))
-}
-
-/// Talia: the widest the banded list grows, so the amount stays within
-/// reach of its row's words on a wide window (decided 2026-12-01).
-const BANDS_MAX_WIDTH: f32 = 860.0;
 /// Room between a day's card and its rows, so a row's highlight sits inside
 /// the card's corner.
 const DAY_CARD_PADDING: u16 = 6;
 /// Where a hairline starts inside a day's card: under the headline, past the
 /// mark.
 const HAIRLINE_INSET: f32 = ROW_INSET as f32 + MARK_SIZE as f32 + HSpacing::L.pixels() as f32;
-/// A row's room at its left and right inside a day's card or a band.
-const ROW_INSET: u16 = 14;
 
-/// One history row. `on_press` opens the transaction.
+/// One history row, for a day's card (see [`grouped`]). `on_press` opens the
+/// transaction.
 pub fn row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element<'a, M> {
-    row_in(list_look(), entry, on_press)
-}
-
-fn row_in<'a, M: Clone + 'a>(look: ListLook, entry: Entry, on_press: Option<M>) -> Element<'a, M> {
-    let padding = match look {
-        ListLook::Flat => ROW_PADDING,
-        ListLook::RowCards => return card_row(entry, on_press),
-        ListLook::DayCards | ListLook::Bands => [ROW_PADDING[0], ROW_INSET],
-    };
-    Button::new(row_content(entry).padding(padding))
+    Button::new(row_content(entry).padding(ROW_PADDING))
         .padding(0)
         .width(Length::Fill)
         .style(theme::button::ledger_row)
@@ -322,7 +301,7 @@ fn row_content<'a, M: 'a>(entry: Entry) -> iced::widget::Row<'a, M, theme::Theme
     let fiat = fiat.map(|fiat| new::caption(fiat).style(theme::text::secondary));
     let right = column![amount, fiat].spacing(2).align_x(Horizontal::Right);
 
-    iced::widget::row![mark(direction), left, right]
+    iced::widget::row![mark_on_card(direction), left, right]
         .spacing(HSpacing::L)
         .align_y(Alignment::Center)
         .width(Length::Fill)
@@ -400,20 +379,13 @@ pub fn day_label(day: Day) -> String {
 /// The quiet line over a group of rows.
 pub fn day_header<'a, M: 'a>(day: Day) -> Element<'a, M> {
     Container::new(new::caption(day_label(day)).style(theme::text::muted))
-        .padding([0, ROW_PADDING[1]])
+        .padding([0, ROW_INSET])
         .into()
 }
 
-/// The groups of [`group_by_day`] drawn as a list: a date line, then its rows.
+/// The groups of [`group_by_day`] drawn as a list: a date line, then the
+/// day's rows in one card, parted by hairlines.
 pub fn grouped<'a, T, M: 'a>(
-    groups: Vec<(Day, Vec<T>)>,
-    row: impl Fn(T) -> Element<'a, M>,
-) -> Element<'a, M> {
-    grouped_in(list_look(), groups, row)
-}
-
-fn grouped_in<'a, T, M: 'a>(
-    look: ListLook,
     groups: Vec<(Day, Vec<T>)>,
     row: impl Fn(T) -> Element<'a, M>,
 ) -> Element<'a, M> {
@@ -426,70 +398,23 @@ fn grouped_in<'a, T, M: 'a>(
             Space::new().width(f32::from(ROW_INSET)),
         ]
     };
-    // Talia: bands run on through the days, so they alternate down the
-    // whole list (decided 2026-12-01).
-    let mut nth = 0usize;
-    let list = groups.into_iter().fold(
-        Column::new().spacing(match look {
-            ListLook::Flat | ListLook::Bands => VSpacing::L,
-            ListLook::DayCards | ListLook::RowCards => VSpacing::XL,
-        }),
-        |list, (day, items)| {
-            let gap = match look {
-                ListLook::Flat => VSpacing::XS.pixels(),
-                ListLook::RowCards => VSpacing::S.pixels(),
-                ListLook::DayCards | ListLook::Bands => 0,
-            };
-            let mut rows = Column::new().spacing(gap);
+    groups
+        .into_iter()
+        .fold(Column::new().spacing(VSpacing::XL), |list, (day, items)| {
+            let mut rows = Column::new();
             for (i, item) in items.into_iter().enumerate() {
-                let item = row(item);
-                rows = match look {
-                    ListLook::DayCards if i > 0 => rows.push(hairline()).push(item),
-                    ListLook::Bands => {
-                        nth += 1;
-                        let band = Container::new(item).width(Length::Fill);
-                        rows.push(if nth % 2 == 1 {
-                            band.style(theme::card::band)
-                        } else {
-                            band
-                        })
-                    }
-                    _ => rows.push(item),
-                };
+                if i > 0 {
+                    rows = rows.push(hairline());
+                }
+                rows = rows.push(row(item));
             }
-            let rows: Element<'a, M> = if look == ListLook::DayCards {
-                Container::new(rows)
-                    .padding(DAY_CARD_PADDING)
-                    .width(Length::Fill)
-                    .style(theme::card::simple)
-                    .into()
-            } else {
-                rows.into()
-            };
-            let header = match look {
-                ListLook::Flat => day_header(day),
-                _ => Container::new(new::caption(day_label(day)).style(theme::text::muted))
-                    .padding([
-                        0,
-                        if look == ListLook::RowCards {
-                            CARD_ROW_PADDING[1]
-                        } else {
-                            ROW_INSET
-                        },
-                    ])
-                    .into(),
-            };
-            list.push(column![header, rows].spacing(VSpacing::S))
-        },
-    );
-    if look == ListLook::Bands {
-        // The column keeps to the left, under the page's heading.
-        Container::new(Container::new(list).max_width(BANDS_MAX_WIDTH))
-            .width(Length::Fill)
-            .into()
-    } else {
-        list.into()
-    }
+            let card = Container::new(rows)
+                .padding(DAY_CARD_PADDING)
+                .width(Length::Fill)
+                .style(theme::card::simple);
+            list.push(column![day_header(day), card].spacing(VSpacing::S))
+        })
+        .into()
 }
 
 #[cfg(test)]
@@ -613,16 +538,6 @@ mod tests {
         assert_eq!(draft.amount_text(), None);
 
         assert_eq!(title(Direction::Refresh), "To this vault");
-    }
-
-    #[test]
-    fn the_list_option_is_a_letter_and_anything_else_keeps_the_old_look() {
-        assert_eq!(ListLook::parse(None), ListLook::Flat);
-        assert_eq!(ListLook::parse(Some("")), ListLook::Flat);
-        assert_eq!(ListLook::parse(Some("D")), ListLook::Flat);
-        assert_eq!(ListLook::parse(Some("A")), ListLook::DayCards);
-        assert_eq!(ListLook::parse(Some("b")), ListLook::RowCards);
-        assert_eq!(ListLook::parse(Some(" C ")), ListLook::Bands);
     }
 
     #[test]

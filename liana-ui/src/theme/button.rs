@@ -90,13 +90,13 @@ pub fn bare(_theme: &Theme, _status: Status) -> Style {
     Style::default()
 }
 
-/// Talia: a row of the history (component::ledger). Flat on the page as on
-/// the iPhone; the glass surface lifts it under the pointer (decided
-/// 2026-11-30).
+/// Talia: a row of the history (component::ledger), inside its day's card.
+/// Under the pointer it lifts to the card's own hover colour, a palette token
+/// in Light and Dark (decided 2026-12-01).
 pub fn ledger_row(theme: &Theme, status: Status) -> Style {
     let background = match status {
-        Status::Hovered => Some(Background::Color(theme.colors.glass.surface)),
-        Status::Pressed => Some(Background::Color(theme.colors.glass.surface_raised)),
+        Status::Hovered => Some(Background::Color(theme.colors.glass.row_hover)),
+        Status::Pressed => Some(Background::Color(theme.colors.glass.row_pressed)),
         Status::Active | Status::Disabled => None,
     };
     Style {
