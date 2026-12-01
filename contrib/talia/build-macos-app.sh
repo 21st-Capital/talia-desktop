@@ -12,22 +12,24 @@ OUT="$(cd "$OUT" && pwd)"
 
 cd "$ROOT"
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+# Talia: every build is --locked, so a release uses exactly the versions in
+# Cargo.lock and stops instead of updating it (decided 2026-12-01).
 if [ "${UNIVERSAL:-0}" = "1" ]; then
     # Without the default `debugger` feature, as Liana's own releases are
     # built: no developer overlay in the app (decided 2026-12-01).
-    cargo build --release --no-default-features -p liana-gui --bin liana-gui --target aarch64-apple-darwin
+    cargo build --release --locked --no-default-features -p liana-gui --bin liana-gui --target aarch64-apple-darwin
     # Intel starts at macOS 10.15, the app's minimum (Info.plist). Rust's default
     # for Intel is 10.12, and below 10.14.4 the macOS 27 SDK records CoreMedia as
     # @rpath/libswiftCoreMedia.dylib, which no Mac finds: the app stopped before
     # its window opened on every Intel Mac (decided 2026-11-25).
     MACOSX_DEPLOYMENT_TARGET=10.15 \
-        cargo build --release --no-default-features -p liana-gui --bin liana-gui --target x86_64-apple-darwin
+        cargo build --release --locked --no-default-features -p liana-gui --bin liana-gui --target x86_64-apple-darwin
     BIN="$OUT/liana-gui-universal"
     lipo -create -output "$BIN" \
         "$TARGET_DIR/aarch64-apple-darwin/release/liana-gui" \
         "$TARGET_DIR/x86_64-apple-darwin/release/liana-gui"
 else
-    cargo build --release --no-default-features -p liana-gui --bin liana-gui
+    cargo build --release --locked --no-default-features -p liana-gui --bin liana-gui
     BIN="$TARGET_DIR/release/liana-gui"
 fi
 

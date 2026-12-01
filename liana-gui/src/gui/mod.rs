@@ -69,7 +69,8 @@ where
     version: &'static str,
     /// A newer version, announced by a signed notice (decided 2026-11-30).
     newer_version: Option<Version>,
-    next_update_check: Instant,
+    /// None until the window is up.
+    next_update_check: Option<Instant>,
     update_check_running: bool,
     /// Talia: notices the Mac slept between two ticks (decided 2026-12-01).
     sleep_watch: crate::talia_lock::system::SleepWatch,
@@ -235,9 +236,8 @@ where
                 version,
                 global_cache: GlobalCache::default(),
                 newer_version: None,
-                // A few seconds after start, so the first look does not
-                // compete with opening the vault.
-                next_update_check: Instant::now() + Duration::from_secs(5),
+                // Talia: set once the window is up (decided 2026-12-01).
+                next_update_check: None,
                 update_check_running: false,
                 sleep_watch: crate::talia_lock::system::SleepWatch::new(
                     crate::talia_lock::Now::current(),
@@ -260,6 +260,14 @@ where
             pane.on_lock_event(event)
                 .map(move |msg| Message::Pane(id, msg))
         }))
+    }
+
+    /// Talia: the first look for a new version waits for the window, so the
+    /// person sees the app first (decided 2026-12-01).
+    fn window_is_up(&mut self) {
+        if self.next_update_check.is_none() {
+            self.next_update_check = Some(Instant::now() + update_notice::FIRST_CHECK_AFTER_WINDOW);
+        }
     }
 
     pub fn update(&mut self, message: Message<M>) -> Task<Message<M>> {
@@ -285,6 +293,9 @@ where
             // we get this message only once at startup
             Message::Window(id) => {
                 self.window_id = id;
+                if id.is_some() {
+                    self.window_is_up();
+                }
                 // Common case: if there is an already saved screen size we reuse it
                 if let (Some(id), Some(WindowConfig { width, height })) = (id, &self.window_config)
                 {
@@ -303,6 +314,7 @@ where
                 }
             }
             Message::WindowSize(monitor_size) => {
+                self.window_is_up();
                 let cloned_cfg = self.window_config.clone();
                 match (cloned_cfg, &self.window_init, &self.window_id) {
                     // no previous screen size recorded && window maximized
@@ -688,11 +700,11 @@ where
                             info!("Talia Desktop {v} is available");
                         }
                         self.newer_version = newer;
-                        self.next_update_check = Instant::now() + update_notice::CHECK_EVERY;
+                        self.next_update_check = Some(Instant::now() + update_notice::CHECK_EVERY);
                     }
                     Err(e) => {
                         tracing::warn!("New version notice: {e}");
-                        self.next_update_check = Instant::now() + update_notice::RETRY_AFTER;
+                        self.next_update_check = Some(Instant::now() + update_notice::RETRY_AFTER);
                     }
                 }
                 Task::none()
@@ -716,10 +728,12 @@ where
                     tasks.push(self.lock_event(crate::talia_lock::Event::MacLocked));
                 }
 
-                if update_notice::is_enabled()
-                    && !self.update_check_running
-                    && Instant::now() >= self.next_update_check
-                {
+                if update_notice::check_due(
+                    update_notice::is_enabled(),
+                    self.update_check_running,
+                    self.next_update_check,
+                    Instant::now(),
+                ) {
                     self.update_check_running = true;
                     tasks.push(Task::perform(
                         update_notice::fetch_newer(),

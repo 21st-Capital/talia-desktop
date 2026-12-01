@@ -8,6 +8,8 @@
 //!   server here: nothing is asked and nothing is shown.
 //! - Only a Private Address is asked about, and only while it is not known
 //!   as spent; an Exchange Address never is (`due`).
+//! - Only when the client saves the address or puts it on Send, never in the
+//!   background and never the whole book (decided 2026-12-01).
 //! - At most once per app session per address and server (`Session`): an
 //!   answer is final for the session; a failed try (an error, a timeout) is
 //!   not an answer, so the next time the address is saved or shown on Send

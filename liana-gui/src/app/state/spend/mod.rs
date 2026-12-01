@@ -165,6 +165,15 @@ impl State for CreateSpendPanel {
         }
 
         if matches!(message, Message::View(view::Message::Previous)) {
+            // Talia: the step's work would be lost behind it (decided
+            // 2026-12-01).
+            if self
+                .steps
+                .get(self.current)
+                .is_some_and(|step| step.holds_back())
+            {
+                return Task::none();
+            }
             let previous = self.current.saturating_sub(1);
             if let Some(step) = self.steps.get_mut(previous) {
                 self.current = previous;

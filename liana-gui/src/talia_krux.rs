@@ -303,6 +303,11 @@ pub struct Krux {
     scanner: Option<Scanner>,
     model: Model,
     size: f32,
+    /// Talia: a transaction's step, which can also be signed by file, and
+    /// whether the transaction was too large for QR codes (decided
+    /// 2026-12-01): an empty code showed without a word.
+    by_file: bool,
+    too_large: bool,
 }
 
 impl Default for Krux {
@@ -330,6 +335,56 @@ impl Krux {
             scanner: None,
             model,
             size,
+            by_file: false,
+            too_large: false,
+        }
+    }
+
+    /// Talia: a transaction's step on a device that reads codes (decided
+    /// 2026-12-01). A transaction too large for QR codes says so, and points
+    /// to the file, as a computer without a camera does.
+    pub fn transaction_on(
+        model: Model,
+        size: f32,
+        frames: Result<Vec<String>, bbqr::Error>,
+    ) -> Self {
+        let too_large = match &frames {
+            Ok(_) => false,
+            Err(e) => {
+                tracing::warn!("Talia: the transaction cannot be shown as QR codes: {e}");
+                true
+            }
+        };
+        Self {
+            by_file: true,
+            too_large,
+            ..Self::showing_on(model, size, &frames.unwrap_or_default())
+        }
+    }
+
+    /// [`Self::transaction_on`] for the Krux.
+    pub fn transaction(frames: Result<Vec<String>, bbqr::Error>) -> Self {
+        Self::transaction_on(Model::Krux, QR_SIZE, frames)
+    }
+
+    /// Talia: what the step says about the file instead of its code or its
+    /// camera (decided 2026-12-01): the transaction too large for QR codes,
+    /// or no camera, then the way by file.
+    fn file_lines(&self) -> Vec<String> {
+        if !self.by_file {
+            return Vec::new();
+        }
+        let no_camera = matches!(
+            self.scanner,
+            Some(Scanner {
+                phase: Phase::NoCamera,
+                ..
+            })
+        );
+        match (self.too_large, no_camera) {
+            (true, _) => vec![t!("qr-too-large"), t!("qr-sign-by-file")],
+            (false, true) => vec![t!("qr-sign-by-file")],
+            (false, false) => Vec::new(),
         }
     }
 
@@ -426,6 +481,19 @@ impl Krux {
         if let Some(scanner) = &self.scanner {
             return self.camera(scanner);
         }
+        // Talia: no steps to scan a code that cannot be shown (decided
+        // 2026-12-01): what to do instead.
+        if self.too_large {
+            return self
+                .file_lines()
+                .into_iter()
+                .fold(Column::new().spacing(VSpacing::XS), |lines, line| {
+                    lines.push(new::caption(line).style(theme::text::warning))
+                })
+                .width(Length::Fill)
+                .into();
+        }
+        let picture = scene.map(|(screen, facts)| device::Picture::new(screen, facts));
         let code = self.frames.get(self.shown).map(|data| {
             // Plain, without the Talia mark: a device's small camera reads
             // only a small, clean code.
@@ -435,7 +503,6 @@ impl Krux {
         let scan = scan.map(|label| button::btn_forward(label, Some(Message::Scan)));
         // Talia: the device drawn beside its steps, walking the same
         // menus (decided 2026-12-01).
-        let picture = scene.map(|(screen, facts)| device::Picture::new(screen, facts));
         column![
             device::steps(self.model, steps, reminder, picture),
             code,
@@ -450,7 +517,12 @@ impl Krux {
         let line = |text: String| new::caption(text).style(theme::text::secondary);
         let body: Column<'a, Message> = match &scanner.phase {
             Phase::Asking => column![line(t!("talia-scan-asking"))],
-            Phase::NoCamera => column![line(t!("talia-scan-no-camera"))],
+            Phase::NoCamera => self
+                .file_lines()
+                .into_iter()
+                .fold(column![line(t!("talia-scan-no-camera"))], |body, more| {
+                    body.push(line(more))
+                }),
             Phase::Denied => column![
                 line(t!("talia-scan-denied")),
                 button::btn_forward(t!("talia-scan-open-settings"), Some(Message::OpenSettings)),
@@ -507,6 +579,31 @@ mod tests {
         assert!(main.contains("XPUB - QR Code"), "{}", main);
         assert!(main.contains("Native Segwit - P2WSH"), "{}", main);
         assert!(!main.contains("- 48"), "{}", main);
+    }
+
+    /// Talia: a transaction too large for QR codes says so and points to
+    /// the file, and so does a computer without a camera (decided
+    /// 2026-12-01). An empty code showed without a word.
+    #[test]
+    fn a_transaction_too_large_for_qr_codes_points_to_the_file() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        let large = Krux::transaction(Err(bbqr::Error::TooLarge));
+        assert!(large.frames.is_empty());
+        assert_eq!(
+            large.file_lines(),
+            [t!("qr-too-large"), t!("qr-sign-by-file")]
+        );
+        let mut fits = Krux::transaction(bbqr::encode_in(b"psbt", bbqr::FileType::Psbt, 75));
+        assert_eq!(fits.frames.len(), 1);
+        assert!(fits.file_lines().is_empty());
+        let _ = fits.update(Message::Scan);
+        let _ = fits.update(Message::Access(Access::NoCamera));
+        assert_eq!(fits.file_lines(), [t!("qr-sign-by-file")]);
+        // A step that is not a transaction's has no file to point to.
+        let mut key = Krux::default();
+        let _ = key.update(Message::Scan);
+        let _ = key.update(Message::Access(Access::NoCamera));
+        assert!(key.file_lines().is_empty());
     }
 
     const KEY: &str = "[aabbccdd/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j";

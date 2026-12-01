@@ -399,6 +399,10 @@ pub struct CreateRbfModal {
     is_cancel: bool,
     /// Min feerate required for RBF.
     min_feerate_vb: u64,
+    /// Talia: the rate the transaction pays now, and its size, for the
+    /// dialog's line under the new rate (decided 2026-12-01).
+    prev_feerate_vb: u64,
+    vsize: u64,
     /// IDs of any transactions from this wallet that are direct descendants of
     /// the transaction to be replaced.
     descendant_txids: HashSet<Txid>,
@@ -419,12 +423,13 @@ impl CreateRbfModal {
         is_cancel: bool,
         descendant_txids: HashSet<Txid>,
     ) -> Self {
+        let vsize: u64 = tx.tx.vsize().try_into().expect("vsize must fit in u64");
         let prev_feerate_vb = tx
             .wallet_tx
             .fee()
             .expect("rbf should only be used on a transaction with fee amount set")
             .to_sat()
-            .checked_div(tx.tx.vsize().try_into().expect("vsize must fit in u64"))
+            .checked_div(vsize)
             .expect("transaction vsize must be positive");
         let min_feerate_vb = prev_feerate_vb
             .checked_add(BITCOIN_CORE_INCREMENTAL_RELAY_FEERATE_VB)
@@ -433,6 +438,8 @@ impl CreateRbfModal {
             tx,
             is_cancel,
             min_feerate_vb,
+            prev_feerate_vb,
+            vsize,
             descendant_txids,
             feerate_val: form::Value {
                 valid: true,
@@ -448,6 +455,20 @@ impl CreateRbfModal {
             replacement_txid: None,
             warning: None,
             processing: false,
+        }
+    }
+
+    /// Talia: what Speed up says under its field (decided 2026-12-01): the
+    /// rate the transaction pays now, and the network fee at the rate typed,
+    /// about: the replacement may take another coin. A typo of 120 for 12
+    /// was only seen on the replacement draft's page.
+    fn rates(&self) -> view::transaction::RbfRates {
+        view::transaction::RbfRates {
+            now: self.prev_feerate_vb,
+            new_fee: self
+                .feerate_vb
+                .and_then(|rate| rate.checked_mul(self.vsize))
+                .map(liana::miniscript::bitcoin::Amount::from_sat),
         }
     }
 
@@ -505,6 +526,7 @@ impl CreateRbfModal {
                 self.replacement_txid,
                 self.warning.as_ref(),
                 self.processing,
+                self.rates(),
             ),
         );
         if self.processing {
@@ -573,4 +595,94 @@ async fn rbf(
 
     daemon.update_spend_tx(&psbt).await?;
     Ok(psbt.unsigned_tx.compute_txid())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::client::Lianad;
+    use crate::utils::mock::Daemon as MockDaemon;
+    use liana::miniscript::bitcoin::{
+        absolute::LockTime, transaction::Version, Address, Amount, Network, ScriptBuf, Sequence,
+        Transaction, TxIn, TxOut, Witness,
+    };
+    use std::{collections::BTreeMap, str::FromStr};
+
+    /// Talia: Speed up says the rate the transaction pays now and, for a
+    /// rate that can be used, the network fee at it (decided 2026-12-01).
+    #[test]
+    fn speed_up_says_the_rate_now_and_the_fee_at_the_new_one() {
+        let outpoint = OutPoint::from_str(
+            "fa5bf9974ae9ab08b64da24f17e80a5689540a7e73335faea05bbc563bfe31cd:1",
+        )
+        .unwrap();
+        let coin: model::Coin = serde_json::from_value(serde_json::json!({
+            "amount": 100_000,
+            "outpoint": outpoint.to_string(),
+            "address": "tb1qjeqflw8e3rn60mc6x6c2ece3ekufv4xeytjtu35hwpctrmgn4w0s3dcxh5",
+            "block_height": 900,
+            "derivation_index": 0,
+            "is_immature": false,
+            "is_change": false,
+            "is_from_self": false,
+        }))
+        .unwrap();
+        let to =
+            Address::from_str("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx")
+                .unwrap()
+                .assume_checked();
+        let tx = Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: vec![TxIn {
+                previous_output: outpoint,
+                script_sig: ScriptBuf::new(),
+                sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+                witness: Witness::new(),
+            }],
+            output: vec![TxOut {
+                value: Amount::from_sat(90_000),
+                script_pubkey: to.script_pubkey(),
+            }],
+        };
+        let vsize = tx.vsize() as u64;
+        let history = model::HistoryTransaction::new(
+            tx,
+            Some(1),
+            Some(1),
+            vec![coin],
+            BTreeMap::new(),
+            Network::Testnet,
+            liana::label::Label::None,
+        );
+        let mut modal = CreateRbfModal::new(history, false, HashSet::new());
+        let now = 10_000 / vsize;
+        // The rate typed at first is the least one that replaces it.
+        assert_eq!(modal.rates().now, now);
+        assert_eq!(
+            modal.rates().new_fee,
+            Some(Amount::from_sat((now + 1) * vsize))
+        );
+
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let cache = Cache::default();
+        let mut typed = |rate: &str| {
+            let _ = modal.update(
+                daemon.clone(),
+                &cache,
+                Message::View(view::Message::CreateRbf(
+                    view::CreateRbfMessage::FeerateEdited(rate.to_string()),
+                )),
+            );
+            modal.rates()
+        };
+        let rates = typed("1200");
+        assert_eq!(rates.new_fee, None);
+        assert_eq!(rates.now, now);
+        let rates = typed("900");
+        assert_eq!(rates.new_fee, Some(Amount::from_sat(900 * vsize)));
+        assert!(rates.line().contains(&now.to_string()));
+        assert_eq!(typed("12x").new_fee, None);
+    }
 }

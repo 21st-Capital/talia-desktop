@@ -64,7 +64,7 @@ account-delete-body
 => NONE;;
 
 account-delete-consent
-=> "I understand my account, plan and Estate Plan will be deleted, and that my coins are unaffected."
+=> "I understand my account, plan and Estate Plan are deleted, not my coins."
 => NONE;;
 
 account-delete-info
@@ -743,9 +743,9 @@ btn-ok => "OK" => "OK"
 
 btn-overwrite => "Overwrite" => "Substituir"
 
-btn-previous => "Previous" => "Anterior"
+btn-previous => "Back" => NONE # "Anterior"
 
-btn-previous-arrow => "< Previous" => "< Anterior"
+btn-previous-arrow => "< Back" => NONE # "< Anterior"
 
 btn-processing => "Processing..." => "Processando..."
 
@@ -1330,6 +1330,8 @@ coins-recovery-active => "A later layer is open" => NONE # "O caminho de recuper
 coins-spend-block-height => "Spent in block" => NONE # "Altura do bloco de gasto:"
 
 coins-spend-txid => "Spent in transaction" => NONE # "Txid de gasto:"
+
+coins-untitled => "Coin" => NONE
 
 coldcard-qr-register-done => "Saved, go on to sign" => NONE
 
@@ -2452,7 +2454,7 @@ installer-rpc-user-password => "User and password" => "Usuário e senha"
 installer-safety-net => "Rescue" => NONE # "Safety Net:"
 
 installer-safety-net-description
-=> "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for 15 months."
+=> "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for about 15 months."
 => NONE;; # "Isso adiciona um caminho final de recuperação com chaves de agentes profissionais.\n\nUse esta opção se você recebeu um ou mais tokens Safety Net."
 
 installer-safety-net-token-disallowed
@@ -2532,7 +2534,7 @@ installer-talia-backup-help
 installer-talia-backup-no => "No, keep it 2 of 2 only" => NONE
 
 installer-talia-backup-order
-=> "This path opens after {$months} months of inactivity. Your heirs' keys always come after it, from {$floor} months at the earliest, and the 21st Capital Rescue Key stays at the very end, at {$rescue} months."
+=> "This path opens after {$months} months of inactivity. Your heirs' keys always come after it, from {$floor} months at the earliest, and the 21st Capital Rescue Key stays at the very end, at about {$rescue} months."
 => NONE;;
 
 installer-talia-backup-path => "Backup way in" => NONE
@@ -2561,20 +2563,30 @@ installer-talia-cosigner-alone
 => "21st Capital's co-signer never signs alone. Require at least 2 signatures here."
 => NONE;;
 
-installer-talia-event-heir => "After 8 to 15 months*" => NONE
+installer-talia-drop-keys-info
+=> "They were issued for this vault shape. You can get new ones afterwards."
+=> NONE;;
 
-installer-talia-event-rescue => "After 15 months*" => NONE
+installer-talia-drop-keys-keep => "Keep them" => NONE
+
+installer-talia-drop-keys-remove => "Remove them" => NONE
+
+installer-talia-drop-keys-title => "Remove 21st Capital's keys?" => NONE
+
+installer-talia-event-heir => "After 8 to about 15 months*" => NONE
+
+installer-talia-event-rescue => "After about 15 months*" => NONE
 
 installer-talia-explain-2-2
 => "Both keys are needed to spend, so losing one would lock your coins. A way back gets them back: a backup way in after a few months, an heir's key or the 21st Capital Rescue Key. Every vault needs at least one."
 => NONE;;
 
 installer-talia-explain-multi
-=> "You can add heirs, each with their own key that works after 8 to 15 months, and the 21st Capital Rescue Key, which works after 15 months. Every vault needs at least one of them as a backup."
+=> "You can add heirs, each with their own key that works after 8 to about 15 months, and the 21st Capital Rescue Key, which works after about 15 months. Every vault needs at least one of them as a backup."
 => NONE;;
 
 installer-talia-explain-single
-=> "The Rescue Key works after 15 months. You can also add heirs, each with their own key that works after 8 to 15 months."
+=> "The Rescue Key works after about 15 months. You can also add heirs, each with their own key that works after 8 to about 15 months."
 => NONE;;
 
 installer-talia-footnote-multi
@@ -2734,7 +2746,7 @@ installer-talia-rescue-key => "21st Capital Rescue Key" => NONE
 installer-talia-rescue-no => "No, skip the Rescue Key" => NONE
 
 installer-talia-rescue-opens
-=> "It works only for coins you have not moved for {$months} months."
+=> "It works only for coins you have not moved for about {$months} months."
 => NONE;;
 
 installer-talia-rescue-required => "Rescue Key required" => NONE
@@ -2756,7 +2768,7 @@ installer-talia-rescue-yes => "Yes, include the Rescue Key" => NONE
 installer-talia-single => "Single Signature with rescue" => NONE
 
 installer-talia-single-description
-=> "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for 15 months."
+=> "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for about 15 months."
 => NONE;;
 
 installer-talia-who-holds-second => "Who holds the second key?" => NONE
@@ -3424,11 +3436,11 @@ psbt-autosave-saved => "Saved to Drafts" => NONE
 psbt-autosave-saving => "Saving to Drafts" => NONE
 
 psbt-broadcast-conflicts-one
-=> "This transaction spends the same coins and will be dropped, with any that depend on it:"
+=> "This transaction spends the same coins and will be dropped, with any that depend on it."
 => NONE;; # "A transação a seguir está gastando uma ou mais entradas da transação que será transmitida e será descartada, junto com quaisquer outras transações que dependam dela:"
 
 psbt-broadcast-conflicts-some
-=> "These transactions spend the same coins and will be dropped, with any that depend on them:"
+=> "These transactions spend the same coins and will be dropped, with any that depend on them."
 => NONE;; # "As transações a seguir estão gastando uma ou mais entradas da transação que será transmitida e serão descartadas, junto com quaisquer outras transações que dependam delas:"
 
 psbt-broadcast-fee-high
@@ -3447,11 +3459,17 @@ psbt-broadcast-transaction => "Send this transaction?" => NONE # "Transmitir a t
 
 psbt-change => "Change" => "Troco"
 
+psbt-close-anyway => "Close anyway" => NONE
+
 psbt-delete-success => "Draft deleted" => NONE # "Transação excluída com sucesso."
 
 psbt-delete-this => "Delete this draft?" => NONE # "Excluir este PSBT"
 
 psbt-device-sign-failed => "The device could not sign" => NONE # "O dispositivo falhou ao assinar"
+
+psbt-device-silent
+=> "No answer from the signing device. Cancel on it first, if you can."
+=> NONE;;
 
 psbt-payments
 => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
@@ -3528,8 +3546,10 @@ psbt-talia-layers-rescue-only => "Only signs in a rescue" => NONE
 psbt-talia-layers-title => "Timelocked layers" => NONE
 
 psbt-talia-rescue-already-open
-=> "This vault already has a rescue request with us."
+=> "This vault already has a rescue request with us. Book a meeting to change or withdraw it."
 => NONE;;
+
+psbt-talia-rescue-book-meeting => "Book a meeting" => NONE
 
 psbt-talia-rescue-by-email
 => "Finish the request on our website. The signed rescue comes by email: open it here with Import file, then press Send."
@@ -3571,6 +3591,12 @@ psbts-signatures-collected
 => "{ $threshold ->\n    [one] {$count} of {$threshold} signature\n   *[other] {$count} of {$threshold} signatures\n}"
 => NONE;; # "{ $threshold ->\n    [one] {$count}/{$threshold} assinatura coletada\n   *[other] {$count}/{$threshold} assinaturas coletadas\n}"
 
+qr-sign-by-file
+=> "Sign by file instead: Export file, under the key on the draft."
+=> NONE;;
+
+qr-too-large => "This transaction is too large for QR codes." => NONE
+
 receive-add-note => "Add a note" => NONE
 
 receive-address-label-placeholder => "Enter a note for this address" => NONE # "Digite um rótulo de endereço"
@@ -3586,6 +3612,8 @@ receive-fresh-address-hint
 receive-generating-address => "Generating address ..." => "Gerando endereço ..."
 
 receive-generating-address-title => "Generating address" => "Gerando endereço"
+
+receive-note-not-saved => "The note could not be saved." => NONE
 
 receive-other-addresses => "Other addresses still waiting for coins" => NONE
 
@@ -3722,6 +3750,10 @@ refresh-info-text
 refresh-info-title => "What a refresh does" => NONE
 
 refresh-keep => "Keep it" => NONE
+
+refresh-kept-in-drafts
+=> "{ $n ->\n    [one] The transaction stays in Drafts\n   *[other] The {$n} transactions stay in Drafts\n}"
+=> NONE;;
 
 refresh-key-already-signed
 => "This key has already signed this refresh. Connect the other key of this vault."
@@ -4464,11 +4496,11 @@ transactions-rbf-cancel-title => "Cancel this transaction?" => NONE
 transactions-rbf-created => "Replacement draft created" => NONE # "PSBT de substituição criado com sucesso e pronto para ser assinado"
 
 transactions-rbf-descendants-one
-=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it:"
+=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it."
 => NONE;; # "A transação a seguir está gastando uma ou mais saídas da transação que será substituída e será descartada quando a substituição for transmitida, junto com quaisquer outras transações que dependam dela:"
 
 transactions-rbf-descendants-some
-=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them:"
+=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them."
 => NONE;; # "As transações a seguir estão gastando uma ou mais saídas da transação que será substituída e serão descartadas quando a substituição for transmitida, junto com quaisquer outras transações que dependam delas:"
 
 transactions-rbf-disabled-body
@@ -4494,6 +4526,12 @@ transactions-rbf-invalidates-some
 => NONE;; # "AVISO: substituir esta transação vai invalidar alguns pagamentos posteriores."
 
 transactions-rbf-keep => "Keep it" => NONE
+
+transactions-rbf-rate-and-fee
+=> "Now {$rate} sat/vB. Network fee at the new rate: about {$fee}."
+=> NONE;;
+
+transactions-rbf-rate-now => "Now {$rate} sat/vB" => NONE
 
 tx-adv-bytes => "{$count} B" => NONE
 

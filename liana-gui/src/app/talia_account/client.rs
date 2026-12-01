@@ -92,7 +92,7 @@ pub enum Method {
 }
 
 /// One call to the backend: a path under its address.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Request {
     pub method: Method,
     pub path: String,
@@ -100,6 +100,20 @@ pub struct Request {
     /// The `Authorization: Bearer` token; filled in by the client.
     pub bearer: Option<String>,
     pub timeout: Option<Duration>,
+    /// The largest answer taken; `MAX_ANSWER_BYTES` when None (decided
+    /// 2026-12-01).
+    pub max_bytes: Option<usize>,
+}
+
+/// Talia: a request in the log never shows its body or token (decided
+/// 2026-12-01).
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Request {
@@ -110,6 +124,7 @@ impl Request {
             body: None,
             bearer: None,
             timeout: None,
+            max_bytes: None,
         }
     }
 
@@ -120,6 +135,7 @@ impl Request {
             body: Some(body),
             bearer: None,
             timeout: None,
+            max_bytes: None,
         }
     }
 
@@ -130,6 +146,7 @@ impl Request {
             body: Some(body),
             bearer: None,
             timeout: None,
+            max_bytes: None,
         }
     }
 
@@ -140,6 +157,7 @@ impl Request {
             body: Some(body),
             bearer: None,
             timeout: None,
+            max_bytes: None,
         }
     }
 
@@ -150,6 +168,7 @@ impl Request {
             body: None,
             bearer: None,
             timeout: None,
+            max_bytes: None,
         }
     }
 
@@ -708,6 +727,12 @@ mod tests {
         let shown = format!("{:?}", session("secret-access", "secret-refresh", NOW));
         assert!(!shown.contains("secret"));
         assert!(shown.contains("ada@example.com"));
+        // Nor does a request's token or body.
+        let request = Request::post("/api/auth/verify/", json!({"code": "secret-code"}))
+            .bearer("secret-token");
+        let shown = format!("{request:?}");
+        assert!(!shown.contains("secret"));
+        assert!(shown.contains("/api/auth/verify/"));
     }
 
     #[tokio::test]

@@ -64,7 +64,8 @@ pub enum Message {
     DaemonConfigLoaded(Result<(), Error>),
     LoadWallet(Box<Wallet>),
     Info(Result<GetInfoResult, Error>),
-    ReceiveAddress(Result<(Address, ChildNumber), Error>),
+    /// A new address, its index, and whether its note was saved.
+    ReceiveAddress(Result<(Address, ChildNumber, bool), Error>),
     /// Revealed addresses. The second element contains the start index used for the request.
     /// Talia: every address the vault has given out, for the Addresses page
     /// (decided 2026-11-30).
@@ -92,6 +93,9 @@ pub enum Message {
     /// Talia: ask the device again, while a Coldcard waits for the client to
     /// confirm the vault it was just sent (decided 2026-12-01).
     AskDeviceAgain(Fingerprint),
+    /// Talia: the device asked to sign or register has not answered this
+    /// ask, counted by the window, for minutes (decided 2026-12-01).
+    DeviceSilent(Fingerprint, u32),
     /// Talia: a key's new label, saved from the "Rename this key?" dialog
     /// (decided 2026-12-01).
     KeyRenamed(Fingerprint, Result<String, Error>),

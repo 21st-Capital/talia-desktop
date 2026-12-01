@@ -47,11 +47,14 @@ pub fn refusal(response: &Response) -> AccountError {
             .map(str::to_string)
     };
     // The billing endpoints say `code` and `detail` where the others say
-    // `error` and `message`.
+    // `error` and `message`. Talia: the sentence, which the client may
+    // read, as one short line of plain text (decided 2026-12-01).
     AccountError::Refused {
         status: response.status,
         code: text("error").or_else(|| text("code")),
-        message: text("message").or_else(|| text("detail")),
+        message: text("message")
+            .or_else(|| text("detail"))
+            .and_then(|m| crate::services::http::server_words(&m)),
     }
 }
 
@@ -730,6 +733,26 @@ mod tests {
         };
         assert!(needs_two_factor(&refusal(&r)));
         assert!(!needs_two_factor(&AccountError::Status(403)));
+        // The backend's sentence reaches the client as one short line.
+        let r = Response {
+            status: 400,
+            body: serde_json::to_vec(
+                &json!({"detail": format!("Too\nlong \u{202e}{}", "z".repeat(900))}),
+            )
+            .unwrap(),
+        };
+        let AccountError::Refused {
+            message: Some(message),
+            ..
+        } = refusal(&r)
+        else {
+            panic!("a refusal with its sentence");
+        };
+        assert!(message.starts_with("Too long z"));
+        assert_eq!(
+            message.chars().count(),
+            crate::services::http::MAX_SERVER_WORDS
+        );
         assert!(email_looks_valid("alex@example.com"));
         assert!(!email_looks_valid("alex@example"));
         assert!(!email_looks_valid("alex example@x.com"));

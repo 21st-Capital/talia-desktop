@@ -523,3 +523,41 @@ async fn a_cosign_request_sent_marks_its_draft() {
     assert!(was_requested(&txid(&psbt(4242))));
     finish(&daemon).await;
 }
+
+/// Talia: Back to Send waits while "Use this layer" builds the payment
+/// again, and while the draft saves itself (decided 2026-12-01): the rebuild
+/// saves a new draft and deletes this one, and its answer was lost behind
+/// Back, leaving a draft the client never saw.
+#[tokio::test]
+async fn back_waits_while_a_later_layer_is_built() {
+    let daemon = daemon(vec![]);
+    let cache = Cache::default();
+    for (layer_busy, saving) in [(true, false), (false, true)] {
+        let mut save = SaveSpend::new(wallet());
+        save.load(&[], 1000, &draft(psbt(1), None));
+        let (state, _) = save.spend.as_mut().expect("built");
+        if layer_busy {
+            state.layer_busy = Some(65535);
+        }
+        if saving {
+            state.autosave.status = Some(Status::Saving);
+        }
+        let mut panel = send_panel();
+        panel.steps[1] = Box::new(save);
+        panel.current = 1;
+        let _ = panel.update(
+            daemon.clone(),
+            &cache,
+            Message::View(view::Message::Previous),
+        );
+        assert_eq!(panel.current, 1, "busy {layer_busy}, saving {saving}");
+    }
+    // Nothing busy: Back goes back.
+    let mut save = SaveSpend::new(wallet());
+    save.load(&[], 1000, &draft(psbt(1), None));
+    let mut panel = send_panel();
+    panel.steps[1] = Box::new(save);
+    panel.current = 1;
+    back(&mut panel, &daemon, &cache);
+    finish(&daemon).await;
+}

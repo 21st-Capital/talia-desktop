@@ -47,15 +47,21 @@ impl KeyPick {
         let ours = crate::app::talia_cosign::our_keys_for(&wallet);
         let hot = wallet.signer.as_ref().map(|signer| signer.fingerprint());
         let policy = wallet.main_descriptor.policy();
-        let signers =
-            view::signers::Signers::new(policy.primary_path(), &HashSet::new(), ours.as_ref());
-        let fingerprints: Vec<Fingerprint> = signers
-            .keys
-            .iter()
-            .filter(|key| key.owner == view::signers::Owner::Client)
-            .map(|key| key.fingerprint)
-            .filter(|fingerprint| Some(*fingerprint) != hot)
-            .collect();
+        // Talia: the client's keys of every path, the primary path's first
+        // (decided 2026-12-01): a backup or heir key's device could not be
+        // picked, and "Replace device" wrote it onto a primary key instead.
+        let mut fingerprints: Vec<Fingerprint> = Vec::new();
+        for path in std::iter::once(policy.primary_path()).chain(policy.recovery_paths().values()) {
+            let signers = view::signers::Signers::new(path, &HashSet::new(), ours.as_ref());
+            for key in signers.keys {
+                if key.owner == view::signers::Owner::Client
+                    && Some(key.fingerprint) != hot
+                    && !fingerprints.contains(&key.fingerprint)
+                {
+                    fingerprints.push(key.fingerprint);
+                }
+            }
+        }
         let mut pick = Self {
             keys: Vec::new(),
             key: None,
@@ -240,6 +246,55 @@ mod tests {
     use std::str::FromStr;
 
     const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    /// Talia: the keys of every path are listed, the primary path's first
+    /// (decided 2026-12-01): an heir's or a backup key's device can check an
+    /// address or register the vault too.
+    #[test]
+    fn every_paths_keys_are_listed() {
+        use liana::descriptors::{LianaPolicy, PathInfo};
+        use liana::miniscript::bitcoin::{
+            bip32::{DerivationPath, Xpriv, Xpub},
+            secp256k1::Secp256k1,
+        };
+        use liana::miniscript::DescriptorPublicKey;
+        use std::collections::BTreeMap;
+        let key = |seed: u8, n: u32| {
+            let secp = Secp256k1::new();
+            let master = Xpriv::new_master(Network::Testnet, &[seed; 32]).unwrap();
+            let path = DerivationPath::from_str("m/48'/1'/0'/2'").unwrap();
+            let xpub = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
+            let fp = master.fingerprint(&secp);
+            let text = format!("[{fp}/48'/1'/0'/2']{xpub}/<{};{}>/*", 2 * n, 2 * n + 1);
+            (DescriptorPublicKey::from_str(&text).unwrap(), fp)
+        };
+        let (a, fa) = key(1, 0);
+        let (b, fb) = key(2, 0);
+        let (heir, fh) = key(3, 0);
+        let (a_again, _) = key(1, 1);
+        let (rescue, fr) = key(4, 0);
+        let policy = LianaPolicy::new(
+            PathInfo::Multi(2, vec![a, b]),
+            BTreeMap::from([
+                (4383 * 6, PathInfo::Multi(1, vec![a_again, heir])),
+                (65_535, PathInfo::Single(rescue)),
+            ]),
+        )
+        .unwrap();
+        let root = std::env::temp_dir().join(format!("talia-key-pick-all-{}", std::process::id()));
+        let wallet = Wallet::new(LianaDescriptor::new(policy));
+        let pick = KeyPick::new(
+            Arc::new(wallet),
+            LianaDirectory::new(root.clone()),
+            Network::Testnet4,
+        );
+        let listed: Vec<Fingerprint> = pick.keys.iter().map(|k| k.fingerprint).collect();
+        // Made-up seeds, none of them 21st Capital's: each key once, the
+        // primary path's first, then by wait.
+        assert_eq!(listed, [fa, fb, fh, fr]);
+        assert_eq!(pick.key, None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// The keys first (decided 2026-11-30): several keys are listed, a
     /// known model skips "Which device?", a Ledger known by its brand alone

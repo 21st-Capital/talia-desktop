@@ -30,7 +30,7 @@ use liana_ui::{
     },
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{BistateButton, Column, Container, Element},
+    widget::{BistateButton, Column, Container, Element, Row},
 };
 
 use crate::{
@@ -277,6 +277,32 @@ pub fn advanced_card<'a>(figures: &Figures, coins: Coins<'a, '_>) -> Element<'a,
         .into()
 }
 
+/// Talia: an address in two equal halves, so that where it does not fit on
+/// one line it breaks in the middle, never with one lone character on the
+/// second line (decided 2026-12-01).
+fn halves(address: &str) -> (String, String) {
+    let chars: Vec<char> = address.chars().collect();
+    let middle = chars.len().div_ceil(2);
+    (
+        chars[..middle].iter().collect(),
+        chars[middle..].iter().collect(),
+    )
+}
+
+fn address_in_halves<'a>(address: &str) -> Element<'a, Message> {
+    let (first, second) = halves(address);
+    let half = |text: String| {
+        new::mono_small(text)
+            .style(theme::text::hero)
+            .wrapping(Wrapping::None)
+    };
+    Row::new()
+        .push(half(first))
+        .push(half(second))
+        .wrap()
+        .into()
+}
+
 /// A list's heading and its coins.
 fn block<'a>(title: String, rows: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     column![
@@ -297,12 +323,7 @@ fn coin_row<'a>(
 ) -> Element<'a, Message> {
     let top: Element<'a, Message> = match address {
         Some(address) => row![
-            Container::new(
-                new::mono_small(address.clone())
-                    .style(theme::text::hero)
-                    .wrapping(Wrapping::WordOrGlyph)
-            )
-            .width(Length::Fill),
+            Container::new(address_in_halves(&address)).width(Length::Fill),
             button::btn_copy(Some(Message::Clipboard(address))),
             amount.map(|amount| new::b5_medium(btc_exact(&amount)).style(theme::text::hero)),
         ]
@@ -383,6 +404,19 @@ fn created_row<'a>(coins: &Coins<'a, '_>, i: usize) -> Element<'a, Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_address_breaks_in_its_middle() {
+        let taproot = "tb1p8lv6c09gsyryzc4lvstd2q5wn0w37krnhphn3rhe7njkhdjwegrqcn3kqk";
+        assert_eq!(taproot.len(), 62);
+        let (first, second) = halves(taproot);
+        assert_eq!(format!("{first}{second}"), taproot);
+        assert_eq!(first.len(), 31);
+        assert_eq!(second.len(), 31);
+        // An odd length: the first half takes the extra character.
+        assert_eq!(halves("abc"), ("ab".to_string(), "c".to_string()));
+        assert_eq!(halves(""), (String::new(), String::new()));
+    }
 
     #[test]
     fn the_fee_rate_has_one_decimal_as_on_the_phone() {

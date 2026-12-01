@@ -56,6 +56,25 @@ pub fn display_label<'a, M: 'a>(
         .into()
 }
 
+/// Talia: a coin's name in a list, on the Coins page and in Coin Control:
+/// its note, or "Coin" in grey when it has none, never the "Add a note"
+/// invitation as its name (decided 2026-12-01).
+pub fn display_coin_label<'a, M: 'a>(
+    label: &Label,
+    spec: TextSpec,
+    max_len: Option<usize>,
+) -> Element<'a, M> {
+    match untitled_coin(label) {
+        Some(name) => apply(name, spec).style(theme::text::secondary).into(),
+        None => display_label(label, spec, max_len),
+    }
+}
+
+/// The name of a coin with no note at all; None when it has one.
+fn untitled_coin(label: &Label) -> Option<String> {
+    matches!(label, Label::None).then(|| t!("coins-untitled"))
+}
+
 pub fn editable_label<'a, M: 'a + Clone>(label: &Label, spec: TextSpec, msg: M) -> Element<'a, M> {
     let edit = btn_icon_edit(Some(msg));
     row![display_label(label, spec, None), edit]
@@ -101,4 +120,19 @@ where
             dialog::neutral(t!("btn-cancel"), Some(close)),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_coin_without_a_note_is_named_coin() {
+        let name = untitled_coin(&Label::None).unwrap();
+        assert_eq!(name, t!("coins-untitled"));
+        assert_ne!(name, t!("common-no-label-parenthesized"));
+        // A note of its own, or one it inherits, is its name.
+        assert_eq!(untitled_coin(&Label::Own("Rent".to_string())), None);
+        assert_eq!(untitled_coin(&Label::Address("Savings".to_string())), None);
+    }
 }

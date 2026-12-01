@@ -282,7 +282,11 @@ impl LianaInstaller {
             Message::Clipboard(s) => clipboard::write(s),
             Message::OpenUrl(url) => {
                 if let Err(e) = open::that_detached(&url) {
-                    tracing::error!("Error opening '{}': {}", url, e);
+                    tracing::error!(
+                        "Error opening a page of {}: {}",
+                        crate::utils::host_for_log(&url),
+                        e
+                    );
                 }
                 Task::none()
             }
@@ -418,6 +422,18 @@ impl LianaInstaller {
                     .get_mut(waiting)
                     .expect("There is always a step")
                     .update(&mut self.hws, message)
+            }
+            // Talia: the template chooser is told which template's 21st
+            // Capital keys are held, and asks before another drops them
+            // (decided 2026-12-01).
+            Message::SelectDescriptorTemplate(_) => {
+                let held = self.steps.iter().find_map(|step| step.our_keys_template());
+                let step = self
+                    .steps
+                    .get_mut(self.current)
+                    .expect("There is always a step");
+                step.hold_our_keys_for(held);
+                step.update(&mut self.hws, message)
             }
             _ => self
                 .steps

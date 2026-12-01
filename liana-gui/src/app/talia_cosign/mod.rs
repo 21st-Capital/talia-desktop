@@ -31,6 +31,7 @@ use serde::Deserialize;
 use crate::{
     app::{message::Message, view},
     installer::talia_keys::{Endpoints, HandoffError},
+    services::http::{json_capped, read_capped, server_words, MAX_ANSWER_BYTES},
     t,
 };
 
@@ -222,7 +223,7 @@ async fn fetch_known(client: &reqwest::Client, api: &str) -> Option<Vec<Fingerpr
         tracing::warn!("21st Capital key list answered {}", response.status());
         return None;
     }
-    let answer: KnownAnswer = response.json().await.ok()?;
+    let answer: KnownAnswer = json_capped(response, MAX_ANSWER_BYTES).await?;
     Some(parse_fingerprints(&answer.fingerprints))
 }
 
@@ -362,7 +363,7 @@ pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
         tracing::warn!("21st Capital co-signer list answered {}", response.status());
         return None;
     }
-    let answer: FingerprintsAnswer = response.json().await.ok()?;
+    let answer: FingerprintsAnswer = json_capped(response, MAX_ANSWER_BYTES).await?;
     let fingerprints = parse_fingerprints(&answer.cosigner_fingerprints);
     let rescue = answer
         .rescue_fingerprints
@@ -502,7 +503,9 @@ fn refusal(status: u16, body: &str) -> CosignError {
         Some("CLIENT_NOT_SIGNED") => CosignError::ClientNotSigned,
         Some("NOT_TRIMMED" | "XPUBS_NOT_ACCEPTED") => CosignError::NotPrepared,
         Some("OUT_OF_POLICY") => CosignError::Outside,
-        Some(_) => match answer.message.filter(|m| !m.trim().is_empty()) {
+        // Talia: the backend's words, as one short line of plain text
+        // (decided 2026-12-01).
+        Some(_) => match answer.message.as_deref().and_then(server_words) {
             Some(message) => CosignError::Server(message),
             None => CosignError::Outside,
         },
@@ -533,10 +536,10 @@ async fn upload(api: &str, request: &trim::Trimmed) -> Result<String, CosignErro
             CosignError::Unreachable
         })?;
     let status = response.status();
-    let body = response
-        .text()
+    let body = read_capped(response, MAX_ANSWER_BYTES)
         .await
         .map_err(|_| CosignError::Unreachable)?;
+    let body = String::from_utf8_lossy(&body);
     if !status.is_success() {
         tracing::warn!("21st Capital co-signing request answered {status}");
         return Err(refusal(status.as_u16(), &body));
@@ -615,9 +618,12 @@ impl CosignModal {
             Self::Sending => {
                 dialog::dialog(t!("psbt-talia-cosign-sending"), None::<String>, Vec::new())
             }
-            Self::Open { .. } => dialog::dialog(
+            // Talia: a title and buttons; what comes next sits behind the
+            // info dot and on the draft's row (decided 2026-12-01).
+            Self::Open { .. } => dialog::dialog_with_info(
                 t!("psbt-talia-cosign-continue"),
-                Some(t!("psbt-talia-cosign-by-email")),
+                t!("psbt-talia-cosign-by-email"),
+                None,
                 vec![
                     dialog::primary(t!("btn-ok"), Some(close.clone())),
                     dialog::neutral(
@@ -707,6 +713,19 @@ mod tests {
         assert_eq!(
             refusal(400, r#"{"error":"SOMETHING_NEW"}"#),
             CosignError::Outside
+        );
+        // One short line of plain text, whatever the backend sends.
+        let long = format!(
+            r#"{{"error":"SOMETHING_NEW","message":"Send\u202e to\n{}"}}"#,
+            "y".repeat(5000)
+        );
+        let CosignError::Server(shown) = refusal(400, &long) else {
+            panic!("the backend's words");
+        };
+        assert!(shown.starts_with("Send to y"));
+        assert_eq!(
+            shown.chars().count(),
+            crate::services::http::MAX_SERVER_WORDS
         );
         assert_eq!(
             refusal(400, r#"{"request_psbt":["too long"]}"#),

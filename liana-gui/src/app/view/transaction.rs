@@ -63,6 +63,7 @@ pub fn create_rbf_modal<'a>(
     replacement_txid: Option<Txid>,
     warning: Option<&'a Error>,
     processing: bool,
+    rates: RbfRates,
 ) -> Element<'a, Message> {
     let close = (!processing).then_some(Message::CreateRbf(CreateRbfMessage::Cancel));
     if let Some(id) = replacement_txid {
@@ -80,18 +81,28 @@ pub fn create_rbf_modal<'a>(
     }
     let confirm = ((feerate.valid || is_cancel) && !processing)
         .then_some(Message::CreateRbf(CreateRbfMessage::Confirm));
-    let descendants = (!descendant_txids.is_empty()).then(|| {
-        let (invalidates, descendants) = if descendant_txids.len() > 1 {
-            (
-                t!("transactions-rbf-invalidates-some"),
-                t!("transactions-rbf-descendants-some"),
-            )
+    // Talia: the payment it undoes is named in the gold notice, with the
+    // transactions dropped under it; why they are dropped joins the help
+    // behind the info dot (decided 2026-12-01).
+    let (invalidates, why) = if descendant_txids.len() > 1 {
+        (
+            t!("transactions-rbf-invalidates-some"),
+            t!("transactions-rbf-descendants-some"),
+        )
+    } else {
+        (
+            t!("transactions-rbf-invalidates-one"),
+            t!("transactions-rbf-descendants-one"),
+        )
+    };
+    let with_why = |help: String| {
+        if descendant_txids.is_empty() {
+            help
         } else {
-            (
-                t!("transactions-rbf-invalidates-one"),
-                t!("transactions-rbf-descendants-one"),
-            )
-        };
+            format!("{help} {why}")
+        }
+    };
+    let descendants = (!descendant_txids.is_empty()).then(|| {
         let txids =
             descendant_txids
                 .iter()
@@ -108,7 +119,6 @@ pub fn create_rbf_modal<'a>(
                 });
         column![
             notice::banner(notice::warning(), invalidates, None, None),
-            new::small_caption(descendants).style(theme::text::secondary),
             txids
         ]
         .spacing(VSpacing::S)
@@ -119,7 +129,8 @@ pub fn create_rbf_modal<'a>(
             form::Form::new_trimmed("", feerate, move |msg| {
                 Message::CreateRbf(CreateRbfMessage::FeerateEdited(msg))
             })
-            .warning(t!("transactions-rbf-feerate-warning"))
+            .warning(t!("transactions-rbf-feerate-warning")),
+            new::small_caption(rates.line()).style(theme::text::secondary),
         ]
         .spacing(VSpacing::XS)
     });
@@ -128,7 +139,7 @@ pub fn create_rbf_modal<'a>(
     if is_cancel {
         dialog::dialog_with_info(
             t!("transactions-rbf-cancel-title"),
-            t!("transactions-rbf-cancel-help"),
+            with_why(t!("transactions-rbf-cancel-help")),
             Some(body.into()),
             vec![
                 dialog::destructive(t!("btn-cancel-transaction"), confirm),
@@ -138,13 +149,35 @@ pub fn create_rbf_modal<'a>(
     } else {
         dialog::dialog_with_info(
             t!("transactions-rbf-bump-title"),
-            t!("transactions-rbf-bump-help"),
+            with_why(t!("transactions-rbf-bump-help")),
             Some(body.into()),
             vec![
                 dialog::primary(t!("btn-bump-fee"), confirm),
                 dialog::neutral(t!("btn-cancel"), close),
             ],
         )
+    }
+}
+
+/// Talia: the line under Speed up's field (decided 2026-12-01): the rate
+/// the transaction pays now and, for a rate that can be used, the network
+/// fee at it, about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RbfRates {
+    pub now: u64,
+    pub new_fee: Option<Amount>,
+}
+
+impl RbfRates {
+    pub fn line(&self) -> String {
+        match self.new_fee {
+            Some(fee) => t!(
+                "transactions-rbf-rate-and-fee",
+                rate = self.now,
+                fee = liana_ui::component::amount::sats_plain(&fee)
+            ),
+            None => t!("transactions-rbf-rate-now", rate = self.now),
+        }
     }
 }
 
@@ -481,6 +514,7 @@ pub fn tx_view<'a>(
             currently_signing,
             previous,
             autosave,
+            ref talia_layers,
             ..
         } => {
             let msg = |msg| (!currently_signing).then_some(msg);
@@ -488,8 +522,12 @@ pub fn tx_view<'a>(
                 if previous {
                     // Talia: a new payment saves itself (decided
                     // 2026-11-30): where Save was, a quiet line says where
-                    // its draft stands. Back to Send waits for the save.
-                    let saving = autosave == Some(talia_autosave::Status::Saving);
+                    // its draft stands. Back to Send waits for the save,
+                    // and for "Use this layer" (decided 2026-12-01).
+                    let saving = autosave == Some(talia_autosave::Status::Saving)
+                        || talia_layers
+                            .as_ref()
+                            .is_some_and(|card| card.busy.is_some());
                     let previous = btn_previous(msg(Message::Previous).filter(|_| !saving));
                     let line = autosave_line(autosave, msg(Message::Spend(SpendTxMessage::Save)));
                     row![previous, Space::fill_width(), line]

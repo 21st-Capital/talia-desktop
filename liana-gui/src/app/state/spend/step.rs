@@ -103,6 +103,11 @@ pub trait Step {
     }
     /// Talia: the client left Send: the attempt is over (app/talia_autosave).
     fn end_attempt(&mut self) {}
+    /// Talia: Back is held while the step finishes something it would lose
+    /// (decided 2026-12-01).
+    fn holds_back(&self) -> bool {
+        false
+    }
 }
 
 /// Filter the coins that should be available for selection.
@@ -976,6 +981,11 @@ impl Step for DefineSpend {
                             self.feerate.value = "".to_string();
                             self.feerate.valid = true;
                         } else {
+                            // Talia: the engine takes whole sats per vbyte
+                            // only. What was typed stays, red, with the
+                            // line saying so (decided 2026-12-01): "1.5"
+                            // showed the old "1" in red.
+                            self.feerate.value = s;
                             self.feerate.valid = false;
                         }
                         self.warning = None;
@@ -1269,6 +1279,17 @@ impl Step for DefineSpend {
     }
 }
 
+/// Talia: a BTC amount as it was pasted, read as the field reads a typed
+/// one (decided 2026-12-01): every space dropped, a no-break space too, and
+/// a comma read as the point.
+fn pasted_amount(pasted: &str) -> String {
+    pasted
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c == ',' { '.' } else { c })
+        .collect()
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct Recipient {
     pub label: form::Value<String>,
@@ -1434,6 +1455,10 @@ impl Recipient {
                 self.fiat_amount = None; // Clear any fiat amount to indicate BTC amount is now primary.
                 self.fiat_converter = None;
                 self.amount.warning = None;
+                // Talia: a pasted amount is read as a typed one (decided
+                // 2026-12-01): spaces are dropped, a comma is the point.
+                // "0,5" or " 0.5 " pasted read "invalid amount".
+                let amount = pasted_amount(&amount);
 
                 // If a float has been passed with more than 8 decimal places, and truncating it
                 // to 8 decimal places would result in a valid BTC amount, we truncate it and show a warning.
@@ -1600,6 +1625,16 @@ impl Step for SaveSpend {
         self.attempt_over = true;
     }
 
+    /// Talia: not while the draft saves itself, nor while "Use this layer"
+    /// builds the payment again (decided 2026-12-01): the rebuild saves a
+    /// new draft and deletes this one, and its answer went to the Send form
+    /// and was lost, leaving a draft the client never saw.
+    fn holds_back(&self) -> bool {
+        self.spend
+            .as_ref()
+            .is_some_and(|(psbt, _)| psbt.layer_busy.is_some() || psbt.autosave.saving())
+    }
+
     fn subscription(&self) -> Subscription<Message> {
         if let Some((psbt_state, _)) = &self.spend {
             psbt_state.subscription()
@@ -1696,6 +1731,37 @@ impl SelectRecoveryPath {
                 .enumerate()
                 .find_map(|(i, path)| (path.sequence == seq).then_some(i))
         });
+        self.pick_the_only_one(crate::app::talia_rescue::rescue_keys().as_deref());
+    }
+
+    /// Talia: the Rescue Key's layers open for a coin, the ones the page
+    /// offers (decided 2026-11-29).
+    fn offered(&self, rescue: Option<&[Fingerprint]>) -> Vec<usize> {
+        let Some(rescue) = rescue else {
+            return Vec::new();
+        };
+        self.recovery_paths
+            .iter()
+            .enumerate()
+            .filter(|(_, path)| {
+                path.number_of_coins > 0
+                    && crate::app::talia_rescue::is_rescue_layer(
+                        path.origins.iter().map(|(fp, _)| *fp),
+                        rescue,
+                    )
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Talia: one layer offered is picked already (decided 2026-12-01):
+    /// Next waited for a tick on the only choice there was.
+    fn pick_the_only_one(&mut self, rescue: Option<&[Fingerprint]>) {
+        if self.selected_path.is_none() {
+            if let [only] = self.offered(rescue).as_slice() {
+                self.selected_path = Some(*only);
+            }
+        }
     }
 }
 
@@ -1796,6 +1862,7 @@ impl Step for SelectRecoveryPath {
             }
             Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners) => {
                 self.fetching = false;
+                self.pick_the_only_one(crate::app::talia_rescue::rescue_keys().as_deref());
             }
             _ => {}
         };
@@ -2055,6 +2122,82 @@ mod tests {
             "is_from_self": false,
         }))
         .unwrap()
+    }
+
+    /// Talia: a pasted BTC amount is read as a typed one (decided
+    /// 2026-12-01): spaces dropped, a comma read as the point.
+    #[test]
+    fn a_pasted_amount_reads_as_a_typed_one() {
+        let paste = |pasted: &str| {
+            let mut recipient = Recipient::new(false);
+            recipient.update(
+                Network::Testnet,
+                view::CreateSpendMessage::RecipientEdited(0, "amount", pasted.to_string()),
+            );
+            recipient.amount
+        };
+        for (pasted, read) in [
+            (" 0.5 ", "0.5"),
+            ("0,5", "0.5"),
+            ("0,001 000\u{a0}00", "0.00100000"),
+            ("\t1.25\n", "1.25"),
+        ] {
+            let amount = paste(pasted);
+            assert_eq!(amount.value, read, "{pasted:?}");
+            assert!(amount.valid, "{:?}", pasted);
+        }
+        // What is not an amount stays refused.
+        assert!(!paste("1,000.5").valid);
+        assert!(!paste("0.5 BTC").valid);
+    }
+
+    /// Talia: the engine takes whole sats per vbyte only (decided
+    /// 2026-12-01): a rate with a point stays as typed, red, and the payment
+    /// waits; the old figure did not come back in its place.
+    #[test]
+    fn a_fee_rate_with_a_point_stays_as_typed() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let mut step = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            1000,
+            None,
+            true,
+        );
+        let say = |step: &mut DefineSpend, msg| {
+            let _ = step.update(daemon.clone(), &cache, send_message(msg));
+        };
+        say(&mut step, view::CreateSpendMessage::FeeModeManual);
+        say(
+            &mut step,
+            view::CreateSpendMessage::FeerateEdited("1".to_string()),
+        );
+        assert!(step.feerate.valid);
+        for typed in ["1.", "1.5", "1,5"] {
+            say(
+                &mut step,
+                view::CreateSpendMessage::FeerateEdited(typed.to_string()),
+            );
+            assert_eq!(step.feerate.value, typed);
+            assert!(!step.feerate.valid);
+            assert!(!step.form_values_are_valid(false));
+        }
+        say(
+            &mut step,
+            view::CreateSpendMessage::FeerateEdited("2".to_string()),
+        );
+        assert_eq!(step.feerate.value, "2");
+        assert!(step.feerate.valid);
     }
 
     /// "Use all" does what the MAX tick box did, and a figure typed while it
@@ -2530,6 +2673,40 @@ mod tests {
         step.send_max_to_recipient = None;
         step.apply(&mut draft);
         assert_eq!(draft.send_all_to, None);
+    }
+
+    /// Talia: the only Rescue Key layer open for a coin is picked already,
+    /// so Next is on at once (decided 2026-12-01). With two, or none open,
+    /// nothing is picked.
+    #[test]
+    fn the_only_open_rescue_layer_is_picked() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut step = SelectRecoveryPath::new(wallet, &[], 0);
+        let path = |sequence: u16, coins: usize, fp: &str| RecoveryPath {
+            threshold: 1,
+            sequence,
+            origins: vec![(Fingerprint::from_str(fp).unwrap(), HashSet::new())],
+            total_amount: Amount::from_sat(1000 * coins as u64),
+            number_of_coins: coins,
+        };
+        let rescue = [Fingerprint::from_str("aaaaaaaa").unwrap()];
+        // An heir's layer and the Rescue Key's, open: the Rescue Key's.
+        step.recovery_paths = vec![path(100, 1, "bbbbbbbb"), path(65_535, 2, "aaaaaaaa")];
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, Some(1));
+        // None open: nothing picked.
+        step.selected_path = None;
+        step.recovery_paths[1].number_of_coins = 0;
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, None);
+        // Two Rescue Key layers open: the client picks.
+        step.recovery_paths = vec![path(65_534, 1, "aaaaaaaa"), path(65_535, 1, "aaaaaaaa")];
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, None);
+        // Our Rescue Keys not known: nothing offered, nothing picked.
+        step.recovery_paths = vec![path(65_535, 1, "aaaaaaaa")];
+        step.pick_the_only_one(None);
+        assert_eq!(step.selected_path, None);
     }
 
     /// Talia: "Try again" on the Rescue page asks 21st Capital for its keys

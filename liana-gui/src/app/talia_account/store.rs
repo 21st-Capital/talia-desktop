@@ -58,6 +58,23 @@ mod imp {
     }
 }
 
+/// Talia: a credential's blob as bytes (decided 2026-12-01). An empty
+/// credential may have no blob at all, a null pointer, which
+/// `slice::from_raw_parts` must never be given.
+///
+/// # Safety
+///
+/// When `len` is not 0 and `ptr` is not null, `ptr` points to `len`
+/// readable bytes.
+#[cfg(any(windows, test))]
+unsafe fn blob_bytes(ptr: *const u8, len: usize) -> Vec<u8> {
+    if len == 0 || ptr.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: the caller's promise above.
+    std::slice::from_raw_parts(ptr, len).to_vec()
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -92,11 +109,10 @@ mod imp {
                 return Err(StoreError(format!("CredReadW failed ({code})")));
             }
             // SAFETY: CredReadW succeeded, so `found` points to a credential
-            // whose blob holds CredentialBlobSize bytes.
+            // whose blob, when it has one, holds CredentialBlobSize bytes.
             let bytes = unsafe {
                 let cred = &*found;
-                std::slice::from_raw_parts(cred.CredentialBlob, cred.CredentialBlobSize as usize)
-                    .to_vec()
+                blob_bytes(cred.CredentialBlob, cred.CredentialBlobSize as usize)
             };
             unsafe { CredFree(found as *const core::ffi::c_void) };
             String::from_utf8(bytes)
@@ -168,6 +184,24 @@ mod imp {
             *SESSION.lock().map_err(|_| StoreError("poisoned".into()))? = None;
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod blob_tests {
+    use super::blob_bytes;
+
+    #[test]
+    fn an_empty_credential_reads_as_nothing() {
+        // SAFETY: a null pointer and a length of 0 are never read.
+        assert!(unsafe { blob_bytes(std::ptr::null(), 0) }.is_empty());
+        // A size with no blob: nothing, never a read through null.
+        assert!(unsafe { blob_bytes(std::ptr::null(), 8) }.is_empty());
+        let bytes = b"{\"made\":\"up\"}";
+        // SAFETY: `bytes` holds `bytes.len()` bytes.
+        assert_eq!(unsafe { blob_bytes(bytes.as_ptr(), bytes.len()) }, bytes);
+        // SAFETY: a length of 0 is never read.
+        assert!(unsafe { blob_bytes(bytes.as_ptr(), 0) }.is_empty());
     }
 }
 

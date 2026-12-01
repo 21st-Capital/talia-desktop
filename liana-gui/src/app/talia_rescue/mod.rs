@@ -41,6 +41,7 @@ use crate::{
         Daemon,
     },
     installer::talia_keys::{Endpoints, HandoffError},
+    services::http::{read_capped, server_words, MAX_ANSWER_BYTES},
     t,
 };
 
@@ -59,6 +60,9 @@ pub enum Action {
     /// Talia: the Rescue page asks 21st Capital for its keys again, after
     /// they could not be fetched (decided 2026-12-01).
     TryAgain,
+    /// Talia: "Book a meeting", when only our rescue team can take the
+    /// rescue on (decided 2026-12-01).
+    BookMeeting,
 }
 
 #[derive(Debug, Clone)]
@@ -105,6 +109,26 @@ impl RescueError {
             Self::Server(message) => message.clone(),
         }
     }
+
+    /// Talia: a refusal only our rescue team can resolve with the client
+    /// offers a meeting with them (decided 2026-12-01): rescue mode is
+    /// switched on with them, and a rescue already with us is changed or
+    /// withdrawn with them.
+    pub fn offers_meeting(&self) -> bool {
+        matches!(self, Self::NotOn | Self::AlreadyOpen)
+    }
+}
+
+/// Talia: "Book a meeting" opens Support under Services, where the meeting
+/// is booked; signed out, Services asks to log in first (decided
+/// 2026-12-01).
+pub fn book_meeting() -> Task<Message> {
+    use crate::app::{menu::Menu, talia_account};
+    Task::done(Message::View(view::Message::Menu(Menu::Services))).chain(Task::done(Message::View(
+        view::Message::TaliaAccount(talia_account::Action::Open(
+            talia_account::PageKind::Support,
+        )),
+    )))
 }
 
 /// Our Rescue Key fingerprints, as known in this run (talia_cosign fetches
@@ -226,7 +250,9 @@ fn refusal(status: u16, body: &str) -> RescueError {
         Some("RESCUE_MODE_REQUIRED") => RescueError::NotOn,
         Some("NOT_A_RESCUE_VAULT") => RescueError::NotOurs,
         Some("RESCUE_ALREADY_OPEN") => RescueError::AlreadyOpen,
-        Some(_) => match answer.message.filter(|m| !m.trim().is_empty()) {
+        // Talia: the backend's words, as one short line of plain text
+        // (decided 2026-12-01).
+        Some(_) => match answer.message.as_deref().and_then(server_words) {
             Some(message) => RescueError::Server(message),
             None => RescueError::NotARescue,
         },
@@ -302,10 +328,10 @@ async fn upload(api: &str, rescue: &Rescue) -> Result<String, RescueError> {
             RescueError::Unreachable
         })?;
     let status = response.status();
-    let body = response
-        .text()
+    let body = read_capped(response, MAX_ANSWER_BYTES)
         .await
         .map_err(|_| RescueError::Unreachable)?;
+    let body = String::from_utf8_lossy(&body);
     if !status.is_success() {
         tracing::warn!("21st Capital rescue request answered {status}");
         return Err(refusal(status.as_u16(), &body));
@@ -411,9 +437,12 @@ impl RescueModal {
             Self::Sending => {
                 dialog::dialog(t!("psbt-talia-rescue-sending"), None::<String>, Vec::new())
             }
-            Self::Open { .. } => dialog::dialog(
+            // Talia: a title and buttons; what comes next sits behind the
+            // info dot (decided 2026-12-01).
+            Self::Open { .. } => dialog::dialog_with_info(
                 t!("psbt-talia-rescue-continue"),
-                Some(t!("psbt-talia-rescue-by-email")),
+                t!("psbt-talia-rescue-by-email"),
+                None,
                 vec![
                     dialog::primary(t!("btn-ok"), Some(close.clone())),
                     dialog::neutral(
@@ -425,7 +454,17 @@ impl RescueModal {
             Self::Failed(e) => dialog::dialog_with_body(
                 t!("psbt-talia-rescue-title"),
                 Some(new::caption(e.message()).style(theme::text::warning).into()),
-                vec![dialog::primary(t!("btn-ok"), Some(close.clone()))],
+                if e.offers_meeting() {
+                    vec![
+                        dialog::primary(
+                            t!("psbt-talia-rescue-book-meeting"),
+                            Some(view::Message::TaliaRescue(Action::BookMeeting)),
+                        ),
+                        dialog::neutral(t!("btn-ok"), Some(close.clone())),
+                    ]
+                } else {
+                    vec![dialog::primary(t!("btn-ok"), Some(close.clone()))]
+                },
             ),
         };
         modal::Modal::new(content, panel).on_blur(close_msg).into()
@@ -521,6 +560,23 @@ mod tests {
                 r#"{"error":"FEE_NOT_SANE","message":"We could not accept the fee."}"#
             ),
             RescueError::Server("We could not accept the fee.".into())
+        );
+        // The backend's words as one short line, never a page of them.
+        let long = format!(
+            r#"{{"error":"NEW","message":"Line one.\n{}"}}"#,
+            "x".repeat(5000)
+        );
+        let RescueError::Server(shown) = refusal(400, &long) else {
+            panic!("the backend's words");
+        };
+        assert!(shown.starts_with("Line one. x"));
+        assert_eq!(
+            shown.chars().count(),
+            crate::services::http::MAX_SERVER_WORDS
+        );
+        assert_eq!(
+            refusal(400, r#"{"error":"NEW","message":"\u202e \n"}"#),
+            RescueError::NotARescue
         );
         assert_eq!(refusal(429, ""), RescueError::TooMany);
         assert_eq!(refusal(503, "{}"), RescueError::Unreachable);
