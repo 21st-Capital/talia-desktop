@@ -82,6 +82,9 @@ pub struct Key<M> {
     name: String,
     details: Vec<Detail>,
     note: Option<Status>,
+    /// Talia: the reason behind the note, behind an info dot (decided
+    /// 2026-12-01).
+    info: Option<String>,
     state: State<M>,
 }
 
@@ -93,6 +96,7 @@ impl<M> Key<M> {
             name: name.to_string(),
             details: Vec::new(),
             note: None,
+            info: None,
             state: State::Idle,
         }
     }
@@ -126,6 +130,12 @@ impl<M> Key<M> {
 
     pub fn state(mut self, state: State<M>) -> Self {
         self.state = state;
+        self
+    }
+
+    /// The reason behind the note, behind an info dot beside it.
+    pub fn info(mut self, info: impl Display) -> Self {
+        self.info = Some(info.to_string());
         self
     }
 }
@@ -163,7 +173,22 @@ pub fn row<'a, M: Clone + 'a>(key: Key<M>) -> Element<'a, M> {
             },
         )
     });
-    let note = key.note.map(|note| status_text(note.text, note.tone));
+    let info = key.info.map(|info| {
+        crate::component::tooltip::tooltip_custom(
+            crate::component::tooltip::help_text(info),
+            icon::tooltip_icon()
+                .size(crate::component::text::scale::ICON_SMALL)
+                .style(theme::text::secondary),
+            iced::widget::tooltip::Position::Bottom,
+        )
+    });
+    let note = key.note.map(|note| {
+        Row::new()
+            .push(status_text(note.text, note.tone))
+            .push(info)
+            .spacing(HSpacing::S)
+            .align_y(Alignment::Center)
+    });
     let body = column![name, details, note].spacing(2).width(Length::Fill);
     let (trailing, msg): (Option<Element<'a, M>>, Option<M>) = match key.state {
         State::Signed => (

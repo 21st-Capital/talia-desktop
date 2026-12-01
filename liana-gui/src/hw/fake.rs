@@ -77,6 +77,8 @@ struct BenchState {
     most_in_flight: usize,
     opened: usize,
     handle: Weak<Handle>,
+    /// Another program has it open (Ledger Live, Sparrow).
+    other_app: Option<Arc<Handle>>,
 }
 
 /// The one open handle of a device.
@@ -108,6 +110,16 @@ impl Bench {
     pub fn coldcard(fingerprint: &str) -> Arc<Self> {
         Self::new(
             format!("coldcard-\"fake-{fingerprint}\"-53566-52240-q1"),
+            DeviceKind::Coldcard,
+            fingerprint,
+        )
+    }
+
+    /// A Coldcard Q on another port of its own: a test that looks at which
+    /// devices Talia holds uses an id no other test uses.
+    pub fn coldcard_on(fingerprint: &str, port: &str) -> Arc<Self> {
+        Self::new(
+            format!("coldcard-\"{port}\"-53566-52240-q1"),
             DeviceKind::Coldcard,
             fingerprint,
         )
@@ -193,6 +205,23 @@ impl Bench {
     /// Whether a handle on it is open.
     pub fn held(&self) -> bool {
         self.state().handle.upgrade().is_some()
+    }
+
+    /// Another program opens it, if no one holds it. Whether it could.
+    pub fn open_in_another_app(&self) -> bool {
+        let mut state = self.state();
+        if state.handle.upgrade().is_some() {
+            return false;
+        }
+        let handle = Arc::new(Handle);
+        state.handle = Arc::downgrade(&handle);
+        state.other_app = Some(handle);
+        true
+    }
+
+    /// The other program lets go of it.
+    pub fn close_the_other_app(&self) {
+        self.state().other_app = None;
     }
 
     fn version(&self) -> Version {
@@ -382,10 +411,13 @@ impl HWI for FakeDevice {
 }
 
 /// `refresh` without the cable.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Poll {
     id: Option<String>,
     connected: HashSet<String>,
+    /// What this run lent, closed when a new run starts, as `refresh`
+    /// closes it when its poll stops.
+    leases: super::Leases,
     /// How many runs it started.
     pub runs: usize,
     /// The devices it could not open.
@@ -400,6 +432,7 @@ impl Poll {
             // A new name is a new run, from nothing.
             self.id = Some(id);
             self.connected.clear();
+            self.leases = super::Leases::default();
             self.runs += 1;
         }
         let wallet = hws.wallet.clone();
@@ -446,6 +479,7 @@ impl Poll {
                 Err(e) => {
                     tracing::info!("{} could not be opened: {e}", bench.id);
                     self.refused.push(bench.id.clone());
+                    new.extend(super::in_use(&bench.id, bench.kind, &e));
                 }
             }
         }
@@ -471,6 +505,7 @@ impl Poll {
                 }
             }
         }
+        self.leases.lend(&mut new);
         self.connected = still
             .iter()
             .cloned()

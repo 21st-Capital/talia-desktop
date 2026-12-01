@@ -498,9 +498,15 @@ pub fn start_guide<'a>(
     }
     // On its cable and not started yet: the drawing follows the device
     // itself, whatever was picked (decided 2026-11-30).
-    if let Some(guide) = starting(devices, fp)
-        .and_then(|hw| device::card(hw, Job::Sign, devices.facts.clone(), device::Phase::Idle))
-    {
+    if let Some(guide) = starting(devices, fp).and_then(|hw| {
+        device::card_as(
+            hw,
+            devices.guided(fp),
+            Job::Sign,
+            devices.facts.clone(),
+            device::Phase::Idle,
+        )
+    }) {
         return Some((name(&fp, aliases, false), guide));
     }
     let on = |message| Message::Device(DeviceMessage::Guide(message));
@@ -665,6 +671,16 @@ pub fn key_rows<'a>(
         .collect()
 }
 
+fn in_use(hw: &HardwareWallet) -> bool {
+    matches!(
+        hw,
+        HardwareWallet::Unsupported {
+            reason: UnsupportedReason::InUse,
+            ..
+        }
+    )
+}
+
 /// What Liana says about a connected device that cannot sign here, as one
 /// line.
 fn other_device_note(hw: &HardwareWallet) -> String {
@@ -680,6 +696,7 @@ fn other_device_note(hw: &HardwareWallet) -> String {
             UnsupportedReason::WrongNetwork => t!("business-wrong-network-device"),
             UnsupportedReason::DeviceLocked => t!("device-locked"),
             UnsupportedReason::AppIsNotOpen => t!("device-open-app"),
+            UnsupportedReason::InUse => t!("device-in-use"),
             // Talia: a Ledger's version is its Bitcoin app's (decided
             // 2026-11-30).
             UnsupportedReason::Version {
@@ -704,7 +721,9 @@ fn other_device_note(hw: &HardwareWallet) -> String {
 pub fn other_devices<'a>(connected: &[HardwareWallet]) -> Vec<Element<'a, Message>> {
     connected
         .iter()
-        .filter(|hw| device::state_of(hw, device::Phase::Idle).is_none())
+        // Talia: a device another program holds is listed too, whichever
+        // key it is (decided 2026-12-01).
+        .filter(|hw| device::state_of(hw, device::Phase::Idle).is_none() || in_use(hw))
         .filter_map(|hw| {
             let (kind, fingerprint) = match hw {
                 HardwareWallet::Supported { .. } => return None,
@@ -723,7 +742,13 @@ pub fn other_devices<'a>(connected: &[HardwareWallet]) -> Vec<Element<'a, Messag
                 Some(fingerprint) => key.mono(keys::fingerprint(fingerprint)),
                 None => key,
             };
-            Some(keys::row(key.note(Status::quiet(other_device_note(hw)))))
+            let key = key.note(Status::quiet(other_device_note(hw)));
+            let key = if in_use(hw) {
+                key.info(device::in_use_info(hw))
+            } else {
+                key
+            };
+            Some(keys::row(key))
         })
         .collect()
 }

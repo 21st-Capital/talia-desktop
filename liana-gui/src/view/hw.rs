@@ -150,6 +150,11 @@ fn unusable_status(hw: &HardwareWallet) -> (Option<String>, String, DeviceStatus
                 DeviceStatus::Note(outdated_message(kind, minimal_supported_version)),
             ),
             UnsupportedReason::DeviceLocked => (None, kind.to_string(), DeviceStatus::Locked(None)),
+            UnsupportedReason::InUse => (
+                None,
+                kind.to_string(),
+                DeviceStatus::InUse(super::device::in_use_info(hw)),
+            ),
             UnsupportedReason::AppIsNotOpen => (
                 None,
                 kind.to_string(),

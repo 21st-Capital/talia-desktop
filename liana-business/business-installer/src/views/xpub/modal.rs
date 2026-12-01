@@ -343,6 +343,8 @@ fn unsupported_message(kind: async_hwi::DeviceKind, reason: &UnsupportedReason) 
         UnsupportedReason::Method(method) => t!("business-unsupported-method", method = method),
         UnsupportedReason::AppIsNotOpen => t!("device-open-app"),
         UnsupportedReason::DeviceLocked => t!("device-unlock"),
+        // Talia: another program holds it (decided 2026-12-01).
+        UnsupportedReason::InUse => t!("device-in-use"),
     }
 }
 

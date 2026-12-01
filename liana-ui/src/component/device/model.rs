@@ -421,6 +421,9 @@ pub enum State {
     Done,
     /// The owner refused it on the device.
     Refused,
+    /// Talia: seen on its cable, and another program holds it (decided
+    /// 2026-12-01): nothing reaches it until that program lets go.
+    InUse,
 }
 
 /// Where a state stands in a plan: how many steps are ticked, and the step
@@ -443,7 +446,7 @@ pub fn standing(model: Model, job: Job, state: State) -> Standing {
         current: (step < plan.len()).then_some(step),
     };
     match state {
-        State::Absent => on(0),
+        State::Absent | State::InUse => on(0),
         // A BitBox is seen once its side is chosen: its password is next.
         State::Locked => match model.brand() {
             Brand::BitBox => on(last_start),

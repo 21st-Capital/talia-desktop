@@ -36,6 +36,11 @@ pub enum UnsupportedReason {
     /// (decided 2026-11-30). A Ledger asking for its PIN, a BitBox before
     /// its password is in.
     DeviceLocked,
+    /// Talia: seen on its cable, and another program holds it (decided
+    /// 2026-12-01): Ledger Live, the BitBoxApp, Sparrow. macOS gives a
+    /// device to one program at a time; the next poll opens it once the
+    /// other program lets go.
+    InUse,
 }
 
 // Todo drop the Clone, to remove the Mutex on HardwareWallet::Locked
@@ -454,6 +459,7 @@ impl HardwareWallets {
                 ledger_asks: Arc::new(std::sync::Mutex::new(HashMap::new())),
                 ledger_busy: Arc::new(std::sync::Mutex::new(HashSet::new())),
                 ledger_notes: HashMap::new(),
+                in_use_notes: HashSet::new(),
                 ledger_opening: Arc::new(std::sync::Mutex::new(HashMap::new())),
             }),
         )
@@ -545,6 +551,8 @@ struct State {
     /// the last thing logged of each Ledger.
     ledger_busy: Arc<std::sync::Mutex<HashSet<String>>>,
     ledger_notes: HashMap<String, String>,
+    /// Talia: the devices last seen held by another program, for the log.
+    in_use_notes: HashSet<String>,
 }
 
 /// Talia: what a Ledger says it is running (decided 2026-11-30), asked
@@ -763,6 +771,12 @@ fn ask_ledger_to_open_app(
 fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
     type Sender = iced::futures::channel::mpsc::Sender<HardwareWalletMessage>;
     iced::stream::channel(100, move |mut output: Sender| async move {
+        // Talia: what this poll opened is lent to the window's list, and
+        // closed when the poll stops (decided 2026-12-01): a window that is
+        // no longer on screen never keeps a device from the next one.
+        // Made here, in the running poll: a poll that never runs lends
+        // nothing.
+        let mut leases = Leases::default();
         loop {
             let api = if let Some(api) = &mut state.api {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -821,7 +835,8 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         } else {
                             match specter::Specter::<specter::SerialTransport>::new(port.clone()) {
                                 Err(e) => {
-                                    warn!("{}", e);
+                                    debug!("{}", e);
+                                    hws.extend(in_use(&id, DeviceKind::Specter, &format!("{e:?}")));
                                 }
                                 Ok(device) => {
                                     if tokio::time::timeout(
@@ -861,7 +876,8 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         } else {
                             match jade::SerialTransport::new(port) {
                                 Err(e) => {
-                                    warn!("{:?}", e);
+                                    debug!("{:?}", e);
+                                    hws.extend(in_use(&id, DeviceKind::Jade, &format!("{e:?}")));
                                 }
                                 Ok(device) => {
                                     match handle_jade_device(
@@ -933,7 +949,11 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         still.push(id);
                         continue;
                     }
-                    if let Ok(device) = device_info.open_device(api) {
+                    let opened = device_info.open_device(api);
+                    if let Err(e) = &opened {
+                        hws.extend(in_use(&id, DeviceKind::BitBox02, &e.to_string()));
+                    }
+                    if let Ok(device) = opened {
                         // Opening its session waits for the password on
                         // the device. An unlocked BitBox answers at once;
                         // only one that does not is said to be there and
@@ -997,11 +1017,12 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     if let Some(sn) = device_info.serial_number() {
                         let opened =
                             coldcard::api::Coldcard::open(AsRefWrap { inner: api }, sn, None);
-                        // Talia: a Coldcard that cannot be opened (another
-                        // handle still holds it) says so in the log (decided
-                        // 2026-12-01).
+                        // Talia: a Coldcard that cannot be opened says so in
+                        // the log, and another program holding it is a row
+                        // of its own (decided 2026-12-01).
                         if let Err(e) = &opened {
-                            tracing::info!("Coldcard could not be opened: {e}");
+                            debug!("Coldcard could not be opened: {e}");
+                            hws.extend(in_use(&base, DeviceKind::Coldcard, &e.to_string()));
                         }
                         if let Ok((mut cc, _)) = opened {
                             // Talia: the name this Coldcard holds the vault
@@ -1140,6 +1161,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         continue;
                     }
                     Err(e) => {
+                        hws.extend(in_use(&id, DeviceKind::Ledger, &e));
                         note_ledger(&mut state.ledger_notes, &id, e);
                         continue;
                     }
@@ -1189,6 +1211,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     Err(HWIError::DeviceNotFound) => {}
                     Err(e) => {
                         debug!("{}", e);
+                        hws.extend(in_use(&id, DeviceKind::Ledger, &e.to_string()));
                     }
                 }
             }
@@ -1222,6 +1245,8 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                 }
             }
 
+            leases.lend(&mut hws);
+            note_in_use(&mut state.in_use_notes, &hws);
             state.connected_supported_hws = still
                 .iter()
                 .chain(hws.iter().filter_map(|hw| match hw {
@@ -1441,6 +1466,7 @@ pub fn error_message(error: &HWIError) -> String {
         HWIError::DeviceDidNotSign => crate::t!("hw-error-did-not-sign"),
         HWIError::Device(_) if holds_no_vault(error) => crate::t!("hw-error-vault-not-on-device"),
         HWIError::Device(_) if is_busy(error) => crate::t!("hw-error-busy"),
+        HWIError::Device(said) if held_by_another(said) => crate::t!("hw-error-in-use"),
         HWIError::Device(said) => {
             let said = said.to_lowercase();
             if said.contains("pairing code rejected") {
@@ -1546,11 +1572,207 @@ pub fn holds_no_vault(error: &HWIError) -> bool {
     }
 }
 
+/// Talia: whether a device could not be opened because another program
+/// holds it (decided 2026-12-01), by what the system said: macOS refuses a
+/// second program with "exclusive access" (kIOReturnExclusiveAccess,
+/// 0xE00002C5), Linux and a serial port with "busy".
+pub fn held_by_another(said: &str) -> bool {
+    let said = said.to_lowercase();
+    said.contains("exclusive access")
+        || said.contains("e00002c5")
+        || said.contains("already open")
+        || said.contains("resource busy")
+}
+
+/// Talia: a device this app opened, lent to a window's list for as long as
+/// the poll that opened it runs (decided 2026-12-01). When the poll stops
+/// (its window closed, or no longer on screen) the device is closed, so the
+/// next window's poll opens it; a call under way keeps it until it ends.
+#[derive(Debug)]
+pub struct Leased {
+    kind: DeviceKind,
+    device: Mutex<Option<Arc<dyn HWI + Send + Sync>>>,
+}
+
+impl Leased {
+    fn get(&self) -> Result<Arc<dyn HWI + Send + Sync>, HWIError> {
+        self.device
+            .lock()
+            .ok()
+            .and_then(|device| device.clone())
+            .ok_or(HWIError::DeviceDisconnected)
+    }
+
+    fn release(&self) {
+        if let Ok(mut device) = self.device.lock() {
+            device.take();
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl HWI for Leased {
+    fn device_kind(&self) -> DeviceKind {
+        self.kind
+    }
+    async fn get_version(&self) -> Result<Version, HWIError> {
+        self.get()?.get_version().await
+    }
+    async fn get_master_fingerprint(&self) -> Result<Fingerprint, HWIError> {
+        self.get()?.get_master_fingerprint().await
+    }
+    async fn get_extended_pubkey(
+        &self,
+        path: &liana::miniscript::bitcoin::bip32::DerivationPath,
+    ) -> Result<liana::miniscript::bitcoin::bip32::Xpub, HWIError> {
+        self.get()?.get_extended_pubkey(path).await
+    }
+    fn display(&self, display: bool) {
+        if let Ok(device) = self.get() {
+            device.display(display)
+        }
+    }
+    async fn register_wallet(
+        &self,
+        name: &str,
+        policy: &str,
+    ) -> Result<Option<[u8; 32]>, HWIError> {
+        self.get()?.register_wallet(name, policy).await
+    }
+    async fn is_wallet_registered(&self, name: &str, policy: &str) -> Result<bool, HWIError> {
+        self.get()?.is_wallet_registered(name, policy).await
+    }
+    async fn display_address(&self, script: &async_hwi::AddressScript) -> Result<(), HWIError> {
+        self.get()?.display_address(script).await
+    }
+    async fn sign_tx(
+        &self,
+        tx: &mut liana::miniscript::bitcoin::psbt::Psbt,
+    ) -> Result<(), HWIError> {
+        self.get()?.sign_tx(tx).await
+    }
+}
+
+/// What one poll lent: closed when the poll stops.
+#[derive(Default)]
+struct Leases {
+    devices: Vec<std::sync::Weak<Leased>>,
+    locked: Vec<std::sync::Weak<Mutex<Option<LockedDevice>>>>,
+}
+
+impl Leases {
+    /// Lends the devices just opened: each in the list is a lease of it.
+    fn lend(&mut self, hws: &mut [HardwareWallet]) {
+        for hw in hws {
+            match hw {
+                HardwareWallet::Supported { id, device, .. } => {
+                    let leased = Arc::new(Leased {
+                        kind: device.device_kind(),
+                        device: Mutex::new(Some(device.clone())),
+                    });
+                    hold(id, device);
+                    self.devices.push(Arc::downgrade(&leased));
+                    *device = leased;
+                }
+                HardwareWallet::Locked { device, .. } => {
+                    self.locked.push(Arc::downgrade(device));
+                }
+                HardwareWallet::Unsupported { .. } => {}
+            }
+        }
+    }
+}
+
+impl Drop for Leases {
+    fn drop(&mut self) {
+        for leased in self.devices.iter().filter_map(std::sync::Weak::upgrade) {
+            leased.release();
+        }
+        for locked in self.locked.iter().filter_map(std::sync::Weak::upgrade) {
+            if let Ok(mut device) = locked.lock() {
+                device.take();
+            }
+        }
+    }
+}
+
+/// Talia: the devices this app has open, by id, while they are (decided
+/// 2026-12-01): a device that will not open because Talia itself still
+/// holds it is never said to be in use by another program.
+fn opened_here() -> &'static Mutex<HashMap<String, std::sync::Weak<dyn HWI + Send + Sync>>> {
+    static OPEN: std::sync::OnceLock<
+        Mutex<HashMap<String, std::sync::Weak<dyn HWI + Send + Sync>>>,
+    > = std::sync::OnceLock::new();
+    OPEN.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn hold(id: &str, device: &Arc<dyn HWI + Send + Sync>) {
+    if let Ok(mut open) = opened_here().lock() {
+        open.retain(|_, device| device.strong_count() > 0);
+        open.insert(id.to_string(), Arc::downgrade(device));
+    }
+}
+
+/// Whether Talia itself still has the device `id` open (a Coldcard by the
+/// id it is listed with before its model is read).
+fn held_here(id: &str) -> bool {
+    opened_here().lock().is_ok_and(|open| {
+        open.iter().any(|(held, device)| {
+            device.strong_count() > 0 && (held == id || is_coldcard_id(held, id))
+        })
+    })
+}
+
+/// Talia: the row of a device another program holds, from the error its
+/// opening gave (decided 2026-12-01). Nothing for any other error, and
+/// nothing while Talia itself still holds it.
+pub fn in_use(id: &str, kind: DeviceKind, said: &str) -> Option<HardwareWallet> {
+    if !held_by_another(said) {
+        return None;
+    }
+    if held_here(id) {
+        debug!("{kind} {id}: still open in Talia");
+        return None;
+    }
+    Some(HardwareWallet::Unsupported {
+        id: id.to_string(),
+        kind,
+        version: None,
+        reason: UnsupportedReason::InUse,
+    })
+}
+
+/// Logs the devices another program holds, once each time it starts or
+/// stops.
+fn note_in_use(notes: &mut HashSet<String>, hws: &[HardwareWallet]) {
+    let now: HashSet<String> = hws
+        .iter()
+        .filter_map(|hw| match hw {
+            HardwareWallet::Unsupported {
+                id,
+                reason: UnsupportedReason::InUse,
+                ..
+            } => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
+    for id in now.difference(notes) {
+        info!("Devices: {id} is in use by another program");
+    }
+    for id in notes.difference(&now) {
+        info!("Devices: {id} is no longer held by another program");
+    }
+    *notes = now;
+}
+
 /// Talia: the device is answering something else on its screen (decided
 /// 2026-12-01). A Coldcard refuses a transaction with "busy" while it asks
 /// the client to confirm the vault it was just sent.
 pub fn is_busy(error: &HWIError) -> bool {
-    matches!(error, HWIError::Device(said) if said.to_lowercase().contains("busy"))
+    // The device library's "UnexpectedResponse(Busy)", not a port another
+    // program holds ("Resource busy").
+    matches!(error, HWIError::Device(said)
+        if said.to_lowercase().contains("response(busy)") || said.eq_ignore_ascii_case("busy"))
 }
 
 /// Talia: the name to ask a Coldcard with about the vault (decided
@@ -2008,6 +2230,93 @@ mod registration_tests {
         ];
         assert_eq!(held_name(stored, &ours).as_deref(), Some("Liana-vtyjf875"));
         assert_eq!(held_name(Vec::new(), &ours), None);
+    }
+
+    /// Talia: a device another program holds is told apart from any other
+    /// failure, by what the system said (decided 2026-12-01).
+    #[test]
+    fn a_device_another_program_holds_is_told_apart() {
+        // macOS's own words, as hidapi passes them on, inside each
+        // device library's error.
+        let mac = "hid_open_path: failed to open IOHIDDevice from mach entry: \
+                   (0xE00002C5) (iokit/common) exclusive access and device already open";
+        for said in [
+            mac.to_string(),
+            format!("Hid(HidApiError {{ message: \"{mac}\" }})"),
+            format!("could not open it: hidapi error: {mac}"),
+            // A serial port another program holds (a Jade, a Specter).
+            r#"Io(Os { code: 16, kind: ResourceBusy, message: "Resource busy" })"#.to_string(),
+            "hid_open_path: failed to open device: Device or resource busy".to_string(),
+        ] {
+            assert!(held_by_another(&said), "{}", said);
+            let row = in_use(
+                "ledger-\"test-in-use\"-11415-16401",
+                DeviceKind::Ledger,
+                &said,
+            );
+            assert!(matches!(
+                row,
+                Some(HardwareWallet::Unsupported {
+                    reason: UnsupportedReason::InUse,
+                    kind: DeviceKind::Ledger,
+                    ..
+                })
+            ));
+            assert_eq!(
+                error_message(&HWIError::Device(said.clone())),
+                crate::t!("hw-error-in-use")
+            );
+        }
+        for said in [
+            "Transport(Hid)",
+            "No such file or directory",
+            "hid_open_path: failed to open IOHIDDevice from mach entry: (0xE00002E2) not permitted",
+            // A Coldcard busy with a question on its screen is not held
+            // by another program.
+            "UnexpectedResponse(Busy)",
+        ] {
+            assert!(!held_by_another(said), "{}", said);
+            assert!(in_use("x", DeviceKind::Coldcard, said).is_none());
+        }
+    }
+
+    /// Talia: a device the poll lent closes when the poll stops, so the
+    /// next window's poll opens it; while it is still open in Talia it is
+    /// never said to be held by another program (decided 2026-12-01).
+    #[test]
+    fn our_own_handle_is_never_another_program() {
+        use fake::{Bench, Poll};
+        let wallet = Arc::new(
+            Wallet::new(liana::descriptors::LianaDescriptor::from_str(DESC).unwrap())
+                .with_name("Liana-vtyjf875".into()),
+        );
+        let dir = || LianaDirectory::new(std::env::temp_dir().join("talia-own-handle"));
+        let coldcard = Bench::coldcard_on("de6eb005", "own-handle");
+        let plugged = vec![coldcard.clone()];
+        // A window lists it.
+        let mut first = HardwareWallets::new(dir(), Network::Testnet4).with_wallet(wallet.clone());
+        let mut first_poll = Poll::default();
+        let _ = first.update(first_poll.tick(&first, &plugged));
+        assert!(first.list[0].is_supported());
+        // Another window's poll meanwhile: not opened, and no "in use" row.
+        let mut second = HardwareWallets::new(dir(), Network::Testnet4).with_wallet(wallet);
+        let mut second_poll = Poll::default();
+        let _ = second.update(second_poll.tick(&second, &plugged));
+        assert!(second.list.is_empty());
+        // The first window's poll stops: the device closes, though its
+        // list still holds it, and the second window's next round opens it.
+        drop(first_poll);
+        assert!(!coldcard.held());
+        let _ = second.update(second_poll.tick(&second, &plugged));
+        assert!(second.list[0].is_supported());
+        let HardwareWallet::Supported { device, .. } = &first.list[0] else {
+            unreachable!()
+        };
+        let closed = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(device.get_master_fingerprint());
+        assert!(matches!(closed, Err(HWIError::DeviceDisconnected)));
     }
 
     /// Talia: a Coldcard's answers while the client confirms the vault on

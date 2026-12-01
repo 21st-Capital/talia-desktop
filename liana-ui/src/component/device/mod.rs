@@ -343,6 +343,8 @@ impl Guide {
             _ => art::Screen::Off,
         };
         match (standing.current.and_then(|step| plan.get(step)), self.state) {
+            // Another program holds it: what it shows is not this app's.
+            (_, State::InUse) => home,
             (Some(Ask::Pin), _) => art::Screen::Pin,
             (Some(Ask::App), _) => art::Screen::OpenApp,
             (Some(Ask::Side), _) => art::Screen::Side,

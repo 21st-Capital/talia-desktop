@@ -3190,6 +3190,45 @@ mod tests {
             let _ = std::fs::remove_dir_all(root);
         }
 
+        /// Talia: a Coldcard another program holds (decided 2026-12-01): its
+        /// row says so, nothing is asked of it, and once the program lets go
+        /// the next poll opens it and it signs.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_another_app_holds_signs_once_it_is_let_go() {
+            let (wallet, datadir, root) = vault("in-use", Model::ColdcardQ, Some(CLIENT), USB);
+            let coldcard =
+                Bench::coldcard_on(COLDCARD, "in-use").holding(CLIENT, &as_coldcard_writes_it());
+            assert!(coldcard.open_in_another_app());
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(6)).await;
+            let modal = h.window.modal().unwrap();
+            assert!(matches!(
+                modal.hws.list.as_slice(),
+                [HardwareWallet::Unsupported {
+                    reason: crate::hw::UnsupportedReason::InUse,
+                    ..
+                }]
+            ));
+            // The key's step is that device's, held.
+            let devices = modal.devices();
+            let held = view::signers::starting(&devices, fp(COLDCARD)).expect("its step");
+            assert_eq!(
+                crate::view::device::state_of(held, crate::view::device::Phase::Idle),
+                Some(liana_ui::component::device::State::InUse)
+            );
+            assert!(coldcard.asked().is_empty());
+            coldcard.close_the_other_app();
+            assert!(
+                h.run_until(Duration::from_secs(10), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
+
         /// A poll keeps running while its list starts over: what it keeps
         /// is sent again, and our own handle never keeps a device closed.
         #[tokio::test(start_paused = true)]

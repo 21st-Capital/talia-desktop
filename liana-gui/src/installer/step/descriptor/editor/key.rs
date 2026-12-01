@@ -1362,6 +1362,14 @@ impl SelectKeySource {
                     }
                     UnsupportedReason::AppIsNotOpen => Some(crate::t!("device-open-app")),
                     UnsupportedReason::DeviceLocked => Some(crate::t!("device-unlock")),
+                    // Talia: another program holds it (decided 2026-12-01).
+                    UnsupportedReason::InUse => Some(crate::t!(
+                        "device-in-use-info",
+                        device = device
+                            .3
+                            .map(|model| model.brand().name().to_string())
+                            .unwrap_or_else(|| alias.clone())
+                    )),
                 }
             }
             HwState::Supported => None,

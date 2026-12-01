@@ -296,6 +296,7 @@ pub fn state_of(hw: &HardwareWallet, phase: Phase) -> Option<State> {
         HardwareWallet::Unsupported { reason, .. } => match reason {
             UnsupportedReason::DeviceLocked => Some(State::Locked),
             UnsupportedReason::AppIsNotOpen => Some(State::AppClosed),
+            UnsupportedReason::InUse => Some(State::InUse),
             _ => None,
         },
     }
@@ -308,21 +309,48 @@ pub fn state_of(hw: &HardwareWallet, phase: Phase) -> Option<State> {
 pub fn card<'a, M: 'a>(
     hw: &HardwareWallet,
     job: Job,
+    facts: Facts,
+    phase: Phase,
+) -> Option<Element<'a, M>> {
+    card_as(hw, None, job, facts, phase)
+}
+
+/// [`card`], for the model the window expects when the device cannot say
+/// which of its brand's it is (a Coldcard another program holds).
+pub fn card_as<'a, M: 'a>(
+    hw: &HardwareWallet,
+    expected: Option<Model>,
+    job: Job,
     mut facts: Facts,
     phase: Phase,
 ) -> Option<Element<'a, M>> {
     let state = state_of(hw, phase)?;
+    let seen = hw.model()?;
+    let model = expected
+        .filter(|expected| !seen.is_exact() && expected.is(seen))
+        .unwrap_or(seen);
     let code = match hw {
         HardwareWallet::Locked { pairing_code, .. } => pairing_code.clone(),
         _ => None,
     };
     let note = code
         .as_ref()
-        .map(|code| t!("device-locked-check-code", code = code.clone()));
+        .map(|code| t!("device-locked-check-code", code = code.clone()))
+        .or_else(|| (state == State::InUse).then(|| in_use_info(hw)));
     facts.code = code;
     Some(device::guide(
-        Guide::new(hw.model()?, job, state).facts(facts).note(note),
+        Guide::new(model, job, state).facts(facts).note(note),
     ))
+}
+
+/// Talia: what to do about a device another program holds (decided
+/// 2026-12-01), naming the device.
+pub fn in_use_info(hw: &HardwareWallet) -> String {
+    let device = hw.model().map_or_else(
+        || hw.kind().to_string(),
+        |model| model.brand().name().to_string(),
+    );
+    t!("device-in-use-info", device = device).replace(['\u{2068}', '\u{2069}'], "")
 }
 
 /// The devices of a window that works with a plugged-in device (adding a

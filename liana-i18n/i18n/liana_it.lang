@@ -1563,6 +1563,12 @@ device-hot-key-test-only
 => "We recommend using this option only for test purposes"
 => "Consigliamo di usare questa opzione solo per test";;
 
+device-in-use => "In use by another app" => NONE
+
+device-in-use-info
+=> "Close the other app using your {$device} (for example Ledger Live, the BitBoxApp or Sparrow), then it appears here."
+=> NONE;;
+
 device-install-firmware-version-or-later
 => "Update the device to version {$version} \nor later"
 => NONE;; # "Installa la versione firmware {$version} \no successiva"
@@ -1973,6 +1979,10 @@ hw-error-did-not-sign => "The signing device did not sign." => NONE
 
 hw-error-disconnected
 => "The signing device was disconnected. Connect it and try again."
+=> NONE;;
+
+hw-error-in-use
+=> "Another app is using the signing device. Close it (for example Ledger Live, the BitBoxApp or Sparrow), then try again."
 => NONE;;
 
 hw-error-not-available => "This signing device cannot do this." => NONE

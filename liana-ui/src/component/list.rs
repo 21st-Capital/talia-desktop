@@ -92,6 +92,9 @@ pub enum DeviceStatus {
     /// (decided 2026-11-30): a Ledger whose app is closed, or whose Bitcoin
     /// app is too old.
     Note(String),
+    /// Talia: another program holds the device (decided 2026-12-01): a
+    /// quiet line, the reason behind an info dot.
+    InUse(String),
     Signed,
     Registered,
     Selected,
@@ -156,6 +159,19 @@ impl<'a, M: 'static> From<DeviceStatus> for Option<Element<'a, M>> {
                 .into(),
             ),
             DeviceStatus::Note(note) => Some(text::new::b5_medium(note).into()),
+            DeviceStatus::InUse(info) => Some(
+                row![
+                    secondary(t!("device-in-use")),
+                    tooltip::tooltip_custom(
+                        tooltip::help_text(info),
+                        icon::tooltip_icon().size(16).style(theme::text::secondary),
+                        iced::widget::tooltip::Position::Bottom,
+                    )
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .into(),
+            ),
             DeviceStatus::Signed => Some(device_success_mark(Some(t!("device-signed")))),
             DeviceStatus::Registered => Some(device_success_mark(Some(t!("device-registered")))),
             DeviceStatus::Selected => Some(device_success_mark(None)),

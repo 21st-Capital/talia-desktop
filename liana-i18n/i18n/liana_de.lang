@@ -1671,6 +1671,12 @@ device-hot-key-test-only
 => "We recommend using this option only for test purposes"
 => "Wir empfehlen diese Option nur für Tests";;
 
+device-in-use => "In use by another app" => "Von einer anderen App verwendet"
+
+device-in-use-info
+=> "Close the other app using your {$device} (for example Ledger Live, the BitBoxApp or Sparrow), then it appears here."
+=> "Schliessen Sie die andere App, die Ihr Gerät ({$device}) verwendet (zum Beispiel Ledger Live, die BitBoxApp oder Sparrow). Dann erscheint es hier.";;
+
 device-install-firmware-version-or-later
 => "Update the device to version {$version} \nor later"
 => "Aktualisieren Sie das Gerät auf Version {$version} \noder neuer";;
@@ -2168,6 +2174,10 @@ hw-error-did-not-sign
 hw-error-disconnected
 => "The signing device was disconnected. Connect it and try again."
 => "Das Signiergerät wurde getrennt. Schliessen Sie es an und versuchen Sie es erneut.";;
+
+hw-error-in-use
+=> "Another app is using the signing device. Close it (for example Ledger Live, the BitBoxApp or Sparrow), then try again."
+=> "Eine andere App verwendet das Signiergerät. Schliessen Sie sie (zum Beispiel Ledger Live, die BitBoxApp oder Sparrow) und versuchen Sie es dann erneut.";;
 
 hw-error-not-available
 => "This signing device cannot do this."
