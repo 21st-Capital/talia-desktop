@@ -531,9 +531,10 @@ pub async fn rebuild(
                 tracing::warn!("Label of the rebuilt transaction: {e}");
             }
         }
-        if let Err(e) = daemon.delete_spend_tx(&old_txid).await {
-            tracing::warn!("Old draft {old_txid} after the rebuild: {e}");
-        }
+        // Talia: the old draft goes only while it holds no signature, read
+        // again from the daemon (decided 2026-12-01): one signed meanwhile
+        // stays in Drafts.
+        crate::app::talia_autosave::replace(daemon.as_ref(), old_txid).await;
     }
     Ok(psbt)
 }
@@ -1189,6 +1190,53 @@ mod tests {
                 available: Amount::from_sat(22_570_000)
             })
         );
+    }
+
+    /// Talia: the old draft goes after the rebuild only while it holds no
+    /// signature, read again from the daemon (decided 2026-12-01): one
+    /// signed meanwhile stays in Drafts.
+    #[tokio::test]
+    async fn a_draft_signed_meanwhile_is_not_deleted_by_the_rebuild() {
+        use crate::app::talia_autosave::tests::{list_spend, signed};
+        let tx = spend_tx(Some(1));
+        let old = signed(tx.psbt.clone());
+        // Asked only once every request listed was made, and none other.
+        let nothing =
+            Txid::from_str("0000000000000000000000000000000000000000000000000000000000000000")
+                .unwrap();
+        let finish = serde_json::json!({"method": "getlabels", "params": [[nothing.to_string()]]});
+        let daemon = mock(vec![
+            (
+                None,
+                Ok(serde_json::json!({ "psbt": unsigned_psbt().to_string(), "warnings": [] })),
+            ),
+            (None, Ok(serde_json::json!({}))),
+            (
+                Some(list_spend()),
+                Ok(serde_json::json!({ "spend_txs": [{ "psbt": old.to_string() }] })),
+            ),
+            (Some(finish), Ok(serde_json::json!({ "labels": {} }))),
+        ]);
+        let rebuilt = rebuild(
+            daemon.clone(),
+            desc(),
+            tx,
+            65535,
+            vec![coin(COIN, 22_570_000, Some(1))],
+            TIP,
+            true,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            rebuilt.unsigned_tx.input[0].sequence,
+            Sequence::from_height(65535)
+        );
+        let finished = daemon
+            .get_labels(&HashSet::from([LabelItem::Txid(nothing)]))
+            .await;
+        assert!(finished.is_ok(), "{:?}", finished);
     }
 
     /// Talia: a payment not built says why, once (decided 2026-11-30).

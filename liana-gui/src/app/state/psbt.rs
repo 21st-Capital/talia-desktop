@@ -322,7 +322,8 @@ impl PsbtState {
     /// where the request is asked for; decided 2026-11-30).
     fn free_for_request(&self) -> bool {
         // Not while the draft saves itself: the request would save it twice.
-        if self.autosave.saving() {
+        // Nor while a later layer's payment is built (decided 2026-12-01).
+        if self.autosave.saving() || self.layer_busy.is_some() {
             return false;
         }
         match &self.modal {
@@ -349,7 +350,7 @@ impl PsbtState {
         }
         match message {
             Message::View(view::Message::ExportPsbt) => {
-                if self.modal.is_none() {
+                if self.modal.is_none() && self.layer_busy.is_none() {
                     let psbt_str = self.tx.psbt.to_string();
                     let modal = ExportModal::new(None, ImportExportType::ExportPsbt(psbt_str));
                     let launch = modal.launch(true);
@@ -358,7 +359,7 @@ impl PsbtState {
                 }
             }
             Message::View(view::Message::ImportPsbt) => {
-                if self.modal.is_none() {
+                if self.modal.is_none() && self.layer_busy.is_none() {
                     let modal = ExportModal::new(
                         Some(daemon.clone()),
                         ImportExportType::ImportPsbt(Some(self.tx.psbt.unsigned_tx.compute_txid())),
@@ -402,6 +403,9 @@ impl PsbtState {
             // Talia: a key's own Sign (decided 2026-11-30): the signing
             // window, open on that key as if it had been picked there.
             Message::View(view::Message::Spend(view::SpendTxMessage::SignWith(fingerprint))) => {
+                if self.layer_busy.is_some() {
+                    return Task::none();
+                }
                 let open = self.update_inner(
                     daemon.clone(),
                     cache,
@@ -415,6 +419,12 @@ impl PsbtState {
                 return Task::batch([open, key]);
             }
             Message::View(view::Message::Spend(view::SpendTxMessage::Sign)) => {
+                // Talia: nothing is signed while "Use this layer" builds the
+                // payment again (decided 2026-12-01): the rebuild replaces
+                // the transaction, and the old draft.
+                if self.layer_busy.is_some() {
+                    return Task::none();
+                }
                 if let Some(PsbtModal::Sign(SignModal { display_modal, .. })) = &mut self.modal {
                     *display_modal = true;
                     return Task::none();
@@ -635,7 +645,14 @@ impl PsbtState {
                 }
             },
             Message::Export(ImportExportMessage::Progress(Progress::Psbt(psbt))) => {
-                merge_signatures(&mut self.tx.psbt, &psbt);
+                // Talia: a file of another transaction is refused here too
+                // (decided 2026-12-01): "Use this layer" may have replaced
+                // the transaction since the file was checked.
+                if !merge_signatures(&mut self.tx.psbt, &psbt) {
+                    self.warning =
+                        Some(Error::Message(crate::t!("export-error-other-transaction")));
+                    return Task::none();
+                }
                 self.tx.sigs = self
                     .wallet
                     .main_descriptor
@@ -1907,7 +1924,13 @@ fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
     })
 }
 
-fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) {
+/// Talia: the signatures of `signed_psbt` taken into `psbt`, only when both
+/// are the same transaction (decided 2026-12-01): they are merged by input
+/// index. Whether they were.
+fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) -> bool {
+    if psbt.unsigned_tx.compute_txid() != signed_psbt.unsigned_tx.compute_txid() {
+        return false;
+    }
     for i in 0..signed_psbt.inputs.len() {
         let psbtin = match psbt.inputs.get_mut(i) {
             Some(psbtin) => psbtin,
@@ -1927,6 +1950,7 @@ fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) {
             psbtin.tap_key_sig = Some(sig);
         }
     }
+    true
 }
 
 pub(crate) async fn sign_psbt_with_hot_signer(
@@ -2608,6 +2632,147 @@ mod tests {
         // Once: a device that still says so after being asked shows the error.
         modal.asked_to_register.insert(coldcard);
         assert_eq!(modal.register_on_refusal(coldcard, &not_found), None);
+    }
+
+    /// Talia: the draft's page and its signatures around "Use this layer"
+    /// (decided 2026-12-01).
+    mod signatures {
+        use super::*;
+        use crate::daemon::DaemonError;
+        use liana::miniscript::bitcoin::{secp256k1, Sequence};
+
+        const KEY: &str = "f714c228";
+
+        fn fp(hex: &str) -> Fingerprint {
+            Fingerprint::from_str(hex).unwrap()
+        }
+
+        fn unsigned() -> Psbt {
+            let mut psbt = Psbt::from_str(PSBT).unwrap();
+            for input in &mut psbt.inputs {
+                input.partial_sigs.clear();
+            }
+            psbt
+        }
+
+        /// The same payment, built again for the layer after 65535 blocks
+        /// (as `talia_layers::set_layer_sequence` marks it): another txid.
+        fn on_layer(mut psbt: Psbt) -> Psbt {
+            for txin in &mut psbt.unsigned_tx.input {
+                txin.sequence = Sequence::from_height(65535);
+            }
+            psbt
+        }
+
+        fn signed_by(mut psbt: Psbt, key: Fingerprint) -> Psbt {
+            crate::hw::fake::add_signature(&mut psbt, key);
+            psbt
+        }
+
+        /// The draft's page, unsigned and saved, its daemon answering
+        /// `answers` in order.
+        fn page(
+            tag: &str,
+            answers: Vec<(
+                Option<serde_json::Value>,
+                Result<serde_json::Value, DaemonError>,
+            )>,
+        ) -> (
+            PsbtState,
+            Arc<dyn crate::daemon::Daemon + Sync + Send>,
+            Cache,
+        ) {
+            let desc = LianaDescriptor::from_str(DESC).unwrap();
+            let secp = secp256k1::Secp256k1::verification_only();
+            let mut tx = SpendTx::new(None, unsigned(), Vec::new(), &desc, &secp, Network::Testnet);
+            tx.status = SpendStatus::Unsigned;
+            let root =
+                std::env::temp_dir().join(format!("talia-signatures-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let cache = Cache {
+                datadir_path: LianaDirectory::new(root),
+                network: Network::Testnet,
+                ..Cache::default()
+            };
+            let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+                Arc::new(Lianad::new(Daemon::new(answers).run()));
+            (
+                PsbtState::new(Arc::new(Wallet::new(desc)), tx, true),
+                daemon,
+                cache,
+            )
+        }
+
+        fn rebuilt(psbt: Psbt) -> Message {
+            Message::TaliaLayers(talia_layers::Event::Rebuilt(Ok(Box::new(psbt))))
+        }
+
+        fn sign_with(key: Fingerprint) -> Message {
+            Message::View(view::Message::Spend(view::SpendTxMessage::SignWith(key)))
+        }
+
+        /// A file of the transaction "Use this layer" replaced is refused:
+        /// its signatures were merged into the new transaction by input
+        /// index, and the key read as signed on a transaction it never
+        /// signed. A file of the transaction on the page is taken.
+        #[test]
+        fn a_file_for_the_old_transaction_is_refused() {
+            let (mut state, daemon, cache) = page("import", Vec::new());
+            let old = state.tx.psbt.clone();
+            let _ = state.update(
+                daemon.clone(),
+                &cache,
+                Message::View(view::Message::ImportPsbt),
+            );
+            assert!(matches!(state.modal, Some(PsbtModal::Export(_))));
+            // The transaction is replaced while the file is read.
+            let _ = state.update(daemon.clone(), &cache, rebuilt(on_layer(old.clone())));
+            let new = state.tx.psbt.clone();
+            assert_ne!(
+                new.unsigned_tx.compute_txid(),
+                old.unsigned_tx.compute_txid()
+            );
+            let file =
+                |psbt: Psbt| Message::Export(ImportExportMessage::Progress(Progress::Psbt(psbt)));
+            let _ = state.update(daemon.clone(), &cache, file(signed_by(old, fp(KEY))));
+            assert_eq!(state.tx.psbt, new);
+            assert!(!state.tx.signers().contains(&fp(KEY)));
+            assert!(matches!(
+                &state.warning,
+                Some(Error::Message(m)) if *m == crate::t!("export-error-other-transaction")
+            ));
+            // The file of the transaction on the page.
+            let _ = state.update(daemon, &cache, file(signed_by(new, fp(KEY))));
+            assert!(state.tx.signers().contains(&fp(KEY)));
+        }
+
+        /// Nothing is signed while "Use this layer" builds the payment
+        /// again: no signing window, no file. The rebuild replaces the
+        /// transaction and deletes the old draft, so a window opened on it
+        /// kept the everyday keys and a signature made there was lost.
+        /// Once built, the window opens on the layer's keys.
+        #[test]
+        fn nothing_is_signed_while_a_layer_is_being_built() {
+            let (mut state, daemon, cache) = page("busy", Vec::new());
+            state.layer_busy = Some(65535);
+            for message in [
+                sign_with(fp(KEY)),
+                Message::View(view::Message::Spend(view::SpendTxMessage::Sign)),
+                Message::View(view::Message::ImportPsbt),
+                Message::View(view::Message::ExportPsbt),
+            ] {
+                let _ = state.update(daemon.clone(), &cache, message);
+                assert!(state.modal.is_none());
+            }
+            let shown = state.tx.psbt.clone();
+            let _ = state.update(daemon.clone(), &cache, rebuilt(on_layer(shown)));
+            assert_eq!(state.tx.recovery_timelock(), Some(65535));
+            let _ = state.update(daemon, &cache, sign_with(fp(KEY)));
+            let Some(PsbtModal::Sign(modal)) = &state.modal else {
+                panic!("no signing window");
+            };
+            assert_eq!(modal.recovery_timelock, Some(65535));
+        }
     }
 
     /// Talia: the Coldcard end to end in the signing window (decided

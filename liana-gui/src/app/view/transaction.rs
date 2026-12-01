@@ -638,6 +638,12 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
     let signers = draft_signers(tx, desc_info, ours.as_ref());
     let progress = signers.progress();
     let waiting = tx.status == SpendStatus::Unsigned;
+    // Talia: nothing is signed, by device, file or request, while "Use this
+    // layer" builds the payment again (decided 2026-12-01).
+    let currently_signing = *currently_signing
+        || talia_layers
+            .as_ref()
+            .is_some_and(|card| card.busy.is_some());
     let requests = Requests {
         cosign: *talia_cosign && !currently_signing,
         rescue: *talia_rescue && !currently_signing,
