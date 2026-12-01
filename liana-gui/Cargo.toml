@@ -121,6 +121,10 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 default = ["debugger"]
 debugger = []
 skip-windows-icon = []
+# Talia: the device simulators' test bench, an outside crate, reaches the
+# sign and address windows and adds its devices to the device poll
+# (decided 2026-12-01). Never in a release.
+device-sim = []
 
 [build-dependencies]
 winresource = { workspace = true }
