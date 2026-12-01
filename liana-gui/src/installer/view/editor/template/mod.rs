@@ -13,7 +13,7 @@ use liana::miniscript::bitcoin::Network;
 use liana_ui::{
     component::{
         button::{self, btn_clear_all, btn_customize, btn_next},
-        list,
+        card, list,
         text::{new, scale},
     },
     icon,
@@ -40,6 +40,13 @@ pub const FOOTER_SPACING: f32 = 10.0;
 
 /// Gap between the key legend items of the template introductions.
 pub const KEY_LEGEND_SPACING: f32 = 30.0;
+
+/// Talia: why the vault could not be built, above the footer of both
+/// editors, the reason itself behind it (decided 2026-12-01). Liana kept it
+/// and showed nothing: Next spun, then stayed.
+pub fn build_error<'a>(error: Option<&String>) -> Option<Element<'a, Message>> {
+    error.map(|e| card::error(t!("installer-descriptor-build-failed"), e.clone()).into())
+}
 
 pub fn template_footer<'a>(valid: bool, processing: bool, customize: bool) -> Row<'a, Message> {
     let clear_all = btn_clear_all(Some(Message::DefineDescriptor(

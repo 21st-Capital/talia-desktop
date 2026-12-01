@@ -676,6 +676,9 @@ pub struct ImportRemoteWallet {
     // wallet alias is stored here to be applied to context
     // and be modified in a following step
     wallet_alias: Option<String>,
+    /// Talia: the chosen vault's saved name on the backend (decided
+    /// 2026-12-01).
+    wallet_name: Option<String>,
     /// Talia Desktop: the camera window reading a vault's QR code.
     scan: Option<ScanWindow>,
 }
@@ -695,6 +698,7 @@ impl ImportRemoteWallet {
             wallets: Vec::new(),
             modal: ImportDescriptorModal::None,
             wallet_alias: None,
+            wallet_name: None,
             scan: None,
         }
     }
@@ -951,6 +955,7 @@ impl Step for ImportRemoteWallet {
             Message::Select(i) => {
                 if let Some(wallet) = self.wallets.get(i).cloned() {
                     self.wallet_alias = wallet.metadata.wallet_alias.clone();
+                    self.wallet_name = Some(wallet.name.clone());
                     self.backend = match self.backend.clone() {
                         context::RemoteBackend::WithoutWallet(backend) => {
                             context::RemoteBackend::WithWallet(
@@ -991,6 +996,7 @@ impl Step for ImportRemoteWallet {
         ctx.hw_is_used = true;
         ctx.descriptor.clone_from(&self.descriptor);
         ctx.remote_backend.clone_from(&self.backend);
+        ctx.remote_wallet_name.clone_from(&self.wallet_name);
 
         if let Some(alias) = &self.wallet_alias {
             ctx.wallet_alias = alias.clone();

@@ -402,6 +402,23 @@ impl LianaInstaller {
                     .expect("There is always a step")
                     .update(&mut self.hws, Message::Installed(wallet_id, Err(e)))
             }
+            // Talia: 21st Capital's keys go to the step that asked for them,
+            // whichever step shows (decided 2026-12-01). They were dropped
+            // when the client went back while the website was open, and the
+            // step waited for ever.
+            Message::DefineDescriptor(message::DefineDescriptor::Talia(
+                message::TaliaMessage::KeysFetched(..),
+            )) => {
+                let waiting = self
+                    .steps
+                    .iter()
+                    .position(|step| step.waits_for_keys())
+                    .unwrap_or(self.current);
+                self.steps
+                    .get_mut(waiting)
+                    .expect("There is always a step")
+                    .update(&mut self.hws, message)
+            }
             _ => self
                 .steps
                 .get_mut(self.current)
@@ -594,6 +611,38 @@ where
     (wallet_id, res.await)
 }
 
+/// The settings of a vault on this computer, as the setup leaves them.
+pub(crate) fn local_wallet_settings(ctx: &Context, wallet_id: &WalletId) -> WalletSettings {
+    let hardware_wallets = ctx
+        .hws
+        .iter()
+        .filter_map(|(kind, fingerprint, token)| {
+            token
+                .as_ref()
+                .map(|token| HardwareWalletConfig::new(kind, *fingerprint, token))
+        })
+        .collect();
+
+    WalletSettings {
+        // Talia: the name the devices were registered with (decided
+        // 2026-12-01).
+        name: crate::app::wallet::device_name(&ctx.wallet_alias),
+        alias: Some(ctx.wallet_alias.clone()),
+        pinned_at: wallet_id.timestamp,
+        descriptor_checksum: wallet_id.descriptor_checksum.clone(),
+        keys: ctx.keys.values().cloned().collect(),
+        hardware_wallets,
+        remote_backend_auth: None,
+        start_internal_bitcoind: Some(ctx.internal_bitcoind.is_some()),
+        fiat_price: None,
+        encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        // Talia: the names the devices registered the vault under (decided
+        // 2026-12-01), as Settings keeps them when a device registers it.
+        device_names: ctx.device_names.clone(),
+        key_links: Vec::new(),
+    }
+}
+
 pub async fn install_local_wallet(
     ctx: Context,
     wallet_id: WalletId,
@@ -613,32 +662,7 @@ pub async fn install_local_wallet(
         .as_ref()
         .expect("Context must have a descriptor at this point");
 
-    let hardware_wallets = ctx
-        .hws
-        .iter()
-        .filter_map(|(kind, fingerprint, token)| {
-            token
-                .as_ref()
-                .map(|token| HardwareWalletConfig::new(kind, *fingerprint, token))
-        })
-        .collect();
-
-    let wallet_settings = WalletSettings {
-        // Talia: the name the devices were registered with (decided
-        // 2026-12-01).
-        name: crate::app::wallet::device_name(&ctx.wallet_alias),
-        alias: Some(ctx.wallet_alias.clone()),
-        pinned_at: wallet_id.timestamp,
-        descriptor_checksum: wallet_id.descriptor_checksum.clone(),
-        keys: ctx.keys.values().cloned().collect(),
-        hardware_wallets,
-        remote_backend_auth: None,
-        start_internal_bitcoind: Some(ctx.internal_bitcoind.is_some()),
-        fiat_price: None,
-        encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
-        device_names: Vec::new(),
-        key_links: Vec::new(),
-    };
+    let wallet_settings = local_wallet_settings(&ctx, &wallet_id);
 
     let cfg: lianad::config::Config = extract_daemon_config(&ctx, &wallet_settings)?;
 
@@ -812,8 +836,13 @@ pub async fn create_remote_wallet(
             })
         })
         .collect();
+    // Talia: the vault is saved under the name its devices were registered
+    // with (decided 2026-12-01): the app talks to a remote backend's vault's
+    // devices with its saved name, and a Ledger or a Jade refused the
+    // "Liana-" one it was not registered under.
+    let name = ctx.vault_device_name();
     let wallet = remote_backend
-        .create_wallet(&wallet_name(descriptor), descriptor, &pks)
+        .create_wallet(&name, descriptor, &pks)
         .await
         .map_err(|e| Error::Unexpected(e.to_string()))?;
 
@@ -849,7 +878,7 @@ pub async fn create_remote_wallet(
     // if the wallet is using the remote backend, then the hardware wallet settings and
     // keys will be stored on the remote backend side and not in the settings file.
     let wallet_settings = WalletSettings {
-        name: wallet_name(descriptor),
+        name,
         alias: Some(ctx.wallet_alias.clone()),
         descriptor_checksum: wallet_id.descriptor_checksum,
         pinned_at: wallet_id.timestamp,

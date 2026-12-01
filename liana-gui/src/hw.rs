@@ -212,7 +212,13 @@ impl HardwareWalletConfig {
 pub enum HardwareWalletMessage {
     Error(String),
     List(ConnectedList),
-    Unlocked(String, Result<HardwareWallet, async_hwi::Error>),
+    /// A device unlocked, and the names of the vaults a Jade holds when it
+    /// said them.
+    Unlocked(
+        String,
+        Result<HardwareWallet, async_hwi::Error>,
+        Option<Vec<String>>,
+    ),
     /// Talia: a device seen on its cable before it answers, so a window
     /// can show what it is waiting for (decided 2026-11-30). The next list
     /// replaces it with what it turned out to be.
@@ -226,6 +232,9 @@ pub struct ConnectedList {
     /// Talia: the vaults each Coldcard just opened holds, by name and
     /// descriptor (decided 2026-12-01).
     pub coldcard_vaults: Vec<(Fingerprint, Vec<(String, String)>)>,
+    /// Talia: the names of the vaults each Jade just opened holds (decided
+    /// 2026-12-01).
+    pub jade_names: Vec<(Fingerprint, Vec<String>)>,
 }
 
 pub struct HardwareWallets {
@@ -245,6 +254,10 @@ pub struct HardwareWallets {
     /// 2026-12-01). A vault is registered on it under a name none of them
     /// has.
     coldcard_vaults: HashMap<Fingerprint, Vec<(String, String)>>,
+    /// Talia: the names of the vaults each Jade of this list holds, as it
+    /// said them when it was opened (decided 2026-12-01). A vault is
+    /// registered on it under a name none of them has, as on a Coldcard.
+    jade_names: HashMap<Fingerprint, Vec<String>>,
 }
 
 /// Talia: a new poll for each list that starts empty (decided 2026-12-01).
@@ -269,6 +282,7 @@ impl HardwareWallets {
             datadir_path,
             epoch: next_epoch(),
             coldcard_vaults: HashMap::new(),
+            jade_names: HashMap::new(),
         }
     }
 
@@ -276,6 +290,25 @@ impl HardwareWallets {
     /// descriptor, when it said so.
     pub fn coldcard_vaults(&self, fingerprint: Fingerprint) -> Option<Vec<(String, String)>> {
         self.coldcard_vaults.get(&fingerprint).cloned()
+    }
+
+    /// Talia: the names of the vaults the Jade with this fingerprint holds,
+    /// when it said them (decided 2026-12-01).
+    pub fn jade_names(&self, fingerprint: Fingerprint) -> Option<Vec<String>> {
+        self.jade_names.get(&fingerprint).cloned()
+    }
+
+    /// Talia: the names of the vaults a device of this kind holds, where it
+    /// said them: a Coldcard's or a Jade's (decided 2026-12-01). A vault is
+    /// registered on it under a name none of them has.
+    pub fn names_held(&self, kind: &DeviceKind, fingerprint: Fingerprint) -> Option<Vec<String>> {
+        match kind {
+            DeviceKind::Coldcard => self
+                .coldcard_vaults(fingerprint)
+                .map(|stored| stored.into_iter().map(|(name, _)| name).collect()),
+            DeviceKind::Jade => self.jade_names(fingerprint),
+            _ => None,
+        }
     }
 
     pub fn with_wallet(mut self, wallet: Arc<Wallet>) -> Self {
@@ -360,8 +393,10 @@ impl HardwareWallets {
                 still,
                 mut new,
                 coldcard_vaults,
+                jade_names,
             }) => {
                 self.coldcard_vaults.extend(coldcard_vaults);
+                self.jade_names.extend(jade_names);
                 // Talia: a device the poll says is still there must be in
                 // this list (decided 2026-12-01); the log says so if not.
                 for id in &still {
@@ -394,7 +429,7 @@ impl HardwareWallets {
                                                 unlock_bitbox(id, network, bb, wallet).await,
                                             )
                                         },
-                                        |(id, res)| HardwareWalletMessage::Unlocked(id, res),
+                                        |(id, res)| HardwareWalletMessage::Unlocked(id, res, None),
                                     ));
                                 }
                                 Some(LockedDevice::Jade(device)) => {
@@ -405,20 +440,23 @@ impl HardwareWallets {
                                     cmds.push(Task::perform(
                                         async move {
                                             if let Err(e) = device.auth().await {
-                                                return (id_cloned, Err(e.into()));
+                                                return (id_cloned, Err(e.into()), None);
                                             }
-                                            let res = handle_jade_device(
+                                            match open_jade(
                                                 id,
                                                 network,
                                                 device,
                                                 wallet.as_ref().map(|w| w.as_ref()),
                                                 None,
                                             )
-                                            .await;
-                                            (id_cloned, res)
+                                            .await
+                                            {
+                                                Ok((hw, names)) => (id_cloned, Ok(hw), names),
+                                                Err(e) => (id_cloned, Err(e), None),
+                                            }
                                         },
-                                        |(id_cloned, res)| {
-                                            HardwareWalletMessage::Unlocked(id_cloned, res)
+                                        |(id_cloned, res, names)| {
+                                            HardwareWalletMessage::Unlocked(id_cloned, res, names)
                                         },
                                     ));
                                 }
@@ -433,7 +471,12 @@ impl HardwareWallets {
                     Ok(Task::batch(cmds))
                 }
             }
-            HardwareWalletMessage::Unlocked(id, res) => {
+            HardwareWalletMessage::Unlocked(id, res, names) => {
+                if let (Ok(HardwareWallet::Supported { fingerprint, .. }), Some(names)) =
+                    (&res, names)
+                {
+                    self.jade_names.insert(*fingerprint, names);
+                }
                 match res {
                     Err(e) => {
                         warn!("Pairing failed with an external device {}", e);
@@ -825,6 +868,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
             let mut hws: Vec<HardwareWallet> = Vec::new();
             let mut still: Vec<String> = Vec::new();
             let mut coldcard_vaults: Vec<(Fingerprint, Vec<(String, String)>)> = Vec::new();
+            let mut jade_names: Vec<(Fingerprint, Vec<String>)> = Vec::new();
             match specter::SpecterSimulator::try_connect().await {
                 Ok(device) => {
                     let id = "specter-simulator".to_string();
@@ -901,7 +945,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                                     hws.extend(in_use(&id, DeviceKind::Jade, &format!("{e:?}")));
                                 }
                                 Ok(device) => {
-                                    match handle_jade_device(
+                                    match open_jade(
                                         id,
                                         state.network,
                                         Jade::new(device).with_network(state.network),
@@ -910,7 +954,14 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                                     )
                                     .await
                                     {
-                                        Ok(hw) => {
+                                        Ok((hw, names)) => {
+                                            if let (
+                                                HardwareWallet::Supported { fingerprint, .. },
+                                                Some(names),
+                                            ) = (&hw, names)
+                                            {
+                                                jade_names.push((*fingerprint, names));
+                                            }
                                             hws.push(hw);
                                         }
                                         Err(e) => {
@@ -1308,6 +1359,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                     new: hws,
                     still,
                     coldcard_vaults: std::mem::take(&mut coldcard_vaults),
+                    jade_names: std::mem::take(&mut jade_names),
                 }))
                 .await;
         }
@@ -1395,13 +1447,15 @@ impl JadeLink for jade::SerialTransport {
     }
 }
 
-async fn handle_jade_device<T: JadeLink>(
+/// A Jade opened, and the names of the vaults it holds once it is ready
+/// and said them (decided 2026-12-01).
+async fn open_jade<T: JadeLink>(
     id: String,
     network: Network,
     device: Jade<T>,
     wallet: Option<&Wallet>,
     keys_aliases: Option<&HashMap<Fingerprint, String>>,
-) -> Result<HardwareWallet, HWIError> {
+) -> Result<(HardwareWallet, Option<Vec<String>>), HWIError> {
     let info = device.get_info().await?;
     let version = async_hwi::parse_version(&info.jade_version).ok();
     // Jade may not be setup for the current network
@@ -1410,34 +1464,43 @@ async fn handle_jade_device<T: JadeLink>(
         && info.jade_networks != jade::api::JadeNetworks::All)
         || (network != Network::Bitcoin && info.jade_networks == jade::api::JadeNetworks::Main)
     {
-        Ok(HardwareWallet::Unsupported {
-            id,
-            kind: device.device_kind(),
-            version,
-            reason: UnsupportedReason::WrongNetwork,
-        })
+        Ok((
+            HardwareWallet::Unsupported {
+                id,
+                kind: device.device_kind(),
+                version,
+                reason: UnsupportedReason::WrongNetwork,
+            },
+            None,
+        ))
     } else {
         match info.jade_state {
             jade::api::JadeState::Locked
             | jade::api::JadeState::Temp
             | jade::api::JadeState::Uninit
-            | jade::api::JadeState::Unsaved => Ok(HardwareWallet::Locked {
-                id,
-                kind: DeviceKind::Jade,
-                pairing_code: None,
-                device: Arc::new(Mutex::new(T::locked(device))),
-            }),
+            | jade::api::JadeState::Unsaved => Ok((
+                HardwareWallet::Locked {
+                    id,
+                    kind: DeviceKind::Jade,
+                    pairing_code: None,
+                    device: Arc::new(Mutex::new(T::locked(device))),
+                },
+                None,
+            )),
             jade::api::JadeState::Ready => {
                 let kind = device.device_kind();
                 let version = device.get_version().await.ok();
                 let fingerprint = match device.get_master_fingerprint().await {
                     Err(HWIError::NetworkMismatch) => {
-                        return Ok(HardwareWallet::Unsupported {
-                            id: id.clone(),
-                            kind,
-                            version,
-                            reason: UnsupportedReason::WrongNetwork,
-                        });
+                        return Ok((
+                            HardwareWallet::Unsupported {
+                                id: id.clone(),
+                                kind,
+                                version,
+                                reason: UnsupportedReason::WrongNetwork,
+                            },
+                            None,
+                        ));
                     }
                     Err(e) => {
                         return Err(e);
@@ -1445,7 +1508,15 @@ async fn handle_jade_device<T: JadeLink>(
                     Ok(fingerprint) => fingerprint,
                 };
                 let alias = keys_aliases.and_then(|aliases| aliases.get(&fingerprint).cloned());
-                if let Some(wallet) = &wallet {
+                // Talia: the names of the vaults it holds, nothing when it
+                // cannot say (decided 2026-12-01): a vault is registered on
+                // it under a name none of them has.
+                let names = device
+                    .get_registered_descriptors()
+                    .await
+                    .ok()
+                    .map(|held| held.into_keys().collect::<Vec<_>>());
+                let hw = if let Some(wallet) = &wallet {
                     if wallet.descriptor_keys().contains(&fingerprint) {
                         let desc = wallet.main_descriptor.to_string();
                         // Talia: the name this Jade holds the vault
@@ -1453,7 +1524,7 @@ async fn handle_jade_device<T: JadeLink>(
                         let name = wallet.name_on(&kind.to_string(), fingerprint);
                         let device = device.with_wallet(name.clone());
                         let registered = device.is_wallet_registered(&name, &desc).await?;
-                        Ok(HardwareWallet::Supported {
+                        HardwareWallet::Supported {
                             id: id.clone(),
                             kind,
                             fingerprint,
@@ -1461,17 +1532,17 @@ async fn handle_jade_device<T: JadeLink>(
                             version,
                             registered: Some(registered),
                             alias,
-                        })
+                        }
                     } else {
-                        Ok(HardwareWallet::Unsupported {
+                        HardwareWallet::Unsupported {
                             id: id.clone(),
                             kind,
                             version,
                             reason: UnsupportedReason::NotPartOfWallet(fingerprint),
-                        })
+                        }
                     }
                 } else {
-                    Ok(HardwareWallet::Supported {
+                    HardwareWallet::Supported {
                         id: id.clone(),
                         kind,
                         fingerprint,
@@ -1479,8 +1550,9 @@ async fn handle_jade_device<T: JadeLink>(
                         version,
                         registered: Some(false),
                         alias,
-                    })
-                }
+                    }
+                };
+                Ok((hw, names))
             }
         }
     }
@@ -1516,7 +1588,9 @@ pub mod sim {
         wallet: Option<&Wallet>,
         aliases: Option<&HashMap<Fingerprint, String>>,
     ) -> Result<HardwareWallet, HWIError> {
-        handle_jade_device(id, network, device, wallet, aliases).await
+        open_jade(id, network, device, wallet, aliases)
+            .await
+            .map(|(hw, _)| hw)
     }
 }
 

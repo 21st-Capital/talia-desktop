@@ -97,6 +97,12 @@ pub struct Context {
     pub wallet_alias: String,
     pub pending_compile: Option<CompileInputs>,
     pub encrypted_backup_privacy_mode: bool,
+    /// Talia: the name each signing device registered the vault under at
+    /// this setup (decided 2026-12-01), kept in the vault's settings.
+    pub device_names: Vec<crate::app::settings::DeviceName>,
+    /// Talia: the saved name of the remote backend's vault being imported
+    /// (decided 2026-12-01): its devices are registered under it.
+    pub remote_wallet_name: Option<String>,
 }
 
 impl Context {
@@ -128,6 +134,20 @@ impl Context {
             backup: None,
             pending_compile: None,
             encrypted_backup_privacy_mode: false,
+            device_names: Vec::new(),
+            remote_wallet_name: None,
+        }
+    }
+
+    /// Talia: the vault's name on its signing devices (decided 2026-12-01):
+    /// the saved name of a remote backend's vault being imported, which the
+    /// app talks to its devices with; otherwise the name the client chose,
+    /// which a vault made now is saved under, on this computer or on the
+    /// remote backend.
+    pub fn vault_device_name(&self) -> String {
+        match (&self.remote_backend, &self.remote_wallet_name) {
+            (RemoteBackend::WithWallet(_), Some(name)) => name.clone(),
+            _ => crate::app::wallet::device_name(&self.wallet_alias),
         }
     }
 }

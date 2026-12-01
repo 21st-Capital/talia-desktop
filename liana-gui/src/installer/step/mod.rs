@@ -69,6 +69,12 @@ pub trait Step {
     }
     fn revert(&self, _ctx: &mut Context) {}
     fn stop(&mut self) {}
+    /// Talia: whether this step waits for 21st Capital's keys from the
+    /// website (decided 2026-12-01). Their answer reaches it whichever step
+    /// shows: the client may go back while the website is open.
+    fn waits_for_keys(&self) -> bool {
+        false
+    }
 }
 
 pub struct Final {

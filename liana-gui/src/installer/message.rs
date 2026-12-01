@@ -69,7 +69,9 @@ pub enum Message {
     ImportXpub(Fingerprint, Result<DescriptorPublicKey, Error>),
     HardwareWallets(HardwareWalletMessage),
     HardwareWalletUpdate,
-    WalletRegistered(Result<(Fingerprint, Option<[u8; 32]>), Error>),
+    /// A device registered the vault: its token, and the name it holds the
+    /// vault under.
+    WalletRegistered(Result<(Fingerprint, Option<[u8; 32]>, String), Error>),
     MnemonicWord(usize, String),
     ImportMnemonic(bool),
     RedeemNextKey,

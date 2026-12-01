@@ -1253,6 +1253,7 @@ impl SignModal {
                 self.wallet.clone(),
                 daemon.clone(),
                 self.hws.coldcard_vaults(fingerprint),
+                self.hws.jade_names(fingerprint),
             ),
             move |res| Message::RegisteredFirst(fingerprint, res),
         )

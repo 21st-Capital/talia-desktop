@@ -721,6 +721,7 @@ impl RegisterWalletModal {
                     self.wallet.clone(),
                     daemon,
                     self.hws.coldcard_vaults(*fingerprint),
+                    self.hws.jade_names(*fingerprint),
                 ),
                 Message::WalletUpdated,
             )
@@ -981,7 +982,9 @@ fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
 /// Liana's remote backend keeps its one name: the backend shares a Ledger's
 /// token across computers and has no place for a device's own name.
 /// Registers the vault on a device. `on_device` is what a Coldcard said it
-/// holds, by name and descriptor, when it was opened.
+/// holds, by name and descriptor, when it was opened; `jade_names` the names
+/// of the vaults a Jade said it holds.
+#[allow(clippy::too_many_arguments)]
 pub async fn register_wallet(
     data_dir: LianaDirectory,
     network: Network,
@@ -990,6 +993,7 @@ pub async fn register_wallet(
     wallet: Arc<Wallet>,
     daemon: Arc<dyn Daemon + Sync + Send>,
     on_device: Option<Vec<(String, String)>>,
+    jade_names: Option<Vec<String>>,
 ) -> Result<Arc<Wallet>, Error> {
     let remote = daemon.backend() == DaemonBackend::RemoteBackend;
     let device_kind = hw.device_kind();
@@ -1006,9 +1010,17 @@ pub async fn register_wallet(
         )),
         _ => None,
     };
-    let new_name = match &listed {
-        Some((_, name)) => name.clone(),
-        None => wallet.registration_name_on(&kind, remote),
+    let new_name = match (&listed, &device_kind, &jade_names) {
+        (Some((_, name)), _, _) => name.clone(),
+        // Talia: on a Jade that said the vaults it holds, a name none of
+        // them has, as on a Coldcard (decided 2026-12-01): two vaults whose
+        // names begin alike shared one name on it.
+        (None, async_hwi::DeviceKind::Jade, Some(taken)) => crate::app::wallet::unique_device_name(
+            &kind,
+            &wallet.registration_name_for(remote),
+            taken,
+        ),
+        _ => wallet.registration_name_on(&kind, remote),
     };
     let held = wallet.name_on(&kind, fingerprint);
     let holds_it = match &listed {
@@ -1663,6 +1675,7 @@ mod registration_name_tests {
             wallet.clone(),
             daemon.clone(),
             Some(Vec::new()),
+            None,
         )
         .await
         .unwrap();
@@ -1706,6 +1719,7 @@ mod registration_name_tests {
             updated,
             daemon.clone(),
             None,
+            None,
         )
         .await
         .unwrap();
@@ -1733,6 +1747,7 @@ mod registration_name_tests {
             updated.clone(),
             daemon,
             Some(another_vault.clone()),
+            None,
         )
         .await
         .unwrap();
@@ -1751,6 +1766,69 @@ mod registration_name_tests {
         .await
         .unwrap();
         assert_eq!(confirmed.name_on("coldcard", third), "Testvault 1510 2");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Talia: two vaults whose names begin alike are registered on a Jade
+    /// under two names, as on a Coldcard (decided 2026-12-01): the second
+    /// takes a name none of the Jade's vaults has, and is talked to with it.
+    /// A Jade that holds the vault already keeps it under its name.
+    #[tokio::test]
+    async fn two_vaults_whose_names_begin_alike_get_two_names_on_a_jade() {
+        use crate::hw::fake::Bench;
+        let root = std::env::temp_dir().join(format!("talia-jade-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let network_dir = datadir.network_directory(Network::Signet);
+        std::fs::create_dir_all(network_dir.path()).unwrap();
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let named = |alias: &str| {
+            Arc::new(
+                Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+                    .with_name(crate::app::wallet::device_name(alias))
+                    .with_alias(Some(alias.to_string())),
+            )
+        };
+        let main = named("Family vault 2026 main");
+        let heirs = named("Family vault 2026 heirs");
+        // The first vault is on the Jade under its name.
+        let jade = Bench::jade("de6eb005").holding("Family-vault-20", "wsh(other)");
+        let fingerprint = jade.fingerprint;
+        let names = |jade: &Bench| jade.stored().into_iter().map(|(name, _)| name).collect();
+        let updated = register_wallet(
+            datadir.clone(),
+            Network::Signet,
+            jade.open(None, None).unwrap(),
+            fingerprint,
+            heirs,
+            daemon.clone(),
+            None,
+            Some(names(&jade)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(jade.enrolled(), ["Family-vault-2"]);
+        assert_eq!(updated.name_on("jade", fingerprint), "Family-vault-2");
+        assert_ne!(
+            updated.name_on("jade", fingerprint),
+            main.registration_name_on("jade", false)
+        );
+        // Asked again, it holds the vault already: nothing is registered.
+        let again = register_wallet(
+            datadir.clone(),
+            Network::Signet,
+            jade.open(None, None).unwrap(),
+            fingerprint,
+            updated,
+            daemon,
+            None,
+            Some(names(&jade)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(jade.enrolled(), ["Family-vault-2"]);
+        assert_eq!(again.name_on("jade", fingerprint), "Family-vault-2");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -323,6 +323,11 @@ pub struct RegisterDescriptor {
     /// Talia: the vault's name on the devices, from the name the client
     /// chose (decided 2026-12-01).
     name: String,
+    /// Talia: the name each device registered the vault under (decided
+    /// 2026-12-01), kept in the vault's settings: the vault is talked to
+    /// with it afterwards. A Coldcard or a Jade may hold another vault under
+    /// the vault's own name, and gets a name of its own.
+    names: Vec<crate::app::settings::DeviceName>,
 }
 
 impl RegisterDescriptor {
@@ -340,6 +345,7 @@ impl RegisterDescriptor {
             krux: Default::default(),
             ended: None,
             name: String::new(),
+            names: Vec::new(),
         }
     }
 
@@ -356,12 +362,14 @@ impl Step for RegisterDescriptor {
     fn load_context(&mut self, ctx: &Context) {
         // Talia: the name the client chose, as the devices take it (decided
         // 2026-12-01). A device registered under another name, before the
-        // client went back and renamed the vault, registers it again.
-        let name = crate::app::wallet::device_name(&ctx.wallet_alias);
+        // client went back and renamed the vault, registers it again. A
+        // remote backend's vault being imported keeps its saved name.
+        let name = ctx.vault_device_name();
         // we reset device registered set if the descriptor have changed.
         if self.descriptor != ctx.descriptor || self.name != name {
             self.registered = Default::default();
             self.hmacs = Default::default();
+            self.names = Default::default();
             self.done = false;
         }
         self.name = name;
@@ -392,16 +400,17 @@ impl Step for RegisterDescriptor {
                     if !self.registered.contains(fingerprint) {
                         let descriptor = self.descriptor.as_ref().unwrap();
                         // Talia: the name as this device takes it, and on a
-                        // Coldcard one none of its vaults has (decided
-                        // 2026-12-01).
-                        let kind = kind.to_string();
-                        let name = match hws.coldcard_vaults(*fingerprint) {
-                            Some(stored) if kind == "coldcard" => {
-                                let taken: Vec<String> =
-                                    stored.into_iter().map(|(name, _)| name).collect();
-                                crate::app::wallet::unique_device_name(&kind, &self.name, &taken)
+                        // Coldcard or a Jade one none of its vaults has
+                        // (decided 2026-12-01).
+                        let name = match hws.names_held(kind, *fingerprint) {
+                            Some(taken) => crate::app::wallet::unique_device_name(
+                                &kind.to_string(),
+                                &self.name,
+                                &taken,
+                            ),
+                            None => {
+                                crate::app::wallet::fit_device_name(&kind.to_string(), &self.name)
                             }
-                            _ => crate::app::wallet::fit_device_name(&kind, &self.name),
                         };
                         self.chosen_hw = Some(i);
                         self.processing = true;
@@ -440,7 +449,7 @@ impl Step for RegisterDescriptor {
                 };
                 self.chosen_hw = None;
                 match res {
-                    Ok((fingerprint, hmac)) => {
+                    Ok((fingerprint, hmac, name)) => {
                         if let Some(hw_h) = hws
                             .list
                             .iter()
@@ -448,6 +457,12 @@ impl Step for RegisterDescriptor {
                         {
                             self.registered.insert(fingerprint);
                             self.hmacs.push((fingerprint, *hw_h.kind(), hmac));
+                            crate::app::settings::DeviceName::record(
+                                &mut self.names,
+                                &hw_h.kind().to_string(),
+                                fingerprint,
+                                &name,
+                            );
                         }
                     }
                     Err(e) => {
@@ -478,6 +493,7 @@ impl Step for RegisterDescriptor {
         for (fingerprint, kind, token) in &self.hmacs {
             ctx.hws.push((*kind, *fingerprint, *token));
         }
+        ctx.device_names.clone_from(&self.names);
         true
     }
     fn subscription(&self, hws: &HardwareWallets) -> Subscription<Message> {
@@ -525,12 +541,12 @@ async fn register_wallet(
     fingerprint: Fingerprint,
     name: String,
     descriptor: String,
-) -> Result<(Fingerprint, Option<[u8; 32]>), Error> {
+) -> Result<(Fingerprint, Option<[u8; 32]>, String), Error> {
     let hmac = hw
         .register_wallet(&name, &descriptor)
         .await
         .map_err(Error::from)?;
-    Ok((fingerprint, hmac))
+    Ok((fingerprint, hmac, name))
 }
 
 impl From<RegisterDescriptor> for Box<dyn Step> {
@@ -668,5 +684,144 @@ impl Step for BackupDescriptor {
 impl From<BackupDescriptor> for Box<dyn Step> {
     fn from(s: BackupDescriptor) -> Box<dyn Step> {
         Box::new(s)
+    }
+}
+
+#[cfg(test)]
+mod register_tests {
+    use super::*;
+    use crate::{
+        app::{settings::WalletId, wallet::Wallet},
+        dir::LianaDirectory,
+        hw::fake::{Bench, Poll},
+        installer::context::RemoteBackend,
+    };
+    use iced::futures::StreamExt;
+    use std::sync::Arc;
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+    /// Another vault, already on the devices.
+    const OTHER: &str = "wsh(multi(1,[aabbccdd/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*))";
+
+    fn context(alias: &str) -> Context {
+        let mut ctx = Context::new(
+            Network::Testnet4,
+            LianaDirectory::new(std::path::PathBuf::from("/")),
+            RemoteBackend::None,
+        );
+        ctx.wallet_alias = alias.to_string();
+        ctx.descriptor = Some(LianaDescriptor::from_str(DESC).unwrap());
+        ctx
+    }
+
+    /// These devices plugged in, as the installer's device poll lists them;
+    /// the poll lends them while it lives.
+    fn plugged(benches: &[Arc<Bench>]) -> (HardwareWallets, Poll) {
+        let mut hws = HardwareWallets::new(
+            LianaDirectory::new(std::path::PathBuf::from("/")),
+            Network::Testnet4,
+        );
+        let mut poll = Poll::default();
+        let list = poll.tick(&hws, benches);
+        let _ = hws.update(list);
+        assert_eq!(hws.list.len(), benches.len());
+        (hws, poll)
+    }
+
+    /// The client presses each device's row in turn; each registers.
+    async fn register_all(step: &mut RegisterDescriptor, hws: &mut HardwareWallets) {
+        for i in 0..hws.list.len() {
+            let task = step.update(hws, Message::Select(i));
+            let mut sent = Vec::new();
+            if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+                while let Some(action) = stream.next().await {
+                    if let iced_runtime::Action::Output(message) = action {
+                        sent.push(message);
+                    }
+                }
+            }
+            for message in sent {
+                let _ = step.update(hws, message);
+            }
+        }
+    }
+
+    /// Talia: the names the devices registered the vault under at its
+    /// setup are kept in its settings, and the vault talks to each device
+    /// with its own (decided 2026-12-01). A Coldcard or a Jade holding
+    /// another vault under the vault's name gets a name of its own, and is
+    /// never asked under the other vault's.
+    #[tokio::test]
+    async fn the_names_devices_got_at_setup_are_kept() {
+        let coldcard = Bench::coldcard("ffd63c8d").holding("Family vault", OTHER);
+        let jade = Bench::jade("de6eb005").holding("Family-vault", OTHER);
+        let ledger = Bench::ledger("aabbccdd");
+        let (mut hws, _poll) = plugged(&[coldcard.clone(), jade.clone(), ledger.clone()]);
+        let mut ctx = context("Family vault");
+        let mut step = RegisterDescriptor::new_create_wallet();
+        step.load_context(&ctx);
+        register_all(&mut step, &mut hws).await;
+        assert_eq!(coldcard.enrolled(), ["Family vault 2"]);
+        assert_eq!(jade.enrolled(), ["Family-vault-2"]);
+        assert_eq!(ledger.enrolled(), ["Family vault"]);
+        assert!(step.apply(&mut ctx));
+
+        // The vault as the app loads it from its settings.
+        let descriptor = LianaDescriptor::from_str(DESC).unwrap();
+        let id = WalletId::new(
+            descriptor
+                .to_string()
+                .split_once('#')
+                .unwrap()
+                .1
+                .to_string(),
+            Some(1),
+        );
+        let settings = crate::installer::local_wallet_settings(&ctx, &id);
+        let wallet = Wallet::new(descriptor)
+            .load_from_settings(settings)
+            .unwrap();
+        assert_eq!(
+            wallet.name_on("coldcard", coldcard.fingerprint),
+            "Family vault 2"
+        );
+        assert_eq!(wallet.name_on("jade", jade.fingerprint), "Family-vault-2");
+        assert_eq!(wallet.name_on("ledger", ledger.fingerprint), "Family vault");
+    }
+
+    /// Talia: a vault made on the remote backend is saved under the name
+    /// its devices were registered with, the one the app talks to them
+    /// with (decided 2026-12-01): a Ledger or a Jade was registered under
+    /// the client's name and asked as "Liana-<checksum>".
+    #[tokio::test]
+    async fn a_remote_vaults_devices_hold_its_saved_name() {
+        let ledger = Bench::ledger("ffd63c8d");
+        let jade = Bench::jade("de6eb005");
+        let (mut hws, _poll) = plugged(&[ledger.clone(), jade.clone()]);
+        // The backend is chosen after the devices register.
+        let mut ctx = context("Family vault");
+        let mut step = RegisterDescriptor::new_create_wallet();
+        step.load_context(&ctx);
+        register_all(&mut step, &mut hws).await;
+        assert!(step.apply(&mut ctx));
+
+        // What `create_remote_wallet` saves the vault under, on the backend
+        // and here; the app loads a remote vault with the backend's name.
+        let saved = ctx.vault_device_name();
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_name(saved)
+            .with_alias(Some(ctx.wallet_alias.clone()));
+        assert_eq!(
+            [wallet.name_on("ledger", ledger.fingerprint)],
+            ledger.enrolled().as_slice()
+        );
+        assert_eq!(
+            [wallet.name_on("jade", jade.fingerprint)],
+            jade.enrolled().as_slice()
+        );
+        // A remote vault being imported keeps its saved name only once the
+        // backend's vault is chosen.
+        ctx.remote_wallet_name = Some("Liana-p9ax3xxp".to_string());
+        assert_eq!(ctx.vault_device_name(), "Family vault");
     }
 }
