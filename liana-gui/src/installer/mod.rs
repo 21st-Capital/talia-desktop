@@ -458,6 +458,10 @@ impl Installer<'_, Message> for LianaInstaller {
                     DefineDescriptor::new(network, signer.clone()).into(),
                     BackupMnemonic::new(signer.clone()).into(),
                     BackupDescriptor::default().into(),
+                    // Talia: the vault is named before a device registers
+                    // it, so the device holds that name (decided
+                    // 2026-12-01, as on Talia for iPhone).
+                    WalletAlias::default().into(),
                     RegisterDescriptor::new_create_wallet().into(),
                     ChooseBackend::new(network).into(),
                     RemoteBackendLogin::new(network, destination_path.network_directory(network))
@@ -465,7 +469,6 @@ impl Installer<'_, Message> for LianaInstaller {
                     SelectBitcoindTypeStep::new().into(),
                     InternalBitcoindStep::new(&context.liana_directory).into(),
                     DefineNode::default().into(),
-                    WalletAlias::default().into(),
                     Final::new().into(),
                 ],
                 UserFlow::ShareXpubs => vec![ShareXpubs::new(network, signer.clone()).into()],
@@ -476,11 +479,13 @@ impl Installer<'_, Message> for LianaInstaller {
                     ImportRemoteWallet::new(network).into(),
                     ImportDescriptor::new(network).into(),
                     RecoverMnemonic::default().into(),
+                    // Talia: named before a device registers it (decided
+                    // 2026-12-01).
+                    WalletAlias::default().into(),
                     RegisterDescriptor::new_import_wallet().into(),
                     SelectBitcoindTypeStep::new().into(),
                     InternalBitcoindStep::new(&context.liana_directory).into(),
                     DefineNode::default().into(),
-                    WalletAlias::default().into(),
                     Final::new().into(),
                 ],
             },
@@ -584,7 +589,9 @@ pub async fn install_local_wallet(
         .init()
         .map_err(|e| Error::Unexpected(t!("installer-create-datadir-path-failed", error = e)))?;
 
-    let descriptor = ctx
+    // Talia: the vault's name no longer comes from its descriptor (decided
+    // 2026-12-01), but the descriptor must be there.
+    let _descriptor = ctx
         .descriptor
         .as_ref()
         .expect("Context must have a descriptor at this point");
@@ -600,7 +607,9 @@ pub async fn install_local_wallet(
         .collect();
 
     let wallet_settings = WalletSettings {
-        name: wallet_name(descriptor),
+        // Talia: the name the devices were registered with (decided
+        // 2026-12-01).
+        name: crate::app::wallet::device_name(&ctx.wallet_alias),
         alias: Some(ctx.wallet_alias.clone()),
         pinned_at: wallet_id.timestamp,
         descriptor_checksum: wallet_id.descriptor_checksum.clone(),

@@ -23,6 +23,9 @@ async-hwi = { workspace = true }
 # Ledger on its dashboard to open the Bitcoin app (decided 2026-11-30).
 ledger-transport-hidapi = "0.10.0"
 ledger-apdu = "0.10.0"
+# Talia: the vault's name on its signing devices, accents taken off as
+# Talia for iPhone does (already built for bip39).
+unicode-normalization = "0.1.22"
 liana = { path = "../liana" }
 liana-connect = { workspace = true }
 liana-i18n = { workspace = true }

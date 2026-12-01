@@ -35,6 +35,29 @@ pub fn wallet_name(main_descriptor: &LianaDescriptor) -> String {
     )
 }
 
+/// Talia: the vault's name on its signing devices (decided 2026-12-01, as on
+/// Talia for iPhone): the name the client chose, in what every device takes.
+/// Accents are taken off, then only A-Z, a-z, 0-9, space, "-" and "_" stay, at
+/// most 16 characters; "Talia vault" when fewer than two are left. A
+/// Coldcard and a Jade find the vault by this name, and a Ledger's
+/// registration holds it, so it is kept in the vault's settings and never
+/// changed afterwards: a vault named before keeps its "Liana-" name.
+pub fn device_name(alias: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    let kept: String = alias
+        .nfkd()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+        .collect();
+    let words = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name: String = words.chars().take(16).collect();
+    let name = name.trim().to_string();
+    if name.chars().count() >= 2 {
+        name
+    } else {
+        "Talia vault".to_string()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Wallet {
     pub name: String,
@@ -369,4 +392,29 @@ pub fn sync_status(
         return SyncStatus::LatestWalletSync;
     }
     SyncStatus::Synced
+}
+
+#[cfg(test)]
+mod device_name_tests {
+    use super::device_name;
+
+    /// Talia: the client's own name on the device, as Talia for iPhone
+    /// writes it on a Coldcard (decided 2026-12-01).
+    #[test]
+    fn the_vault_keeps_the_name_the_client_chose() {
+        assert_eq!(device_name("Family Vault"), "Family Vault");
+        assert_eq!(device_name("  Testvault 1510 "), "Testvault 1510");
+        // Accents off, as the phone's NFKD does; what no device takes goes.
+        assert_eq!(device_name("Müller Tresor"), "Muller Tresor");
+        assert_eq!(device_name("Bob's vault!"), "Bobs vault");
+        assert_eq!(device_name("My_vault-2"), "My_vault-2");
+        // At most 16 characters, never ending on a space.
+        assert_eq!(device_name("Grandmother's savings"), "Grandmothers sav");
+        assert_eq!(device_name("Sixteen chars ab cd"), "Sixteen chars ab");
+        assert_eq!(device_name("Fifteen chars a bcd"), "Fifteen chars a");
+        // Too little left: the phone's own fallback.
+        assert_eq!(device_name(""), "Talia vault");
+        assert_eq!(device_name("€"), "Talia vault");
+        assert_eq!(device_name("X"), "Talia vault");
+    }
 }

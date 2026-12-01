@@ -3450,6 +3450,7 @@ dependencies = [
  "toml 0.5.11",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
  "windows-sys 0.61.2",
  "winresource",
  "zip",

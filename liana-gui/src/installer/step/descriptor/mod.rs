@@ -16,7 +16,7 @@ use liana_ui::{component::form, widget::Element};
 use async_hwi::DeviceKind;
 
 use crate::{
-    app::{settings::KeySetting, state::export::ExportModal, wallet::wallet_name},
+    app::{settings::KeySetting, state::export::ExportModal},
     backup::Backup,
     export::{ImportExportMessage, ImportExportType, Progress},
     hw::{HardwareWallet, HardwareWallets},
@@ -320,6 +320,9 @@ pub struct RegisterDescriptor {
     /// The key whose device just registered the vault or refused, while
     /// its last word shows.
     ended: crate::view::device::Ended,
+    /// Talia: the vault's name on the devices, from the name the client
+    /// chose (decided 2026-12-01).
+    name: String,
 }
 
 impl RegisterDescriptor {
@@ -336,6 +339,7 @@ impl RegisterDescriptor {
             picked: Default::default(),
             krux: Default::default(),
             ended: None,
+            name: String::new(),
         }
     }
 
@@ -350,17 +354,23 @@ impl RegisterDescriptor {
 
 impl Step for RegisterDescriptor {
     fn load_context(&mut self, ctx: &Context) {
+        // Talia: the name the client chose, as the devices take it (decided
+        // 2026-12-01). A device registered under another name, before the
+        // client went back and renamed the vault, registers it again.
+        let name = crate::app::wallet::device_name(&ctx.wallet_alias);
         // we reset device registered set if the descriptor have changed.
-        if self.descriptor != ctx.descriptor {
+        if self.descriptor != ctx.descriptor || self.name != name {
             self.registered = Default::default();
+            self.hmacs = Default::default();
             self.done = false;
         }
+        self.name = name;
         self.descriptor.clone_from(&ctx.descriptor);
         // The vault as the Krux loads it: its code, under the name the
         // devices are given.
         if let Some(descriptor) = &self.descriptor {
             self.krux = crate::talia_krux::Krux::showing(
-                &crate::talia_krux::vault_frames(&descriptor.to_string(), &wallet_name(descriptor))
+                &crate::talia_krux::vault_frames(&descriptor.to_string(), &self.name)
                     .unwrap_or_default(),
             );
         }
@@ -380,7 +390,7 @@ impl Step for RegisterDescriptor {
                 {
                     if !self.registered.contains(fingerprint) {
                         let descriptor = self.descriptor.as_ref().unwrap();
-                        let name = wallet_name(descriptor);
+                        let name = self.name.clone();
                         self.chosen_hw = Some(i);
                         self.processing = true;
                         self.error = None;
