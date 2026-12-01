@@ -43,6 +43,9 @@ enum Modal {
         fingerprint: Fingerprint,
         open: Option<liana_ui::component::device::Brand>,
     },
+    /// Talia: "Rename this key?" after "Replace" gave a key another device
+    /// (decided 2026-12-02).
+    RenameKey(crate::app::state::rename_key::RenameKey),
 }
 
 impl Modal {
@@ -227,6 +230,12 @@ impl State for WalletSettingsState {
                 .on_blur(Some(view::Message::Close))
                 .into()
             }
+            Modal::RenameKey(rename) => modal::Modal::new(
+                content,
+                view::rename_key::rename_key_dialog(&rename.label, rename.saving),
+            )
+            .on_blur(Some(view::Message::Device(view::DeviceMessage::KeepName)))
+            .into(),
         }
     }
 
@@ -235,7 +244,7 @@ impl State for WalletSettingsState {
             Modal::None => Subscription::none(),
             Modal::RegisterWallet(modal) => modal.subscription(),
             Modal::ImportExport(modal) => super::export_progress(modal),
-            Modal::KeyDevice { .. } => Subscription::none(),
+            Modal::KeyDevice { .. } | Modal::RenameKey(_) => Subscription::none(),
         }
     }
 
@@ -312,6 +321,31 @@ impl State for WalletSettingsState {
                 }
                 Task::none()
             }
+            // "Rename this key?" after a Replace here.
+            Message::View(view::Message::Device(ref message))
+                if matches!(self.modal, Modal::RenameKey(_))
+                    && crate::app::state::rename_key::is_dialogs(message) =>
+            {
+                let Modal::RenameKey(dialog) = std::mem::replace(&mut self.modal, Modal::None)
+                else {
+                    return Task::none();
+                };
+                let mut rename = Some(dialog);
+                let save = crate::app::state::rename_key::answer(&mut rename, message);
+                let task = match (save, rename.as_mut()) {
+                    (Some(true), Some(dialog)) => dialog.save(
+                        self.data_dir.clone(),
+                        cache.network,
+                        self.wallet.clone(),
+                        daemon,
+                    ),
+                    _ => Task::none(),
+                };
+                if let Some(dialog) = rename {
+                    self.modal = Modal::RenameKey(dialog);
+                }
+                task
+            }
             // The device list of one key: a brand opens its models, a model
             // becomes the key's device, as "Replace device" keeps it.
             Message::View(view::Message::Device(view::DeviceMessage::Guide(answer)))
@@ -328,6 +362,26 @@ impl State for WalletSettingsState {
                         self.modal = Modal::None;
                         if self.wallet.key_devices.get(&fingerprint) == Some(&model) {
                             return Task::none();
+                        }
+                        let previous = match self.holders.get(&fingerprint) {
+                            Some(view::settings::wallet::KeyHolder::Device(previous)) => *previous,
+                            _ => None,
+                        };
+                        // The page shows the new device at once, and a name
+                        // saved meanwhile keeps it.
+                        let mut wallet = self.wallet.as_ref().clone();
+                        wallet.key_devices.insert(fingerprint, model);
+                        self.set_wallet(Arc::new(wallet));
+                        // Talia: a device replaced here asks for the key's
+                        // name too, as everywhere else (decided 2026-12-02).
+                        if let Some(rename) = crate::app::state::rename_key::RenameKey::offer(
+                            &self.wallet,
+                            fingerprint,
+                            true,
+                            previous,
+                            model,
+                        ) {
+                            self.modal = Modal::RenameKey(rename);
                         }
                         self.saving_device = true;
                         return Task::perform(
@@ -484,6 +538,21 @@ impl State for WalletSettingsState {
                 match &mut self.modal {
                     Modal::RegisterWallet(m) => {
                         m.update(daemon, cache, Message::KeyRenamed(fingerprint, res))
+                    }
+                    Modal::RenameKey(_) => {
+                        let Modal::RenameKey(dialog) =
+                            std::mem::replace(&mut self.modal, Modal::None)
+                        else {
+                            return Task::none();
+                        };
+                        let mut rename = Some(dialog);
+                        if let Some(e) = crate::app::state::rename_key::saved(&mut rename, res) {
+                            self.warning = Some(e);
+                        }
+                        if let Some(dialog) = rename {
+                            self.modal = Modal::RenameKey(dialog);
+                        }
+                        Task::none()
                     }
                     _ => Task::none(),
                 }
@@ -1564,8 +1633,59 @@ mod key_holder_tests {
             &mut state,
             guide(crate::view::device::Message::Pick(Model::LedgerNanoX)),
         );
+        // A key that had no device: nothing replaced, no name asked.
         assert!(state.modal.is_none());
         assert!(state.saving_device);
+        assert_eq!(
+            state.holders[&b],
+            KeyHolder::Device(Some(Model::LedgerNanoX))
+        );
+
+        // Talia: "Replace" here asks for the key's name too (decided
+        // 2026-12-02); "Keep name" closes it.
+        state.saving_device = false;
+        say(
+            &mut state,
+            view::Message::Settings(view::SettingsMessage::ChooseKeyDevice(b)),
+        );
+        say(
+            &mut state,
+            guide(crate::view::device::Message::Pick(Model::Coldcard)),
+        );
+        assert!(matches!(&state.modal, Modal::RenameKey(r) if r.fingerprint == b));
+        assert_eq!(state.holders[&b], KeyHolder::Device(Some(Model::Coldcard)));
+        let device = |m| view::Message::Device(m);
+        say(
+            &mut state,
+            device(view::DeviceMessage::Rename("Coldcard at home".into())),
+        );
+        assert!(matches!(&state.modal, Modal::RenameKey(r) if r.label.value == "Coldcard at home"));
+        say(&mut state, device(view::DeviceMessage::KeepName));
+        assert!(state.modal.is_none());
+        // Saved: the dialog closes and the field beside it shows the label.
+        say(
+            &mut state,
+            view::Message::Settings(view::SettingsMessage::ChooseKeyDevice(b)),
+        );
+        say(
+            &mut state,
+            guide(crate::view::device::Message::Pick(Model::Jade)),
+        );
+        assert!(matches!(&state.modal, Modal::RenameKey(_)));
+        let _ = state.update(
+            daemon.clone(),
+            &cache,
+            Message::KeyRenamed(b, Ok("Jade at home".into())),
+        );
+        assert!(state.modal.is_none());
+        assert_eq!(
+            state
+                .keys_aliases
+                .iter()
+                .find(|(fg, _)| *fg == b)
+                .map(|(_, v)| v.value.as_str()),
+            Some("Jade at home")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }
