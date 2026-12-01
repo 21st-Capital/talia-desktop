@@ -123,7 +123,13 @@ impl State for WalletSettingsState {
         match &self.modal {
             Modal::None => content,
             Modal::RegisterWallet(m) => modal::Modal::new(content, m.view())
-                .on_blur(Some(view::Message::Close))
+                // Talia: beside "Rename this key?", a click keeps the name
+                // (decided 2026-12-01).
+                .on_blur(Some(if m.renaming() {
+                    view::Message::Device(view::DeviceMessage::KeepName)
+                } else {
+                    view::Message::Close
+                }))
                 .into(),
             Modal::ImportExport(m) => m.view(content),
         }
@@ -292,6 +298,27 @@ impl State for WalletSettingsState {
                 }
                 Task::none()
             }
+            // Talia: a key renamed after "Replace device" (decided
+            // 2026-12-01): its field here shows the new label at once.
+            Message::KeyRenamed(fingerprint, res) => {
+                if let Ok(label) = &res {
+                    self.wallet =
+                        crate::app::state::rename_key::renamed(&self.wallet, fingerprint, label);
+                    if let Some((_, name)) = self
+                        .keys_aliases
+                        .iter_mut()
+                        .find(|(fp, _)| *fp == fingerprint)
+                    {
+                        name.value = label.clone();
+                    }
+                }
+                match &mut self.modal {
+                    Modal::RegisterWallet(m) => {
+                        m.update(daemon, cache, Message::KeyRenamed(fingerprint, res))
+                    }
+                    _ => Task::none(),
+                }
+            }
             _ => match &mut self.modal {
                 Modal::RegisterWallet(m) => m.update(daemon, cache, message),
                 _ => Task::none(),
@@ -379,7 +406,15 @@ impl RegisterWalletModal {
 }
 
 impl RegisterWalletModal {
+    /// Talia: "Rename this key?" is open (decided 2026-12-01).
+    pub fn renaming(&self) -> bool {
+        self.pick.rename.is_some()
+    }
+
     pub fn view(&self) -> Element<'_, view::Message> {
+        if let Some(rename) = &self.pick.rename {
+            return view::rename_key::rename_key_dialog(&rename.label, rename.saving);
+        }
         view::settings::wallet::register_wallet_modal(
             self.warning.as_ref(),
             &self.hws.list,
@@ -397,7 +432,7 @@ impl RegisterWalletModal {
     /// Talia: the picked key's device, plugged in, ready and not holding
     /// this vault yet, is asked to register it at once (decided 2026-11-30).
     fn start(&mut self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
-        if self.started || self.saving || self.processing {
+        if self.started || self.saving || self.processing || self.pick.rename.is_some() {
             return Task::none();
         }
         let registered = &self.registered;
@@ -485,6 +520,26 @@ impl RegisterWalletModal {
                     }
                     None => self.start(daemon),
                 }
+            }
+            Message::View(view::Message::Device(ref message))
+                if crate::app::state::rename_key::is_dialogs(message) =>
+            {
+                let task = self
+                    .pick
+                    .rename_answer(message, &daemon)
+                    .unwrap_or(Task::none());
+                Task::batch([task, self.start(daemon)])
+            }
+            Message::KeyRenamed(fingerprint, res) => {
+                if let Ok(label) = &res {
+                    self.wallet =
+                        crate::app::state::rename_key::renamed(&self.wallet, fingerprint, label);
+                    self.hws.set_alias(fingerprint, label.clone());
+                }
+                if let Some(e) = self.pick.renamed(fingerprint, res) {
+                    self.warning = Some(e);
+                }
+                self.start(daemon)
             }
             // The key's device written down: on to its registration.
             Message::WalletUpdated(res) if self.saving => {

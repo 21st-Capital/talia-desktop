@@ -170,6 +170,13 @@ impl SettingsUI<Message> for LianaSettingsUI {
                     .map(|s| s.update(daemon, cache, message))
                     .unwrap_or_else(Task::none)
             }
+            Message::KeyRenamed(fingerprint, Ok(label)) => {
+                self.wallet = super::rename_key::renamed(&self.wallet, *fingerprint, label);
+                self.setting
+                    .as_mut()
+                    .map(|s| s.update(daemon, cache, message))
+                    .unwrap_or_else(Task::none)
+            }
             _ => self
                 .setting
                 .as_mut()

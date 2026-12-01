@@ -4211,6 +4211,10 @@ register-which-key
 => "Register on which key?"
 => "Mit welchem Schlüssel registrieren?";;
 
+rename-key-keep => "Keep name" => "Namen behalten"
+
+rename-key-title => "Rename this key?" => "Diesen Schlüssel umbenennen?"
+
 settings-alias => "Name" => "Name"
 
 settings-alias-too-long

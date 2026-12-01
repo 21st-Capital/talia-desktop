@@ -45,7 +45,7 @@ use crate::{
 };
 use liana_connect::keys::{self, api::KeyKind};
 
-const MAX_ALIAS_LEN: usize = 24;
+pub(crate) const MAX_ALIAS_LEN: usize = 24;
 pub const ALIAS_INPUT_ID: &str = "key_alias";
 
 pub fn new_multixkey_from_xpub(

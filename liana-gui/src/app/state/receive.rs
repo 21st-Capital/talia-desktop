@@ -188,7 +188,13 @@ impl State for ReceivePanel {
 
         match &self.modal {
             Modal::VerifyAddress(m) => modal::Modal::new(content, m.view())
-                .on_blur(Some(view::Message::Close))
+                // Talia: beside "Rename this key?", a click keeps the name
+                // (decided 2026-12-01).
+                .on_blur(Some(if m.renaming() {
+                    view::Message::Device(view::DeviceMessage::KeepName)
+                } else {
+                    view::Message::Close
+                }))
                 .into(),
             Modal::ShowQrCode(m) => modal::Modal::new(content, m.view())
                 .on_blur(Some(view::Message::Close))
@@ -509,7 +515,11 @@ impl VerifyAddressModal {
     /// to show the address at once, as signing starts by itself.
     /// A device that does not hold the vault yet registers it first.
     fn start(&mut self, daemon: &Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
-        if self.started || !self.chosen_hws.is_empty() || self.registering.is_some() {
+        if self.started
+            || !self.chosen_hws.is_empty()
+            || self.registering.is_some()
+            || self.pick.rename.is_some()
+        {
             return Task::none();
         }
         let found = self.pick.ready_device(&self.hws.list, |hw| {
@@ -624,7 +634,16 @@ impl VerifyAddressModal {
             .unwrap_or_else(|| crate::t!("receive-verified-generic-device"))
     }
 
+    /// Talia: "Rename this key?" is open (decided 2026-12-01): a click
+    /// beside it keeps the name, as its neutral button does.
+    pub fn renaming(&self) -> bool {
+        self.pick.rename.is_some()
+    }
+
     pub fn view(&self) -> Element<'_, view::Message> {
+        if let Some(rename) = &self.pick.rename {
+            return view::rename_key::rename_key_dialog(&rename.label, rename.saving);
+        }
         view::receive::verify_address_modal(
             self.warning.as_ref(),
             &self.hws.list,
@@ -675,6 +694,26 @@ impl VerifyAddressModal {
                 let keep = self.pick.answer(answer, &daemon).unwrap_or(Task::none());
                 self.started = false;
                 Task::batch([keep, self.start(&daemon)])
+            }
+            Message::View(view::Message::Device(ref message))
+                if crate::app::state::rename_key::is_dialogs(message) =>
+            {
+                let task = self
+                    .pick
+                    .rename_answer(message, &daemon)
+                    .unwrap_or(Task::none());
+                Task::batch([task, self.start(&daemon)])
+            }
+            Message::KeyRenamed(fingerprint, res) => {
+                if let Ok(label) = &res {
+                    self.wallet =
+                        crate::app::state::rename_key::renamed(&self.wallet, fingerprint, label);
+                    self.hws.set_alias(fingerprint, label.clone());
+                }
+                if let Some(e) = self.pick.renamed(fingerprint, res) {
+                    self.warning = Some(e);
+                }
+                self.start(&daemon)
             }
             // The vault is on the device now: the devices are read again
             // with it (a Ledger's token), and the address is asked for.

@@ -89,6 +89,9 @@ pub enum Message {
     /// Talia: a device registered the vault on its way to signing or to
     /// showing an address (decided 2026-11-30).
     RegisteredFirst(Fingerprint, Result<Arc<Wallet>, Error>),
+    /// Talia: a key's new label, saved from the "Rename this key?" dialog
+    /// (decided 2026-12-01).
+    KeyRenamed(Fingerprint, Result<String, Error>),
     WalletUpdated(Result<Arc<Wallet>, Error>),
     Updated(Result<(), Error>),
     Saved(Result<(), Error>),

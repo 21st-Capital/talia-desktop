@@ -234,6 +234,9 @@ pub struct SignStep {
     pub facts: device::Facts,
     /// Every transaction is back and the signatures are being checked.
     pub checking: bool,
+    /// Talia: "Rename this key?", after "Replace device" gave the key
+    /// another device (decided 2026-12-01).
+    pub rename: Option<state::rename_key::RenameKey>,
 }
 
 /// The codes of the co-signing request.
@@ -700,6 +703,7 @@ impl RefreshPanel {
             picking: Default::default(),
             facts,
             checking: false,
+            rename: None,
         });
         self.phase = Phase::Sign;
     }
@@ -1206,6 +1210,7 @@ impl State for RefreshPanel {
             }
             Message::View(app_view::Message::Device(message)) => {
                 let mut answered = None;
+                let mut save_name = false;
                 if let Some(step) = self.sign.as_mut() {
                     match message {
                         app_view::DeviceMessage::Key(fingerprint) => {
@@ -1215,11 +1220,33 @@ impl State for RefreshPanel {
                         app_view::DeviceMessage::Back => step.guide = None,
                         // The pass shows no last word: it goes on by itself.
                         app_view::DeviceMessage::Ended => {}
+                        app_view::DeviceMessage::Rename(_)
+                        | app_view::DeviceMessage::SaveName
+                        | app_view::DeviceMessage::KeepName => {
+                            save_name =
+                                state::rename_key::answer(&mut step.rename, &message) == Some(true);
+                        }
                         // As the signing window answers it.
                         app_view::DeviceMessage::Guide(answer) => {
                             step.picking.update(answer);
                             match (step.guide, answer) {
                                 (Some(fingerprint), crate::view::device::Message::Pick(model)) => {
+                                    // Talia: another device for the key
+                                    // through "Replace device": its name is
+                                    // asked about (decided 2026-12-01).
+                                    let previous = app_view::signers::KeptDevices {
+                                        known: &self.wallet.key_devices,
+                                        registered: &self.wallet.hardware_wallets,
+                                    }
+                                    .recorded(fingerprint)
+                                    .or(self.elsewhere.get(&fingerprint).copied());
+                                    step.rename = state::rename_key::RenameKey::offer(
+                                        &self.wallet,
+                                        fingerprint,
+                                        step.picking.asked,
+                                        previous,
+                                        model,
+                                    );
                                     step.picked.insert(fingerprint, model);
                                     answered = Some((fingerprint, model));
                                 }
@@ -1233,6 +1260,27 @@ impl State for RefreshPanel {
                 }
                 if let Some((fingerprint, model)) = answered {
                     return self.keep_answer(&daemon, fingerprint, model);
+                }
+                if save_name {
+                    let (datadir, network, wallet) =
+                        (self.datadir.clone(), self.network, self.wallet.clone());
+                    if let Some(dialog) = self.sign.as_mut().and_then(|step| step.rename.as_mut()) {
+                        return dialog.save(datadir, network, wallet, daemon);
+                    }
+                }
+            }
+            // Talia: the key's new label (decided 2026-12-01).
+            Message::KeyRenamed(fingerprint, res) => {
+                if let Ok(label) = &res {
+                    self.wallet = state::rename_key::renamed(&self.wallet, fingerprint, label);
+                }
+                if let Some(step) = self.sign.as_mut() {
+                    if let Ok(label) = &res {
+                        step.hws.set_alias(fingerprint, label.clone());
+                    }
+                    if let Some(e) = state::rename_key::saved(&mut step.rename, res) {
+                        step.error = Some(e);
+                    }
                 }
             }
             Message::View(app_view::Message::TaliaRefresh(action)) => {

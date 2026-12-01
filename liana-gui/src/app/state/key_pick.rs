@@ -28,6 +28,9 @@ pub struct KeyPick {
     pub keys: Vec<KeyChoice>,
     pub key: Option<Fingerprint>,
     pub picked: Picked,
+    /// Talia: "Rename this key?", after "Replace device" gave the key
+    /// another device (decided 2026-12-01).
+    pub rename: Option<super::rename_key::RenameKey>,
     /// The devices kept for the keys: the vault's own, and what this
     /// computer's other vaults keep (`settings::key_devices_everywhere`).
     known: HashMap<Fingerprint, Model>,
@@ -57,6 +60,7 @@ impl KeyPick {
             keys: Vec::new(),
             key: None,
             picked: Picked::default(),
+            rename: None,
             known,
             elsewhere,
             wallet,
@@ -143,6 +147,13 @@ impl KeyPick {
         if self.known.get(&fingerprint) == Some(&model) {
             return None;
         }
+        self.rename = super::rename_key::RenameKey::offer(
+            &self.wallet,
+            fingerprint,
+            self.picked.asked,
+            self.recorded(fingerprint),
+            model,
+        );
         self.known.insert(fingerprint, model);
         if let Some(choice) = self.keys.iter_mut().find(|k| k.fingerprint == fingerprint) {
             choice.model = Some(model);
@@ -162,6 +173,47 @@ impl KeyPick {
     /// The vault as it is now (a registration adds to it).
     pub fn set_wallet(&mut self, wallet: Arc<Wallet>) {
         self.wallet = wallet;
+    }
+
+    /// Talia: the rename dialog's messages (decided 2026-12-01): typing,
+    /// "Save" (its task writes the label) and "Keep name". `None` for a
+    /// message that is not the dialog's.
+    pub fn rename_answer(
+        &mut self,
+        message: &view::DeviceMessage,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+    ) -> Option<Task<Message>> {
+        if !super::rename_key::is_dialogs(message) {
+            return None;
+        }
+        if super::rename_key::answer(&mut self.rename, message) != Some(true) {
+            return Some(Task::none());
+        }
+        // The vault as this window knows it, the device just picked in.
+        let mut wallet = self.wallet.as_ref().clone();
+        wallet.key_devices = self.known.clone();
+        let wallet = Arc::new(wallet);
+        let (data_dir, network) = (self.data_dir.clone(), self.network);
+        Some(match self.rename.as_mut() {
+            Some(dialog) => dialog.save(data_dir, network, wallet, daemon.clone()),
+            None => Task::none(),
+        })
+    }
+
+    /// Talia: a key's label saved (decided 2026-12-01): the list names it
+    /// so, and the dialog closes. A failure is handed back to show.
+    pub fn renamed(
+        &mut self,
+        fingerprint: Fingerprint,
+        result: Result<String, crate::app::error::Error>,
+    ) -> Option<crate::app::error::Error> {
+        if let Ok(label) = &result {
+            self.wallet = super::rename_key::renamed(&self.wallet, fingerprint, label);
+            if let Some(choice) = self.keys.iter_mut().find(|k| k.fingerprint == fingerprint) {
+                choice.name = label.clone();
+            }
+        }
+        super::rename_key::saved(&mut self.rename, result)
     }
 
     /// The picked key's device, plugged in and ready, once its model is
@@ -192,8 +244,8 @@ mod tests {
     /// The keys first (decided 2026-11-30): several keys are listed, a
     /// known model skips "Which device?", a Ledger known by its brand alone
     /// asks only its model, and "Replace device" opens every device again.
-    #[test]
-    fn the_keys_come_first() {
+    #[tokio::test]
+    async fn the_keys_come_first() {
         let root = std::env::temp_dir().join(format!("talia-key-pick-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let datadir = LianaDirectory::new(root.clone());
@@ -225,6 +277,23 @@ mod tests {
         // Back to the keys.
         both.back();
         assert_eq!(both.key, None);
+
+        // Talia: another device for a known key through "Replace device"
+        // asks "Rename this key?"; "Keep name" closes it (decided
+        // 2026-12-01). A key whose device was unknown is not asked.
+        let daemon: Arc<dyn Daemon + Sync + Send> = Arc::new(crate::daemon::client::Lianad::new(
+            crate::utils::mock::Daemon::new(Vec::new()).run(),
+        ));
+        let mut replaced = pick(HashMap::from([(first, Model::LedgerFlex)]));
+        replaced.choose(first);
+        let _ = replaced.answer(crate::view::device::Message::Another, &daemon);
+        let _ = replaced.answer(crate::view::device::Message::Pick(Model::Jade), &daemon);
+        assert_eq!(replaced.rename.as_ref().map(|d| d.fingerprint), Some(first));
+        let _ = replaced.rename_answer(&view::DeviceMessage::KeepName, &daemon);
+        assert!(replaced.rename.is_none());
+        replaced.choose(second);
+        let _ = replaced.answer(crate::view::device::Message::Pick(Model::Coldcard), &daemon);
+        assert!(replaced.rename.is_none());
 
         let mut ledger = pick(HashMap::from([(second, Model::Ledger)]));
         ledger.choose(second);

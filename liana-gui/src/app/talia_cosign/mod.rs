@@ -233,6 +233,65 @@ pub fn our_keys() -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
     Some((cosigners, rescue))
 }
 
+/// Talia: our keys as this run knows them, else as kept on this computer
+/// (decided 2026-12-01): the list the app loaded at start, read again from
+/// the data folder when this run has none yet. `None` when neither knows.
+pub fn our_keys_or_kept(
+    datadir: Option<&crate::dir::LianaDirectory>,
+) -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
+    our_keys().or_else(|| {
+        let path = match datadir {
+            Some(datadir) => datadir.path().join(KEPT_FILE),
+            None => KEPT_PATH.read().ok().and_then(|p| p.clone())?,
+        };
+        let kept: Kept = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        Some((
+            parse_fingerprints(&kept.cosigners),
+            kept.rescue.as_deref().map(parse_fingerprints),
+        ))
+    })
+}
+
+/// Which of 21st Capital's keys a fingerprint is, as `our_keys_or_kept`
+/// knows them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OurKey {
+    Cosigner,
+    Rescue,
+}
+
+pub fn our_key(
+    fingerprint: Fingerprint,
+    datadir: Option<&crate::dir::LianaDirectory>,
+) -> Option<OurKey> {
+    let (cosigners, rescue) = our_keys_or_kept(datadir)?;
+    if cosigners.contains(&fingerprint) {
+        Some(OurKey::Cosigner)
+    } else if rescue.is_some_and(|rescue| rescue.contains(&fingerprint)) {
+        Some(OurKey::Rescue)
+    } else {
+        None
+    }
+}
+
+/// Talia: the vault's keys that are 21st Capital's (decided 2026-12-01):
+/// our co-signers and Rescue Keys among its keys, and any key the vault
+/// keeps as a provider's. Their labels are fixed: never a field, never in
+/// what a save changes.
+pub fn ours_in(
+    wallet: &crate::app::wallet::Wallet,
+    datadir: Option<&crate::dir::LianaDirectory>,
+) -> std::collections::HashSet<Fingerprint> {
+    let mut ours: std::collections::HashSet<Fingerprint> =
+        wallet.provider_keys.keys().copied().collect();
+    if let Some((cosigners, rescue)) = our_keys_or_kept(datadir) {
+        ours.extend(wallet.descriptor_keys().into_iter().filter(|fp| {
+            cosigners.contains(fp) || rescue.as_ref().is_some_and(|rescue| rescue.contains(fp))
+        }));
+    }
+    ours
+}
+
 /// Fetch our co-signer fingerprints and keep them for this run. The request
 /// carries nothing about the wallet.
 pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {

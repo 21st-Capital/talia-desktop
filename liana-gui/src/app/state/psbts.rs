@@ -144,6 +144,14 @@ impl State for PsbtsPanel {
                     return cmd;
                 }
             }
+            // Talia: a key renamed in the signing window: the next draft
+            // opened names it so too (decided 2026-12-01).
+            Message::KeyRenamed(fingerprint, Ok(ref label)) => {
+                self.wallet = super::rename_key::renamed(&self.wallet, fingerprint, label);
+                if let Some(tx) = &mut self.selected_tx {
+                    return tx.update(daemon, cache, message);
+                }
+            }
             _ => {
                 if let Some(tx) = &mut self.selected_tx {
                     return tx.update(daemon, cache, message);

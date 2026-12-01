@@ -335,6 +335,11 @@ impl PsbtState {
         if let Message::TaliaRescue(talia_rescue::Event::Sent { saved: true, .. }) = &message {
             self.saved = true;
         }
+        // Talia: a key renamed in the signing window: the page names it so
+        // too (decided 2026-12-01). The window itself is told below.
+        if let Message::KeyRenamed(fingerprint, Ok(label)) = &message {
+            self.wallet = super::rename_key::renamed(&self.wallet, *fingerprint, label);
+        }
         match message {
             Message::View(view::Message::ExportPsbt) => {
                 if self.modal.is_none() {
@@ -807,6 +812,9 @@ pub struct SignModal {
     /// The key whose device just signed or refused, while its last word
     /// shows.
     ended: crate::view::device::Ended,
+    /// Talia: "Rename this key?", after "Replace device" gave the key
+    /// another device (decided 2026-12-01).
+    rename: Option<super::rename_key::RenameKey>,
 }
 
 impl SignModal {
@@ -831,6 +839,7 @@ impl SignModal {
             datadir: datadir_path,
             network,
             ended: None,
+            rename: None,
             policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
@@ -926,6 +935,7 @@ impl SignModal {
         if !self.signing.is_empty()
             || self.registering.is_some()
             || self.ended.is_some()
+            || self.rename.is_some()
             || self.signed.contains(&fp)
             || self.asked_to_register.contains(&fp)
         {
@@ -989,7 +999,8 @@ impl SignModal {
     /// do on it but the signature the client asked for, so it is asked at
     /// once (decided 2026-11-30, as the iPhone goes on by itself).
     fn started(&self) -> Option<usize> {
-        if self.registering.is_some() {
+        // Not behind "Rename this key?" either.
+        if self.registering.is_some() || self.rename.is_some() {
             return None;
         }
         let fp = self.guide?;
@@ -1171,6 +1182,34 @@ impl Modal for SignModal {
                         self.picking = Default::default();
                     }
                     view::DeviceMessage::Back => self.guide = None,
+                    view::DeviceMessage::Rename(_)
+                    | view::DeviceMessage::SaveName
+                    | view::DeviceMessage::KeepName => {
+                        match super::rename_key::answer(&mut self.rename, &message) {
+                            Some(true) => {
+                                // The vault as this window knows it, the
+                                // device just picked in.
+                                let mut wallet = self.wallet.as_ref().clone();
+                                wallet.key_devices = self.known.clone();
+                                if let Some(dialog) = self.rename.as_mut() {
+                                    return dialog.save(
+                                        self.datadir.clone(),
+                                        self.network,
+                                        Arc::new(wallet),
+                                        daemon.clone(),
+                                    );
+                                }
+                            }
+                            // "Keep name": the device may start now.
+                            Some(false) => {
+                                if let Some(i) = self.started() {
+                                    return self.sign_with(i, tx);
+                                }
+                            }
+                            None => {}
+                        }
+                        return Task::none();
+                    }
                     // The device's last word has shown: a signature closes
                     // the window as it always did, a refusal goes back to
                     // the keys.
@@ -1186,6 +1225,16 @@ impl Modal for SignModal {
                         self.picking.update(answer);
                         match (self.guide, answer) {
                             (Some(fingerprint), crate::view::device::Message::Pick(model)) => {
+                                // Talia: another device for the key through
+                                // "Replace device": its name is asked
+                                // about first (decided 2026-12-01).
+                                self.rename = super::rename_key::RenameKey::offer(
+                                    &self.wallet,
+                                    fingerprint,
+                                    self.picking.asked,
+                                    self.devices().recorded(fingerprint),
+                                    model,
+                                );
                                 self.picked.insert(fingerprint, model);
                                 self.krux = self.krux_for(tx);
                                 return self.keep_answer(&daemon, fingerprint, model);
@@ -1198,6 +1247,21 @@ impl Modal for SignModal {
                     }
                 }
                 self.krux = self.krux_for(tx);
+            }
+            // Talia: the key's new label (decided 2026-12-01): the window
+            // names it so, and its device may start now.
+            Message::KeyRenamed(fingerprint, res) => {
+                if let Ok(label) = &res {
+                    self.wallet = super::rename_key::renamed(&self.wallet, fingerprint, label);
+                    self.hws.set_alias(fingerprint, label.clone());
+                }
+                if let Some(e) = super::rename_key::saved(&mut self.rename, res) {
+                    self.error = Some(e);
+                }
+                return match self.started() {
+                    Some(i) => self.sign_with(i, tx),
+                    None => Task::none(),
+                };
             }
             Message::View(view::Message::Spend(view::SpendTxMessage::SelectHotSigner)) => {
                 return Task::perform(
@@ -1324,6 +1388,16 @@ impl Modal for SignModal {
             ),
         )
         .into();
+        if let (true, Some(rename)) = (self.display_modal, &self.rename) {
+            // Talia: "Rename this key?" in the window's place; a click
+            // beside it keeps the name (decided 2026-12-01).
+            return modal::Modal::new(
+                content,
+                view::rename_key::rename_key_dialog(&rename.label, rename.saving),
+            )
+            .on_blur(Some(view::Message::Device(view::DeviceMessage::KeepName)))
+            .into();
+        }
         if self.display_modal {
             modal::Modal::new(
                 content,
@@ -1699,6 +1773,93 @@ mod tests {
         assert_eq!(state.tx.status, SpendStatus::Broadcastable);
         // Signed: the pair is gone from its row.
         assert_eq!(on_rescue(&after), Some(false));
+    }
+
+    /// Talia: a key whose device is replaced through "Replace device" is
+    /// offered a new name; nothing starts on the device behind the dialog,
+    /// and "Keep name" closes it (decided 2026-12-01).
+    #[tokio::test]
+    async fn a_replaced_device_asks_to_rename_its_key() {
+        use liana::miniscript::bitcoin::secp256k1;
+        use liana_ui::component::device::Model;
+        let desc = LianaDescriptor::from_str(DESC).unwrap();
+        let key = Fingerprint::from_str("f714c228").unwrap();
+        let mut wallet =
+            Wallet::new(desc.clone()).with_key_devices(HashMap::from([(key, Model::LedgerNanoX)]));
+        wallet.keys_aliases.insert(key, "Ledger in the safe".into());
+        let root = std::env::temp_dir().join(format!("talia-rename-key-{}", std::process::id()));
+        let mut modal = SignModal::new(
+            HashSet::new(),
+            Arc::new(wallet),
+            LianaDirectory::new(root.clone()),
+            Network::Signet,
+            true,
+            None,
+            Default::default(),
+        );
+        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        let secp = secp256k1::Secp256k1::verification_only();
+        let mut tx = SpendTx::new(
+            None,
+            Psbt::from_str(PSBT).unwrap(),
+            Vec::new(),
+            &desc,
+            &secp,
+            Network::Testnet,
+        );
+        let mut say = |modal: &mut SignModal, m: view::DeviceMessage| {
+            let _ = modal.update(
+                daemon.clone(),
+                Message::View(view::Message::Device(m)),
+                &mut tx,
+            );
+        };
+        let pick = |model| view::DeviceMessage::Guide(crate::view::device::Message::Pick(model));
+        let another = view::DeviceMessage::Guide(crate::view::device::Message::Another);
+
+        say(&mut modal, view::DeviceMessage::Key(key));
+        // The same device again: nothing to ask.
+        say(&mut modal, another.clone());
+        say(&mut modal, pick(Model::LedgerNanoX));
+        assert!(modal.rename.is_none());
+        // Another device: "Rename this key?", its label in the field.
+        say(&mut modal, another.clone());
+        say(&mut modal, pick(Model::Coldcard));
+        let dialog = modal.rename.as_ref().unwrap();
+        assert_eq!(dialog.label.value, "Ledger in the safe");
+        assert!(modal.started().is_none() && modal.unregistered().is_none());
+        say(
+            &mut modal,
+            view::DeviceMessage::Rename("Coldcard at home".into()),
+        );
+        assert_eq!(
+            modal.rename.as_ref().unwrap().label.value,
+            "Coldcard at home"
+        );
+        // A blank label cannot be saved.
+        say(&mut modal, view::DeviceMessage::Rename("  ".into()));
+        assert!(!modal.rename.as_ref().unwrap().can_save());
+        say(&mut modal, view::DeviceMessage::SaveName);
+        assert!(!modal.rename.as_ref().unwrap().saving);
+        // "Keep name": closed, the name as it was.
+        say(&mut modal, view::DeviceMessage::KeepName);
+        assert!(modal.rename.is_none());
+        assert_eq!(
+            modal.wallet.keys_aliases.get(&key).map(String::as_str),
+            Some("Ledger in the safe")
+        );
+        // Saved elsewhere: the window names the key so.
+        let _ = modal.update(
+            daemon.clone(),
+            Message::KeyRenamed(key, Ok("Coldcard at home".into())),
+            &mut tx,
+        );
+        assert_eq!(
+            modal.wallet.keys_aliases.get(&key).map(String::as_str),
+            Some("Coldcard at home")
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Talia: a Coldcard says it does not hold the vault only when asked to
