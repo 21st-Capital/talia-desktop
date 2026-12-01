@@ -384,7 +384,7 @@ impl PsbtState {
                 // until the device has answered (decided 2026-11-30). It
                 // used to hide, leaving the device waiting unseen.
                 if let Some(PsbtModal::Sign(modal)) = &self.modal {
-                    if modal.on_the_device() {
+                    if modal.on_the_device() || modal.saving() {
                         return Task::none();
                     }
                 }
@@ -619,6 +619,11 @@ impl PsbtState {
                     }
                     return cmd;
                 }
+            }
+            // Talia: a save that fails once no window is open is said on the
+            // page (decided 2026-12-01), never dropped.
+            Message::Updated(Err(e)) if self.modal.is_none() => {
+                self.warning = Some(e);
             }
             Message::BroadcastModal(res) => match res {
                 Ok(conflicting_txids) => {
@@ -873,6 +878,11 @@ pub struct SignModal {
     /// where its QR route stands (decided 2026-12-01).
     links: HashMap<Fingerprint, liana_ui::component::device::Link>,
     qr_stage: Option<view::signers::QrStage>,
+    /// Talia: the signatures made here that the vault has not saved yet,
+    /// oldest first (decided 2026-12-01). They count on the page once saved;
+    /// a save that fails keeps the window open with the reason, and the key
+    /// can sign again.
+    unsaved: std::collections::VecDeque<(Fingerprint, Psbt)>,
 }
 
 impl SignModal {
@@ -905,6 +915,7 @@ impl SignModal {
             close_pending: false,
             links: wallet.key_links.clone(),
             qr_stage: None,
+            unsaved: Default::default(),
             policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
@@ -932,6 +943,12 @@ impl SignModal {
 
     pub fn is_signing(&self) -> bool {
         !self.signing.is_empty()
+    }
+
+    /// Talia: a signature made here is being saved: the window stays until
+    /// the vault has answered (decided 2026-12-01).
+    pub fn saving(&self) -> bool {
+        !self.unsaved.is_empty()
     }
 
     /// Talia: the transaction is on a device, waiting for the client's
@@ -1365,7 +1382,11 @@ impl SignModal {
     /// The window closes now if it was signed while a question was open,
     /// and none is left.
     fn closes_now(&mut self) -> Task<Message> {
-        if self.close_pending && self.replace.is_none() && self.rename.is_none() {
+        if self.close_pending
+            && self.replace.is_none()
+            && self.rename.is_none()
+            && self.unsaved.is_empty()
+        {
             self.close_pending = false;
             return Task::done(Message::View(view::Message::Spend(
                 view::SpendTxMessage::Cancel,
@@ -1741,7 +1762,9 @@ impl Modal for SignModal {
                         self.confirming = None;
                         self.signed.insert(fingerprint);
                         let daemon = daemon.clone();
-                        merge_signatures(&mut tx.psbt, &psbt);
+                        // Talia: taken into the page's transaction once the
+                        // vault has saved it (decided 2026-12-01).
+                        self.unsaved.push_back((fingerprint, psbt.clone()));
                         if self.is_saved {
                             return Task::batch([
                                 Task::perform(
@@ -1777,13 +1800,43 @@ impl Modal for SignModal {
                     }
                 }
             }
-            Message::Updated(res) => match res {
-                Ok(()) => match self.wallet.main_descriptor.partial_spend_info(&tx.psbt) {
-                    Ok(sigs) => tx.sigs = sigs,
-                    Err(e) => self.error = Some(Error::Unexpected(e.to_string())),
-                },
-                Err(e) => self.error = Some(e),
-            },
+            Message::Updated(res) => {
+                let saved = self.unsaved.pop_front();
+                match res {
+                    Ok(()) => {
+                        if let Some((_, psbt)) = &saved {
+                            merge_signatures(&mut tx.psbt, psbt);
+                        }
+                        match self.wallet.main_descriptor.partial_spend_info(&tx.psbt) {
+                            Ok(sigs) => tx.sigs = sigs,
+                            Err(e) => self.error = Some(Error::Unexpected(e.to_string())),
+                        }
+                        return self.closes_now();
+                    }
+                    Err(e) => {
+                        // Talia: a signature the vault could not save is not
+                        // counted, and the window stays with the reason
+                        // (decided 2026-12-01): it used to close, the
+                        // signature in memory only, and the same key was
+                        // then told it "did not sign".
+                        self.close_pending = false;
+                        self.display_modal = true;
+                        let Some((fingerprint, _)) = saved else {
+                            self.error = Some(e);
+                            return Task::none();
+                        };
+                        // Its own words go to the log.
+                        tracing::warn!(
+                            "Signing: the signature of {fingerprint} was not saved: {e}"
+                        );
+                        self.signed.remove(&fingerprint);
+                        if self.ended.is_some_and(|(fp, _)| fp == fingerprint) {
+                            self.ended = None;
+                        }
+                        self.error = Some(Error::Message(crate::t!("psbt-signature-not-saved")));
+                    }
+                }
+            }
 
             // Talia: the Coldcard confirming the vault is asked again
             // (decided 2026-12-01); while the new poll has not listed it yet,
@@ -1896,7 +1949,7 @@ impl Modal for SignModal {
             // Talia: no closing by a click beside it while the transaction
             // is on the device (decided 2026-11-30).
             .on_blur(
-                (!self.on_the_device())
+                (!self.on_the_device() && !self.saving())
                     .then_some(view::Message::Spend(view::SpendTxMessage::Cancel)),
             )
             .into()
@@ -2772,6 +2825,101 @@ mod tests {
                 panic!("no signing window");
             };
             assert_eq!(modal.recovery_timelock, Some(65535));
+        }
+
+        /// What a task yields, run to its end.
+        async fn yields(task: Task<Message>) -> Vec<Message> {
+            use iced::futures::StreamExt;
+            let mut out = Vec::new();
+            if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+                while let Some(action) = stream.next().await {
+                    if let iced_runtime::Action::Output(message) = action {
+                        out.push(message);
+                    }
+                }
+            }
+            out
+        }
+
+        /// A signature the vault could not save: the window stays open
+        /// with the reason, the key is not counted, and the same key signs
+        /// again. The window used to close after the device's last word,
+        /// the signature kept in memory only, and the same key was then
+        /// told it "did not sign". Once saved, the signature counts and
+        /// the window closes.
+        #[tokio::test]
+        async fn a_signature_not_saved_keeps_the_window_and_signs_again() {
+            let (mut state, daemon, cache) = page("save-fails", Vec::new());
+            let key = fp(KEY);
+            let unsigned = state.tx.psbt.clone();
+            let _ = state.update(daemon.clone(), &cache, sign_with(key));
+            let _ = state.update(
+                daemon.clone(),
+                &cache,
+                Message::Signed(key, Ok(signed_by(unsigned.clone(), key))),
+            );
+            // Not counted before the vault saved it.
+            assert!(!state.tx.signers().contains(&key));
+            // The device's last word is over, the save not yet: the window
+            // stays, and cannot be closed.
+            let ended = state.update(
+                daemon.clone(),
+                &cache,
+                Message::View(view::Message::Device(view::DeviceMessage::Ended)),
+            );
+            assert!(yields(ended).await.is_empty());
+            let _ = state.update(
+                daemon.clone(),
+                &cache,
+                Message::View(view::Message::Spend(view::SpendTxMessage::Cancel)),
+            );
+            assert!(matches!(state.modal, Some(PsbtModal::Sign(_))));
+            // The daemon's update-spend failed.
+            let _ = state.update(
+                daemon.clone(),
+                &cache,
+                Message::Updated(Err(Error::Unexpected("disk full".into()))),
+            );
+            let Some(PsbtModal::Sign(modal)) = &state.modal else {
+                panic!("the window closed");
+            };
+            assert!(matches!(
+                &modal.error,
+                Some(Error::Message(m)) if *m == crate::t!("psbt-signature-not-saved")
+            ));
+            assert!(!modal.signed.contains(&key));
+            assert!(!state.tx.signers().contains(&key));
+            assert_eq!(state.tx.psbt, unsigned);
+
+            // The same key signs again: taken, saved, counted, and the
+            // window closes after the device's last word.
+            let _ = state.update(
+                daemon.clone(),
+                &cache,
+                Message::Signed(key, Ok(signed_by(unsigned.clone(), key))),
+            );
+            let Some(PsbtModal::Sign(modal)) = &state.modal else {
+                panic!("the window closed");
+            };
+            assert!(modal.error.is_none());
+            let _ = state.update(daemon.clone(), &cache, Message::Updated(Ok(())));
+            assert!(state.tx.signers().contains(&key));
+            let ended = state.update(
+                daemon.clone(),
+                &cache,
+                Message::View(view::Message::Device(view::DeviceMessage::Ended)),
+            );
+            let out = yields(ended).await;
+            assert!(matches!(
+                out.as_slice(),
+                [Message::View(view::Message::Spend(
+                    view::SpendTxMessage::Cancel
+                ))]
+            ));
+            for message in out {
+                let _ = state.update(daemon.clone(), &cache, message);
+            }
+            assert!(state.modal.is_none());
         }
     }
 
