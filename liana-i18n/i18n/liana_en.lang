@@ -2812,6 +2812,8 @@ psbt-payments => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payment
 
 psbt-sign-save-before-export => "Sign or save the transaction first to export it"
 
+psbt-signature-not-saved => "The signature could not be saved."
+
 psbt-signatures => "Signatures"
 
 psbt-talia-cosign-by-email

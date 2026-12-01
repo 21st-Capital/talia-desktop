@@ -3399,6 +3399,8 @@ psbt-sign-save-before-export
 => "Sign or save the transaction first to export it"
 => NONE;; # "Firma o salva prima la transazione per abilitare l'esportazione"
 
+psbt-signature-not-saved => "The signature could not be saved." => NONE
+
 psbt-signatures => "Signatures" => "Firme"
 
 psbt-talia-cosign-by-email

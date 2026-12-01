@@ -247,11 +247,21 @@ impl Payment {
 }
 
 /// The payment `tx` makes. `same_coins`: whether the rebuild spends the same
-/// coins (only then can a payment without change be read as "send
-/// everything").
-pub fn payment_of(tx: &SpendTx, same_coins: bool) -> Result<Payment, LayerError> {
+/// coins (only then can a payment be rebuilt as "send everything").
+/// `send_all_to`: the recipient Send's "Use all" gave the rest to, when it
+/// built this payment.
+///
+/// Talia: only a payment built with "Use all" is read as "send everything"
+/// (decided 2026-12-01). A payment of an exact amount often has no change
+/// (a small rest goes to the fee) and was read so too: its recipient was
+/// then paid whatever the new fee left. Every other payment keeps each
+/// recipient's exact amount.
+pub fn payment_of(
+    tx: &SpendTx,
+    same_coins: bool,
+    send_all_to: Option<&Address<NetworkUnchecked>>,
+) -> Result<Payment, LayerError> {
     let change_indexes = tx.change_address_indexes();
-    let wallet_outputs: HashSet<usize> = tx.change_indexes().into_iter().collect();
     let outputs = &tx.psbt.unsigned_tx.output;
     let address = |i: usize| -> Result<Address<NetworkUnchecked>, LayerError> {
         Address::from_script(&outputs[i].script_pubkey, tx.network)
@@ -262,17 +272,12 @@ pub fn payment_of(tx: &SpendTx, same_coins: bool) -> Result<Payment, LayerError>
     let mut max_recipient = None;
     if let Some(first) = change_indexes.first() {
         change = Some(*first);
-    } else if same_coins {
-        // Without change, the one recipient outside the wallet takes the
-        // rest; with no recipient outside it, the one output does.
-        let external: Vec<usize> = (0..outputs.len())
-            .filter(|i| !wallet_outputs.contains(i))
-            .collect();
-        if external.len() == 1 {
-            max_recipient = Some(external[0]);
-        } else if external.is_empty() && outputs.len() == 1 {
-            max_recipient = Some(0);
-        }
+    } else if let (true, Some(to)) = (same_coins, send_all_to) {
+        // The recipient of "Use all" takes the rest.
+        max_recipient = outputs.iter().position(|output| {
+            to.assume_checked_ref()
+                .matches_script_pubkey(&output.script_pubkey)
+        });
     }
     let rest = change.or(max_recipient);
     let mut destinations = Vec::with_capacity(outputs.len());
@@ -425,6 +430,8 @@ fn fee_of(psbt: &Psbt) -> Option<u64> {
 /// Build `tx`'s payment again for the layer waiting `timelock` blocks.
 /// `candidates`: the wallet's coins old enough for that layer. When `saved`,
 /// the new transaction replaces the old draft in the daemon.
+/// `send_all_to`: see `payment_of`.
+#[allow(clippy::too_many_arguments)]
 pub async fn rebuild(
     daemon: Arc<dyn Daemon + Sync + Send>,
     desc: LianaDescriptor,
@@ -433,6 +440,7 @@ pub async fn rebuild(
     candidates: Vec<Coin>,
     tip: i32,
     saved: bool,
+    send_all_to: Option<Address<NetworkUnchecked>>,
 ) -> Result<Psbt, LayerError> {
     let old_txid: Txid = tx.psbt.unsigned_tx.compute_txid();
     let inputs: Vec<OutPoint> = tx
@@ -447,7 +455,7 @@ pub async fn rebuild(
             .get(op)
             .is_some_and(|c| qualifies(c.block_height, timelock, tip))
     });
-    let payment = payment_of(&tx, same_coins)?;
+    let payment = payment_of(&tx, same_coins, send_all_to.as_ref())?;
     let destinations: HashMap<Address<NetworkUnchecked>, u64> =
         payment.destinations.iter().cloned().collect();
     let available = Amount::from_sat(candidates.iter().map(|c| c.amount.to_sat()).sum());
@@ -523,14 +531,16 @@ pub async fn rebuild(
                 tracing::warn!("Label of the rebuilt transaction: {e}");
             }
         }
-        if let Err(e) = daemon.delete_spend_tx(&old_txid).await {
-            tracing::warn!("Old draft {old_txid} after the rebuild: {e}");
-        }
+        // Talia: the old draft goes only while it holds no signature, read
+        // again from the daemon (decided 2026-12-01): one signed meanwhile
+        // stays in Drafts.
+        crate::app::talia_autosave::replace(daemon.as_ref(), old_txid).await;
     }
     Ok(psbt)
 }
 
 /// The task "Use this layer" starts.
+#[allow(clippy::too_many_arguments)]
 pub fn rebuild_task(
     daemon: Arc<dyn Daemon + Sync + Send>,
     desc: LianaDescriptor,
@@ -539,9 +549,19 @@ pub fn rebuild_task(
     candidates: Vec<Coin>,
     tip: i32,
     saved: bool,
+    send_all_to: Option<Address<NetworkUnchecked>>,
 ) -> Task<Message> {
     Task::perform(
-        rebuild(daemon, desc, tx, timelock, candidates, tip, saved),
+        rebuild(
+            daemon,
+            desc,
+            tx,
+            timelock,
+            candidates,
+            tip,
+            saved,
+            send_all_to,
+        ),
         |res| Message::TaliaLayers(Event::Rebuilt(res.map(Box::new))),
     )
 }
@@ -996,7 +1016,7 @@ mod tests {
     #[test]
     fn the_payment_keeps_its_recipients_and_its_change() {
         let tx = spend_tx(Some(1));
-        let payment = payment_of(&tx, true).unwrap();
+        let payment = payment_of(&tx, true, None).unwrap();
         let change_indexes = tx.change_address_indexes();
         assert_eq!(change_indexes.len(), 1);
         assert!(payment.change.is_some());
@@ -1017,10 +1037,18 @@ mod tests {
         assert_eq!(payment.total(), paid);
     }
 
+    /// The address an output of `tx` pays.
+    fn paid_to(tx: &SpendTx, i: usize) -> Address<NetworkUnchecked> {
+        Address::from_script(&tx.psbt.unsigned_tx.output[i].script_pubkey, tx.network)
+            .unwrap()
+            .as_unchecked()
+            .clone()
+    }
+
     #[test]
     fn a_send_of_everything_to_the_vault_itself_stays_one() {
         // The fixture without its change output: its one output pays the
-        // vault's own address.
+        // vault's own address, "Use all" on Send.
         let mut psbt = unsigned_psbt();
         let change = spend_tx(Some(1)).change_address_indexes()[0];
         psbt.unsigned_tx.output.remove(change);
@@ -1034,15 +1062,14 @@ mod tests {
             &secp,
             Network::Testnet,
         );
-        let payment = payment_of(&tx, true).unwrap();
+        let payment = payment_of(&tx, true, Some(&paid_to(&tx, 0))).unwrap();
         assert!(payment.destinations.is_empty());
         assert!(payment.change.is_some());
     }
 
-    #[test]
-    fn a_send_of_everything_stays_a_send_of_everything() {
-        // The fixture without its change output, its other output paid to an
-        // address outside the vault: everything to one address.
+    /// The fixture without its change output, its other output paid to an
+    /// address outside the vault: one recipient, no change.
+    fn without_change() -> SpendTx {
         let mut psbt = unsigned_psbt();
         let change = spend_tx(Some(1)).change_address_indexes()[0];
         psbt.unsigned_tx.output.remove(change);
@@ -1053,21 +1080,163 @@ mod tests {
         .unwrap();
         psbt.outputs[0] = Default::default();
         let secp = liana::miniscript::bitcoin::secp256k1::Secp256k1::verification_only();
-        let tx = SpendTx::new(
+        SpendTx::new(
             None,
             psbt,
             vec![coin(COIN, 22_570_000, Some(1))],
             &desc(),
             &secp,
             Network::Testnet,
-        );
-        let same = payment_of(&tx, true).unwrap();
+        )
+    }
+
+    /// Talia: a payment built with "Use all" stays a send of everything
+    /// (decided 2026-12-01).
+    #[test]
+    fn a_send_of_everything_stays_a_send_of_everything() {
+        let tx = without_change();
+        let to = paid_to(&tx, 0);
+        let same = payment_of(&tx, true, Some(&to)).unwrap();
         assert!(same.destinations.is_empty());
-        assert!(same.change.is_some());
+        assert_eq!(same.change, Some(to.clone()));
         // With other coins it is paid as an exact amount instead.
-        let other = payment_of(&tx, false).unwrap();
+        let other = payment_of(&tx, false, Some(&to)).unwrap();
         assert_eq!(other.destinations.len(), 1);
         assert!(other.change.is_none());
+    }
+
+    /// Talia: a payment of an exact amount without change (its small rest
+    /// went to the fee) keeps its recipient's exact amount, and the rest
+    /// goes to the vault's change as usual (decided 2026-12-01). It was read
+    /// as a send of everything: the recipient got whatever the new fee left.
+    #[test]
+    fn a_payment_without_change_keeps_its_amount() {
+        let tx = without_change();
+        let amount = tx.psbt.unsigned_tx.output[0].value.to_sat();
+        let payment = payment_of(&tx, true, None).unwrap();
+        assert_eq!(payment.destinations, vec![(paid_to(&tx, 0), amount)]);
+        assert!(payment.change.is_none());
+        // "Use all" on another recipient does not touch this one.
+        let elsewhere: Address<NetworkUnchecked> =
+            "tb1qjeqflw8e3rn60mc6x6c2ece3ekufv4xeytjtu35hwpctrmgn4w0s3dcxh5"
+                .parse()
+                .unwrap();
+        let payment = payment_of(&tx, true, Some(&elsewhere)).unwrap();
+        assert_eq!(payment.destinations, vec![(paid_to(&tx, 0), amount)]);
+        assert!(payment.change.is_none());
+    }
+
+    fn mock(
+        requests: Vec<(
+            Option<serde_json::Value>,
+            Result<serde_json::Value, DaemonError>,
+        )>,
+    ) -> Arc<dyn Daemon + Sync + Send> {
+        Arc::new(crate::daemon::client::Lianad::new(
+            crate::utils::mock::Daemon::new(requests).run(),
+        ))
+    }
+
+    /// The coins old enough for the layer after 65535 blocks, at this tip.
+    const TIP: i32 = 70_000;
+
+    /// Talia: "Use this layer" asks the daemon for the recipient's exact
+    /// amount and no address for the rest, so a payment without change is
+    /// never turned into a send of everything (decided 2026-12-01). Coins
+    /// that cannot pay the new fee say so.
+    #[tokio::test]
+    async fn a_payment_without_change_is_built_again_with_its_amount() {
+        // One coin of 22 570 000 sats pays 22 569 000: the rest, 1 000 sats,
+        // is the fee, no change.
+        let mut tx = without_change();
+        tx.psbt.unsigned_tx.output[0].value = Amount::from_sat(22_569_000);
+        let secp = liana::miniscript::bitcoin::secp256k1::Secp256k1::verification_only();
+        let tx = SpendTx::new(
+            None,
+            tx.psbt,
+            vec![coin(COIN, 22_570_000, Some(1))],
+            &desc(),
+            &secp,
+            Network::Testnet,
+        );
+        let to = paid_to(&tx, 0);
+        let feerate = tx.min_feerate_vb().unwrap().max(1);
+        let asked = raised_feerate(
+            feerate,
+            desc().unsigned_tx_max_vbytes(&tx.psbt.unsigned_tx, false),
+            desc().unsigned_tx_max_vbytes(&tx.psbt.unsigned_tx, true),
+        );
+        let daemon = mock(vec![(
+            Some(serde_json::json!({
+                "method": "createspend",
+                "params": [{ to.assume_checked_ref().to_string(): 22_569_000 }, [COIN], asked],
+            })),
+            Ok(serde_json::json!({ "missing": 120 })),
+        )]);
+        let res = rebuild(
+            daemon,
+            desc(),
+            tx,
+            65535,
+            vec![coin(COIN, 22_570_000, Some(1))],
+            TIP,
+            true,
+            None,
+        )
+        .await;
+        assert_eq!(
+            res,
+            Err(LayerError::NotEnough {
+                available: Amount::from_sat(22_570_000)
+            })
+        );
+    }
+
+    /// Talia: the old draft goes after the rebuild only while it holds no
+    /// signature, read again from the daemon (decided 2026-12-01): one
+    /// signed meanwhile stays in Drafts.
+    #[tokio::test]
+    async fn a_draft_signed_meanwhile_is_not_deleted_by_the_rebuild() {
+        use crate::app::talia_autosave::tests::{list_spend, signed};
+        let tx = spend_tx(Some(1));
+        let old = signed(tx.psbt.clone());
+        // Asked only once every request listed was made, and none other.
+        let nothing =
+            Txid::from_str("0000000000000000000000000000000000000000000000000000000000000000")
+                .unwrap();
+        let finish = serde_json::json!({"method": "getlabels", "params": [[nothing.to_string()]]});
+        let daemon = mock(vec![
+            (
+                None,
+                Ok(serde_json::json!({ "psbt": unsigned_psbt().to_string(), "warnings": [] })),
+            ),
+            (None, Ok(serde_json::json!({}))),
+            (
+                Some(list_spend()),
+                Ok(serde_json::json!({ "spend_txs": [{ "psbt": old.to_string() }] })),
+            ),
+            (Some(finish), Ok(serde_json::json!({ "labels": {} }))),
+        ]);
+        let rebuilt = rebuild(
+            daemon.clone(),
+            desc(),
+            tx,
+            65535,
+            vec![coin(COIN, 22_570_000, Some(1))],
+            TIP,
+            true,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            rebuilt.unsigned_tx.input[0].sequence,
+            Sequence::from_height(65535)
+        );
+        let finished = daemon
+            .get_labels(&HashSet::from([LabelItem::Txid(nothing)]))
+            .await;
+        assert!(finished.is_ok(), "{:?}", finished);
     }
 
     /// Talia: a payment not built says why, once (decided 2026-11-30).
