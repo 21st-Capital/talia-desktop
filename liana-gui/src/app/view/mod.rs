@@ -36,7 +36,7 @@ use liana_ui::{
     component::{button, pill, scrollable, text::new},
     icon::cross_icon,
     image::*,
-    theme,
+    motion, theme,
     widget::*,
 };
 
@@ -240,7 +240,7 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
     // the bar is drawn in it: a page's column no longer moves by the bar's
     // width between a page that scrolls and one that does not (decided
     // 2026-11-30). It is the room `content_width` already counts.
-    let page = Container::new(
+    let page = Container::new(arriving(
         scrollable::vertical_floating(row![
             Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
             // Talia: every page ends with the room it starts with, so its
@@ -258,11 +258,18 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
         ])
         .id(DASHBOARD_SCROLLABLE)
         .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),
-    )
+    ))
     .center_x(Length::Fill)
     .style(theme::container::panel_background)
     .height(Length::Fill);
     frame(menu, cache, warning, page)
+}
+
+/// Talia: a page's content arrives softly on its panel when the page
+/// changes; the panel, the menu and the banners stay where they are
+/// (`liana_ui::motion`, decided 2026-12-01).
+fn arriving<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    motion::arrive(motion::Slot::Page, content)
 }
 
 /// Talia: a page of two columns whose right one stays in view while the
@@ -298,14 +305,14 @@ pub fn dashboard_split<'a>(
         .width(Length::FillPortion(PAGE_PARTS))
         .max_width(PAGE_MAX_WIDTH)
         .height(Length::Fill);
-    let page = Container::new(
+    let page = Container::new(arriving(
         row![
             Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
             columns,
             Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
         ]
         .height(Length::Fill),
-    )
+    ))
     .center_x(Length::Fill)
     .style(theme::container::panel_background)
     .height(Length::Fill);
@@ -339,8 +346,11 @@ fn frame<'a>(
         sidebar,
         column![
             warn(warning),
-            Container::new(column![Space::with_height(PAGE_TOP_STRIP), page])
-                .style(theme::container::sidebar),
+            Container::new(column![
+                Space::with_height(PAGE_TOP_STRIP),
+                motion::ground(theme::container::panel_background, page)
+            ])
+            .style(theme::container::sidebar),
         ]
         .width(Length::Fill),
     ]

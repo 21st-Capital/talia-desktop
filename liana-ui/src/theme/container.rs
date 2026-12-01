@@ -14,7 +14,7 @@ impl Catalog for Theme {
     }
 
     fn style(&self, class: &Self::Class<'_>) -> Style {
-        class(self)
+        self.fade_container(class(self))
     }
 }
 

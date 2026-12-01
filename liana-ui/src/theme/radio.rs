@@ -10,7 +10,7 @@ impl Catalog for Theme {
     }
 
     fn style(&self, class: &<Self as Catalog>::Class<'_>, status: Status) -> Style {
-        class(self, status)
+        self.fade_radio(class(self, status))
     }
 }
 

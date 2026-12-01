@@ -37,7 +37,7 @@ impl Catalog for Theme {
     }
 
     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style {
-        class(self, status)
+        self.fade_text_input(class(self, status))
     }
 }
 

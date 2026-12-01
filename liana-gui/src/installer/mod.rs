@@ -14,7 +14,7 @@ use liana::{
     descriptors::{LianaDescriptor, LianaPolicy},
     miniscript::bitcoin::{self, Network},
 };
-use liana_ui::widget::Element;
+use liana_ui::{motion, widget::Element};
 use lianad::config::{BitcoinBackend, BitcoindConfig, BitcoindRpcAuth, Config};
 use std::{collections::HashMap, fmt::Debug, ops::Deref};
 use tokio::runtime::Handle;
@@ -287,7 +287,13 @@ impl LianaInstaller {
                 Task::none()
             }
             Message::Next => {
+                let step = self.current;
                 let task = self.next();
+                // Talia: the next step arrives softly, from the right
+                // (`liana_ui::motion`, decided 2026-12-01).
+                if self.current != step {
+                    motion::begin(motion::Slot::Step, motion::Entry::Right);
+                }
                 if let Some(inputs) = self.context.pending_compile.take() {
                     let CompileInputs {
                         primary,
@@ -310,7 +316,15 @@ impl LianaInstaller {
                 }
                 task
             }
-            Message::Previous => self.previous(),
+            Message::Previous => {
+                let step = self.current;
+                let task = self.previous();
+                // Talia: and the one before it from the left.
+                if self.current != step {
+                    motion::begin(motion::Slot::Step, motion::Entry::Left);
+                }
+                task
+            }
             Message::LanguageEdited(locale) => {
                 liana_i18n::set_locale(locale);
                 let path = settings::global::GlobalSettings::path(&self.datadir);

@@ -37,6 +37,7 @@ use tracing::{error, info, warn};
 pub use liana::miniscript::bitcoin;
 use liana_ui::{
     component::{network_banner, panels::home::WalletOrigin},
+    motion,
     widget::{Column, Element},
 };
 use lianad::config::{BitcoinBackend, BitcoindConfig};
@@ -618,7 +619,28 @@ impl<S: SettingsTrait> App<S> {
         )
     }
 
+    /// Talia: which page is on screen: the menu's entry, and which of its
+    /// pages that panel shows (decided 2026-12-01).
+    fn page_shown(&self) -> (std::mem::Discriminant<Menu>, usize) {
+        (
+            std::mem::discriminant(&self.panels.current),
+            self.panels.current().page_key(),
+        )
+    }
+
+    /// Talia: whenever a message put another page on screen (a menu item, a
+    /// draft opened from its list, Back), the new page arrives softly. The
+    /// message itself is handled as ever (decided 2026-12-01).
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        let shown = self.page_shown();
+        let task = self.update_page(message);
+        if self.page_shown() != shown {
+            motion::begin(motion::Slot::Page, motion::Entry::Below);
+        }
+        task
+    }
+
+    fn update_page(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::View(view::Message::ReconnectNode) => self.reconnect_node(true),
             Message::NodeReconnected(bitcoind, res) => {

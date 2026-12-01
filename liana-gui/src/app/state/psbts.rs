@@ -41,6 +41,10 @@ impl PsbtsPanel {
 }
 
 impl State for PsbtsPanel {
+    fn page_key(&self) -> usize {
+        usize::from(self.selected_tx.is_some())
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         if let Some(tx) = &self.selected_tx {
             tx.view(cache)

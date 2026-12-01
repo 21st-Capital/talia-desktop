@@ -63,6 +63,13 @@ pub trait State {
         Subscription::none()
     }
     fn interrupt(&mut self) {}
+    /// Talia: which of its pages the panel shows, for a panel with more
+    /// than one (its list, and the page of one entry). The app lets a page
+    /// arrive softly when this changes (`liana_ui::motion`, decided
+    /// 2026-12-01). It decides nothing else.
+    fn page_key(&self) -> usize {
+        0
+    }
     fn reload(
         &mut self,
         _daemon: Arc<dyn Daemon + Sync + Send>,
@@ -209,6 +216,10 @@ impl Home {
 }
 
 impl State for Home {
+    fn page_key(&self) -> usize {
+        usize::from(self.selected_event.is_some())
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         let converter = fiat_converter_for_wallet(&self.wallet, cache);
         if let Some((tx, output_index)) = &self.selected_event {
