@@ -288,17 +288,30 @@ pub enum Message {
 }
 
 /// One Krux step of a window: the code it shows the Krux, if any, and the
-/// camera when it reads the Krux's answer.
-#[derive(Default)]
+/// camera when it reads the Krux's answer. Talia: a Coldcard Q's QR route is
+/// the same step, with its name and a larger code (decided 2026-12-01).
 pub struct Krux {
     frames: Vec<qr_code::Data>,
     shown: usize,
     scanner: Option<Scanner>,
+    model: Model,
+    size: f32,
+}
+
+impl Default for Krux {
+    fn default() -> Self {
+        Self::showing(&[])
+    }
 }
 
 impl Krux {
     /// A step that shows the Krux a code: one frame, or a moving code.
     pub fn showing(frames: &[String]) -> Self {
+        Self::showing_on(Model::Krux, QR_SIZE, frames)
+    }
+
+    /// The same step for another device that reads codes, at its size.
+    pub fn showing_on(model: Model, size: f32, frames: &[String]) -> Self {
         Self {
             frames: frames
                 .iter()
@@ -308,7 +321,14 @@ impl Krux {
                 .collect(),
             shown: 0,
             scanner: None,
+            model,
+            size,
         }
+    }
+
+    /// The device the step is for.
+    pub fn model(&self) -> Model {
+        self.model
     }
 
     /// The camera did not read what the step needs: say why, and offer to
@@ -400,11 +420,11 @@ impl Krux {
         let code = self.frames.get(self.shown).map(|data| {
             // Plain, without the Talia mark: a device's small camera reads
             // only a small, clean code.
-            Container::new(qr_code::QRCode::<theme::Theme>::new(data).total_size(QR_SIZE))
+            Container::new(qr_code::QRCode::<theme::Theme>::new(data).total_size(self.size))
                 .center_x(Length::Fill)
         });
         let scan = scan.map(|label| button::btn_forward(label, Some(Message::Scan)));
-        column![device::steps(Model::Krux, steps, reminder), code, scan]
+        column![device::steps(self.model, steps, reminder), code, scan]
             .spacing(VSpacing::M)
             .width(Length::Fill)
             .into()

@@ -1138,6 +1138,73 @@ pub async fn remember_key_devices(
     Ok(Arc::new(updated))
 }
 
+/// Talia: how a key's device signs, as the client answered (decided
+/// 2026-12-01): kept in the vault's settings, so a Coldcard Q is asked once.
+pub async fn remember_key_link(
+    data_dir: LianaDirectory,
+    network: Network,
+    wallet: Arc<Wallet>,
+    fingerprint: Fingerprint,
+    link: liana_ui::component::device::Link,
+    remote: bool,
+) -> Result<Arc<Wallet>, Error> {
+    let mut updated = wallet.as_ref().clone();
+    updated.key_links.insert(fingerprint, link);
+    if !remote {
+        let network_dir = data_dir.network_directory(network);
+        let wallet_id = wallet.id();
+        update_settings_file(&network_dir, |mut settings: LianaSettings| {
+            if let Some(wallet_setting) = settings
+                .wallets
+                .iter_mut()
+                .find(|w| w.wallet_id() == wallet_id)
+            {
+                settings::KeyLink::record(&mut wallet_setting.key_links, fingerprint, link);
+            }
+            settings
+        })
+        .await?;
+    }
+    Ok(Arc::new(updated))
+}
+
+/// Talia: the name a device holds the vault under, kept once the client
+/// says it saved the vault there (decided 2026-12-01): a Coldcard Q shown
+/// the vault by QR code.
+pub async fn keep_device_name(
+    data_dir: LianaDirectory,
+    network: Network,
+    wallet: Arc<Wallet>,
+    kind: String,
+    fingerprint: Fingerprint,
+    name: String,
+    remote: bool,
+) -> Result<Arc<Wallet>, Error> {
+    let mut updated = wallet.as_ref().clone();
+    settings::DeviceName::record(&mut updated.device_names, &kind, fingerprint, &name);
+    if !remote {
+        let network_dir = data_dir.network_directory(network);
+        let wallet_id = wallet.id();
+        update_settings_file(&network_dir, |mut settings: LianaSettings| {
+            if let Some(wallet_setting) = settings
+                .wallets
+                .iter_mut()
+                .find(|w| w.wallet_id() == wallet_id)
+            {
+                settings::DeviceName::record(
+                    &mut wallet_setting.device_names,
+                    &kind,
+                    fingerprint,
+                    &name,
+                );
+            }
+            settings
+        })
+        .await?;
+    }
+    Ok(Arc::new(updated))
+}
+
 /// Talia: what a device that just proved a key says about the device the
 /// vault keeps for it (decided 2026-12-02).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

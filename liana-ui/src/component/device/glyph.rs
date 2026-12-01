@@ -221,8 +221,20 @@ impl Pen<'_> {
                 self.outline(5.0, 9.0, 30.0, 22.0, 4.0);
                 self.tint(8.5, 12.5, 19.0, 15.0, 1.5);
             }
-            // A calculator: a wide screen over four rows of keys.
-            Model::Coldcard => {
+            // Talia: the Q, wide: its screen over a keyboard (decided
+            // 2026-12-01).
+            Model::ColdcardQ => {
+                self.outline(5.0, 7.0, 30.0, 27.0, 3.0);
+                self.tint(8.0, 10.0, 24.0, 9.0, 1.0);
+                for cy in [23.0, 26.5, 30.0] {
+                    for cx in [10.0, 14.0, 18.0, 22.0, 26.0, 30.0] {
+                        self.circle(cx, cy, 0.9, true);
+                    }
+                }
+            }
+            // A calculator: a wide screen over four rows of keys. A
+            // Coldcard of unknown model is drawn so too.
+            Model::ColdcardMk4 | Model::Coldcard => {
                 self.outline(11.0, 3.0, 18.0, 34.0, 3.0);
                 self.tint(13.5, 6.0, 13.0, 8.0, 1.0);
                 for cy in [18.5, 22.8, 27.1, 31.4] {
@@ -288,8 +300,8 @@ mod tests {
 
     #[test]
     fn every_model_has_an_outline_of_its_own() {
-        // Compiles only while `Pen::model` matches every model; the list
-        // and the unknown Ledger are all drawn.
-        assert_eq!(MODELS.len() + 1, 12);
+        // Compiles only while `Pen::model` matches every model; the list,
+        // the unknown Ledger and the unknown Coldcard are all drawn.
+        assert_eq!(MODELS.len() + 2, 14);
     }
 }

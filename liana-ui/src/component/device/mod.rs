@@ -44,7 +44,7 @@ pub use art::Clock;
 pub use art::Facts;
 pub use glyph::Glyph;
 pub use model::{
-    plan, standing, words, Ask, Brand, Drawing, Job, Model, Standing, State, BRANDS, MODELS,
+    plan, standing, words, Ask, Brand, Drawing, Job, Link, Model, Standing, State, BRANDS, MODELS,
 };
 
 use crate::{
@@ -194,6 +194,58 @@ pub fn picker<'a, M: Clone + 'a>(
                 rows.push(entry(mark, brand.title(), brand.line(models), msg))
             }),
     };
+    column![question, rows.spacing(LIST_GAP).width(Length::Fill)]
+        .spacing(QUESTION_GAP)
+        .width(Length::Fill)
+        .into()
+}
+
+/// Talia: "How do you want to sign?" for a device that signs either way, a
+/// Coldcard Q (decided 2026-12-01): one row per way, in the brand list's
+/// look, the cable first.
+pub fn link_picker<'a, M: Clone + 'a>(
+    question: impl Display,
+    model: Model,
+    on: impl Fn(Link) -> M,
+) -> Element<'a, M> {
+    let question = new::h3_semi(question).style(theme::text::hero);
+    let rows = model.links().iter().fold(Column::new(), |rows, link| {
+        let (icon, title, line) = match link {
+            Link::Usb => (
+                icon::usb_icon(),
+                liana_i18n::t!("devices-link-usb"),
+                liana_i18n::t!("devices-link-usb-line"),
+            ),
+            Link::Qr => (
+                icon::qr_icon(),
+                liana_i18n::t!("devices-link-qr"),
+                liana_i18n::t!("devices-link-qr-line"),
+            ),
+        };
+        let body = column![
+            new::h3_semi(title).style(theme::text::hero),
+            new::small_caption(line).style(theme::text::secondary)
+        ]
+        .spacing(2)
+        .width(Length::Fill);
+        let chevron = icon::chevron_right()
+            .size(scale::ICON)
+            .style(theme::text::secondary);
+        let content = row![
+            badge::tile_holding_compact(icon.size(scale::ICON).style(theme::text::hero)),
+            body,
+            chevron
+        ]
+        .spacing(HSpacing::L)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+        rows.push(button::list_entry(
+            content,
+            None,
+            EntryWidth::Fill,
+            Some(on(*link)),
+        ))
+    });
     column![question, rows.spacing(LIST_GAP).width(Length::Fill)]
         .spacing(QUESTION_GAP)
         .width(Length::Fill)

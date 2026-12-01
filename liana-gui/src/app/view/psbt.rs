@@ -230,10 +230,11 @@ pub fn sign_action<'a>(
         });
     if let Some((key, guide, actions)) = guided {
         let content = dialog::dialog_wide(key, Some(guide), actions);
-        return column![warning, content]
-            .spacing(VSpacing::S)
-            .width(dialog::WIDTH_WIDE)
-            .into();
+        return fits_the_window(
+            column![warning, content]
+                .spacing(VSpacing::S)
+                .width(dialog::WIDTH_WIDE),
+        );
     }
     let (title, line) = keys::heading(signers.progress());
     let rows = Column::with_children(signers::key_rows(
@@ -262,9 +263,19 @@ pub fn sign_action<'a>(
     .spacing(VSpacing::M);
     let content = dialog::dialog_wide(title, Some(body.into()), vec![cancel]);
 
-    column![warning, content]
-        .spacing(VSpacing::S)
-        .width(dialog::WIDTH_WIDE)
+    fits_the_window(
+        column![warning, content]
+            .spacing(VSpacing::S)
+            .width(dialog::WIDTH_WIDE),
+    )
+}
+
+/// Talia: the signing window scrolls when it is taller than the app's
+/// window (decided 2026-12-01): a device's code and the button under it,
+/// the camera's included, stay within reach in a small window.
+fn fits_the_window<'a>(window: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    liana_ui::component::scrollable::vertical_floating(window)
+        .height(iced::Length::Shrink)
         .into()
 }
 

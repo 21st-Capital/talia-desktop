@@ -1391,7 +1391,7 @@ mod tests {
             let mut wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
                 .with_name(SAVED.to_string())
                 .with_alias(Some(CLIENT.to_string()))
-                .with_key_devices(HashMap::from([(fp(), Model::Coldcard)]));
+                .with_key_devices(HashMap::from([(fp(), Model::ColdcardQ)]));
             let names: Vec<crate::app::settings::DeviceName> = kept
                 .map(|name| {
                     vec![crate::app::settings::DeviceName {
@@ -1417,7 +1417,7 @@ mod tests {
                         "name": "My key",
                         "master_fingerprint": COLDCARD,
                         "provider_key": null,
-                        "device": crate::app::settings::KeyDevice::of(Model::Coldcard),
+                        "device": crate::app::settings::KeyDevice::of(Model::ColdcardQ),
                     }],
                     "hardware_wallets": [],
                     "remote_backend_auth": null,

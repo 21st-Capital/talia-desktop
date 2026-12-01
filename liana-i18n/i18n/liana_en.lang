@@ -1138,6 +1138,29 @@ coins-spend-block-height => "Spent in block"
 
 coins-spend-txid => "Spent in transaction"
 
+coldcard-qr-register-done => "Saved, go on to sign"
+
+coldcard-qr-register-reminder
+=> "If it says “Duplicate wallet”, it holds this vault already: press CANCEL and go on here.";;
+
+coldcard-qr-register-step-check
+=> "It asks “Create new miniscript wallet?” with the name {$name}. Check it, then press ENTER.";;
+
+coldcard-qr-register-step-saved
+=> "It shows “Saved.”: the Coldcard now holds this vault.";;
+
+coldcard-qr-show-vault => "Show the vault to the Coldcard"
+
+coldcard-qr-sign-reminder => "The Coldcard must hold this vault to sign it."
+
+coldcard-qr-sign-step-check
+=> "It shows “OK TO SEND?” with the amount, the address and the fee. Check them, then press ENTER.";;
+
+coldcard-qr-sign-step-scan
+=> "It then shows the signed transaction as a QR. Press Scan the signed QR and show it to this computer’s camera.";;
+
+coldcard-qr-step-scan => "On the Coldcard: press the QR key. Scan this QR."
+
 combobox-already-signer => "already a signer"
 
 common-address => "Address"
@@ -1350,14 +1373,39 @@ devices-hint-tap => "Tap"
 
 devices-job-address => "Verify the address"
 
+devices-job-address-coldcard => "Compare the address on the Coldcard with this one"
+
 devices-job-register => "Register the vault"
 
+devices-job-register-coldcard
+=> "Check the vault’s name on the Coldcard, then press {$key}";;
+
 devices-job-sign => "Sign the transaction"
+
+devices-job-sign-coldcard
+=> "Check the transaction on the Coldcard, then press {$key}";;
+
+devices-link-qr => "QR codes"
+
+devices-link-qr-line => "Its camera and screen, no cable"
+
+devices-link-question => "How do you want to sign?"
+
+devices-link-usb => "USB cable"
+
+devices-link-usb-line => "Plugged into this computer"
+
+devices-link-use-qr => "Sign with QR codes instead"
+
+devices-link-use-usb => "Sign with the USB cable instead"
 
 devices-not-connected => "Not connected yet"
 
 devices-password-info
 => "If the {$device} is already unlocked, this takes just a moment.";;
+
+devices-pin-info-coldcard
+=> "Use a cable that carries data, not one made for charging only.";;
 
 devices-pin-info-touch
 => "Press the side button if it is off. The keys change places each time.";;
@@ -1370,6 +1418,9 @@ devices-register-info => "Check each key on the {$device} and approve it there."
 
 devices-register-info-bitbox
 => "Check the vault page by page on the {$device}. On its last page, hold the top right edge, then the bottom right edge too.";;
+
+devices-register-info-coldcard
+=> "It asks “Create new miniscript wallet?” and shows the vault’s name.";;
 
 devices-register-info-nano
 => "Check the vault page by page on the {$device}, then press both buttons on “Register account”.";;
@@ -1385,6 +1436,9 @@ devices-sign-info
 devices-sign-info-bitbox
 => "Tap the top right edge to move through its pages. Swipe along the lower edge to see the whole address. On the Total page, hold the top right edge, then the bottom right edge too.";;
 
+devices-sign-info-coldcard
+=> "It shows “OK TO SEND?” with the amount, the address and the fee.";;
+
 devices-sign-info-nano
 => "Press the right button to move through the pages. On “Sign transaction”, press both buttons.";;
 
@@ -1397,7 +1451,14 @@ devices-step-password => "Enter your password"
 
 devices-step-pin => "Enter your PIN on the {$device}"
 
+devices-step-pin-coldcard => "Plug in the Coldcard, then enter its PIN"
+
 devices-step-side => "Tap the side facing you"
+
+devices-step-usb => "Turn on USB: Settings > Hardware On/Off > USB Port"
+
+devices-usb-info
+=> "Choose Default On. A new Coldcard keeps its USB port off, and this computer cannot see it until it is on.";;
 
 devices-which-add => "Which device will hold this key?"
 

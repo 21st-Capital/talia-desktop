@@ -829,6 +829,10 @@ pub struct SignModal {
     /// The transaction was signed while a question was open: the window
     /// closes once it is answered.
     close_pending: bool,
+    /// Talia: how each Coldcard Q key signs, as the client answered, and
+    /// where its QR route stands (decided 2026-12-01).
+    links: HashMap<Fingerprint, liana_ui::component::device::Link>,
+    qr_stage: Option<view::signers::QrStage>,
 }
 
 impl SignModal {
@@ -859,6 +863,8 @@ impl SignModal {
             replace: None,
             declined: HashSet::new(),
             close_pending: false,
+            links: wallet.key_links.clone(),
+            qr_stage: None,
             policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
@@ -914,7 +920,66 @@ impl SignModal {
             registering: self
                 .registering
                 .or(self.confirming.map(|confirming| confirming.fingerprint)),
+            links: Some(&self.links),
+            qr_stage: self.qr_stage.as_ref(),
         }
+    }
+
+    /// Talia: whether the key's device is to be asked on its cable (decided
+    /// 2026-12-01): not a Coldcard Q before the client chose its cable.
+    fn by_cable(&self, fp: Fingerprint) -> bool {
+        self.devices().link(fp) == Some(liana_ui::component::device::Link::Usb)
+    }
+
+    /// Talia: the QR step of the key asked about (decided 2026-12-01): a
+    /// Krux's code, or a Coldcard Q's on its QR route, its vault first when
+    /// Talia never saw it hold the vault.
+    fn set_qr(&mut self, tx: &SpendTx) {
+        use liana_ui::component::device::Link;
+        self.krux = None;
+        self.qr_stage = None;
+        let Some(fp) = self.guide else {
+            return;
+        };
+        let Some(model) = self.devices().guided(fp) else {
+            return;
+        };
+        if model.by_qr() {
+            self.krux = Some(crate::talia_krux::Krux::showing(
+                &crate::talia_krux::psbt_frames(&tx.psbt).unwrap_or_default(),
+            ));
+        } else if model.asks_link() && self.links.get(&fp) == Some(&Link::Qr) {
+            if self.holds_vault(fp) {
+                self.show_qr_sign(tx);
+            } else {
+                self.show_qr_vault();
+            }
+        }
+    }
+
+    /// Whether Talia saw this key's Coldcard hold the vault: it kept the
+    /// name the Coldcard holds it under.
+    fn holds_vault(&self, fp: Fingerprint) -> bool {
+        self.wallet
+            .device_names
+            .iter()
+            .any(|kept| kept.fingerprint == fp && kept.kind == "coldcard")
+    }
+
+    fn show_qr_sign(&mut self, tx: &SpendTx) {
+        self.qr_stage = Some(view::signers::QrStage::Sign);
+        self.krux = Some(crate::talia_coldcard::showing(
+            &crate::talia_coldcard::psbt_frames(&tx.psbt).unwrap_or_default(),
+        ));
+    }
+
+    fn show_qr_vault(&mut self) {
+        let name = self.wallet.registration_name();
+        self.krux = Some(crate::talia_coldcard::showing(
+            &crate::talia_coldcard::vault_frames(&name, &self.wallet.main_descriptor.to_string())
+                .unwrap_or_default(),
+        ));
+        self.qr_stage = Some(view::signers::QrStage::Vault { name });
     }
 
     /// Talia: what decides whether a device is asked, in the log each time
@@ -1000,17 +1065,6 @@ impl SignModal {
         }
     }
 
-    /// The Krux's step for the key asked about, when that key is on one:
-    /// the transaction as a code for its camera.
-    fn krux_for(&self, tx: &SpendTx) -> Option<crate::talia_krux::Krux> {
-        let model = self.devices().guided(self.guide?)?;
-        model.by_qr().then(|| {
-            crate::talia_krux::Krux::showing(
-                &crate::talia_krux::psbt_frames(&tx.psbt).unwrap_or_default(),
-            )
-        })
-    }
-
     /// The transaction goes to this device: the window stays, on the
     /// device's own step.
     fn sign_with(&mut self, i: usize, tx: &SpendTx) -> Task<Message> {
@@ -1051,6 +1105,9 @@ impl SignModal {
             return None;
         }
         self.devices().guided(fp)?;
+        if !self.by_cable(fp) {
+            return None;
+        }
         self.hws.list.iter().position(|hw| {
             matches!(hw, HardwareWallet::Supported { fingerprint, registered: Some(false), .. }
                 if *fingerprint == fp)
@@ -1120,8 +1177,12 @@ impl SignModal {
             return None;
         }
         // Not before the client has said which device it is, or the vault
-        // knows it: the list stays until it is answered.
+        // knows it: the list stays until it is answered. A Coldcard Q
+        // signs on its cable once the client chose it (decided 2026-12-01).
         self.devices().guided(fp)?;
+        if !self.by_cable(fp) {
+            return None;
+        }
         self.hws.list.iter().position(|hw| {
             matches!(hw, HardwareWallet::Supported { fingerprint, registered, .. }
                 if *fingerprint == fp && *registered != Some(false))
@@ -1290,16 +1351,18 @@ impl Modal for SignModal {
                 };
                 let (task, read) = krux.update(message);
                 let task = task.map(|m| Message::View(view::Message::Krux(m)));
-                // What the camera read: the Krux's answer is merged like an
-                // imported file, once it carries this key's signature.
+                // What the camera read: the Krux's answer, or a Coldcard Q's,
+                // is merged like an imported file, once it carries this
+                // key's signature. A Coldcard Q answers a small transaction
+                // with one code of hex (decided 2026-12-01).
+                let model = krux.model();
                 let signed = match (read, self.guide) {
-                    (Some(crate::talia_krux::Read::Bytes(bytes)), Some(fingerprint)) => {
-                        Psbt::deserialize(&bytes).ok().and_then(|signed| {
+                    (Some(read), Some(fingerprint)) => crate::talia_coldcard::read_psbt(&read)
+                        .and_then(|signed| {
                             crate::talia_krux::new_signers(&tx.psbt, &signed)
                                 .contains(&fingerprint)
                                 .then_some((fingerprint, signed))
-                        })
-                    }
+                        }),
                     (None, _) => return task,
                     _ => None,
                 };
@@ -1310,14 +1373,12 @@ impl Modal for SignModal {
                 let mut merged = tx.psbt.clone();
                 merge_signatures(&mut merged, &signed);
                 self.krux = None;
+                self.qr_stage = None;
                 self.guide = None;
                 return Task::batch([
                     task,
                     Task::done(Message::Signed(fingerprint, Ok(merged))),
-                    self.remember(
-                        &daemon,
-                        vec![(fingerprint, liana_ui::component::device::Model::Krux)],
-                    ),
+                    self.remember(&daemon, vec![(fingerprint, model)]),
                 ]);
             }
             Message::View(view::Message::SelectHardwareWallet(i)) => {
@@ -1385,8 +1446,72 @@ impl Modal for SignModal {
                         self.error = None;
                         self.guide = Some(fingerprint);
                         self.picking = Default::default();
-                        self.krux = self.krux_for(tx);
+                        self.set_qr(tx);
                         return self.start_now(tx, &daemon);
+                    }
+                    // Talia: a Coldcard Q's way to sign, kept for its key
+                    // (decided 2026-12-01): on its cable it starts at once,
+                    // by QR codes its code shows.
+                    view::DeviceMessage::Link(link) => {
+                        let Some(fingerprint) = self.guide else {
+                            return Task::none();
+                        };
+                        self.links.insert(fingerprint, link);
+                        self.error = None;
+                        self.set_qr(tx);
+                        // The window's vault knows it too, so a later write
+                        // from this window keeps it.
+                        let mut wallet = self.wallet.as_ref().clone();
+                        wallet.key_links.insert(fingerprint, link);
+                        wallet.key_devices.extend(self.known.clone());
+                        self.wallet = Arc::new(wallet);
+                        let keep = Task::perform(
+                            crate::app::state::settings::wallet::remember_key_link(
+                                self.datadir.clone(),
+                                self.network,
+                                self.wallet.clone(),
+                                fingerprint,
+                                link,
+                                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+                            ),
+                            Message::WalletUpdated,
+                        );
+                        return Task::batch([keep, self.start_now(tx, &daemon)]);
+                    }
+                    view::DeviceMessage::ShowVault => {
+                        self.show_qr_vault();
+                        return Task::none();
+                    }
+                    // The client saved the vault on the Coldcard Q: its
+                    // name is kept, and its transaction shows.
+                    view::DeviceMessage::VaultSaved => {
+                        let (Some(fingerprint), Some(view::signers::QrStage::Vault { name })) =
+                            (self.guide, self.qr_stage.clone())
+                        else {
+                            return Task::none();
+                        };
+                        let mut wallet = self.wallet.as_ref().clone();
+                        crate::app::settings::DeviceName::record(
+                            &mut wallet.device_names,
+                            "coldcard",
+                            fingerprint,
+                            &name,
+                        );
+                        let keep = Task::perform(
+                            crate::app::state::settings::wallet::keep_device_name(
+                                self.datadir.clone(),
+                                self.network,
+                                self.wallet.clone(),
+                                "coldcard".to_string(),
+                                fingerprint,
+                                name,
+                                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+                            ),
+                            Message::WalletUpdated,
+                        );
+                        self.wallet = Arc::new(wallet);
+                        self.show_qr_sign(tx);
+                        return keep;
                     }
                     view::DeviceMessage::Back => self.guide = None,
                     view::DeviceMessage::Rename(_)
@@ -1445,8 +1570,11 @@ impl Modal for SignModal {
                                     model,
                                 );
                                 self.picked.insert(fingerprint, model);
-                                self.krux = self.krux_for(tx);
-                                return self.keep_answer(&daemon, fingerprint, model);
+                                self.set_qr(tx);
+                                return Task::batch([
+                                    self.keep_answer(&daemon, fingerprint, model),
+                                    self.start_now(tx, &daemon),
+                                ]);
                             }
                             (Some(fingerprint), crate::view::device::Message::Another) => {
                                 self.picked.remove(&fingerprint);
@@ -1455,7 +1583,7 @@ impl Modal for SignModal {
                         }
                     }
                 }
-                self.krux = self.krux_for(tx);
+                self.set_qr(tx);
             }
             // Talia: the key's new label (decided 2026-12-01): the window
             // names it so, and its device may start now.
@@ -2332,8 +2460,11 @@ mod tests {
     mod coldcard {
         use super::*;
         use crate::hw::fake::{Bench, Harness, Mode, Window};
-        use liana_ui::component::device::Model;
+        use liana_ui::component::device::{Link, Model};
         use std::time::Duration;
+
+        /// The cable, as the client answered for the key.
+        const USB: Option<Link> = Some(Link::Usb);
 
         const COLDCARD: &str = "f714c228";
         /// The vault's saved name, as Liana named it.
@@ -2405,6 +2536,7 @@ mod tests {
             tag: &str,
             device: Model,
             kept: Option<&str>,
+            link: Option<Link>,
         ) -> (Arc<Wallet>, LianaDirectory, std::path::PathBuf) {
             let root =
                 std::env::temp_dir().join(format!("talia-coldcard-{tag}-{}", std::process::id()));
@@ -2427,6 +2559,17 @@ mod tests {
                 })
                 .unwrap_or_default();
             wallet.device_names = names.clone();
+            let links: Vec<crate::app::settings::KeyLink> = link
+                .map(|link| {
+                    vec![crate::app::settings::KeyLink {
+                        fingerprint: fp(COLDCARD),
+                        link: link.id().to_string(),
+                    }]
+                })
+                .unwrap_or_default();
+            wallet.key_links = link
+                .map(|link| HashMap::from([(fp(COLDCARD), link)]))
+                .unwrap_or_default();
             let network_dir = datadir.network_directory(Network::Testnet4);
             std::fs::create_dir_all(network_dir.path()).unwrap();
             std::fs::write(
@@ -2448,6 +2591,7 @@ mod tests {
                     "remote_backend_auth": null,
                     "start_internal_bitcoind": null,
                     "device_names": names,
+                    "key_links": links,
                 }]})
                 .to_string(),
             )
@@ -2513,7 +2657,7 @@ mod tests {
         /// gives the signature, and the window closes.
         #[tokio::test(start_paused = true)]
         async fn a_coldcard_holding_the_vault_signs() {
-            let (wallet, datadir, root) = vault("a", Model::Coldcard, Some(CLIENT));
+            let (wallet, datadir, root) = vault("a", Model::ColdcardQ, Some(CLIENT), USB);
             let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
             sign(&mut h, COLDCARD);
@@ -2533,7 +2677,7 @@ mod tests {
         /// asked by that name and signs.
         #[tokio::test(start_paused = true)]
         async fn a_coldcard_holding_it_under_the_old_name_signs() {
-            let (wallet, datadir, root) = vault("b", Model::Coldcard, None);
+            let (wallet, datadir, root) = vault("b", Model::ColdcardQ, None, USB);
             let coldcard = Bench::coldcard(COLDCARD).holding(SAVED, &as_coldcard_writes_it());
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
             sign(&mut h, COLDCARD);
@@ -2554,7 +2698,7 @@ mod tests {
         /// as a duplicate, and nothing would ever sign.
         #[tokio::test(start_paused = true)]
         async fn the_name_the_coldcard_holds_wins_over_the_one_kept() {
-            let (wallet, datadir, root) = vault("b2", Model::Coldcard, Some(CLIENT));
+            let (wallet, datadir, root) = vault("b2", Model::ColdcardQ, Some(CLIENT), USB);
             let coldcard = Bench::coldcard(COLDCARD).holding(SAVED, &as_coldcard_writes_it());
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
             sign(&mut h, COLDCARD);
@@ -2575,7 +2719,7 @@ mod tests {
         /// confirmed it, then ENTER, then the signature. With the name kept
         /// before (RK's settings) and without.
         async fn registers_then_signs(tag: &str, kept: Option<&str>) {
-            let (wallet, datadir, root) = vault(tag, Model::Coldcard, kept);
+            let (wallet, datadir, root) = vault(tag, Model::ColdcardQ, kept, USB);
             let coldcard = Bench::coldcard(COLDCARD);
             let mut h = draft(wallet.clone(), datadir.clone(), vec![coldcard.clone()]);
             sign(&mut h, COLDCARD);
@@ -2628,7 +2772,7 @@ mod tests {
         /// nothing asked any more, and the window closes.
         #[tokio::test(start_paused = true)]
         async fn a_vault_never_confirmed_ends_in_a_reason() {
-            let (wallet, datadir, root) = vault("d", Model::Coldcard, Some(CLIENT));
+            let (wallet, datadir, root) = vault("d", Model::ColdcardQ, Some(CLIENT), USB);
             let coldcard = Bench::coldcard(COLDCARD);
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
             sign(&mut h, COLDCARD);
@@ -2656,7 +2800,7 @@ mod tests {
         /// (d) The client presses CANCEL on the device: said at once.
         #[tokio::test(start_paused = true)]
         async fn a_vault_refused_on_the_device_is_said_at_once() {
-            let (wallet, datadir, root) = vault("d2", Model::Coldcard, None);
+            let (wallet, datadir, root) = vault("d2", Model::ColdcardQ, None, USB);
             let coldcard = Bench::coldcard(COLDCARD);
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
             sign(&mut h, COLDCARD);
@@ -2683,7 +2827,7 @@ mod tests {
         /// is named, and it is not asked again by itself.
         #[tokio::test(start_paused = true)]
         async fn a_coldcard_on_another_network_says_so_once() {
-            let (wallet, datadir, root) = vault("e", Model::Coldcard, None);
+            let (wallet, datadir, root) = vault("e", Model::ColdcardQ, None, USB);
             let coldcard = Bench::coldcard(COLDCARD);
             coldcard.set_mode(Mode::WrongChain);
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
@@ -2709,7 +2853,7 @@ mod tests {
         /// without waiting for the poll.
         #[tokio::test(start_paused = true)]
         async fn a_click_after_an_error_signs_at_once() {
-            let (wallet, datadir, root) = vault("f", Model::Coldcard, Some(CLIENT));
+            let (wallet, datadir, root) = vault("f", Model::ColdcardQ, Some(CLIENT), USB);
             let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
             coldcard.set_mode(Mode::Refusing);
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
@@ -2751,7 +2895,7 @@ mod tests {
         /// both are answered.
         #[tokio::test(start_paused = true)]
         async fn the_questions_about_the_key_do_not_hold_the_signature() {
-            let (wallet, datadir, root) = vault("g", Model::LedgerNanoX, None);
+            let (wallet, datadir, root) = vault("g", Model::LedgerNanoX, None, None);
             let coldcard = Bench::coldcard(COLDCARD).holding(SAVED, &as_coldcard_writes_it());
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
             sign(&mut h, COLDCARD);
@@ -2786,7 +2930,7 @@ mod tests {
         /// registers it first, then signs.
         #[tokio::test(start_paused = true)]
         async fn a_ledger_without_the_vault_registers_then_signs() {
-            let (wallet, datadir, root) = vault("h", Model::LedgerNanoX, None);
+            let (wallet, datadir, root) = vault("h", Model::LedgerNanoX, None, None);
             let ledger = Bench::ledger(COLDCARD);
             let mut h = draft(wallet, datadir, vec![ledger.clone()]);
             sign(&mut h, COLDCARD);
@@ -2806,7 +2950,7 @@ mod tests {
         /// transaction waits on it: it is never sent a second time.
         #[tokio::test(start_paused = true)]
         async fn one_signature_at_a_time() {
-            let (wallet, datadir, root) = vault("i", Model::Coldcard, Some(CLIENT));
+            let (wallet, datadir, root) = vault("i", Model::ColdcardQ, Some(CLIENT), USB);
             let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
             coldcard.set_mode(Mode::Hanging);
             let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
@@ -2823,11 +2967,234 @@ mod tests {
             let _ = std::fs::remove_dir_all(root);
         }
 
+        /// The settings file as the app reads it when it opens the vault.
+        fn reloaded(datadir: &LianaDirectory, wallet: &Wallet) -> Arc<Wallet> {
+            let network_dir = datadir.network_directory(Network::Testnet4);
+            let settings = crate::app::settings::WalletSettings::from_file(&network_dir, |w| {
+                w.descriptor_checksum == wallet.descriptor_checksum
+            })
+            .unwrap()
+            .unwrap();
+            Arc::new(
+                Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+                    .load_from_settings(settings)
+                    .unwrap(),
+            )
+        }
+
+        fn link_of(h: &Harness<Draft>) -> Option<Link> {
+            h.window.modal()?.devices().link(fp(COLDCARD))
+        }
+
+        /// Talia: a Coldcard Q asks "How do you want to sign?" before it is
+        /// asked anything, even plugged in and ready (decided 2026-12-01).
+        /// The cable answered: it signs at once, and the answer is kept, so
+        /// the next signature does not ask.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_q_asks_how_it_signs_once() {
+            let (wallet, datadir, root) = vault("m", Model::ColdcardQ, Some(CLIENT), None);
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            let mut h = draft(wallet.clone(), datadir.clone(), vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(10)).await;
+            assert!(coldcard.asked().is_empty(), "asked before the answer");
+            assert_eq!(link_of(&h), None);
+            assert!(!h.window.closed());
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::Link(Link::Usb),
+            )));
+            assert!(
+                h.window.modal().unwrap().signing.contains(&fp(COLDCARD)),
+                "the cable answered, it is asked at once: {}",
+                h.report()
+            );
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            // Kept: the vault as the app reads it next time signs by cable.
+            let again = reloaded(&datadir, &wallet);
+            assert_eq!(again.key_links.get(&fp(COLDCARD)), Some(&Link::Usb));
+            let mut h = draft(again, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(coldcard.signed(), 2);
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// The camera reads what the Coldcard Q shows: no camera is opened
+        /// here, its frames are handed to the window as the camera would.
+        fn camera_reads(h: &mut Harness<Draft>, codes: Vec<String>) {
+            use crate::{talia_camera::Event, talia_krux::Message as Qr};
+            let qr = |m| Message::View(view::Message::Krux(m));
+            // "Scan the signed QR": the task asking for the camera is not run.
+            let _ = h.window.update(qr(Qr::Scan));
+            h.send(qr(Qr::Access(crate::talia_camera::Access::Granted)));
+            h.send(qr(Qr::Camera(Event::Frame {
+                preview: iced::widget::image::Handle::from_rgba(1, 1, vec![0; 4]),
+                codes,
+            })));
+        }
+
+        /// The transaction as the Coldcard Q shows it back, signed by it.
+        fn signed_on_the_q(h: &Harness<Draft>) -> Psbt {
+            let mut psbt = h.window.state.tx.psbt.clone();
+            crate::hw::fake::add_signature(&mut psbt, fp(COLDCARD));
+            psbt
+        }
+
+        /// Talia: a Coldcard Q by QR codes (decided 2026-12-01): the
+        /// transaction shows as a moving code, the cable is never asked even
+        /// with the Q plugged in, and the signed transaction the camera reads
+        /// back, as a moving code or as one code of hex, is merged.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_q_signs_by_qr_codes() {
+            for (tag, as_hex) in [("q-bbqr", false), ("q-hex", true)] {
+                let (wallet, datadir, root) =
+                    vault(tag, Model::ColdcardQ, Some(CLIENT), Some(Link::Qr));
+                let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+                let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+                sign(&mut h, COLDCARD);
+                h.run_for(Duration::from_secs(6)).await;
+                let modal = h.window.modal().unwrap();
+                assert_eq!(modal.qr_stage, Some(view::signers::QrStage::Sign));
+                assert!(modal.krux.is_some());
+                assert!(coldcard.asked().is_empty(), "the cable was asked");
+                let signed = signed_on_the_q(&h);
+                let codes = if as_hex {
+                    vec![hex::encode_upper(signed.serialize())]
+                } else {
+                    crate::talia_coldcard::psbt_frames(&signed).unwrap()
+                };
+                camera_reads(&mut h, codes);
+                assert!(
+                    h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                        && d.closed())
+                        .await,
+                    "{tag}: {}",
+                    h.report()
+                );
+                assert!(coldcard.asked().is_empty());
+                let _ = std::fs::remove_dir_all(root);
+            }
+        }
+
+        /// A code that is not this transaction signed by this key is refused,
+        /// and the camera stays for another try.
+        #[tokio::test(start_paused = true)]
+        async fn another_code_is_not_taken_for_the_signature() {
+            let (wallet, datadir, root) =
+                vault("q-other", Model::ColdcardQ, Some(CLIENT), Some(Link::Qr));
+            let mut h = draft(wallet, datadir, Vec::new());
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(2)).await;
+            // The transaction itself, unsigned, and the vault's own code.
+            let unsigned = h.window.state.tx.psbt.clone();
+            camera_reads(
+                &mut h,
+                crate::talia_coldcard::psbt_frames(&unsigned).unwrap(),
+            );
+            h.run_for(Duration::from_secs(2)).await;
+            camera_reads(
+                &mut h,
+                vec![crate::talia_coldcard::vault_payload(CLIENT, DESC)],
+            );
+            h.run_for(Duration::from_secs(2)).await;
+            assert!(!h.window.signed_by(COLDCARD));
+            let modal = h.window.modal().expect("still open");
+            assert!(modal.krux.as_ref().is_some_and(|krux| krux.scanning()));
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// Talia: a Coldcard Q Talia never saw hold the vault is shown the
+        /// vault first, under the client's name; "Saved" keeps that name and
+        /// shows the transaction (decided 2026-12-01).
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_q_by_qr_is_shown_the_vault_first() {
+            let (wallet, datadir, root) = vault("q-vault", Model::ColdcardQ, None, Some(Link::Qr));
+            let mut h = draft(wallet.clone(), datadir.clone(), Vec::new());
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(2)).await;
+            assert_eq!(
+                h.window.modal().unwrap().qr_stage,
+                Some(view::signers::QrStage::Vault {
+                    name: CLIENT.to_string()
+                })
+            );
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::VaultSaved,
+            )));
+            h.run_for(Duration::from_secs(2)).await;
+            assert_eq!(
+                h.window.modal().unwrap().qr_stage,
+                Some(view::signers::QrStage::Sign)
+            );
+            assert_eq!(kept_names(&datadir, &wallet), [CLIENT]);
+            // "Show the vault to the Coldcard" brings it back.
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::ShowVault,
+            )));
+            assert!(matches!(
+                h.window.modal().unwrap().qr_stage,
+                Some(view::signers::QrStage::Vault { .. })
+            ));
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// From QR codes to the cable: the Q plugged in signs at once.
+        #[tokio::test(start_paused = true)]
+        async fn the_cable_instead_of_qr_codes_signs_at_once() {
+            let (wallet, datadir, root) =
+                vault("q-usb", Model::ColdcardQ, Some(CLIENT), Some(Link::Qr));
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(4)).await;
+            assert!(coldcard.asked().is_empty());
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::Link(Link::Usb),
+            )));
+            assert!(h.window.modal().unwrap().krux.is_none());
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// A key kept on "a Coldcard" before the two were told apart: the Q
+        /// on its cable teaches its model, then it asks how it signs.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_of_unknown_model_learns_it_from_the_cable() {
+            let (wallet, datadir, root) = vault("u", Model::Coldcard, Some(CLIENT), None);
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(6)).await;
+            let modal = h.window.modal().unwrap();
+            assert_eq!(modal.known.get(&fp(COLDCARD)), Some(&Model::ColdcardQ));
+            assert_eq!(link_of(&h), None);
+            assert!(coldcard.asked().is_empty());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
         /// A poll keeps running while its list starts over: what it keeps
         /// is sent again, and our own handle never keeps a device closed.
         #[tokio::test(start_paused = true)]
         async fn a_new_list_gets_its_devices_again() {
-            let (wallet, datadir, root) = vault("poll", Model::Coldcard, Some(CLIENT));
+            let (wallet, datadir, root) = vault("poll", Model::ColdcardQ, Some(CLIENT), USB);
             let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
             let mut hws = HardwareWallets::new(datadir, Network::Testnet4).with_wallet(wallet);
             let mut poll = crate::hw::fake::Poll::default();

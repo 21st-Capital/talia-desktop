@@ -468,6 +468,9 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
             // The pass goes on to the next transaction by itself.
             ended: None,
             registering: None,
+            // Talia: the pass signs by cable alone (decided 2026-12-01).
+            links: None,
+            qr_stage: None,
         },
         Requests::default(),
     );

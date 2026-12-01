@@ -1433,6 +1433,42 @@ coins-spend-block-height => "Spent in block" => "Ausgegeben in Block"
 
 coins-spend-txid => "Spent in transaction" => "Ausgegeben in Transaktion"
 
+coldcard-qr-register-done
+=> "Saved, go on to sign"
+=> "Gespeichert, weiter zum Signieren";;
+
+coldcard-qr-register-reminder
+=> "If it says “Duplicate wallet”, it holds this vault already: press CANCEL and go on here."
+=> "Steht dort „Duplicate wallet“, kennt sie diesen Vault schon: Drücken Sie CANCEL und fahren Sie hier fort.";;
+
+coldcard-qr-register-step-check
+=> "It asks “Create new miniscript wallet?” with the name {$name}. Check it, then press ENTER."
+=> "Sie fragt „Create new miniscript wallet?“ mit dem Namen {$name}. Prüfen Sie ihn und drücken Sie dann ENTER.";;
+
+coldcard-qr-register-step-saved
+=> "It shows “Saved.”: the Coldcard now holds this vault."
+=> "Sie zeigt „Saved.“: Die Coldcard kennt diesen Vault jetzt.";;
+
+coldcard-qr-show-vault
+=> "Show the vault to the Coldcard"
+=> "Den Vault der Coldcard zeigen";;
+
+coldcard-qr-sign-reminder
+=> "The Coldcard must hold this vault to sign it."
+=> "Die Coldcard muss diesen Vault kennen, um ihn zu signieren.";;
+
+coldcard-qr-sign-step-check
+=> "It shows “OK TO SEND?” with the amount, the address and the fee. Check them, then press ENTER."
+=> "Sie zeigt „OK TO SEND?“ mit dem Betrag, der Adresse und der Gebühr. Prüfen Sie sie und drücken Sie dann ENTER.";;
+
+coldcard-qr-sign-step-scan
+=> "It then shows the signed transaction as a QR. Press Scan the signed QR and show it to this computer’s camera."
+=> "Danach zeigt sie die signierte Transaktion als QR. Klicken Sie auf „Signierten QR-Code scannen“ und zeigen Sie ihn der Kamera dieses Computers.";;
+
+coldcard-qr-step-scan
+=> "On the Coldcard: press the QR key. Scan this QR."
+=> "Auf der Coldcard: Drücken Sie die QR-Taste. Scannen Sie diesen QR.";;
+
 combobox-already-signer => "already a signer" => "bereits ein Signierer"
 
 common-address => "Address" => "Adresse"
@@ -1703,15 +1739,53 @@ devices-hint-tap => "Tap" => "Tippen"
 
 devices-job-address => "Verify the address" => "Adresse prüfen"
 
+devices-job-address-coldcard
+=> "Compare the address on the Coldcard with this one"
+=> "Vergleichen Sie die Adresse auf der Coldcard mit dieser";;
+
 devices-job-register => "Register the vault" => "Vault registrieren"
 
+devices-job-register-coldcard
+=> "Check the vault’s name on the Coldcard, then press {$key}"
+=> "Prüfen Sie den Namen des Vaults auf der Coldcard und drücken Sie dann {$key}";;
+
 devices-job-sign => "Sign the transaction" => "Transaktion signieren"
+
+devices-job-sign-coldcard
+=> "Check the transaction on the Coldcard, then press {$key}"
+=> "Prüfen Sie die Transaktion auf der Coldcard und drücken Sie dann {$key}";;
+
+devices-link-qr => "QR codes" => "QR-Codes"
+
+devices-link-qr-line
+=> "Its camera and screen, no cable"
+=> "Mit Kamera und Bildschirm, ohne Kabel";;
+
+devices-link-question => "How do you want to sign?" => "Wie möchten Sie signieren?"
+
+devices-link-usb => "USB cable" => "USB-Kabel"
+
+devices-link-usb-line
+=> "Plugged into this computer"
+=> "An diesen Computer angeschlossen";;
+
+devices-link-use-qr
+=> "Sign with QR codes instead"
+=> "Stattdessen mit QR-Codes signieren";;
+
+devices-link-use-usb
+=> "Sign with the USB cable instead"
+=> "Stattdessen mit dem USB-Kabel signieren";;
 
 devices-not-connected => "Not connected yet" => "Noch nicht verbunden"
 
 devices-password-info
 => "If the {$device} is already unlocked, this takes just a moment."
 => "Ist die {$device} bereits entsperrt, dauert das nur einen Moment.";;
+
+devices-pin-info-coldcard
+=> "Use a cable that carries data, not one made for charging only."
+=> "Verwenden Sie ein Kabel, das Daten überträgt, kein reines Ladekabel.";;
 
 devices-pin-info-touch
 => "Press the side button if it is off. The keys change places each time."
@@ -1733,6 +1807,10 @@ devices-register-info-bitbox
 => "Check the vault page by page on the {$device}. On its last page, hold the top right edge, then the bottom right edge too."
 => "Prüfen Sie den Vault Seite für Seite auf der {$device}. Halten Sie auf der letzten Seite den oberen rechten Rand und dann zusätzlich den unteren rechten Rand.";;
 
+devices-register-info-coldcard
+=> "It asks “Create new miniscript wallet?” and shows the vault’s name."
+=> "Sie fragt „Create new miniscript wallet?“ und zeigt den Namen des Vaults.";;
+
 devices-register-info-nano
 => "Check the vault page by page on the {$device}, then press both buttons on “Register account”."
 => "Prüfen Sie den Vault Seite für Seite auf dem {$device} und drücken Sie dann bei „Register account“ beide Tasten.";;
@@ -1751,6 +1829,10 @@ devices-sign-info-bitbox
 => "Tap the top right edge to move through its pages. Swipe along the lower edge to see the whole address. On the Total page, hold the top right edge, then the bottom right edge too."
 => "Tippen Sie auf den oberen rechten Rand, um durch die Seiten zu gehen. Wischen Sie am unteren Rand entlang, um die ganze Adresse zu sehen. Halten Sie auf der Seite „Total“ den oberen rechten Rand und dann zusätzlich den unteren rechten Rand.";;
 
+devices-sign-info-coldcard
+=> "It shows “OK TO SEND?” with the amount, the address and the fee."
+=> "Sie zeigt „OK TO SEND?“ mit dem Betrag, der Adresse und der Gebühr.";;
+
 devices-sign-info-nano
 => "Press the right button to move through the pages. On “Sign transaction”, press both buttons."
 => "Drücken Sie die rechte Taste, um durch die Seiten zu gehen. Drücken Sie bei „Sign transaction“ beide Tasten.";;
@@ -1767,9 +1849,21 @@ devices-step-pin
 => "Enter your PIN on the {$device}"
 => "Geben Sie Ihre PIN auf dem {$device} ein";;
 
+devices-step-pin-coldcard
+=> "Plug in the Coldcard, then enter its PIN"
+=> "Schliessen Sie die Coldcard an und geben Sie dann ihre PIN ein";;
+
 devices-step-side
 => "Tap the side facing you"
 => "Tippen Sie auf die Seite, die zu Ihnen zeigt";;
+
+devices-step-usb
+=> "Turn on USB: Settings > Hardware On/Off > USB Port"
+=> "USB einschalten: Settings > Hardware On/Off > USB Port";;
+
+devices-usb-info
+=> "Choose Default On. A new Coldcard keeps its USB port off, and this computer cannot see it until it is on."
+=> "Wählen Sie „Default On“. Bei einer neuen Coldcard ist der USB-Anschluss aus, und dieser Computer sieht sie erst, wenn er an ist.";;
 
 devices-which-add
 => "Which device will hold this key?"

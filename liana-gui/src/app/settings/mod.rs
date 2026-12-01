@@ -5,7 +5,7 @@ pub mod ui;
 
 pub use ui::SettingsUI;
 
-use liana_ui::component::device::{Brand, Model};
+use liana_ui::component::device::{Brand, Link, Model};
 
 use std::collections::HashMap;
 
@@ -351,6 +351,30 @@ pub struct LianaWalletSettings {
     /// file while empty, and unknown to a version that does not have it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub device_names: Vec<DeviceName>,
+    /// Talia: how each key's device signs, where the client said (decided
+    /// 2026-12-01): a Coldcard Q by its cable or by QR codes. Left out of
+    /// the file while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key_links: Vec<KeyLink>,
+}
+
+/// Talia: how one key's device signs (decided 2026-12-01), by the ids of
+/// `liana_ui::component::device::Link`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct KeyLink {
+    pub fingerprint: Fingerprint,
+    pub link: String,
+}
+
+impl KeyLink {
+    /// Sets how `fingerprint`'s device signs, replacing what was kept.
+    pub fn record(links: &mut Vec<KeyLink>, fingerprint: Fingerprint, link: Link) {
+        links.retain(|kept| kept.fingerprint != fingerprint);
+        links.push(KeyLink {
+            fingerprint,
+            link: link.id().to_string(),
+        });
+    }
 }
 
 /// Talia: the name one signing device registered a vault under (decided
@@ -406,6 +430,14 @@ impl LianaWalletSettings {
         self.keys
             .iter()
             .filter_map(|key| Some((key.master_fingerprint, key.device.as_ref()?.model()?)))
+            .collect()
+    }
+
+    /// Talia: how each key's device signs, where it is known.
+    pub fn key_links(&self) -> HashMap<Fingerprint, Link> {
+        self.key_links
+            .iter()
+            .filter_map(|kept| Some((kept.fingerprint, Link::from_id(&kept.link)?)))
             .collect()
     }
 
@@ -1483,5 +1515,38 @@ mod device_name_tests {
                 name: "Testvault 1510".into(),
             }
         );
+    }
+
+    /// Talia: how a key's device signs is kept beside it (decided
+    /// 2026-12-01), left out while empty, the last answer kept, and a link
+    /// this version does not know read as none.
+    #[test]
+    fn key_links_survive_the_settings_file() {
+        let old = serde_json::json!({
+            "name": "Liana-vtyjf875",
+            "alias": "Testvault 1510",
+            "descriptor_checksum": "vtyjf875",
+            "pinned_at": 1,
+            "keys": [],
+            "hardware_wallets": [],
+            "remote_backend_auth": null,
+            "start_internal_bitcoind": null,
+        });
+        let mut wallet: LianaWalletSettings = serde_json::from_value(old).unwrap();
+        assert!(wallet.key_links().is_empty());
+        assert!(serde_json::to_value(&wallet)
+            .unwrap()
+            .get("key_links")
+            .is_none());
+        let q = Fingerprint::from_str("4a3725e0").unwrap();
+        KeyLink::record(&mut wallet.key_links, q, Link::Qr);
+        KeyLink::record(&mut wallet.key_links, q, Link::Usb);
+        assert_eq!(wallet.key_links.len(), 1);
+        let written = serde_json::to_string(&wallet).unwrap();
+        assert!(written.contains(r#""key_links":[{"fingerprint":"4a3725e0","link":"usb"}]"#));
+        let read: LianaWalletSettings = serde_json::from_str(&written).unwrap();
+        assert_eq!(read.key_links(), HashMap::from([(q, Link::Usb)]));
+        wallet.key_links[0].link = "nfc".into();
+        assert!(wallet.key_links().is_empty());
     }
 }

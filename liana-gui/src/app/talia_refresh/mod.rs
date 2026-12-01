@@ -1224,6 +1224,10 @@ impl State for RefreshPanel {
                         app_view::DeviceMessage::Ended
                         | app_view::DeviceMessage::ReplaceDevice
                         | app_view::DeviceMessage::KeepDevice => {}
+                        // It signs by cable alone: nothing asks how.
+                        app_view::DeviceMessage::Link(_)
+                        | app_view::DeviceMessage::ShowVault
+                        | app_view::DeviceMessage::VaultSaved => {}
                         app_view::DeviceMessage::Rename(_)
                         | app_view::DeviceMessage::SaveName
                         | app_view::DeviceMessage::KeepName => {

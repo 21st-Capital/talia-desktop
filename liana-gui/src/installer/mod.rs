@@ -637,6 +637,7 @@ pub async fn install_local_wallet(
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
         device_names: Vec::new(),
+        key_links: Vec::new(),
     };
 
     let cfg: lianad::config::Config = extract_daemon_config(&ctx, &wallet_settings)?;
@@ -863,6 +864,7 @@ pub async fn create_remote_wallet(
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
         device_names: Vec::new(),
+        key_links: Vec::new(),
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
@@ -947,6 +949,7 @@ pub async fn import_remote_wallet(
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
         device_names: Vec::new(),
+        key_links: Vec::new(),
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());

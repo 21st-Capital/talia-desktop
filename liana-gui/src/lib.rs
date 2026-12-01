@@ -20,6 +20,7 @@ pub mod node;
 pub mod services;
 pub mod signer;
 pub mod talia_camera;
+pub mod talia_coldcard;
 pub mod talia_krux;
 pub mod talia_servers;
 pub mod update_notice;

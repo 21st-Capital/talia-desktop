@@ -75,6 +75,9 @@ pub struct Wallet {
     /// Talia: the name each signing device holds the vault under, where it
     /// was kept (decided 2026-12-01). See `name_on`.
     pub device_names: Vec<settings::DeviceName>,
+    /// Talia: how each key's device signs, where the client said (decided
+    /// 2026-12-01).
+    pub key_links: HashMap<Fingerprint, liana_ui::component::device::Link>,
     pub signer: Option<Arc<Signer>>,
     pub fiat_price_setting: Option<fiat::PriceSetting>,
     pub encrypted_backup_privacy_mode: bool,
@@ -99,6 +102,7 @@ impl Wallet {
             provider_keys: HashMap::new(),
             hardware_wallets: Vec::new(),
             device_names: Vec::new(),
+            key_links: HashMap::new(),
             signer: None,
             fiat_price_setting: None,
             encrypted_backup_privacy_mode: false,
@@ -154,6 +158,14 @@ impl Wallet {
 
     pub fn with_device_names(mut self, device_names: Vec<settings::DeviceName>) -> Self {
         self.device_names = device_names;
+        self
+    }
+
+    pub fn with_key_links(
+        mut self,
+        key_links: HashMap<Fingerprint, liana_ui::component::device::Link>,
+    ) -> Self {
+        self.key_links = key_links;
         self
     }
 
@@ -246,6 +258,7 @@ impl Wallet {
         } else {
             Ok(self
                 .with_key_devices(wallet_settings.key_devices())
+                .with_key_links(wallet_settings.key_links())
                 .with_key_aliases(wallet_settings.keys_aliases())
                 .with_provider_keys(wallet_settings.provider_keys())
                 .with_alias(wallet_settings.alias)

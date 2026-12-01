@@ -139,6 +139,25 @@ const BITBOX_ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_mil
 /// product id and differ in the product name they report.
 const NOVA_MARK: &str = "-nova";
 
+/// Talia: a Coldcard's id, its model at its end (decided 2026-12-01): the
+/// device library does not say which Coldcard it is, its version does.
+const COLDCARD_Q_MARK: &str = "-q1";
+
+fn coldcard_id(base: &str, label: Option<&str>) -> String {
+    match label {
+        Some(label @ ("q1" | "mk4" | "mk5")) => format!("{base}-{label}"),
+        _ => base.to_string(),
+    }
+}
+
+/// Whether `id` is the Coldcard listed as `base`, its model read or not.
+fn is_coldcard_id(id: &str, base: &str) -> bool {
+    id == base
+        || id
+            .strip_prefix(base)
+            .is_some_and(|rest| rest.starts_with('-') && !rest[1..].contains('-'))
+}
+
 /// Talia: the product behind a connected device (decided 2026-11-30). The
 /// device library names the brand only; the id this module gives a device
 /// ends with its USB product id, which names a Ledger's model, and with
@@ -153,6 +172,10 @@ pub fn model_of(kind: &DeviceKind, id: &str) -> Option<Model> {
                 .unwrap_or(Model::Ledger),
         ),
         DeviceKind::BitBox02 if id.ends_with(NOVA_MARK) => Some(Model::BitBoxNova),
+        DeviceKind::Coldcard if id.ends_with(COLDCARD_Q_MARK) => Some(Model::ColdcardQ),
+        DeviceKind::Coldcard if id.ends_with("-mk4") || id.ends_with("-mk5") => {
+            Some(Model::ColdcardMk4)
+        }
         other => Model::of_kind(&other.to_string()),
     }
 }
@@ -956,14 +979,19 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                 if device_info.vendor_id() == coldcard::api::COINKITE_VID
                     && device_info.product_id() == coldcard::api::CKCC_PID
                 {
-                    let id = format!(
+                    let base = format!(
                         "coldcard-{:?}-{}-{}",
                         device_info.path(),
                         device_info.vendor_id(),
                         device_info.product_id()
                     );
-                    if state.connected_supported_hws.contains(&id) {
-                        still.push(id);
+                    // Its id ends with its model once it is opened.
+                    if let Some(known) = state
+                        .connected_supported_hws
+                        .iter()
+                        .find(|id| is_coldcard_id(id, &base))
+                    {
+                        still.push(known.clone());
                         continue;
                     }
                     if let Some(sn) = device_info.serial_number() {
@@ -983,6 +1011,13 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                                 .wallet
                                 .as_deref()
                                 .and_then(|wallet| coldcard_held_name(&mut cc, wallet));
+                            // Talia: which Coldcard it is, from the last line
+                            // of its version: "q1", "mk4", "mk5" (decided
+                            // 2026-12-01).
+                            let label = cc.version().ok().and_then(|version| {
+                                version.lines().last().map(|l| l.trim().to_lowercase())
+                            });
+                            let id = coldcard_id(&base, label.as_deref());
                             let cc = coldcard::Coldcard::from(cc);
                             match (cc.get_master_fingerprint().await, cc.get_version().await) {
                                 (Ok(fingerprint), Ok(version)) => {
@@ -1734,6 +1769,26 @@ mod model_tests {
             model_of(&DeviceKind::Coldcard, "coldcard-x-1-2"),
             Some(Model::Coldcard)
         );
+        // A Coldcard's id ends with the model its version names.
+        let base = "coldcard-\"DevSrvsID:4301\"-53566-52240";
+        let q = coldcard_id(base, Some("q1"));
+        assert_eq!(model_of(&DeviceKind::Coldcard, &q), Some(Model::ColdcardQ));
+        for mk in ["mk4", "mk5"] {
+            let id = coldcard_id(base, Some(mk));
+            assert_eq!(
+                model_of(&DeviceKind::Coldcard, &id),
+                Some(Model::ColdcardMk4)
+            );
+        }
+        assert_eq!(coldcard_id(base, Some("mk3")), base);
+        assert_eq!(coldcard_id(base, None), base);
+        // And it is the same device from one poll to the next.
+        assert!(is_coldcard_id(&q, base));
+        assert!(is_coldcard_id(base, base));
+        assert!(!is_coldcard_id(
+            &q,
+            "coldcard-\"DevSrvsID:4302\"-53566-52240"
+        ));
     }
 }
 

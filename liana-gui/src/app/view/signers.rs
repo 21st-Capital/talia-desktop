@@ -16,7 +16,8 @@ use liana::{descriptors::PathInfo, miniscript::bitcoin::bip32::Fingerprint};
 use liana_ui::{
     component::{
         badge::Tile,
-        device::{Facts, Job, Model},
+        button,
+        device::{Facts, Job, Link, Model},
         keys::{self, Key, Progress, State},
         status::Status,
     },
@@ -212,6 +213,20 @@ pub struct Devices<'a> {
     /// Talia: the key whose device is registering the vault on its way to
     /// signing (decided 2026-11-30).
     pub registering: Option<Fingerprint>,
+    /// Talia: how each Coldcard Q key signs, as the client answered
+    /// (decided 2026-12-01). `None` in a window that signs by cable alone,
+    /// the refresh pass: it never asks.
+    pub links: Option<&'a HashMap<Fingerprint, Link>>,
+    /// The Coldcard Q's QR route of the key asked about.
+    pub qr_stage: Option<&'a QrStage>,
+}
+
+/// Talia: where a Coldcard Q signing by QR codes stands (decided
+/// 2026-12-01): shown the vault first, under this name, or the transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QrStage {
+    Vault { name: String },
+    Sign,
 }
 
 impl Devices<'_> {
@@ -245,6 +260,20 @@ impl Devices<'_> {
         self.picking
             .model
             .or_else(|| (!self.picking.asked).then(kept).flatten())
+    }
+
+    /// Talia: how the key's device signs here (decided 2026-12-01): a
+    /// Coldcard Q as the client answered, `None` until then; any other
+    /// device its one way. A window without answers signs by cable.
+    pub fn link(&self, fp: Fingerprint) -> Option<Link> {
+        let model = self.guided(fp)?;
+        if !model.asks_link() {
+            return model.links().first().copied();
+        }
+        match self.links {
+            Some(links) => links.get(&fp).copied(),
+            None => Some(Link::Usb),
+        }
     }
 }
 
@@ -456,6 +485,11 @@ pub fn start_guide<'a>(
     if !waiting || devices.hot_signer == Some(fp) {
         return None;
     }
+    // Talia: a Coldcard Q asks how it signs first, and its QR route stays
+    // whatever is plugged in (decided 2026-12-01).
+    if let Some(step) = coldcard_q_step(devices, fp) {
+        return Some((name(&fp, aliases, false), step));
+    }
     // The key's device answered: its row is the next step. Not while the
     // list is still asked: a device that is plugged in does not answer for
     // the client.
@@ -508,7 +542,104 @@ pub fn start_guide<'a>(
         on,
         krux,
     );
+    // A Coldcard Q on its cable can switch to QR codes.
+    let switch = devices
+        .guided(fp)
+        .filter(|model| model.asks_link() && devices.links.is_some())
+        .map(|_| link_switch(Link::Qr));
+    let guide = match switch {
+        Some(switch) => liana_ui::widget::Column::new()
+            .push(guide)
+            .push(switch)
+            .spacing(liana_ui::spacing::VSpacing::S)
+            .into(),
+        None => guide,
+    };
     Some((name(&fp, aliases, false), guide))
+}
+
+/// "Sign with QR codes instead", "Sign with the USB cable instead".
+fn link_switch<'a>(to: Link) -> Element<'a, Message> {
+    let label = match to {
+        Link::Qr => t!("devices-link-use-qr"),
+        Link::Usb => t!("devices-link-use-usb"),
+    };
+    button::btn_text_link(label, Some(Message::Device(DeviceMessage::Link(to)))).into()
+}
+
+/// Talia: the key asked about is on a Coldcard Q (decided 2026-12-01):
+/// "How do you want to sign?" until it is answered, then by QR codes its
+/// vault or its transaction, with the camera for the signed one. `None` on
+/// its cable, which goes on as every plugged-in device does.
+fn coldcard_q_step<'a>(devices: &Devices<'a>, fp: Fingerprint) -> Option<Element<'a, Message>> {
+    use liana_ui::{spacing::VSpacing, widget::Column};
+    let model = devices.guided(fp).filter(|model| model.asks_link())?;
+    devices.links?;
+    let another = button::btn_text_link(
+        t!("devices-replace"),
+        Some(Message::Device(DeviceMessage::Guide(
+            device::Message::Another,
+        ))),
+    );
+    match devices.link(fp) {
+        Some(Link::Usb) => None,
+        None => Some(
+            Column::new()
+                .push(liana_ui::component::device::link_picker(
+                    t!("devices-link-question"),
+                    model,
+                    |link| Message::Device(DeviceMessage::Link(link)),
+                ))
+                .push(another)
+                .spacing(VSpacing::S)
+                .into(),
+        ),
+        Some(Link::Qr) => {
+            let krux = devices.krux?;
+            // The camera open: it alone, with its own Back.
+            if krux.scanning() {
+                return Some(krux.view(Vec::new(), None, None).map(Message::Krux));
+            }
+            let (code, actions): (Element<'a, Message>, Vec<Element<'a, Message>>) =
+                match devices.qr_stage? {
+                    QrStage::Vault { name } => (
+                        krux.view(
+                            crate::talia_coldcard::vault_steps(name),
+                            Some(t!("coldcard-qr-register-reminder")),
+                            None,
+                        )
+                        .map(Message::Krux),
+                        vec![button::btn_forward(
+                            t!("coldcard-qr-register-done"),
+                            Some(Message::Device(DeviceMessage::VaultSaved)),
+                        )
+                        .into()],
+                    ),
+                    QrStage::Sign => (
+                        krux.view(
+                            crate::talia_coldcard::sign_steps(),
+                            Some(t!("coldcard-qr-sign-reminder")),
+                            Some(t!("krux-scan-signed")),
+                        )
+                        .map(Message::Krux),
+                        vec![button::btn_text_link(
+                            t!("coldcard-qr-show-vault"),
+                            Some(Message::Device(DeviceMessage::ShowVault)),
+                        )
+                        .into()],
+                    ),
+                };
+            Some(
+                Column::new()
+                    .push(code)
+                    .extend(actions)
+                    .push(link_switch(Link::Usb))
+                    .push(another)
+                    .spacing(VSpacing::S)
+                    .into(),
+            )
+        }
+    }
 }
 
 /// One row per key, 21st Capital's last.
@@ -873,6 +1004,8 @@ mod tests {
             facts: &facts,
             ended: None,
             registering: None,
+            links: None,
+            qr_stage: None,
         };
         let of = |model| device::Picked {
             model: Some(model),

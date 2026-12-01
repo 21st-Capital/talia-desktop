@@ -21,7 +21,9 @@ pub enum Brand {
 }
 
 /// A product. `Ledger` is a Ledger whose model is not known: it is drawn as
-/// a plain slab and never offered in a list.
+/// a plain slab and never offered in a list. `Coldcard` is a Coldcard whose
+/// model is not known (decided 2026-12-01): a key kept before the Q and the
+/// Mk4 were told apart, asked about once among the Coldcards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Model {
     LedgerGen5,
@@ -32,10 +34,40 @@ pub enum Model {
     Ledger,
     BitBoxNova,
     BitBox02,
+    /// Talia: the Coldcard with a keyboard, a camera and a screen that shows
+    /// QR codes: it signs by its cable or by QR codes (decided 2026-12-01).
+    ColdcardQ,
+    /// The keypad Coldcard, Mk4 or Mk5: no camera, by its cable alone.
+    ColdcardMk4,
     Coldcard,
     Jade,
     Specter,
     Krux,
+}
+
+/// Talia: how a device that can do both is used (decided 2026-12-01): by
+/// its cable, or by QR codes on its own camera and screen. A Coldcard Q
+/// signs either way and is asked which; the answer is kept for its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Link {
+    Usb,
+    Qr,
+}
+
+impl Link {
+    /// The name Talia's settings keep for it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Link::Usb => "usb",
+            Link::Qr => "qr",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Link> {
+        [Link::Usb, Link::Qr]
+            .into_iter()
+            .find(|link| link.id() == id)
+    }
 }
 
 /// The drawings there are. A model without one is guided in words alone.
@@ -54,7 +86,7 @@ pub enum Drawing {
 }
 
 /// Every model a "Which device?" list offers, in the order it shows them.
-pub const MODELS: [Model; 11] = [
+pub const MODELS: [Model; 12] = [
     Model::LedgerGen5,
     Model::LedgerFlex,
     Model::LedgerStax,
@@ -62,7 +94,8 @@ pub const MODELS: [Model; 11] = [
     Model::LedgerNanoSPlus,
     Model::BitBoxNova,
     Model::BitBox02,
-    Model::Coldcard,
+    Model::ColdcardQ,
+    Model::ColdcardMk4,
     Model::Jade,
     Model::Specter,
     Model::Krux,
@@ -140,7 +173,7 @@ impl Model {
             | Model::LedgerNanoSPlus
             | Model::Ledger => Brand::Ledger,
             Model::BitBoxNova | Model::BitBox02 => Brand::BitBox,
-            Model::Coldcard => Brand::Coldcard,
+            Model::ColdcardQ | Model::ColdcardMk4 | Model::Coldcard => Brand::Coldcard,
             Model::Jade => Brand::Jade,
             Model::Specter => Brand::Specter,
             Model::Krux => Brand::Krux,
@@ -158,6 +191,8 @@ impl Model {
             Model::Ledger => "Ledger",
             Model::BitBoxNova => "BitBox02 Nova",
             Model::BitBox02 => "BitBox02",
+            Model::ColdcardQ => "Coldcard Q",
+            Model::ColdcardMk4 => "Coldcard Mk4 / Mk5",
             Model::Coldcard => "Coldcard",
             Model::Jade => "Blockstream Jade",
             Model::Specter => "Specter DIY",
@@ -173,6 +208,8 @@ impl Model {
             Model::LedgerStax => "Stax",
             Model::LedgerNanoX => "Nano X",
             Model::LedgerNanoSPlus => "Nano S Plus",
+            Model::ColdcardQ => "Q",
+            Model::ColdcardMk4 => "Mk4 / Mk5",
             other => other.name(),
         }
     }
@@ -180,6 +217,21 @@ impl Model {
     /// A device that is never plugged in: it shows and reads QR codes.
     pub fn by_qr(self) -> bool {
         self == Model::Krux
+    }
+
+    /// Talia: the ways the model signs (decided 2026-12-01): one of them,
+    /// or both for a Coldcard Q, which is asked which.
+    pub fn links(self) -> &'static [Link] {
+        match self {
+            Model::Krux => &[Link::Qr],
+            Model::ColdcardQ => &[Link::Usb, Link::Qr],
+            _ => &[Link::Usb],
+        }
+    }
+
+    /// Whether the client is asked how this model signs.
+    pub fn asks_link(self) -> bool {
+        self.links().len() > 1
     }
 
     /// The name Talia's settings keep for the model, the iPhone app's ids
@@ -194,6 +246,8 @@ impl Model {
             Model::Ledger => "ledger",
             Model::BitBoxNova => "nova",
             Model::BitBox02 => "bitbox02",
+            Model::ColdcardQ => "coldcardQ",
+            Model::ColdcardMk4 => "coldcardMk4",
             Model::Coldcard => "coldcard",
             Model::Jade => "jade",
             Model::Specter => "specter",
@@ -204,7 +258,7 @@ impl Model {
     pub fn from_id(id: &str) -> Option<Model> {
         MODELS
             .into_iter()
-            .chain([Model::Ledger])
+            .chain([Model::Ledger, Model::Coldcard])
             .find(|model| model.id() == id)
     }
 
@@ -217,7 +271,13 @@ impl Model {
             Model::LedgerNanoSPlus => Some(Drawing::NanoSPlus),
             Model::Ledger => Some(Drawing::Slab),
             Model::BitBoxNova => Some(Drawing::Nova),
-            Model::BitBox02 | Model::Coldcard | Model::Jade | Model::Specter | Model::Krux => None,
+            Model::BitBox02
+            | Model::ColdcardQ
+            | Model::ColdcardMk4
+            | Model::Coldcard
+            | Model::Jade
+            | Model::Specter
+            | Model::Krux => None,
         }
     }
 
@@ -233,7 +293,7 @@ impl Model {
     }
 
     pub fn is_exact(self) -> bool {
-        self != Model::Ledger
+        !matches!(self, Model::Ledger | Model::Coldcard)
     }
 
     /// The model a device's kind names, as the device library and a vault's
@@ -278,6 +338,16 @@ impl Model {
     fn is_nano(self) -> bool {
         matches!(self, Model::LedgerNanoX | Model::LedgerNanoSPlus)
     }
+
+    /// The key that approves on a Coldcard: ENTER on the Q, OK on the
+    /// keypad models.
+    fn coldcard_ok(self) -> &'static str {
+        match self {
+            Model::ColdcardQ => "ENTER",
+            Model::ColdcardMk4 => "OK",
+            _ => "OK / ENTER",
+        }
+    }
 }
 
 /// What a window asks of a device.
@@ -304,6 +374,8 @@ pub enum Ask {
     Side,
     /// A BitBox: its password.
     Password,
+    /// Talia: a Coldcard's USB port, off on a new one (decided 2026-12-01).
+    Usb,
     Job(Job),
 }
 
@@ -315,7 +387,10 @@ pub fn plan(model: Model, job: Job) -> Vec<Ask> {
     let mut steps = match model.brand() {
         Brand::Ledger => vec![Ask::Pin, Ask::App],
         Brand::BitBox => vec![Ask::Side, Ask::Password],
-        Brand::Coldcard | Brand::Jade | Brand::Specter => vec![Ask::Pin],
+        // Talia: a Coldcard answers its cable only once its USB port is on
+        // (decided 2026-12-01).
+        Brand::Coldcard => vec![Ask::Pin, Ask::Usb],
+        Brand::Jade | Brand::Specter => vec![Ask::Pin],
         // A Krux has its own steps, in the words of its own menus.
         Brand::Krux => return Vec::new(),
     };
@@ -420,7 +495,28 @@ pub fn words(model: Model, ask: Ask, testnet: bool) -> Words {
         title: plain(title),
         info: info.map(plain),
     };
+    let coldcard = model.brand() == Brand::Coldcard;
+    let ok = model.coldcard_ok();
     match ask {
+        // Talia: a Coldcard's own steps on its cable, in its own words
+        // (decided 2026-12-01).
+        Ask::Pin if coldcard => words(
+            t!("devices-step-pin-coldcard"),
+            Some(t!("devices-pin-info-coldcard")),
+        ),
+        Ask::Usb => words(t!("devices-step-usb"), Some(t!("devices-usb-info"))),
+        Ask::Job(Job::Sign) if coldcard => words(
+            t!("devices-job-sign-coldcard", key = ok),
+            Some(t!("devices-sign-info-coldcard")),
+        ),
+        Ask::Job(Job::Register) if coldcard => words(
+            t!("devices-job-register-coldcard", key = ok),
+            Some(t!("devices-register-info-coldcard")),
+        ),
+        Ask::Job(Job::Address) if coldcard => words(
+            t!("devices-job-address-coldcard"),
+            Some(t!("devices-address-info", device = device)),
+        ),
         Ask::Pin => {
             let info = if model.is_touch() {
                 format!("{} {}", plug(model), t!("devices-pin-info-touch"))
@@ -505,8 +601,11 @@ mod tests {
         );
         // A brand that is its one product has no second line.
         assert_eq!(Brand::Krux.line(&MODELS), None);
-        assert_eq!(Brand::Coldcard.line(&MODELS), None);
-        for model in MODELS.into_iter().chain([Model::Ledger]) {
+        assert_eq!(
+            Brand::Coldcard.line(&MODELS).as_deref(),
+            Some("Q, Mk4 / Mk5")
+        );
+        for model in MODELS.into_iter().chain([Model::Ledger, Model::Coldcard]) {
             assert_eq!(Model::from_id(model.id()), Some(model));
         }
         assert!(BRANDS.iter().all(|brand| !brand.models().is_empty()));
@@ -546,8 +645,8 @@ mod tests {
             [Ask::Side, Ask::Password, Ask::Job(Job::Address)]
         );
         assert_eq!(
-            plan(Model::Coldcard, Job::Register),
-            [Ask::Pin, Ask::Job(Job::Register)]
+            plan(Model::ColdcardQ, Job::Register),
+            [Ask::Pin, Ask::Usb, Ask::Job(Job::Register)]
         );
         // Reading a key asks nothing on the device once it is started.
         assert_eq!(plan(Model::LedgerNanoX, Job::Key), [Ask::Pin, Ask::App]);
@@ -613,7 +712,7 @@ mod tests {
     #[test]
     fn no_step_says_hardware_wallet_or_uses_a_long_dash() {
         liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
-        for model in MODELS.into_iter().chain([Model::Ledger]) {
+        for model in MODELS.into_iter().chain([Model::Ledger, Model::Coldcard]) {
             for job in [Job::Key, Job::Register, Job::Sign, Job::Address] {
                 for ask in plan(model, job) {
                     let words = words(model, ask, false);
@@ -623,5 +722,45 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Talia: the two Coldcards (decided 2026-12-01): the Q signs by cable
+    /// or by QR codes and is asked which, the keypad models by cable alone;
+    /// a Coldcard kept before they were told apart is either, asked once.
+    #[test]
+    fn a_coldcard_q_is_asked_how_it_signs() {
+        assert_eq!(Model::ColdcardQ.links(), [Link::Usb, Link::Qr]);
+        assert!(Model::ColdcardQ.asks_link());
+        assert!(!Model::ColdcardMk4.asks_link());
+        assert!(!Model::Krux.asks_link());
+        assert!(!Model::Coldcard.is_exact());
+        assert!(Model::Coldcard.is(Model::ColdcardQ));
+        assert!(Model::ColdcardMk4.is(Model::Coldcard));
+        assert!(!Model::ColdcardMk4.is(Model::ColdcardQ));
+        assert_eq!(Model::from_id("coldcard"), Some(Model::Coldcard));
+        assert_eq!(Model::of_kind("coldcard"), Some(Model::Coldcard));
+        assert_eq!(
+            Brand::Coldcard.models(),
+            [Model::ColdcardQ, Model::ColdcardMk4]
+        );
+        for link in [Link::Usb, Link::Qr] {
+            assert_eq!(Link::from_id(link.id()), Some(link));
+        }
+    }
+
+    /// Talia: the cable route of a Coldcard says to turn its USB on, where,
+    /// and which key approves on each model (decided 2026-12-01).
+    #[test]
+    fn a_coldcard_on_its_cable_is_told_to_turn_usb_on() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        assert_eq!(
+            plan(Model::ColdcardQ, Job::Sign),
+            [Ask::Pin, Ask::Usb, Ask::Job(Job::Sign)]
+        );
+        let usb = words(Model::ColdcardQ, Ask::Usb, true);
+        assert!(plain(&usb.title).contains("Settings > Hardware On/Off > USB Port"));
+        let sign = |model| plain(&words(model, Ask::Job(Job::Sign), true).title);
+        assert!(sign(Model::ColdcardQ).ends_with("ENTER"));
+        assert!(sign(Model::ColdcardMk4).ends_with("OK"));
     }
 }

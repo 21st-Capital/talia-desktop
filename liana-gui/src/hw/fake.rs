@@ -103,9 +103,11 @@ impl Bench {
         })
     }
 
+    /// A Coldcard Q: its id ends with the model its version names, as
+    /// `refresh` writes it.
     pub fn coldcard(fingerprint: &str) -> Arc<Self> {
         Self::new(
-            format!("coldcard-\"fake\"-53566-52240-{fingerprint}"),
+            format!("coldcard-\"fake-{fingerprint}\"-53566-52240-q1"),
             DeviceKind::Coldcard,
             fingerprint,
         )
@@ -264,7 +266,7 @@ impl Drop for InFlight {
 }
 
 /// A made-up signature of `fingerprint`'s keys on every input.
-fn add_signature(psbt: &mut Psbt, fingerprint: Fingerprint) {
+pub fn add_signature(psbt: &mut Psbt, fingerprint: Fingerprint) {
     let secp = secp256k1::Secp256k1::signing_only();
     let signature = ecdsa::Signature::sighash_all(secp.sign_ecdsa(
         &secp256k1::Message::from_digest([3u8; 32]),

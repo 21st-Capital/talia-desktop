@@ -37,6 +37,12 @@ pub enum DeviceMessage {
     /// 2026-12-02).
     ReplaceDevice,
     KeepDevice,
+    /// Talia: how a Coldcard Q signs, as the client answers (decided
+    /// 2026-12-01).
+    Link(liana_ui::component::device::Link),
+    /// Its QR route: show it the vault, and "Saved" once it holds it.
+    ShowVault,
+    VaultSaved,
 }
 
 #[derive(Debug, Clone)]
