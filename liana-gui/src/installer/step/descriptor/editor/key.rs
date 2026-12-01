@@ -792,6 +792,24 @@ impl SelectKeySource {
         Task::none()
     }
     fn on_import_xpub(&mut self, xpub: String) -> Task<Message> {
+        // Talia: a key file that cannot be taken says why, as a pasted key
+        // does (decided 2026-12-01): one without its origin closed the
+        // window and nothing happened.
+        let refusal = match DescriptorPublicKey::from_str(&xpub) {
+            Ok(DescriptorPublicKey::XPub(key)) if !key.derivation_path.is_master() => {
+                Some(crate::t!("installer-xpub-wrong-derivation-path"))
+            }
+            Ok(DescriptorPublicKey::XPub(key)) if key.origin.is_none() => {
+                Some(crate::t!("installer-xpub-origin-missing"))
+            }
+            Ok(DescriptorPublicKey::XPub(_)) => None,
+            _ => Some(crate::t!("installer-xpub-invalid")),
+        };
+        if let Some(refusal) = refusal {
+            self.import_xpub_error = Some(refusal);
+            self.focus = Focus::None;
+            return Task::none();
+        }
         if let Ok(DescriptorPublicKey::XPub(key)) = DescriptorPublicKey::from_str(&xpub) {
             if let Some((fingerprint, _)) = key.origin {
                 if !origin_fits(&key) {
@@ -2329,6 +2347,36 @@ mod auto_pick_tests {
         assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
         let mut w = window(false);
         let _ = w.on_krux_key(crate::talia_krux::Read::Text(good.replace('\'', "h")));
+        assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
+    }
+
+    /// Talia: a key file that cannot be taken says why, as a pasted key
+    /// does (decided 2026-12-01): one without its origin closed the file
+    /// window and nothing happened.
+    #[tokio::test]
+    async fn a_key_file_without_its_origin_says_why() {
+        let (fingerprint, _, account) = seed_keys(9);
+        for (text, why) in [
+            (
+                account.to_string(),
+                crate::t!("installer-xpub-origin-missing"),
+            ),
+            (
+                format!("[{fingerprint}/48'/1'/0'/2']{account}/0/*"),
+                crate::t!("installer-xpub-wrong-derivation-path"),
+            ),
+        ] {
+            let mut w = window(false);
+            w.focus = Focus::LoadXpubFromFile;
+            let sent = yields(w.on_import_xpub(text.clone())).await;
+            assert!(sent.is_empty(), "{}: {:?}", text, sent);
+            assert_eq!(w.import_xpub_error.as_deref(), Some(why.as_str()), "{text}");
+            assert!(matches!(w.selected_key, SelectedKey::None));
+        }
+        // With its origin it goes in.
+        let mut w = window(false);
+        let _ = w.on_import_xpub(format!("[{fingerprint}/48'/1'/0'/2']{account}"));
+        assert_eq!(w.import_xpub_error, None);
         assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
     }
 

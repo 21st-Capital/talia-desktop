@@ -1116,7 +1116,18 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                             // matching this vault's descriptor gives the name
                             // it is asked with, and a vault is registered on it
                             // under a name none of them has.
-                            let stored = coldcard_vaults_of(&mut cc);
+                            // Talia: when the list cannot be read, the names
+                            // this vault may be held under are read alone
+                            // (decided 2026-12-01).
+                            let stored =
+                                match (coldcard_vaults_of(&mut cc), state.wallet.as_deref()) {
+                                    (None, Some(wallet)) => {
+                                        coldcard_named_vaults(&coldcard_names_of(wallet), |name| {
+                                            coldcard_vault_named(&mut cc, name)
+                                        })
+                                    }
+                                    (stored, _) => stored,
+                                };
                             if let (Some(wallet), Some(stored)) = (state.wallet.as_deref(), &stored)
                             {
                                 info!(
@@ -2060,6 +2071,59 @@ fn coldcard_vaults_of(cc: &mut coldcard::api::Coldcard) -> Option<Vec<(String, S
     Some(stored.collect())
 }
 
+/// Talia: the names this vault may be held under on a Coldcard (decided
+/// 2026-12-01): the names kept for it, the name it is asked with when none
+/// is kept, and the name it would be registered under.
+pub fn coldcard_names_of(wallet: &Wallet) -> Vec<String> {
+    let kind = DeviceKind::Coldcard.to_string();
+    let mut names: Vec<String> = wallet
+        .device_names
+        .iter()
+        .filter(|kept| kept.kind == kind)
+        .map(|kept| kept.name.clone())
+        .collect();
+    names.push(crate::app::wallet::fit_device_name(&kind, &wallet.name));
+    names.push(crate::app::wallet::fit_device_name(
+        &kind,
+        &wallet.registration_name_for(wallet.remote_backend_auth.is_some()),
+    ));
+    let mut seen = HashSet::new();
+    names.retain(|name| seen.insert(name.clone()));
+    names
+}
+
+/// Talia: what stands for a Coldcard's list of vaults when the list cannot
+/// be read (decided 2026-12-01): each of `names` read alone, `get` giving
+/// the vault held under a name (`Some(None)` for none, `None` when it
+/// cannot say). A kept name the Coldcard holds another vault under is then
+/// never asked for this one. `None` when even that cannot be read.
+pub fn coldcard_named_vaults(
+    names: &[String],
+    mut get: impl FnMut(&str) -> Option<Option<String>>,
+) -> Option<Vec<(String, String)>> {
+    let mut found = Vec::new();
+    for name in names {
+        if let Some(descriptor) = get(name)? {
+            found.push((name.clone(), descriptor));
+        }
+    }
+    Some(found)
+}
+
+/// The vault a Coldcard just opened holds under `name`, as
+/// [`coldcard_named_vaults`] takes it.
+fn coldcard_vault_named(cc: &mut coldcard::api::Coldcard, name: &str) -> Option<Option<String>> {
+    // A name it cannot take is a name it holds nothing under.
+    let Ok(descriptor_name) = coldcard::api::protocol::DescriptorName::new(name) else {
+        return Some(None);
+    };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cc.miniscript_get(descriptor_name)
+    }))
+    .ok()?
+    .ok()
+}
+
 /// Talia: what an outdated device is to update (decided 2026-11-30). A
 /// Ledger's version is its Bitcoin app's, not its firmware's: a Ledger with a
 /// recent firmware and an old app was told to install a firmware it had.
@@ -2503,6 +2567,49 @@ mod registration_tests {
             "Typed on it"
         );
         // A Coldcard that cannot list its vaults: the kept name, as before.
+        assert_eq!(coldcard_name(&wallet, coldcard, None), "Talia Test Vault");
+    }
+
+    /// Talia: a Coldcard that cannot list its vaults is asked, name by
+    /// name, which vault it holds under the names this vault may have
+    /// (decided 2026-12-01): a kept name it holds another vault under is
+    /// never asked for this one. Only when it cannot say even that is the
+    /// kept name asked, as before.
+    #[test]
+    fn a_coldcard_that_cannot_list_is_read_name_by_name() {
+        let ours = liana::descriptors::LianaDescriptor::from_str(DESC).unwrap();
+        let plain = DESC.split('#').next().unwrap();
+        let other = plain.replace("older(3)", "older(4)");
+        let coldcard = Fingerprint::from_str("de6eb005").unwrap();
+        let wallet = Wallet::new(ours.clone())
+            .with_alias(Some("Talia Test Vault 2".into()))
+            .with_device_names(vec![crate::app::settings::DeviceName {
+                kind: "coldcard".into(),
+                fingerprint: coldcard,
+                name: "Talia Test Vault".into(),
+            }]);
+        let names = coldcard_names_of(&wallet);
+        assert_eq!(names.first().map(String::as_str), Some("Talia Test Vault"));
+        let holding = |name: &str, descriptor: String| {
+            let name = name.to_string();
+            move |asked: &str| Some((asked == name).then(|| descriptor.clone()))
+        };
+        // The kept name holds another vault: never asked with it.
+        let found = coldcard_named_vaults(&names, holding("Talia Test Vault", other));
+        assert_eq!(found.as_ref().map(Vec::len), Some(1));
+        let asked = coldcard_name(&wallet, coldcard, found.as_deref());
+        assert_ne!(asked, "Talia Test Vault");
+        // It holds this vault under the kept name: that name.
+        let found = coldcard_named_vaults(
+            &names,
+            holding("Talia Test Vault", plain.replace('\'', "h")),
+        );
+        assert_eq!(
+            coldcard_name(&wallet, coldcard, found.as_deref()),
+            "Talia Test Vault"
+        );
+        // It cannot say: the kept name, as before.
+        assert_eq!(coldcard_named_vaults(&names, |_| None), None);
         assert_eq!(coldcard_name(&wallet, coldcard, None), "Talia Test Vault");
     }
 

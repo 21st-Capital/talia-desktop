@@ -175,9 +175,9 @@ pub enum DeleteAction {
 pub enum EstateAction {
     /// Save a filed plan's PDF and open it: its id and a name for the file.
     Read(u64, String),
-    /// The website's form: for the vault of the list's row that was pressed
-    /// (its account number), or for the open vault (None).
-    Form(Option<u64>),
+    /// The website's form: for the vault of the list's row that was pressed,
+    /// or for the open vault (None).
+    Form(Option<estate::Row>),
 }
 
 /// What comes back from the network.
@@ -197,7 +197,7 @@ pub enum Event {
     FormReady,
     /// A row's button, "Set up" or "Change" was pressed and our fingerprints
     /// were asked for: open the form, for that row's vault or the open one.
-    OpenForm(Option<u64>),
+    OpenForm(Option<estate::Row>),
     Elite(EliteEvent),
     /// What Renew and Upgrade asked of the backend.
     Billing(MembershipEvent),
@@ -419,6 +419,8 @@ pub struct EstatePage {
     pub load: Load<EstateOverview>,
     /// Our account number for the open vault, when it holds a key of ours.
     pub this_vault: Option<u32>,
+    /// Talia: the open vault's network (decided 2026-12-01).
+    pub network: Network,
     pub saving: bool,
     pub error: Option<String>,
 }
@@ -599,6 +601,7 @@ impl Account {
                 self.page = Some(Page::Estate(EstatePage {
                     load: Load::Loading,
                     this_vault,
+                    network,
                     saving: false,
                     error: None,
                 }));
@@ -1076,6 +1079,7 @@ impl Account {
     /// Our keys arrived: which overview row is the open vault's.
     pub fn refresh_this_vault(&mut self, wallet: &Wallet, network: Network) {
         if let Some(Page::Estate(page)) = self.page.as_mut() {
+            page.network = network;
             page.this_vault = estate::payload(
                 &wallet.main_descriptor,
                 network,
@@ -1120,7 +1124,7 @@ fn fetch_our_keys() -> Task<Message> {
 /// our fingerprints (offline) nothing of the vault travels: the app cannot
 /// tell our keys from the client's then. A row of the list names its own
 /// vault (`account`), and the website picks that vault (decided 2026-11-30).
-pub fn form_url(wallet: &Wallet, network: Network, account: Option<u64>) -> String {
+pub fn form_url(wallet: &Wallet, network: Network, account: Option<estate::Row>) -> String {
     let payload = our_keys_known().then(|| {
         estate::payload(
             &wallet.main_descriptor,

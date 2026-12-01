@@ -821,11 +821,10 @@ pub fn estate<'a>(page: &'a EstatePage) -> Element<'a, Message> {
             .fold(Column::new().spacing(PAGE_CARD_GAP), |col, r| col.push(r))
             .into()
     };
-    let filed_here = page.this_vault.is_some_and(|account| {
-        overview
-            .vaults
-            .iter()
-            .any(|v| v.account == account as u64 && v.plan.is_some())
+    // Talia: on the open vault's network too (decided 2026-12-01).
+    let filed_here = overview.vaults.iter().any(|v| {
+        v.plan.is_some()
+            && super::estate::is_open_vault(estate_row(v), page.this_vault, page.network)
     });
     // Talia: with no vault to write a plan for, nothing offers to set one
     // up (decided 2026-12-01): the line above says to set the vault up first.
@@ -852,6 +851,14 @@ pub fn estate<'a>(page: &'a EstatePage) -> Element<'a, Message> {
     ]
     .spacing(VSpacing::M)
     .into()
+}
+
+/// A row's vault, as the form and the open vault's match take it.
+fn estate_row(vault: &super::api::EstateVault) -> super::estate::Row {
+    super::estate::Row {
+        account: vault.account,
+        network: vault.network,
+    }
 }
 
 fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, Message>> {
@@ -889,7 +896,7 @@ fn estate_rows(overview: &EstateOverview, saving: bool) -> Vec<Element<'static, 
             // This row's vault, whichever vault is open (decided 2026-11-30).
             (
                 t!("account-estate-none"),
-                Some(estate_msg(EstateAction::Form(Some(vault.account)))),
+                Some(estate_msg(EstateAction::Form(Some(estate_row(vault))))),
             )
         } else {
             rows.push(row_static(

@@ -309,9 +309,40 @@ pub fn payload(
         heir_months,
         devices,
     };
-    // Under the size the form takes: the last devices go first.
-    while encode(&payload).len() > MAX_PAYLOAD && payload.devices.pop().is_some() {}
+    fit(&mut payload);
     payload
+}
+
+/// A key's name on the form, at the least, before devices are left out.
+const MIN_LABEL: usize = 8;
+
+/// Talia: under the size the form takes (decided 2026-12-01): the names
+/// shorten first, then the last devices go, an heir's wait with its device.
+/// The heirs' devices went and their waits stayed.
+fn fit(payload: &mut Payload) {
+    let mut limit = MAX_LABEL;
+    while encode(payload).len() > MAX_PAYLOAD && limit > MIN_LABEL {
+        limit = (limit - 4).max(MIN_LABEL);
+        for device in &mut payload.devices {
+            device.label = device
+                .label
+                .chars()
+                .take(limit)
+                .collect::<String>()
+                .trim()
+                .to_string();
+        }
+    }
+    while encode(payload).len() > MAX_PAYLOAD {
+        let Some(device) = payload.devices.pop() else {
+            break;
+        };
+        if let Some(heir) = device.heir {
+            payload
+                .heir_months
+                .truncate(heir.saturating_sub(1) as usize);
+        }
+    }
 }
 
 fn dedup(items: impl Iterator<Item = Fingerprint>) -> Vec<Fingerprint> {
@@ -340,16 +371,55 @@ pub fn form_url(site: &str, german: bool, payload: Option<&Payload>) -> String {
     }
 }
 
+/// One vault of the Estate Plan list: our account number for it and, where
+/// the server names it, its network (decided 2026-12-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Row {
+    pub account: u64,
+    pub network: Option<Network>,
+}
+
+/// Talia: a vault's network as the Estate Plan overview names it (decided
+/// 2026-12-01).
+pub fn overview_network(name: &str) -> Option<Network> {
+    match name.trim().to_lowercase().as_str() {
+        "mainnet" | "bitcoin" | "main" => Some(Network::Bitcoin),
+        "testnet4" | "testnet" => Some(Network::Testnet4),
+        _ => None,
+    }
+}
+
+/// Talia: whether a row of the Estate Plan list is the open vault's
+/// (decided 2026-12-01): the same account number on the same network.
+/// Testnet4 vault N has account number N as Bitcoin vault N does. A row
+/// the server names no network for is a Bitcoin vault's: the list holds
+/// Testnet4 vaults of test accounts only.
+pub fn is_open_vault(row: Row, account: Option<u32>, network: Network) -> bool {
+    account.map(u64::from) == Some(row.account)
+        && row.network.unwrap_or(Network::Bitcoin) == network
+}
+
+/// The open vault's network, as its payload names it.
+fn payload_network(payload: &Payload) -> Network {
+    if payload.network == "bitcoin" {
+        Network::Bitcoin
+    } else {
+        Network::Testnet4
+    }
+}
+
 /// The form for one vault of the Estate Plan list (decided 2026-11-30): its
 /// account number in the query, as the website's own dashboard button sends
 /// it, so the website picks that vault and does not ask which. The open
-/// vault's names and fingerprints come along only when it is that vault.
-pub fn vault_form_url(site: &str, german: bool, account: u64, payload: Option<&Payload>) -> String {
+/// vault's names and fingerprints come along only when it is that vault,
+/// on its network too (decided 2026-12-01).
+pub fn vault_form_url(site: &str, german: bool, row: Row, payload: Option<&Payload>) -> String {
     let lang = if german { "/de" } else { "" };
     let fragment = payload
-        .filter(|p| p.vault_account.map(u64::from) == Some(account))
+        .filter(|p| is_open_vault(row, p.vault_account, payload_network(p)))
         .map(|p| format!("#{FRAGMENT_KEY}={}", encode(p)))
         .unwrap_or_default();
+    let account = row.account;
     format!("{site}{lang}{FORM_PATH}?account={account}{fragment}")
 }
 
@@ -637,20 +707,68 @@ mod tests {
         let p = payload(&desc, Network::Bitcoin, &HashMap::new(), &ours);
         assert_eq!(p.vault_account, Some(1012));
         // The open vault's row: its account and its details.
-        let url = vault_form_url("https://21stcapital.com", false, 1012, Some(&p));
+        let row = |account| Row {
+            account,
+            network: Some(Network::Bitcoin),
+        };
+        let url = vault_form_url("https://21stcapital.com", false, row(1012), Some(&p));
         let (head, fragment) = url.split_once("#talia-plan=").unwrap();
         assert_eq!(head, "https://21stcapital.com/inheritance?account=1012");
         assert_eq!(decode(fragment)["vault_account"], 1012);
         // Another vault's row: that vault only, nothing of the open one.
         assert_eq!(
-            vault_form_url("https://21stcapital.com", true, 1015, Some(&p)),
+            vault_form_url("https://21stcapital.com", true, row(1015), Some(&p)),
             "https://21stcapital.com/de/inheritance?account=1015"
         );
         // Our fingerprints unknown: the vault still.
         assert_eq!(
-            vault_form_url("https://21stcapital.com", false, 1012, None),
+            vault_form_url("https://21stcapital.com", false, row(1012), None),
             "https://21stcapital.com/inheritance?account=1012"
         );
+    }
+
+    /// Talia: a row of the list is the open vault's only on its network
+    /// too (decided 2026-12-01): Testnet4 vault 1012 is not Bitcoin vault
+    /// 1012, and its keys never go in that row's form.
+    #[test]
+    fn a_row_is_the_open_vaults_on_its_network_only() {
+        let (a, _) = key(1, 0);
+        let (c, fc) = key(9, 1012);
+        let (h, _) = key(4, 0);
+        let desc = vault(
+            PathInfo::Multi(2, vec![a, c]),
+            vec![(HEIR_WAIT, PathInfo::Single(h))],
+        );
+        let ours = OurKeys {
+            cosigners: vec![fc],
+            rescue: vec![],
+        };
+        let testnet = payload(&desc, Network::Testnet4, &HashMap::new(), &ours);
+        let bitcoin = payload(&desc, Network::Bitcoin, &HashMap::new(), &ours);
+        let row = |network| Row {
+            account: 1012,
+            network,
+        };
+        let site = "https://21stcapital.com";
+        let bare = "https://21stcapital.com/inheritance?account=1012";
+        // A Bitcoin row, named or not: the Testnet4 vault is not it.
+        for network in [Some(Network::Bitcoin), None] {
+            assert_eq!(
+                vault_form_url(site, false, row(network), Some(&testnet)),
+                bare
+            );
+            assert!(!is_open_vault(row(network), Some(1012), Network::Testnet4));
+            assert!(is_open_vault(row(network), Some(1012), Network::Bitcoin));
+            assert!(vault_form_url(site, false, row(network), Some(&bitcoin)).contains('#'));
+        }
+        // A Testnet4 row: the Testnet4 vault is.
+        let test_row = row(Some(Network::Testnet4));
+        assert!(vault_form_url(site, false, test_row, Some(&testnet)).contains('#'));
+        assert_eq!(vault_form_url(site, false, test_row, Some(&bitcoin)), bare);
+        // The server's names for its networks.
+        assert_eq!(overview_network("mainnet"), Some(Network::Bitcoin));
+        assert_eq!(overview_network("testnet4"), Some(Network::Testnet4));
+        assert_eq!(overview_network("signet"), None);
     }
 
     #[test]
@@ -703,6 +821,60 @@ mod tests {
             .devices
             .iter()
             .all(|d| d.label.chars().count() <= MAX_LABEL));
+    }
+
+    /// Talia: a payload over the size the form takes shortens the names
+    /// first, then leaves out the last devices, an heir's wait with its
+    /// device (decided 2026-12-01): the heirs' waits stayed without them.
+    #[test]
+    fn a_payload_too_large_keeps_each_heirs_wait_with_its_device() {
+        let device = |role: &'static str, n: usize, heir: Option<u32>| Device {
+            role,
+            label: format!("{n:02}").repeat(20),
+            fingerprint: format!("{n:08x}"),
+            heir,
+        };
+        let shaped = |keys: usize| Payload {
+            v: 1,
+            network: "bitcoin",
+            vault_account: Some(1012),
+            config: "multi-2-3",
+            company_cosigner: true,
+            rescue: true,
+            heir_months: (0..5).map(|i| 8 + i).collect(),
+            devices: (0..keys)
+                .map(|n| device("primary", n, None))
+                .chain((0..5).map(|i| device("heir", keys + i, Some(i as u32 + 1))))
+                .collect(),
+        };
+        // Shorter names are enough: every device stays.
+        let mut p = shaped(10);
+        assert!(encode(&p).len() > MAX_PAYLOAD);
+        fit(&mut p);
+        assert!(encode(&p).len() <= MAX_PAYLOAD);
+        assert_eq!(p.devices.len(), 15);
+        assert_eq!(p.heir_months.len(), 5);
+        assert!(p
+            .devices
+            .iter()
+            .all(|d| d.label.chars().count() < MAX_LABEL));
+        // Too many even then: the last heirs go with their waits.
+        let mut p = shaped(15);
+        fit(&mut p);
+        assert!(encode(&p).len() <= MAX_PAYLOAD);
+        let heirs = p.devices.iter().filter(|d| d.heir.is_some()).count();
+        assert!(0 < heirs && heirs < 5, "{}", heirs);
+        assert_eq!(
+            p.heir_months,
+            (0..heirs as u32).map(|i| 8 + i).collect::<Vec<_>>()
+        );
+        for (i, d) in p.devices.iter().filter(|d| d.heir.is_some()).enumerate() {
+            assert_eq!(d.heir, Some(i as u32 + 1));
+        }
+        assert!(p
+            .devices
+            .iter()
+            .all(|d| d.label.chars().count() >= MIN_LABEL));
     }
 
     #[test]

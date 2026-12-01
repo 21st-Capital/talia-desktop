@@ -760,9 +760,12 @@ impl<S: SettingsTrait> App<S> {
             }
             Message::CacheUpdated => {
                 // These are the panels to update with the cache.
+                // Talia: Receive too, which drops an address paid while it
+                // shows (decided 2026-12-01).
                 let mut panels = [
                     (&mut self.panels.home as &mut dyn State, Menu::Home),
                     (&mut self.panels.settings as &mut dyn State, Menu::Settings),
+                    (&mut self.panels.receive as &mut dyn State, Menu::Receive),
                 ];
                 let daemon = self.daemon.clone();
                 let current = &self.panels.current;

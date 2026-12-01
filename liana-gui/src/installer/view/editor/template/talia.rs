@@ -130,9 +130,21 @@ fn talia(msg: TaliaMessage) -> Message {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Months(u8);
 
+/// A month count as the wait pickers write it.
+pub fn months_label(months: u8) -> String {
+    Months(months).to_string()
+}
+
 impl fmt::Display for Months {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", t!("duration-months", count = self.0))
+        let months = t!("duration-months", count = self.0);
+        // Talia: a wait cut to the longest a lock can be (15 months is
+        // 65535 blocks, about 14.9 months) says so (decided 2026-12-01).
+        if crate::installer::step::descriptor::editor::talia::months_exact(self.0) {
+            write!(f, "{months}")
+        } else {
+            write!(f, "{}", t!("policy-block-duration", duration = months))
+        }
     }
 }
 
@@ -361,7 +373,7 @@ fn backup<'a>(e: &TaliaEditor<'a>) -> Option<Column<'a, Message>> {
     let months = shape.backup.months;
     let floor = *shape.heir_months_range().start();
     let picker: Element<'a, Message> = if e.locked {
-        new::caption(Months(months).to_string()).into()
+        new::caption(months_label(months)).into()
     } else {
         pick_list(
             BACKUP_MONTHS.map(Months).collect::<Vec<_>>(),
@@ -430,7 +442,7 @@ fn heirs<'a>(e: &TaliaEditor<'a>) -> Option<Column<'a, Message>> {
         let path = &e.paths[path_index];
         let wait = months.get(i).copied();
         let picker: Element<'a, Message> = if e.locked {
-            new::caption(wait.map(|m| Months(m).to_string()).unwrap_or_default()).into()
+            new::caption(wait.map(months_label).unwrap_or_default()).into()
         } else {
             pick_list(
                 e.shape.heir_months_range().map(Months).collect::<Vec<_>>(),

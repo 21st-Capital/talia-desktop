@@ -377,13 +377,16 @@ impl State for AddressesPanel {
             },
             Message::ReceiveAddress(res) => {
                 match res {
-                    Ok((address, index)) => {
-                        self.warning = None;
+                    Ok((address, index, saved)) => {
+                        self.warning = super::receive::note_not_saved(saved);
                         if let Modal::NewAddress(m) = &mut self.modal {
                             if let Some(label) = m.revealed() {
-                                self.list
-                                    .labels
-                                    .insert(LabelItem::Address(address.clone()).to_string(), label);
+                                if saved {
+                                    self.list.labels.insert(
+                                        LabelItem::Address(address.clone()).to_string(),
+                                        label,
+                                    );
+                                }
                                 if self.list.get(index).is_none() {
                                     self.list.entries.insert(
                                         0,
