@@ -121,6 +121,9 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 default = ["debugger"]
 debugger = []
 skip-windows-icon = []
+# Talia: opens the sign and address windows to the Coldcard simulator's
+# test bench, an outside crate (decided 2026-12-01). Never in a release.
+coldcard-sim = []
 
 [build-dependencies]
 winresource = { workspace = true }
