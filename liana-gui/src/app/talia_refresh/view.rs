@@ -445,7 +445,7 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
         ));
     }
     let signed: HashSet<_> = panel.signed_fps.iter().copied().collect();
-    let ours = talia_cosign::our_keys();
+    let ours = talia_cosign::our_keys_for(&panel.wallet);
     let policy = panel.wallet.main_descriptor.policy();
     let signers = Signers::new(policy.primary_path(), &signed, ours.as_ref());
     let window = app_view::psbt::sign_action(

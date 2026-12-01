@@ -416,6 +416,13 @@ impl DecryptModal {
                 }
                 .into()
             }),
+            // Talia: seed words are never asked for on Bitcoin (decided
+            // 2026-12-01): a backup there opens with a key or its device.
+            Decrypt::Mnemonic(_) | Decrypt::SelectMnemonic | Decrypt::PasteMnemonic
+                if !crate::signer::hot_keys_allowed(self.network) =>
+            {
+                Task::none()
+            }
             Decrypt::Mnemonic(value) => self.update_mnemonic(value),
             Decrypt::SelectMnemonic => {
                 self.focus = Focus::Mnemonic;
@@ -818,6 +825,8 @@ fn optional_content(state: &DecryptModal) -> Container<'static, installer::Messa
         || Decrypt::SelectXpub.into(),
     );
 
+    // Talia: no seed words on Bitcoin (decided 2026-12-01).
+    let seed_words = crate::signer::hot_keys_allowed(state.network);
     let mnemonic = modal::enter_mnemonic_entry(
         state.focus == Focus::Mnemonic,
         state.mnemonic_ack,
@@ -835,9 +844,13 @@ fn optional_content(state: &DecryptModal) -> Container<'static, installer::Messa
         Space::with_height(modal::V_SPACING),
         xpub,
         Space::with_height(modal::V_SPACING),
-        mnemonic,
-        Space::with_height(modal::V_SPACING),
     ];
+    let col = if seed_words {
+        col.push(mnemonic)
+            .push(Space::with_height(modal::V_SPACING))
+    } else {
+        col
+    };
 
     Container::new(col)
 }
@@ -1344,5 +1357,24 @@ mod tests {
             }
             other => panic!("not a backup: {:?}", other),
         }
+    }
+
+    /// Talia: on Bitcoin, the encrypted backup never takes seed words
+    /// (decided 2026-12-01); on Testnet4 it still does.
+    #[test]
+    fn seed_words_are_never_taken_on_bitcoin() {
+        let bytes = encrypt(&[descriptor().descriptor()]);
+        let mut modal = DecryptModal::new(bytes.clone(), Network::Bitcoin);
+        let _ = modal.update(Decrypt::ShowOptions(true));
+        let _ = modal.update(Decrypt::SelectMnemonic);
+        assert!(modal.focus != super::Focus::Mnemonic);
+        let _ = modal.update(Decrypt::Mnemonic(UNRELATED_MNEMONIC.into()));
+        assert!(!modal.mnemonic_busy);
+        assert!(modal.mnemonic.value.is_empty());
+
+        let mut modal = DecryptModal::new(bytes, Network::Testnet4);
+        let _ = modal.update(Decrypt::ShowOptions(true));
+        let _ = modal.update(Decrypt::SelectMnemonic);
+        assert!(modal.focus == super::Focus::Mnemonic);
     }
 }

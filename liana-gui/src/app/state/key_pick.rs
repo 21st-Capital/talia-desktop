@@ -44,7 +44,7 @@ impl KeyPick {
     pub fn new(wallet: Arc<Wallet>, data_dir: LianaDirectory, network: Network) -> Self {
         let elsewhere = crate::app::settings::key_devices_everywhere(&data_dir);
         let known = wallet.key_devices.clone();
-        let ours = crate::app::talia_cosign::our_keys();
+        let ours = crate::app::talia_cosign::our_keys_for(&wallet);
         let hot = wallet.signer.as_ref().map(|signer| signer.fingerprint());
         let policy = wallet.main_descriptor.policy();
         let signers =

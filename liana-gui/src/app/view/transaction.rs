@@ -630,7 +630,11 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
     else {
         return None;
     };
-    let ours = talia_cosign::our_keys();
+    // Talia: a key the vault knows as the client's stays theirs, whatever
+    // a list of ours says (decided 2026-12-01).
+    let ours = talia_cosign::our_keys().map(|(cosigners, rescue)| {
+        talia_cosign::without_clients(cosigners, rescue, |fp| kept.recorded(fp).is_some())
+    });
     let signers = draft_signers(tx, desc_info, ours.as_ref());
     let progress = signers.progress();
     let waiting = tx.status == SpendStatus::Unsigned;

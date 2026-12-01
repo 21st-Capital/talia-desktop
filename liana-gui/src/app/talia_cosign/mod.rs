@@ -233,6 +233,49 @@ pub fn our_keys() -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
     Some((cosigners, rescue))
 }
 
+/// Talia: our keys, without any the vault knows as the client's (decided
+/// 2026-12-01). A list from our server, or the one kept from it, never takes
+/// a client's key away: a key with a signing device recorded for it,
+/// registered on one, or with a way of signing kept for it keeps its Sign.
+pub fn our_keys_for(
+    wallet: &crate::app::wallet::Wallet,
+) -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
+    let (cosigners, rescue) = our_keys()?;
+    Some(without_clients(cosigners, rescue, |fp| {
+        is_clients(wallet, fp)
+    }))
+}
+
+/// Our keys, without those `clients` says are the client's.
+pub fn without_clients(
+    cosigners: Vec<Fingerprint>,
+    rescue: Option<Vec<Fingerprint>>,
+    clients: impl Fn(Fingerprint) -> bool,
+) -> (Vec<Fingerprint>, Option<Vec<Fingerprint>>) {
+    let keep = |list: Vec<Fingerprint>| -> Vec<Fingerprint> {
+        list.into_iter()
+            .filter(|fp| {
+                let clients = clients(*fp);
+                if clients {
+                    tracing::warn!("{fp} is named as 21st Capital's but the vault knows it as the client's: kept as the client's");
+                }
+                !clients
+            })
+            .collect()
+    };
+    (keep(cosigners), rescue.map(keep))
+}
+
+/// Whether the vault knows `fingerprint` as the client's key.
+pub fn is_clients(wallet: &crate::app::wallet::Wallet, fingerprint: Fingerprint) -> bool {
+    wallet.key_devices.contains_key(&fingerprint)
+        || wallet.key_links.contains_key(&fingerprint)
+        || wallet
+            .hardware_wallets
+            .iter()
+            .any(|device| device.fingerprint == fingerprint)
+}
+
 /// Talia: our keys as this run knows them, else as kept on this computer
 /// (decided 2026-12-01): the list the app loaded at start, read again from
 /// the data folder when this run has none yet. `None` when neither knows.
@@ -296,6 +339,7 @@ pub fn ours_in(
     let mut ours: std::collections::HashSet<Fingerprint> =
         wallet.provider_keys.keys().copied().collect();
     if let Some((cosigners, rescue)) = our_keys_or_kept(datadir) {
+        let (cosigners, rescue) = without_clients(cosigners, rescue, |fp| is_clients(wallet, fp));
         ours.extend(wallet.descriptor_keys().into_iter().filter(|fp| {
             cosigners.contains(fp) || rescue.as_ref().is_some_and(|rescue| rescue.contains(fp))
         }));
@@ -706,5 +750,47 @@ mod tests {
         // The rescue key's path was cut away with the rest of the vault: it
         // is not ours to sign here.
         assert!(!needs_our_signature(&psbt, &[rescue]));
+    }
+}
+
+/// Talia: a list of ours never takes a key the vault knows as the client's
+/// (decided 2026-12-01).
+#[cfg(test)]
+mod clients_keys_tests {
+    use super::*;
+    use std::str::FromStr;
+
+    fn fp(hex: &str) -> Fingerprint {
+        Fingerprint::from_str(hex).unwrap()
+    }
+
+    #[test]
+    fn a_key_with_the_clients_device_stays_theirs() {
+        let desc = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+        let mut wallet = crate::app::wallet::Wallet::new(
+            liana::descriptors::LianaDescriptor::from_str(desc).unwrap(),
+        );
+        // A list naming both keys as ours: the one with the client's device
+        // recorded stays the client's; the other is ours.
+        wallet.key_devices.insert(
+            fp("ffd63c8d"),
+            liana_ui::component::device::Model::LedgerNanoX,
+        );
+        let (cosigners, rescue) = without_clients(
+            vec![fp("ffd63c8d"), fp("de6eb005")],
+            Some(vec![fp("ffd63c8d")]),
+            |f| is_clients(&wallet, f),
+        );
+        assert_eq!(cosigners, vec![fp("de6eb005")]);
+        assert_eq!(rescue, Some(vec![]));
+        // A registration or a kept way of signing counts too.
+        let mut registered = crate::app::wallet::Wallet::new(
+            liana::descriptors::LianaDescriptor::from_str(desc).unwrap(),
+        );
+        registered
+            .key_links
+            .insert(fp("de6eb005"), liana_ui::component::device::Link::Usb);
+        assert!(is_clients(&registered, fp("de6eb005")));
+        assert!(!is_clients(&registered, fp("ffd63c8d")));
     }
 }

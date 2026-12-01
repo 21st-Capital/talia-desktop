@@ -880,7 +880,7 @@ impl SignModal {
 
     /// Talia: the keys of the path this window signs, ours last.
     fn signers(&self) -> Signers {
-        let ours = talia_cosign::our_keys();
+        let ours = talia_cosign::our_keys_for(&self.wallet);
         let path = self
             .recovery_timelock
             .and_then(|timelock| self.policy.recovery_paths().get(&timelock))

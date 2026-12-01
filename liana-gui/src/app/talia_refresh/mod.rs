@@ -492,7 +492,7 @@ impl RefreshPanel {
 
     /// 21st Capital's co-signer keys as this run knows them.
     fn cosigners(&self) -> Vec<Fingerprint> {
-        talia_cosign::our_keys()
+        talia_cosign::our_keys_for(&self.wallet)
             .map(|(cosigners, _)| cosigners)
             .unwrap_or_default()
     }
