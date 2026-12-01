@@ -187,7 +187,8 @@ fn footer_block(input: &StatementPdfInput, page: usize, page_count: usize) -> (S
 fn letterhead() -> String {
     let mut ops = rect(0.0, PAGE_H - BAND_H, PAGE_W, BAND_H, GREEN);
     ops += &talia_lockup(MARGIN, PAGE_H - 24.0, 0.5, OFFWHITE);
-    ops += &text(MARGIN, PAGE_H - 78.0, 8.0, ISSUER.powered_by, GOLD, true);
+    // Talia: in the regular weight, as on the website (decided 2026-12-01).
+    ops += &text(MARGIN, PAGE_H - 78.0, 8.0, ISSUER.powered_by, GOLD, false);
     let right = PAGE_W - MARGIN;
     ops += &text_right(right, PAGE_H - 38.0, 7.6, ISSUER.legal_name, OFFWHITE, true);
     ops += &text_right(

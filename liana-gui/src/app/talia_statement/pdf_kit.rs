@@ -148,9 +148,8 @@ fn n(v: f64) -> String {
 /// (design units, 70 tall), placed with its top-left at (x, y_top) scaled
 /// by `s`. Round caps, brand colours: the mark of the app's header.
 ///
-/// The phone's notes on its weight hold here too: Helvetica regular with a
-/// measured stroke for the wordmark, and the whole lockup lightened about a
-/// tenth for print, knot and letters together.
+/// The knot is lightened about a tenth for print, as on the phone; the
+/// letters are the logo's own outlines (`WORDMARK`), filled.
 pub fn talia_lockup(x: f64, y_top: f64, s: f64, stroke_color: &str) -> String {
     let px = |dx: f64| x + dx * s;
     let py = |dy: f64| y_top - dy * s; // design y-down, PDF y-up
@@ -194,18 +193,92 @@ pub fn talia_lockup(x: f64, y_top: f64, s: f64, stroke_color: &str) -> String {
     );
     // The gold dot closing the crossbar.
     ops += &circle(px(45.0), py(22.0), 3.9 * s, GOLD);
-    // "alia" completes the word. q/Q keeps the render mode and the letter
-    // spacing from leaking into the text drawn after the mark.
-    let size = 40.0 * s;
-    ops += &format!(
-        "q BT /F1 {} Tf {stroke_color} rg {stroke_color} RG {} w 2 Tr {} Tc {} {} Td (alia) Tj ET Q\n",
-        n(size),
-        n(0.0255 * size),
-        n(0.075 * size),
-        n(px(54.0)),
-        n(py(53.0)),
-    );
+    // "alia" completes the word, in the logo's own letters (decided
+    // 2026-12-01: the statement showed them in Helvetica).
+    ops += &format!("{stroke_color} rg\n");
+    ops += &svg_path(WORDMARK, &px, &py);
+    ops += "f\n";
     ops
+}
+
+/// The letters "alia" of the Talia logo, as `static/logos/talia_logo.svg`
+/// draws them, in the lockup's design units (decided 2026-12-01).
+const WORDMARK: &str = "M61.68 53.52Q59.96 53.52 58.6 52.86Q57.24 52.2 56.46 50.88Q55.68 49.56 55.68 47.6Q55.68 45.96 56.3 44.8Q56.92 43.64 58.16 42.9Q59.4 42.16 61.239999999999995 41.66Q63.08 41.16 65.56 40.8Q66.92 40.6 67.78 40.400000000000006Q68.64 40.2 69.03999999999999 39.78Q69.44 39.36 69.44 38.519999999999996Q69.44 37.28 68.58 36.38Q67.72 35.480000000000004 65.8 35.480000000000004Q64.64 35.480000000000004 63.58 35.88Q62.519999999999996 36.28 61.76 37.14Q61.0 38.0 60.72 39.4L56.2 38.0Q56.64 36.4 57.480000000000004 35.22Q58.32 34.04 59.56 33.2Q60.8 32.36 62.4 31.96Q64.0 31.56 65.92 31.56Q68.84 31.56 70.72 32.5Q72.6 33.44 73.52 35.42Q74.44 37.4 74.44 40.519999999999996V44.44Q74.44 45.8 74.5 47.26Q74.56 48.72 74.66 50.18Q74.76 51.64 74.92 53.0H70.4Q70.24000000000001 51.88 70.12 50.6Q70.0 49.32 69.92 48.0H69.28Q68.72 49.52 67.68 50.78Q66.64 52.04 65.14 52.78Q63.64 53.52 61.68 53.52ZM63.68 49.8Q64.48 49.8 65.30000000000001 49.519999999999996Q66.12 49.24 66.92 48.68Q67.72 48.12 68.4 47.3Q69.08 46.48 69.56 45.36L69.48 41.8L70.44 41.96Q69.76 42.519999999999996 68.76 42.839999999999996Q67.76 43.16 66.66 43.32Q65.56 43.480000000000004 64.46000000000001 43.7Q63.36 43.92 62.480000000000004 44.260000000000005Q61.6 44.6 61.08 45.22Q60.56 45.84 60.56 46.92Q60.56 48.28 61.44 49.04Q62.32 49.8 63.68 49.8ZM82.88 53.0V24.599999999999998H87.83999999999999V53.0ZM96.52 53.0V32.08H101.55999999999999V53.0ZM99.03999999999999 28.8Q97.52 28.8 96.69999999999999 28.14Q95.88 27.48 95.88 26.240000000000002Q95.88 25.0 96.69999999999999 24.34Q97.52 23.68 99.03999999999999 23.68Q100.64 23.68 101.44 24.32Q102.24 24.96 102.24 26.240000000000002Q102.24 27.48 101.41999999999999 28.14Q100.6 28.8 99.03999999999999 28.8ZM115.07999999999998 53.52Q113.35999999999999 53.52 111.99999999999999 52.86Q110.63999999999999 52.2 109.85999999999999 50.88Q109.08 49.56 109.08 47.6Q109.08 45.96 109.69999999999999 44.8Q110.32 43.64 111.56 42.9Q112.8 42.16 114.63999999999999 41.66Q116.47999999999999 41.16 118.96 40.8Q120.32 40.6 121.17999999999999 40.400000000000006Q122.03999999999999 40.2 122.44 39.78Q122.83999999999999 39.36 122.83999999999999 38.519999999999996Q122.83999999999999 37.28 121.97999999999999 36.38Q121.11999999999999 35.480000000000004 119.19999999999999 35.480000000000004Q118.03999999999999 35.480000000000004 116.97999999999999 35.88Q115.91999999999999 36.28 115.16 37.14Q114.39999999999999 38.0 114.11999999999999 39.4L109.6 38.0Q110.03999999999999 36.4 110.88 35.22Q111.72 34.04 112.96 33.2Q114.19999999999999 32.36 115.79999999999998 31.96Q117.39999999999999 31.56 119.32 31.56Q122.24 31.56 124.12 32.5Q126.0 33.44 126.91999999999999 35.42Q127.83999999999999 37.4 127.83999999999999 40.519999999999996V44.44Q127.83999999999999 45.8 127.89999999999999 47.26Q127.96 48.72 128.06 50.18Q128.16 51.64 128.32 53.0H123.79999999999998Q123.63999999999999 51.88 123.51999999999998 50.6Q123.39999999999999 49.32 123.32 48.0H122.67999999999999Q122.11999999999999 49.52 121.07999999999998 50.78Q120.03999999999999 52.04 118.53999999999999 52.78Q117.03999999999999 53.52 115.07999999999998 53.52ZM117.07999999999998 49.8Q117.88 49.8 118.69999999999999 49.519999999999996Q119.52 49.24 120.32 48.68Q121.11999999999999 48.12 121.79999999999998 47.3Q122.47999999999999 46.48 122.96 45.36L122.88 41.8L123.83999999999999 41.96Q123.16 42.519999999999996 122.16 42.839999999999996Q121.16 43.16 120.06 43.32Q118.96 43.480000000000004 117.85999999999999 43.7Q116.75999999999999 43.92 115.88 44.260000000000005Q114.99999999999999 44.6 114.47999999999999 45.22Q113.96 45.84 113.96 46.92Q113.96 48.28 114.84 49.04Q115.72 49.8 117.07999999999998 49.8Z";
+
+/// An SVG path of absolute M, L, H, V, Q and Z commands, as PDF path
+/// operators placed by `px` and `py`. A quadratic curve becomes the cubic
+/// that draws the same curve.
+fn svg_path(d: &str, px: &impl Fn(f64) -> f64, py: &impl Fn(f64) -> f64) -> String {
+    let mut out = String::new();
+    let (mut cx, mut cy, mut sx, mut sy) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    let mut command = ' ';
+    let mut args: Vec<f64> = Vec::new();
+    let mut flush = |command: char, args: &[f64], out: &mut String| {
+        let point = |x: f64, y: f64| format!("{} {}", n(px(x)), n(py(y)));
+        match command {
+            'M' | 'L' => {
+                for (i, pair) in args.chunks_exact(2).enumerate() {
+                    let op = if command == 'M' && i == 0 { "m" } else { "l" };
+                    *out += &format!("{} {op}\n", point(pair[0], pair[1]));
+                    (cx, cy) = (pair[0], pair[1]);
+                    if op == "m" {
+                        (sx, sy) = (cx, cy);
+                    }
+                }
+            }
+            'H' => {
+                for x in args {
+                    *out += &format!("{} l\n", point(*x, cy));
+                    cx = *x;
+                }
+            }
+            'V' => {
+                for y in args {
+                    *out += &format!("{} l\n", point(cx, *y));
+                    cy = *y;
+                }
+            }
+            'Q' => {
+                for quad in args.chunks_exact(4) {
+                    let (qx, qy, x, y) = (quad[0], quad[1], quad[2], quad[3]);
+                    let c1 = (cx + 2.0 / 3.0 * (qx - cx), cy + 2.0 / 3.0 * (qy - cy));
+                    let c2 = (x + 2.0 / 3.0 * (qx - x), y + 2.0 / 3.0 * (qy - y));
+                    *out += &format!(
+                        "{} {} {} c\n",
+                        point(c1.0, c1.1),
+                        point(c2.0, c2.1),
+                        point(x, y)
+                    );
+                    (cx, cy) = (x, y);
+                }
+            }
+            'Z' => {
+                *out += "h\n";
+                (cx, cy) = (sx, sy);
+            }
+            _ => {}
+        }
+    };
+    let mut number = String::new();
+    for ch in d.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_digit() || ch == '.' || (ch == '-' && number.is_empty()) {
+            number.push(ch);
+            continue;
+        }
+        if !number.is_empty() {
+            args.push(number.parse().unwrap_or(0.0));
+            number.clear();
+        }
+        if ch == '-' {
+            number.push(ch);
+        } else if ch.is_ascii_alphabetic() {
+            flush(command, &args, &mut out);
+            args.clear();
+            command = ch;
+        }
+    }
+    flush(command, &args, &mut out);
+    out
 }
 
 /// Helvetica's widths (per 1000 units) for the printable ASCII range, ' '

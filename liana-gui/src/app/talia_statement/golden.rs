@@ -4,6 +4,12 @@
 //! must make the very same files from them. A layout change on either side
 //! shows up here.
 //!
+//! The PDFs were made again by the desktop when its header drew the logo's
+//! own letters and "powered by 21st Capital" in the regular weight (decided
+//! 2026-12-01); the phone makes these same bytes with the same change.
+//! `cargo test -p liana-gui --lib -- --ignored write_the_statement_pdfs`
+//! writes them.
+//!
 //! The times are built from local parts, on both sides, so the dates and
 //! times in the files are the same in every time zone.
 
@@ -174,5 +180,18 @@ fn makes_the_phones_statements_byte_for_byte() {
                 first_difference(ours.as_bytes(), csv.as_bytes())
             );
         }
+    }
+}
+
+/// Writes the PDFs of `testdata` from the desktop, after a change both apps
+/// make (see the module's notes). Run by hand only.
+#[test]
+#[ignore]
+fn write_the_statement_pdfs() {
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app/talia_statement/testdata");
+    for name in ["a", "b", "c", "d", "e", "f", "g"] {
+        let pdf = build_statement_document(&scenario(name).input());
+        std::fs::write(dir.join(format!("{name}.pdf")), pdf).unwrap();
     }
 }
