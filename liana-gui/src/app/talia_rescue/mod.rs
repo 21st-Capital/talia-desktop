@@ -60,6 +60,9 @@ pub enum Action {
     /// Talia: the Rescue page asks 21st Capital for its keys again, after
     /// they could not be fetched (decided 2026-12-01).
     TryAgain,
+    /// Talia: "Book a meeting", when only our rescue team can take the
+    /// rescue on (decided 2026-12-01).
+    BookMeeting,
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +109,26 @@ impl RescueError {
             Self::Server(message) => message.clone(),
         }
     }
+
+    /// Talia: a refusal only our rescue team can resolve with the client
+    /// offers a meeting with them (decided 2026-12-01): rescue mode is
+    /// switched on with them, and a rescue already with us is changed or
+    /// withdrawn with them.
+    pub fn offers_meeting(&self) -> bool {
+        matches!(self, Self::NotOn | Self::AlreadyOpen)
+    }
+}
+
+/// Talia: "Book a meeting" opens Support under Services, where the meeting
+/// is booked; signed out, Services asks to log in first (decided
+/// 2026-12-01).
+pub fn book_meeting() -> Task<Message> {
+    use crate::app::{menu::Menu, talia_account};
+    Task::done(Message::View(view::Message::Menu(Menu::Services))).chain(Task::done(Message::View(
+        view::Message::TaliaAccount(talia_account::Action::Open(
+            talia_account::PageKind::Support,
+        )),
+    )))
 }
 
 /// Our Rescue Key fingerprints, as known in this run (talia_cosign fetches
@@ -431,7 +454,17 @@ impl RescueModal {
             Self::Failed(e) => dialog::dialog_with_body(
                 t!("psbt-talia-rescue-title"),
                 Some(new::caption(e.message()).style(theme::text::warning).into()),
-                vec![dialog::primary(t!("btn-ok"), Some(close.clone()))],
+                if e.offers_meeting() {
+                    vec![
+                        dialog::primary(
+                            t!("psbt-talia-rescue-book-meeting"),
+                            Some(view::Message::TaliaRescue(Action::BookMeeting)),
+                        ),
+                        dialog::neutral(t!("btn-ok"), Some(close.clone())),
+                    ]
+                } else {
+                    vec![dialog::primary(t!("btn-ok"), Some(close.clone()))]
+                },
             ),
         };
         modal::Modal::new(content, panel).on_blur(close_msg).into()

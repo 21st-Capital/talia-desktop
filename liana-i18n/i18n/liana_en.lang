@@ -2888,7 +2888,10 @@ psbt-talia-layers-rescue-only => "Only signs in a rescue"
 
 psbt-talia-layers-title => "Timelocked layers"
 
-psbt-talia-rescue-already-open => "This vault already has a rescue request with us."
+psbt-talia-rescue-already-open
+=> "This vault already has a rescue request with us. Book a meeting to change or withdraw it.";;
+
+psbt-talia-rescue-book-meeting => "Book a meeting"
 
 psbt-talia-rescue-by-email
 => "Finish the request on our website. The signed rescue comes by email: open it here with Import file, then press Send.";;
@@ -3047,6 +3050,9 @@ refresh-info-text
 refresh-info-title => "What a refresh does"
 
 refresh-keep => "Keep it"
+
+refresh-kept-in-drafts
+=> "{ $n ->\n    [one] The transaction stays in Drafts\n   *[other] The {$n} transactions stay in Drafts\n}";;
 
 refresh-key-already-signed
 => "This key has already signed this refresh. Connect the other key of this vault.";;

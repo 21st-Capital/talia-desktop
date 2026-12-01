@@ -330,6 +330,12 @@ fn pick<'a>(panel: &'a RefreshPanel, cache: &'a Cache) -> Element<'a, Message> {
             .push(new::caption(error.clone()).style(theme::text::warning))
             .push_maybe((!panel.left_out.is_empty()).then(|| skipped_lines(&panel.left_out)))
     });
+    // Talia: a session left without being sent says where its
+    // transactions are (decided 2026-12-01).
+    let kept = (panel.kept_in_drafts > 0).then(|| {
+        new::caption(t!("refresh-kept-in-drafts", n = panel.kept_in_drafts))
+            .style(theme::text::secondary)
+    });
     let forward = button::btn_forward(
         if panel.building {
             t!("refresh-preparing")
@@ -353,6 +359,7 @@ fn pick<'a>(panel: &'a RefreshPanel, cache: &'a Cache) -> Element<'a, Message> {
         .spacing(VSpacing::SM)
         .push(new::d4(t!("spend-confirm")).style(theme::text::hero))
         .push(confirm)
+        .push_maybe(kept)
         .push_maybe(none)
         .push(Space::with_height(VSpacing::S.pixels() as f32))
         .push_maybe(reason)
@@ -745,6 +752,21 @@ fn coin_label(i: usize, amount: &Amount) -> String {
 
 fn requested<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
     let requested = &panel.requested;
+    // Talia: the refresh's drafts could not be read: said, with a way to
+    // try again (decided 2026-12-01).
+    if let Some(error) = &panel.waiting_error {
+        return step(
+            new::d3(t!("refresh-with-us-title"))
+                .style(theme::text::hero)
+                .into(),
+            vec![Some(
+                new::caption(error.clone())
+                    .style(theme::text::warning)
+                    .into(),
+            )],
+            vec![forward(t!("btn-try-again"), Some(Action::ReadAgain))],
+        );
+    }
     if let Some(reason) = &requested.rejected {
         return step(
             new::d3(t!("refresh-rejected-title"))
@@ -798,6 +820,15 @@ fn requested<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
         .or(requested.error.as_ref())
         .map(|w| new::caption(w.clone()).style(theme::text::warning).into());
     let idle = !requested.cancelling;
+    // Talia: signed out, the way on is to log in (decided 2026-12-01).
+    let first = if requested.signed_out && !all_ready {
+        forward(t!("account-log-in"), Some(Action::LogIn))
+    } else {
+        forward(
+            t!("refresh-all-coins"),
+            (all_ready && idle).then_some(Action::RefreshAll),
+        )
+    };
     step(
         new::d3(t!("refresh-with-us-title"))
             .style(theme::text::hero)
@@ -809,10 +840,7 @@ fn requested<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
             warning,
         ],
         vec![
-            forward(
-                t!("refresh-all-coins"),
-                (all_ready && idle).then_some(Action::RefreshAll),
-            ),
+            first,
             (total > 0)
                 .then(|| {
                     beside(

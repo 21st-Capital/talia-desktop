@@ -101,6 +101,26 @@ fn built(psbt: &Psbt) -> Result<serde_json::Value, crate::daemon::DaemonError> {
     Ok(json!({ "psbt": psbt.to_string(), "warnings": [] }))
 }
 
+type Answer = (
+    Option<serde_json::Value>,
+    Result<serde_json::Value, crate::daemon::DaemonError>,
+);
+
+/// The drafts the vault holds when a build starts.
+fn drafts_held(psbts: &[&Psbt]) -> Answer {
+    (
+        Some(json!({"method": "listspendtxs", "params": null})),
+        Ok(json!({ "spend_txs": psbts
+            .iter()
+            .map(|psbt| json!({ "psbt": psbt.to_string(), "updated_at": null }))
+            .collect::<Vec<_>>() })),
+    )
+}
+
+fn no_drafts() -> Answer {
+    drafts_held(&[])
+}
+
 /// One transaction per coin, a fresh address each, each saved as a draft;
 /// a coin too small to pay its own fee is left out and named, and the rest
 /// go on.
@@ -112,6 +132,7 @@ async fn one_transaction_per_coin_and_dust_is_left_out() {
         refresh_of(&desc, &[3], 70_000),
     );
     let daemon = MockDaemon::new(vec![
+        no_drafts(),
         (ask(1), built(&first)),
         (None, Ok(json!({}))), // updatespend: the draft
         (ask(2), Ok(json!({ "missing": 212 }))),
@@ -124,7 +145,7 @@ async fn one_transaction_per_coin_and_dust_is_left_out() {
         (outpoint(2), Amount::from_sat(300)),
         (outpoint(3), Amount::from_sat(70_000)),
     ];
-    let built = build(daemon, coins, 3, Network::Testnet, Vec::new())
+    let built = build(daemon, coins, 3, Network::Testnet, Vec::new(), desc)
         .await
         .unwrap();
     assert_eq!(built.total, 3);
@@ -155,7 +176,7 @@ async fn one_transaction_per_coin_and_dust_is_left_out() {
 async fn another_shape_is_never_signed() {
     let desc = descriptor();
     let two_coins = refresh_of(&desc, &[1, 2], 50_000);
-    let daemon = MockDaemon::new(vec![(ask(1), built(&two_coins))]);
+    let daemon = MockDaemon::new(vec![no_drafts(), (ask(1), built(&two_coins))]);
     let daemon: Arc<dyn Daemon + Sync + Send> = Arc::new(Lianad::new(daemon.run()));
     let built = build(
         daemon,
@@ -163,6 +184,7 @@ async fn another_shape_is_never_signed() {
         3,
         Network::Testnet,
         Vec::new(),
+        desc,
     )
     .await
     .unwrap();
@@ -745,12 +767,14 @@ fn a_cosigned_copy_of_another_transaction_never_counts() {
             status: ServerStatus::Signed,
             signed_psbt: first.clone(),
             rejection_reason: String::new(),
+            ..Default::default()
         },
         ServerRequest {
             id: "b".into(),
             status: ServerStatus::Signed,
             signed_psbt: first,
             rejection_reason: String::new(),
+            ..Default::default()
         },
     ]);
     assert!(panel.requested.signed.contains_key("a"));
@@ -800,4 +824,307 @@ fn one_transaction_reads_in_the_singular() {
         plain(t!("refresh-tx-count", count = 3)),
         "3 transactions to sign"
     );
+}
+
+/// Talia: a coin built again pays the change address of its refresh that is
+/// still in Drafts, never a new one (decided 2026-12-01); a coin with none
+/// gets the daemon's next address.
+#[tokio::test]
+async fn a_coin_built_again_reuses_its_earlier_address() {
+    let desc = descriptor();
+    let (earlier, second) = (
+        refresh_of(&desc, &[1], 50_000),
+        refresh_of(&desc, &[2], 70_000),
+    );
+    let address = Address::from_script(
+        &earlier.unsigned_tx.output[0].script_pubkey,
+        Network::Testnet,
+    )
+    .unwrap();
+    // A payment in Drafts that is no refresh of the coin is not looked at.
+    let other = refresh_of(&desc, &[1, 2], 50_000);
+    let daemon = MockDaemon::new(vec![
+        drafts_held(&[&other, &earlier]),
+        (
+            Some(json!({"method": "createspend",
+                "params": [{}, [outpoint(1).to_string()], 3, address.to_string()]})),
+            built(&earlier),
+        ),
+        (None, Ok(json!({}))),
+        (ask(2), built(&second)),
+        (None, Ok(json!({}))),
+    ]);
+    let daemon: Arc<dyn Daemon + Sync + Send> = Arc::new(Lianad::new(daemon.run()));
+    let coins = vec![
+        (outpoint(1), Amount::from_sat(50_000)),
+        (outpoint(2), Amount::from_sat(70_000)),
+    ];
+    let built = build(daemon, coins, 3, Network::Testnet, Vec::new(), desc)
+        .await
+        .unwrap();
+    assert_eq!(built.legs.len(), 2);
+    assert_eq!(built.legs[0].destination, address.to_string());
+    assert_ne!(built.legs[1].destination, address.to_string());
+}
+
+/// Talia: building the same coin again and again (Build, Cancel, Build)
+/// uses one change address of the vault, on the real engine (decided
+/// 2026-12-01). Offline: no node is reached.
+#[tokio::test]
+async fn builds_of_one_coin_use_one_change_address() {
+    use crate::daemon::embedded::{test_vault::*, EmbeddedDaemon};
+    use liana::temp_dir::TempDir;
+
+    let dir = TempDir::new();
+    let config = config(dir.path(), electrum_away());
+    let coin = create(&config);
+    let daemon: Arc<dyn Daemon + Sync + Send> =
+        Arc::new(EmbeddedDaemon::start_or_offline(config.clone()).unwrap());
+    let outpoint = OutPoint::new(coin, 0);
+    let before = daemon.get_info().await.unwrap().change_index;
+    let mut destinations = HashSet::new();
+    let mut last: Vec<Txid> = Vec::new();
+    for _ in 0..3 {
+        let built = build(
+            daemon.clone(),
+            vec![(outpoint, Amount::from_sat(COIN_SAT))],
+            2,
+            Network::Regtest,
+            last.clone(),
+            config.main_descriptor.clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(built.legs.len(), 1, "{:?}", built.skipped);
+        destinations.insert(built.legs[0].destination.clone());
+        last = built.legs.iter().map(|leg| leg.txid).collect();
+    }
+    let after = daemon.get_info().await.unwrap().change_index;
+    assert_eq!(after, before + 1, "one change address for one coin");
+    assert_eq!(destinations.len(), 1);
+    daemon.stop().await.unwrap();
+}
+
+fn at_codes(panel: &mut RefreshPanel) {
+    panel.phase = Phase::Cosign;
+    panel.cosign.signed_in = Some(true);
+    panel.cosign.step = CodeStep::Authenticator;
+    panel.cosign.email_code.value = "123456".into();
+    panel.cosign.totp.value = "654321".into();
+    panel.cosign.busy = true;
+    panel.cosign.sent_at = Some(chrono::Utc::now().timestamp());
+}
+
+fn refused(code: &str) -> AccountError {
+    AccountError::Refused {
+        status: 400,
+        code: Some(code.into()),
+        message: Some("No.".into()),
+    }
+}
+
+/// Talia: a refused email code goes back to its own step, and is never sent
+/// again with the next authenticator code (decided 2026-12-01). A refused
+/// authenticator code keeps the email code.
+#[test]
+fn a_refused_email_code_goes_back_to_its_step() {
+    let (mut panel, daemon) = panel_with(1);
+    at_codes(&mut panel);
+    let _ = panel.on_event(
+        daemon.clone(),
+        Event::Submitted(Err(refused("INVALID_TOTP"))),
+    );
+    assert_eq!(panel.cosign.step, CodeStep::Authenticator);
+    assert_eq!(panel.cosign.email_code.value, "123456");
+    assert!(panel.cosign.totp.value.is_empty());
+    assert!(!panel.cosign.busy);
+
+    at_codes(&mut panel);
+    let _ = panel.on_event(daemon, Event::Submitted(Err(refused("INVALID_EMAIL_OTP"))));
+    assert_eq!(panel.cosign.step, CodeStep::Email);
+    assert!(panel.cosign.email_code.value.is_empty());
+    assert!(panel.cosign.totp.value.is_empty());
+    assert_eq!(panel.cosign.error.as_deref(), Some("No."));
+}
+
+/// Talia: a submit whose answer never arrived is looked up before anything
+/// can be submitted again; the batch the server took is the session's
+/// (decided 2026-12-01).
+#[test]
+fn a_batch_taken_before_a_timeout_is_found() {
+    let (mut panel, daemon) = panel_with(2);
+    let root = std::env::temp_dir().join(format!("talia-refresh-lost-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    panel.store_path = store::path_in(&root);
+    for (i, leg) in panel.legs.iter_mut().enumerate() {
+        leg.destination = format!("tb1qleg{i}");
+    }
+    at_codes(&mut panel);
+    let task = panel.on_event(
+        daemon.clone(),
+        Event::Submitted(Err(AccountError::Unreachable)),
+    );
+    // Still busy: nothing can be submitted while it is looked up.
+    assert!(panel.cosign.busy);
+    assert!(iced_runtime::task::into_stream(task).is_some());
+    assert_eq!(panel.phase, Phase::Cosign);
+
+    let now = chrono::Utc::now().to_rfc3339();
+    let row = |id: &str, leg: &Leg| ServerRequest {
+        id: id.into(),
+        batch_id: "b-1".into(),
+        destination: leg.destination.clone(),
+        amount_sats: Some(leg.amount.to_sat()),
+        created_at: chrono::DateTime::parse_from_rfc3339(&now)
+            .ok()
+            .map(|at| at.timestamp()),
+        ..Default::default()
+    };
+    // Listed in another order than sent.
+    let list = vec![row("r-2", &panel.legs[1]), row("r-1", &panel.legs[0])];
+    let _ = panel.on_event(
+        daemon.clone(),
+        Event::LookedUp(AccountError::Unreachable, Ok(list)),
+    );
+    assert_eq!(panel.phase, Phase::Requested);
+    let ids: Vec<_> = panel
+        .requested
+        .requests
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(ids, ["r-1", "r-2"]);
+    // Recorded, so the session can be withdrawn.
+    let waiting = store::load(&panel.store_path, panel.vault(), "testnet").unwrap();
+    assert_eq!(waiting.batch_id, "b-1");
+    assert_eq!(waiting.requests.len(), 2);
+
+    // Nothing taken: the error is said and the codes can be typed again.
+    let (mut panel, daemon) = panel_with(2);
+    at_codes(&mut panel);
+    let _ = panel.on_event(
+        daemon.clone(),
+        Event::Submitted(Err(AccountError::Unreachable)),
+    );
+    let _ = panel.on_event(
+        daemon,
+        Event::LookedUp(AccountError::Unreachable, Ok(Vec::new())),
+    );
+    assert_eq!(panel.phase, Phase::Cosign);
+    assert!(!panel.cosign.busy);
+    assert_eq!(panel.cosign.error, Some(t!("refresh-unreachable")));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+fn waiting_for(panel: &RefreshPanel) -> store::Waiting {
+    store::Waiting {
+        vault: panel.vault().to_string(),
+        network: "testnet".into(),
+        batch_id: "b-1".into(),
+        created_at: 0,
+        requests: panel
+            .legs
+            .iter()
+            .enumerate()
+            .map(|(i, leg)| store::Request {
+                id: format!("r-{i}"),
+                txid: leg.txid.to_string(),
+                outpoint: leg.outpoint.to_string(),
+                amount_sats: leg.amount.to_sat(),
+                fee_sats: leg.fee.to_sat(),
+                destination: leg.destination.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// Talia: drafts of the refresh with 21st Capital that cannot be read are
+/// said, with Try again (decided 2026-12-01).
+#[test]
+fn unread_drafts_of_a_waiting_refresh_can_be_read_again() {
+    let (mut panel, daemon) = panel_with(2);
+    panel.waiting = Some(waiting_for(&panel));
+    panel.legs.clear();
+    panel.phase = Phase::Requested;
+    let _ = panel.on_event(daemon.clone(), Event::WaitingDrafts(Err("offline".into())));
+    assert_eq!(panel.waiting_error.as_deref(), Some("offline"));
+    assert!(panel.waiting.is_some());
+    let task = panel.act(daemon, &Cache::default(), Action::ReadAgain);
+    assert_eq!(panel.waiting_error, None);
+    assert!(iced_runtime::task::into_stream(task).is_some());
+}
+
+/// Talia: signed out while a refresh waits, the page says so and offers to
+/// log in, also when withdrawing it (decided 2026-12-01).
+#[test]
+fn signed_out_while_a_refresh_waits_offers_to_log_in() {
+    let (mut panel, daemon) = panel_with(2);
+    panel.phase = Phase::Requested;
+    panel.requested.requests = (0..2)
+        .map(|i| Request {
+            id: format!("r-{i}"),
+            status: ServerStatus::Pending,
+            rejection_reason: String::new(),
+        })
+        .collect();
+    let _ = panel.on_event(daemon.clone(), Event::Mine(Err(AccountError::SignedOut)));
+    assert!(panel.requested.signed_out);
+    assert_eq!(panel.requested.error, Some(t!("refresh-log-in-to-check")));
+    let _ = panel.on_event(daemon.clone(), Event::Mine(Ok(Vec::new())));
+    assert!(!panel.requested.signed_out);
+    let _ = panel.on_event(daemon.clone(), Event::Withdrawn(Vec::new(), 2, true));
+    assert!(panel.requested.signed_out);
+    assert_eq!(panel.requested.error, Some(t!("refresh-log-in-to-check")));
+    assert_eq!(panel.phase, Phase::Requested);
+    let task = panel.act(daemon, &Cache::default(), Action::LogIn);
+    assert!(iced_runtime::task::into_stream(task).is_some());
+}
+
+/// Talia: a session left without being sent says that its transactions
+/// stay in Drafts; the next build no longer says it (decided 2026-12-01).
+#[test]
+fn a_cancelled_session_says_its_transactions_stay_in_drafts() {
+    let (mut panel, daemon) = panel_with(3);
+    panel.phase = Phase::Summary;
+    let _ = panel.act(daemon.clone(), &Cache::default(), Action::Back);
+    assert_eq!(panel.phase, Phase::Pick);
+    assert_eq!(panel.kept_in_drafts, 3);
+    let plain = |s: String| s.replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(
+        plain(t!("refresh-kept-in-drafts", n = 3)),
+        "The 3 transactions stay in Drafts"
+    );
+    assert_eq!(
+        plain(t!("refresh-kept-in-drafts", n = 1)),
+        "The transaction stays in Drafts"
+    );
+
+    // Some coins skipped, and the client does not go on.
+    let (mut panel, daemon) = panel_with(2);
+    let legs = panel.legs.clone();
+    panel.skipped = Some(Built {
+        legs,
+        skipped: Vec::new(),
+        total: 3,
+    });
+    let _ = panel.act(daemon.clone(), &Cache::default(), Action::CancelSkipped);
+    assert_eq!(panel.kept_in_drafts, 2);
+    panel.feerate.value = "3".into();
+    panel.feerate.valid = true;
+    let coin: Coin = serde_json::from_value(json!({
+        "amount": 50_000,
+        "outpoint": outpoint(1).to_string(),
+        "address": "tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx",
+        "block_height": 100,
+        "derivation_index": 1,
+        "spend_info": null,
+        "is_immature": false,
+        "is_change": false,
+        "is_from_self": false,
+    }))
+    .unwrap();
+    panel.coins = vec![(coin, true)];
+    let _ = panel.act(daemon, &Cache::default(), Action::Build);
+    assert_eq!(panel.kept_in_drafts, 0);
 }

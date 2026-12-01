@@ -142,6 +142,9 @@ pub enum Action {
     CancelSession,
     ConfirmCancelSession,
     KeepSession,
+    /// Talia: "Try again" when the drafts of the refresh with 21st Capital
+    /// could not be read (decided 2026-12-01).
+    ReadAgain,
 }
 
 /// What comes back from the daemon, a device or the network.
@@ -162,6 +165,9 @@ pub enum Event {
     Account(Result<Stored, AccountError>),
     OtpSent(Result<(), AccountError>),
     Submitted(Result<Submitted, AccountError>),
+    /// Talia: the requests looked up after a submit whose answer never
+    /// arrived, with that submit's error (decided 2026-12-01).
+    LookedUp(AccountError, Result<Vec<ServerRequest>, AccountError>),
     Mine(Result<Vec<ServerRequest>, AccountError>),
     /// The drafts of the refresh that waits for 21st Capital.
     WaitingDrafts(Result<HashMap<Txid, Psbt>, String>),
@@ -169,9 +175,9 @@ pub enum Event {
         index: usize,
         result: Result<(), String>,
     },
-    /// The ids of the requests withdrawn at 21st Capital, and how many were
-    /// asked.
-    Withdrawn(Vec<String>, usize),
+    /// The ids of the requests withdrawn at 21st Capital, how many were
+    /// asked, and whether the account was signed out.
+    Withdrawn(Vec<String>, usize, bool),
     /// Talia: the vault registered on a key's device on the way to its pass
     /// (decided 2026-12-01), as in the signing window.
     RegisteredFirst(Fingerprint, Result<Arc<Wallet>, Error>),
@@ -269,6 +275,8 @@ pub struct CosignStep {
     pub signed_in: Option<bool>,
     /// The account has no authenticator yet.
     pub two_factor_missing: bool,
+    /// When the requests were last submitted, in seconds since 1970.
+    pub sent_at: Option<i64>,
 }
 
 impl Default for CosignStep {
@@ -281,9 +289,14 @@ impl Default for CosignStep {
             error: None,
             signed_in: None,
             two_factor_missing: false,
+            sent_at: None,
         }
     }
 }
+
+/// Talia: how long before a submit a batch found for it may have been filed,
+/// for clocks that differ a little (decided 2026-12-01).
+const CLOCK_SLACK_SECS: i64 = 600;
 
 /// One transaction of the refresh at 21st Capital.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -306,6 +319,9 @@ pub struct Requested {
     pub ask_cancel: bool,
     pub cancelling: bool,
     pub error: Option<String>,
+    /// Talia: the account was signed out when 21st Capital was asked: the
+    /// page offers to log in (decided 2026-12-01).
+    pub signed_out: bool,
     pub checked_at: Option<Instant>,
     pub checking: bool,
 }
@@ -361,6 +377,12 @@ pub struct RefreshPanel {
     /// The refresh this vault has at 21st Capital, as the app's file
     /// holds it, until its drafts are read.
     waiting: Option<store::Waiting>,
+    /// Talia: why the drafts of the waiting refresh could not be read, with
+    /// a way to try again (decided 2026-12-01).
+    pub waiting_error: Option<String>,
+    /// Talia: how many transactions of a session left without being sent
+    /// stay in Drafts, said once on the first step (decided 2026-12-01).
+    pub kept_in_drafts: usize,
 }
 
 impl RefreshPanel {
@@ -398,6 +420,8 @@ impl RefreshPanel {
             error: None,
             built_drafts: Vec::new(),
             waiting: None,
+            waiting_error: None,
+            kept_in_drafts: 0,
             wallet,
         };
         panel.set_coins(cache.coins(), Some(preselected));
@@ -610,6 +634,20 @@ impl RefreshPanel {
         }
     }
 
+    /// The drafts of the waiting refresh, read from the vault's database.
+    fn read_waiting(&self, daemon: Arc<dyn Daemon + Sync + Send>) -> Option<Task<Message>> {
+        let txids: Vec<Txid> = self
+            .waiting
+            .as_ref()?
+            .requests
+            .iter()
+            .filter_map(|r| r.txid.parse().ok())
+            .collect();
+        Some(Task::perform(drafts(daemon, txids), |res| {
+            Message::TaliaRefresh(Event::WaitingDrafts(res))
+        }))
+    }
+
     /// Keep the submitted session in the app's file. `Err` when it could
     /// not be written: the requests are with 21st Capital all the same.
     fn save_waiting(&self, submitted: &Submitted) -> Result<(), String> {
@@ -704,12 +742,32 @@ impl RefreshPanel {
         }
         self.building = true;
         self.error = None;
+        self.kept_in_drafts = 0;
         self.left_out.clear();
         let replaces = std::mem::take(&mut self.built_drafts);
         Task::perform(
-            build(daemon, coins, feerate_vb, self.network, replaces),
+            build(
+                daemon,
+                coins,
+                feerate_vb,
+                self.network,
+                replaces,
+                self.descriptor().clone(),
+            ),
             |built| Message::TaliaRefresh(Event::Built(built)),
         )
+    }
+
+    /// Talia: back to the first step from a session that was not sent
+    /// (decided 2026-12-01). Its transactions stay in Drafts, with the
+    /// signatures given, and the page says so.
+    fn leave_session(&mut self, cache: &Cache) {
+        self.kept_in_drafts = self.legs.len();
+        self.phase = Phase::Pick;
+        self.legs.clear();
+        self.signed_fps.clear();
+        self.sign = None;
+        self.set_coins(cache.coins(), None);
     }
 
     /// The session starts with these legs (the iPhone's route to the
@@ -1253,12 +1311,55 @@ impl RefreshPanel {
         };
         self.cosign.busy = true;
         self.cosign.error = None;
+        self.cosign.sent_at = Some(chrono::Utc::now().timestamp());
         let email = self.cosign.email_code.value.clone();
         let totp = self.cosign.totp.value.clone();
         with_account(
             move |c| async move { api::submit_batch(&c, &items, &email, &totp).await },
             Event::Submitted,
         )
+    }
+
+    /// Talia: a submit whose answer never arrived (a timeout, a server
+    /// error, an answer that could not be read) may have come after the
+    /// server took the batch (decided 2026-12-01). The client's requests
+    /// are looked up before anything can be submitted again: the page
+    /// stays busy until they are.
+    fn look_up(&mut self, error: AccountError) -> Task<Message> {
+        self.cosign.busy = true;
+        with_account(
+            |c| async move { api::fetch_mine(&c).await },
+            move |res| Event::LookedUp(error.clone(), res),
+        )
+    }
+
+    /// The batch a submit created, from the requests looked up after it.
+    fn found_batch(&self, list: &[ServerRequest]) -> Option<Submitted> {
+        let since = self.cosign.sent_at? - CLOCK_SLACK_SECS;
+        let legs: Vec<(String, u64)> = self
+            .legs
+            .iter()
+            .map(|leg| (leg.destination.clone(), leg.amount.to_sat()))
+            .collect();
+        api::find_batch(list, &legs, since)
+    }
+
+    /// A refused or failed submit: said, and the codes asked again.
+    fn not_submitted(&mut self, error: AccountError) {
+        // Talia: a refused email code goes back to its own step (decided
+        // 2026-12-01): it is never sent again with each new authenticator
+        // code, each of which would count as a failed attempt.
+        let email_refused = matches!(
+            &error,
+            AccountError::Refused { code: Some(code), .. } if code == "INVALID_EMAIL_OTP"
+        );
+        self.account_error(error);
+        // A wrong code is typed again.
+        self.cosign.totp = form::Value::default();
+        if email_refused && self.cosign.step == CodeStep::Authenticator {
+            self.cosign.step = CodeStep::Email;
+            self.cosign.email_code = form::Value::default();
+        }
     }
 
     fn account_error(&mut self, error: AccountError) {
@@ -1475,15 +1576,8 @@ impl State for RefreshPanel {
                 Message::TaliaRefresh(Event::OurKeys)
             }));
         }
-        if let Some(waiting) = &self.waiting {
-            let txids: Vec<Txid> = waiting
-                .requests
-                .iter()
-                .filter_map(|r| r.txid.parse().ok())
-                .collect();
-            tasks.push(Task::perform(drafts(daemon.clone(), txids), |res| {
-                Message::TaliaRefresh(Event::WaitingDrafts(res))
-            }));
+        if let Some(task) = self.read_waiting(daemon.clone()) {
+            tasks.push(task);
         }
         match self.phase {
             // Signatures given in Drafts meanwhile count here too.
@@ -1724,18 +1818,13 @@ impl RefreshPanel {
                 // until the next build of this attempt replaces them.
                 if let Some(built) = self.skipped.take() {
                     self.built_drafts = built.legs.iter().map(|leg| leg.txid).collect();
+                    self.kept_in_drafts = built.legs.len();
                 }
             }
             Action::SignAll | Action::AnotherKey => self.open_sign(),
             Action::Back => match self.phase {
-                Phase::Summary | Phase::Choose => {
-                    // The drafts stay in Drafts, with the signatures given.
-                    self.phase = Phase::Pick;
-                    self.legs.clear();
-                    self.signed_fps.clear();
-                    self.sign = None;
-                    self.set_coins(cache.coins(), None);
-                }
+                // The drafts stay in Drafts, with the signatures given.
+                Phase::Summary | Phase::Choose => self.leave_session(cache),
                 Phase::Sign => self.interrupt(),
                 // Talia: "Ready to send" has a way back (decided 2026-12-01).
                 // The drafts stay in Drafts with their signatures; a session
@@ -1743,11 +1832,7 @@ impl RefreshPanel {
                 // be withdrawn.
                 Phase::Sending if self.sending.is_none() => {
                     if self.requested.requests.is_empty() {
-                        self.phase = Phase::Pick;
-                        self.legs.clear();
-                        self.signed_fps.clear();
-                        self.sign = None;
-                        self.set_coins(cache.coins(), None);
+                        self.leave_session(cache);
                     } else {
                         self.phase = Phase::Requested;
                     }
@@ -1820,9 +1905,15 @@ impl RefreshPanel {
                     .iter()
                     .map(|r| r.id.clone())
                     .collect();
-                return Task::perform(withdraw(ids), |(done, asked)| {
-                    Message::TaliaRefresh(Event::Withdrawn(done, asked))
+                return Task::perform(withdraw(ids), |(done, asked, signed_out)| {
+                    Message::TaliaRefresh(Event::Withdrawn(done, asked, signed_out))
                 });
+            }
+            Action::ReadAgain => {
+                self.waiting_error = None;
+                if let Some(task) = self.read_waiting(daemon) {
+                    return task;
+                }
             }
         }
         Task::none()
@@ -1979,12 +2070,26 @@ impl RefreshPanel {
                 self.cosign.email_code = form::Value::default();
                 self.cosign.totp = form::Value::default();
             }
-            Event::OtpSent(Err(e)) | Event::Submitted(Err(e)) => {
-                self.account_error(e);
-                // A wrong code is typed again; a refused email code goes
-                // back to its own step.
-                self.cosign.totp = form::Value::default();
+            Event::OtpSent(Err(e)) => self.not_submitted(e),
+            Event::Submitted(Err(e)) => {
+                if matches!(e, AccountError::Unreachable | AccountError::Status(_))
+                    && self.cosign.sent_at.is_some()
+                {
+                    return self.look_up(e);
+                }
+                self.not_submitted(e);
             }
+            Event::LookedUp(error, Ok(list)) => match self.found_batch(&list) {
+                Some(submitted) => {
+                    tracing::info!(
+                        "Refresh: the batch {} was taken after all",
+                        submitted.batch_id
+                    );
+                    return self.on_event(daemon, Event::Submitted(Ok(submitted)));
+                }
+                None => self.not_submitted(error),
+            },
+            Event::LookedUp(error, Err(_)) => self.not_submitted(error),
             Event::Submitted(Ok(submitted)) => {
                 self.cosign.busy = false;
                 let mut requested = Requested {
@@ -2028,19 +2133,22 @@ impl RefreshPanel {
             Event::Mine(Ok(list)) => {
                 self.requested.checking = false;
                 self.requested.error = None;
+                self.requested.signed_out = false;
                 self.mine(list);
             }
             Event::Mine(Err(e)) => {
                 self.requested.checking = false;
                 // The page keeps what it had.
-                self.requested.error = Some(match e {
-                    AccountError::SignedOut | AccountError::Expired => {
-                        t!("refresh-log-in-to-check")
-                    }
-                    _ => t!("refresh-requests-not-loaded"),
+                self.requested.signed_out =
+                    matches!(e, AccountError::SignedOut | AccountError::Expired);
+                self.requested.error = Some(if self.requested.signed_out {
+                    t!("refresh-log-in-to-check")
+                } else {
+                    t!("refresh-requests-not-loaded")
                 });
             }
             Event::WaitingDrafts(Ok(drafts)) => {
+                self.waiting_error = None;
                 self.waiting_drafts(drafts);
                 if self.phase == Phase::Requested {
                     return self.poll();
@@ -2048,14 +2156,16 @@ impl RefreshPanel {
             }
             Event::WaitingDrafts(Err(e)) => {
                 tracing::warn!("Talia: the waiting refresh's drafts could not be read: {e}");
+                self.waiting_error = Some(e);
             }
             Event::LegSent { index, result } => return self.leg_sent(daemon, index, result),
-            Event::Withdrawn(done, asked) => {
+            Event::Withdrawn(done, asked, signed_out) => {
                 self.requested.cancelling = false;
                 self.forget_requests(&done);
                 if done.len() == asked {
                     // The drafts stay in Drafts with the client's signature.
                     self.requested = Requested::default();
+                    self.kept_in_drafts = self.legs.len();
                     self.legs.clear();
                     self.signed_fps.clear();
                     self.phase = Phase::Pick;
@@ -2076,7 +2186,14 @@ impl RefreshPanel {
                         .iter()
                         .map(|i| self.requested.requests[*i].clone())
                         .collect();
-                    self.requested.error = Some(t!("refresh-not-withdrawn"));
+                    // Talia: signed out, the page says to log in, with the
+                    // button (decided 2026-12-01).
+                    self.requested.signed_out = signed_out;
+                    self.requested.error = Some(if signed_out {
+                        t!("refresh-log-in-to-check")
+                    } else {
+                        t!("refresh-not-withdrawn")
+                    });
                 }
             }
         }
@@ -2122,12 +2239,15 @@ pub async fn build(
     feerate_vb: u64,
     network: Network,
     replaces: Vec<Txid>,
+    descriptor: LianaDescriptor,
 ) -> Result<Built, String> {
     let total = coins.len();
     let mut legs = Vec::new();
     let mut skipped = Vec::new();
+    let earlier = earlier_addresses(daemon.as_ref(), &descriptor, network).await;
     for (outpoint, amount) in coins {
-        match build_one(daemon.as_ref(), outpoint, feerate_vb, network).await {
+        let change = earlier.get(&outpoint).cloned();
+        match build_one(daemon.as_ref(), outpoint, feerate_vb, network, change).await {
             Ok(leg) => legs.push(leg),
             Err(reason) => skipped.push(Skipped {
                 outpoint,
@@ -2148,19 +2268,69 @@ pub async fn build(
     })
 }
 
+/// Talia: the change address each coin's earlier refresh pays, read from
+/// the drafts that are still there (decided 2026-12-01). A build of the
+/// daemon's moves its change index on by one per coin whether the
+/// transaction is ever sent or not, and a restore finds coins only so many
+/// unused addresses past the last used one (200 for this app's own scan,
+/// fewer for other wallets). A coin built again pays the same address:
+/// both transactions spend that one coin, so at most one of them can ever
+/// reach the chain, and the address still receives one coin only. A server
+/// that builds the transactions (Liana Connect) keeps its own addresses:
+/// nothing is reused there.
+async fn earlier_addresses(
+    daemon: &(dyn Daemon + Sync + Send),
+    descriptor: &LianaDescriptor,
+    network: Network,
+) -> HashMap<OutPoint, Address<liana::miniscript::bitcoin::address::NetworkUnchecked>> {
+    let mut found = HashMap::new();
+    if daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend {
+        return found;
+    }
+    let drafts = match daemon.list_spend_txs().await {
+        Ok(res) => res.spend_txs,
+        Err(e) => {
+            tracing::warn!("Refresh: the drafts could not be read, new addresses are used: {e}");
+            return found;
+        }
+    };
+    for draft in drafts {
+        let psbt = &draft.psbt;
+        let [input] = psbt.unsigned_tx.input.as_slice() else {
+            continue;
+        };
+        if !plan::is_one_coin_refresh(psbt, &input.previous_output)
+            || !plan::pays_the_vault(descriptor, psbt)
+        {
+            continue;
+        }
+        if let Ok(address) =
+            Address::from_script(&psbt.unsigned_tx.output[0].script_pubkey, network)
+        {
+            found
+                .entry(input.previous_output)
+                .or_insert_with(|| address.into_unchecked());
+        }
+    }
+    found
+}
+
 async fn build_one(
     daemon: &(dyn Daemon + Sync + Send),
     outpoint: OutPoint,
     feerate_vb: u64,
     network: Network,
+    change: Option<Address<liana::miniscript::bitcoin::address::NetworkUnchecked>>,
 ) -> Result<Leg, SkipReason> {
-    // No destination and no change address: the daemon sends the coin to
-    // its next change address and moves on to a new one, so every coin of
-    // the refresh gets an address of its own. The change branch on purpose
-    // (as on the iPhone): a signing device recognises its own change
-    // address and shows the transaction as a transfer back to the vault.
+    // No destination: the coin goes to a change address of the vault. For
+    // a coin refreshed for the first time, the daemon's next one, a new
+    // address for every coin; for a coin with an earlier refresh still in
+    // Drafts, that refresh's address (`earlier_addresses`). The change
+    // branch on purpose (as on the iPhone): a signing device recognises its
+    // own change address and shows the transaction as a transfer back to
+    // the vault.
     let psbt = match daemon
-        .create_spend_tx(&[outpoint], &HashMap::new(), feerate_vb, None)
+        .create_spend_tx(&[outpoint], &HashMap::new(), feerate_vb, change)
         .await
     {
         Ok(CreateSpendResult::Success { psbt, .. }) => psbt,
@@ -2312,19 +2482,23 @@ async fn send_one(
 
 /// Withdraw the requests at 21st Capital, one by one. A request leaves this
 /// computer's record ONLY once the server has the withdrawal. Returns the
-/// ids withdrawn and how many were asked.
-async fn withdraw(ids: Vec<String>) -> (Vec<String>, usize) {
+/// ids withdrawn, how many were asked, and whether the account was signed
+/// out.
+async fn withdraw(ids: Vec<String>) -> (Vec<String>, usize, bool) {
     let asked = ids.len();
     let Some(client) = talia_account::shared() else {
-        return (Vec::new(), asked);
+        return (Vec::new(), asked, false);
     };
     let mut done = Vec::new();
+    let mut signed_out = false;
     for id in ids {
-        if api::cancel(&client, &id).await.is_ok() {
-            done.push(id);
+        match api::cancel(&client, &id).await {
+            Ok(()) => done.push(id),
+            Err(AccountError::SignedOut | AccountError::Expired) => signed_out = true,
+            Err(_) => {}
         }
     }
-    (done, asked)
+    (done, asked, signed_out)
 }
 
 impl From<RefreshPanel> for Box<dyn State> {

@@ -553,6 +553,17 @@ impl PsbtState {
                     self.modal = None;
                 }
             }
+            // Talia: "Book a meeting" closes the dialog on the way to Support
+            // (decided 2026-12-01).
+            Message::View(view::Message::TaliaRescue(talia_rescue::Action::BookMeeting)) => {
+                if matches!(
+                    &self.modal,
+                    Some(PsbtModal::TaliaRescue(RescueModal::Failed(e))) if e.offers_meeting()
+                ) {
+                    self.modal = None;
+                    return talia_rescue::book_meeting();
+                }
+            }
             Message::View(view::Message::TaliaLayers(talia_layers::Action::Use(timelock))) => {
                 if self.modal.is_none()
                     && self.layer_busy.is_none()
@@ -2289,6 +2300,74 @@ mod tests {
 
     /// A spend of the vault above, with its signatures (`test_update_psbt`).
     const PSBT: &str = "cHNidP8BAIkCAAAAAc0x/jtWvFugrl8zc34KVIlWCugXT6JNtgir6UqX+Vv6AQAAAAD9////AkBCDwAAAAAAIgAgtQu/fA/8rQhJ0I6wUoBDO0vNa3lgsEpEIj7rTOMnBcXuIEkBAAAAACIAIOdCiXh7yL2V/f6S6KMTOzgqKkqyIXgmFuwDnmXbIiosAAAAAAABAP04AQIAAAAAAQKYYriMs/PtSqm6LPNWWFYskTL6nWZegJdwxYcVCRn8vwEAAAAA/f///87D7dkdgMd1Laj/v6xspNRtrQXGP+8BPFMLqkeBb6MRAQAAAAD9////AuGQDgAAAAAAIlEg7DgdNxI7WybaPUZXcMCh+uN1E4X8E5DzJIlj83S+tIMQZFgBAAAAACIAIJZAn7j5iOen7xo2sKzjMc24llTZIuS+RpdwcLHtE6ufAUCksqYUJBbHB9x8eHdoRvRqiGzG4wQXpmY96vh14zAJEM2CS/oZaNVC4Wj8rY2cdjAvZj9dlVZFPbOxx9g5tFxUAUA24s2KJ7sjSHUAcUSd4yqRK/G3CZM8qhkhyHhGDSS0zZvZaIcgoqOPe23gH32wAI9Aax1gJUDv4kKOqOx64ltg9BADAAEBKxBkWAEAAAAAIgAglkCfuPmI56fvGjawrOMxzbiWVNki5L5Gl3Bwse0Tq58BBYZSIQIeYxzruE4/cvi6zbRmB1asJO0bMfUutoH0bpubw1zAZSEDLZSmORZKW/k5A+4QxJR2/H+vcV8U0WPX9SvS+MRMffNSrnNkdqkUmNf1mL657o/oxxnHkIrtdNkbge+IrGt2qRSIigBO15eaB9dj93ihNpAX9HHDuoisbJNRiAP//wCyaCIGAh5jHOu4Tj9y+LrNtGYHVqwk7Rsx9S62gfRum5vDXMBlHPcUwigwAACAAQAAgAAAAIACAACAAAAAAAAAAAAiBgIr7HqsyKEvERWQsmsv6FleMuXThpI77+TVkQ3TSOOLURz3FMIoMAAAgAEAAIAAAACAAgAAgAIAAAAAAAAAIgYDLZSmORZKW/k5A+4QxJR2/H+vcV8U0WPX9SvS+MRMffMcJSLyPDAAAIABAACAAAAAgAIAAIAAAAAAAAAAACIGA/h0pUXGHq1+kSuTYVTO8RHKfQLJlhfNtm+qdcIIr09jHCUi8jwwAACAAQAAgAAAAIACAACAAgAAAAAAAAAAIgICGAO/4xFiX/S5DXTV6uARFTcMwP1hto8BtPkdn3gIjf0c9xTCKDAAAIABAACAAAAAgAIAAIACAAAAAgAAACICAuNOSbsNRv31XkF2ygwCOuCnsJNRLhV0isJ/VRdj1k7IHPcUwigwAACAAQAAgAAAAIACAACAAAAAAAIAAAAiAgOpBJHEchNOeXuQwuLHlwOfkAyfoGvrYfb4pCFLKEPw2hwlIvI8MAAAgAEAAIAAAACAAgAAgAIAAAACAAAAIgIDyLkJiZTjLCysDOQotYs9us5CEYev4kyTYW2uL2r5H1McJSLyPDAAAIABAACAAAAAgAIAAIAAAAAAAgAAAAAiAgIlvGBvHRPmmVP6sn9g/akW2VJAvbJagMnZ/24gLdITsxz3FMIoMAAAgAEAAIAAAACAAgAAgAMAAAADAAAAIgIDNmVQOMMezQgABjk1zjfc3I2eKFJ4xLqT55jG4BP4p0Ec9xTCKDAAAIABAACAAAAAgAIAAIABAAAAAwAAACICA4Subm7T6yYCMWLgDtMy92hOgjanJefukbCOSVEHlX0IHCUi8jwwAACAAQAAgAAAAIACAACAAQAAAAMAAAAiAgPpsETw12nxLEM6OSOPfxp4YYj8NtRcLdqBpi3S4/BTuRwlIvI8MAAAgAEAAIAAAACAAgAAgAMAAAADAAAAAA==";
+
+    /// Talia: a rescue only our rescue team can take on (rescue mode not
+    /// switched on, or a rescue of the vault already with us) offers a
+    /// meeting: the dialog closes, and Support opens under Services
+    /// (decided 2026-12-01). Any other refusal offers no meeting.
+    #[tokio::test]
+    async fn a_rescue_our_team_must_take_on_offers_a_meeting() {
+        use iced::futures::StreamExt;
+        use liana::miniscript::bitcoin::secp256k1;
+        async fn yields(task: Task<Message>) -> Vec<Message> {
+            let mut out = Vec::new();
+            if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+                while let Some(action) = stream.next().await {
+                    if let iced_runtime::Action::Output(message) = action {
+                        out.push(message);
+                    }
+                }
+            }
+            out
+        }
+        let desc = LianaDescriptor::from_str(DESC).unwrap();
+        let secp = secp256k1::Secp256k1::verification_only();
+        let tx = SpendTx::new(
+            None,
+            Psbt::from_str(PSBT).unwrap(),
+            Vec::new(),
+            &desc,
+            &secp,
+            Network::Testnet,
+        );
+        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        let cache = Cache::default();
+        let book = || {
+            Message::View(view::Message::TaliaRescue(
+                talia_rescue::Action::BookMeeting,
+            ))
+        };
+        for error in [
+            talia_rescue::RescueError::NotOn,
+            talia_rescue::RescueError::AlreadyOpen,
+        ] {
+            assert!(error.offers_meeting());
+            let mut state = PsbtState::new(Arc::new(Wallet::new(desc.clone())), tx.clone(), true);
+            state.modal = Some(PsbtModal::TaliaRescue(RescueModal::Failed(error)));
+            let task = state.update(daemon.clone(), &cache, book());
+            assert!(state.modal.is_none());
+            let messages = yields(task).await;
+            assert!(matches!(
+                messages.as_slice(),
+                [
+                    Message::View(view::Message::Menu(crate::app::menu::Menu::Services)),
+                    Message::View(view::Message::TaliaAccount(
+                        crate::app::talia_account::Action::Open(
+                            crate::app::talia_account::PageKind::Support
+                        )
+                    )),
+                ]
+            ));
+        }
+        let unreachable = talia_rescue::RescueError::Unreachable;
+        assert!(!unreachable.offers_meeting());
+        let mut state = PsbtState::new(Arc::new(Wallet::new(desc)), tx, true);
+        state.modal = Some(PsbtModal::TaliaRescue(RescueModal::Failed(unreachable)));
+        let task = state.update(daemon, &cache, book());
+        assert!(state.modal.is_some());
+        assert!(yields(task).await.is_empty());
+    }
 
     #[tokio::test]
     async fn test_update_psbt() {

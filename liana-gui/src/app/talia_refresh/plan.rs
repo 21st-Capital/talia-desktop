@@ -202,12 +202,18 @@ pub fn fee_looks_absurd(fee: Amount, input: Amount) -> bool {
     fee.to_sat() > 100_000 && fee.to_sat() > input.to_sat() / 10
 }
 
-/// The first unsent leg whose fee is absurd, if any.
+/// The first unsent leg whose fee is absurd, if any. Talia: else the fees of
+/// every unsent leg together, when they are absurd against the coins together
+/// (decided 2026-12-01): many fees each just under the line add up to one
+/// out of all proportion.
 pub fn absurd_fee(legs: &[Leg]) -> Option<Amount> {
-    legs.iter()
-        .filter(|leg| !leg.sent)
-        .find(|leg| fee_looks_absurd(leg.fee, leg.amount + leg.fee))
-        .map(|leg| leg.fee)
+    let unsent = || legs.iter().filter(|leg| !leg.sent);
+    if let Some(leg) = unsent().find(|leg| fee_looks_absurd(leg.fee, leg.amount + leg.fee)) {
+        return Some(leg.fee);
+    }
+    let fee: Amount = unsent().map(|leg| leg.fee).sum();
+    let input: Amount = unsent().map(|leg| leg.amount + leg.fee).sum();
+    fee_looks_absurd(fee, input).then_some(fee)
 }
 
 /// When each of `count` broadcasts starts, counted from the first: one after
@@ -362,6 +368,56 @@ mod tests {
         assert!(!fee_looks_absurd(sats(100_000), sats(200_000)));
         assert!(fee_looks_absurd(sats(150_000), sats(1_000_000)));
         assert!(!fee_looks_absurd(sats(150_000), sats(10_000_000)));
+    }
+
+    fn leg(fee: u64, coin: u64, sent: bool) -> Leg {
+        Leg {
+            outpoint: OutPoint::null(),
+            txid: Txid::from_str(&"00".repeat(32)).unwrap(),
+            psbt: empty_psbt(),
+            destination: String::new(),
+            amount: Amount::from_sat(coin - fee),
+            fee: Amount::from_sat(fee),
+            finalized: true,
+            sent,
+            error: None,
+        }
+    }
+
+    fn empty_psbt() -> Psbt {
+        use liana::miniscript::bitcoin::{absolute::LockTime, transaction::Version, Transaction};
+        Psbt::from_unsigned_tx(Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: Vec::new(),
+            output: Vec::new(),
+        })
+        .unwrap()
+    }
+
+    /// Talia: fifty fees each just under the line are asked about as the
+    /// session's one fee (decided 2026-12-01); fees that are small against
+    /// the coins together, or already sent, are not.
+    #[test]
+    fn a_session_whose_fees_add_up_out_of_all_proportion_is_asked_about() {
+        let fifty: Vec<Leg> = (0..50).map(|_| leg(99_000, 500_000, false)).collect();
+        assert!(fifty
+            .iter()
+            .all(|leg| !fee_looks_absurd(leg.fee, leg.amount + leg.fee)));
+        assert_eq!(absurd_fee(&fifty), Some(Amount::from_sat(4_950_000)));
+        // The same fees on large coins are in proportion.
+        let large: Vec<Leg> = (0..50).map(|_| leg(99_000, 100_000_000, false)).collect();
+        assert_eq!(absurd_fee(&large), None);
+        // What went out already is not asked about again.
+        let mut rest = fifty.clone();
+        for leg in rest.iter_mut().take(49) {
+            leg.sent = true;
+        }
+        assert_eq!(absurd_fee(&rest), None);
+        // One absurd leg is named by its own fee first.
+        let mut one = fifty;
+        one[3] = leg(150_000, 400_000, false);
+        assert_eq!(absurd_fee(&one), Some(Amount::from_sat(150_000)));
     }
 
     #[test]
