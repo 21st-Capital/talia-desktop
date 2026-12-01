@@ -3019,6 +3019,10 @@ launcher-delete-all-data-confirmation
 => "This deletes the vault's configuration and all its data on this computer."
 => NONE;; # "Vuoi davvero eliminare la configurazione e tutti i dati associati del portafoglio {$wallet}?"
 
+launcher-delete-coins-stay
+=> "The coins stay on the blockchain. To open this vault again, you need its backup file."
+=> NONE;;
+
 launcher-delete-connect-all-members
 => "Also permanently delete this vault from Liana Connect (for all members)."
 => NONE;; # "Elimina definitivamente questo portafoglio da Liana Connect (per tutti i membri)."

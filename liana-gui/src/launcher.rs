@@ -260,7 +260,15 @@ impl Launcher {
                     .iter()
                     .enumerate()
                     .fold(Column::new(), |col, (i, settings)| {
-                        col.push(entry_wallet(self.network, settings, i).map(Message::View))
+                        // Talia: two vaults of the same name show their
+                        // descriptor's ID, so the right one is opened or
+                        // deleted (decided 2026-12-01).
+                        let title = vault_title(self.network, settings);
+                        let twin = wallets
+                            .iter()
+                            .enumerate()
+                            .any(|(j, other)| j != i && vault_title(self.network, other) == title);
+                        col.push(entry_wallet(self.network, settings, i, twin).map(Message::View))
                     });
                 column![
                     error,
@@ -389,22 +397,45 @@ fn vault_title(network: Network, settings: &WalletSettings) -> String {
 /// The grey line under a vault's name: its network, how many keys it has
 /// when the launcher knows, and the account of a remote backend. The launcher
 /// opens no vault, so it has neither a balance nor the vault's policy to show.
+#[cfg(test)]
 fn vault_line(network: Network, key_count: usize, email: Option<&str>) -> String {
+    vault_line_with_id(network, key_count, email, None)
+}
+
+/// The grey line, with the descriptor's ID when the name alone does not
+/// tell the vault apart.
+fn vault_line_with_id(
+    network: Network,
+    key_count: usize,
+    email: Option<&str>,
+    id: Option<&str>,
+) -> String {
     let keys = (key_count > 0).then(|| t!("launcher-vault-keys", count = key_count));
     let email = email.map(|email| short_email(email, 35));
-    let parts = vec![Some(network_display_name(network).to_string()), keys, email];
+    let parts = vec![
+        Some(network_display_name(network).to_string()),
+        keys,
+        email,
+        id.map(str::to_string),
+    ];
     let parts: Vec<String> = parts.into_iter().flatten().collect();
     parts.join(" \u{B7} ")
 }
 
-fn entry_wallet(network: Network, settings: &WalletSettings, i: usize) -> Element<'_, ViewMessage> {
-    let line = vault_line(
+fn entry_wallet(
+    network: Network,
+    settings: &WalletSettings,
+    i: usize,
+    twin: bool,
+) -> Element<'_, ViewMessage> {
+    let line = vault_line_with_id(
         network,
         settings.keys.len(),
         settings
             .remote_backend_auth
             .as_ref()
             .map(|a| a.email.as_str()),
+        twin.then_some(settings.descriptor_checksum.as_str()),
     );
     let entry = list::entry_titled(
         Tile::Vault,
@@ -617,12 +648,22 @@ impl DeleteWalletModal {
                 vec![dialog::primary(t!("btn-ok"), Some(close))],
             )
         } else {
+            // Talia: which vault, by its descriptor's ID too, and that its
+            // coins stay where they are (decided 2026-12-01).
+            let which = vault_line_with_id(
+                self.network,
+                self.wallet_settings.keys.len(),
+                None,
+                Some(&self.wallet_settings.descriptor_checksum),
+            );
             let body = column![
+                new::caption(which).style(theme::text::muted),
                 new::caption(format!(
                     "{what} {}",
                     t!("launcher-delete-warning-irreversible")
                 ))
                 .style(theme::text::secondary),
+                new::caption(t!("launcher-delete-coins-stay")).style(theme::text::secondary),
                 node.map(|line| new::caption(line).style(theme::text::muted)),
                 liana_connect_delete,
                 warning,

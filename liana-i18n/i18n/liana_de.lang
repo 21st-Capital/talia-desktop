@@ -3359,6 +3359,10 @@ launcher-delete-all-data-confirmation
 => "This deletes the vault's configuration and all its data on this computer."
 => "Die Konfiguration des Vaults und alle seine Daten auf diesem Computer werden gelöscht.";;
 
+launcher-delete-coins-stay
+=> "The coins stay on the blockchain. To open this vault again, you need its backup file."
+=> "Die Coins bleiben auf der Blockchain. Um diesen Vault wieder zu öffnen, brauchen Sie seine Backup-Datei.";;
+
 launcher-delete-connect-all-members
 => "Also permanently delete this vault from Liana Connect (for all members)."
 => "Diesen Vault auch dauerhaft aus Liana Connect löschen (für alle Mitglieder).";;
