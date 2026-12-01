@@ -1705,7 +1705,7 @@ installer-accept-invitation-for => "Accept invitation for vault:"
 installer-accepted-wallet-not-found
 => "The vault of the accepted invitation was not found";;
 
-installer-add-key => "Add key"
+installer-add-another-key => "Add another key"
 
 installer-add-safety-net-key => "Add Safety Net key"
 
@@ -1991,8 +1991,6 @@ installer-path-only-cosigner-keys => "A path cannot contain only cosigner keys."
 
 installer-port-attempts-exhausted => "Exhausted attempts"
 
-installer-primary-key => "Primary key"
-
 installer-primary-spending-option => "Primary spending path"
 
 installer-public-server-description
@@ -2004,8 +2002,6 @@ installer-public-server-none-answered
 => "No public server answered. Try again, or choose another way to connect.";;
 
 installer-read-cookie-file-failed => "The cookie file could not be read: {$error}"
-
-installer-recovery-key => "Recovery key"
 
 installer-recovery-option => "Recovery path #{$number}"
 
@@ -2036,8 +2032,6 @@ installer-safety-net => "Rescue"
 
 installer-safety-net-description
 => "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for 15 months.";;
-
-installer-safety-net-key => "21st Capital Rescue Key"
 
 installer-safety-net-token-disallowed
 => "Safety Net codes are not allowed for this path";;
@@ -2281,8 +2275,6 @@ installer-talia-single => "Single Signature with rescue"
 
 installer-talia-single-description
 => "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for 15 months.";;
-
-installer-talia-slot-pending => "Comes with Get my 21st Capital keys"
 
 installer-talia-who-holds-second => "Who holds the second key?"
 

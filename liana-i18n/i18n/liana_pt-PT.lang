@@ -2025,7 +2025,7 @@ installer-accepted-wallet-not-found
 => "The vault of the accepted invitation was not found"
 => NONE;; # "Carteira do convite aceite não encontrada"
 
-installer-add-key => "Add key" => "Adicionar chave"
+installer-add-another-key => "Add another key" => NONE
 
 installer-add-safety-net-key => "Add Safety Net key" => "Adicionar chave Safety Net"
 
@@ -2391,8 +2391,6 @@ installer-path-only-cosigner-keys
 
 installer-port-attempts-exhausted => "Exhausted attempts" => "Tentativas esgotadas"
 
-installer-primary-key => "Primary key" => "Chave principal"
-
 installer-primary-spending-option => "Primary spending path" => NONE # "Caminho de gasto principal:"
 
 installer-public-server-description
@@ -2408,8 +2406,6 @@ installer-public-server-none-answered
 installer-read-cookie-file-failed
 => "The cookie file could not be read: {$error}"
 => NONE;; # "Falha ao ler ficheiro cookie: {$error}"
-
-installer-recovery-key => "Recovery key" => "Chave de recuperação"
 
 installer-recovery-option => "Recovery path #{$number}" => NONE # "Caminho de recuperação n.º {$number}:"
 
@@ -2446,8 +2442,6 @@ installer-safety-net => "Rescue" => NONE # "Safety Net:"
 installer-safety-net-description
 => "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for 15 months."
 => NONE;; # "Isto adiciona um caminho final de recuperação com chaves de agentes profissionais.\n\nUse esta opção se lhe tiverem sido fornecidos um ou mais tokens Safety Net."
-
-installer-safety-net-key => "21st Capital Rescue Key" => NONE # "Chave Safety Net"
 
 installer-safety-net-token-disallowed
 => "Safety Net codes are not allowed for this path"
@@ -2748,8 +2742,6 @@ installer-talia-single => "Single Signature with rescue" => NONE
 installer-talia-single-description
 => "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for 15 months."
 => NONE;;
-
-installer-talia-slot-pending => "Comes with Get my 21st Capital keys" => NONE
 
 installer-talia-who-holds-second => "Who holds the second key?" => NONE
 

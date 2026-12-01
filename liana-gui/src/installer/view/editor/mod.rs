@@ -9,16 +9,15 @@ use iced::{
 };
 
 use liana_ui::component::{
-    button::{btn_chevron, btn_edit, btn_remove, btn_set},
+    button::btn_chevron,
     text::{p1_bold, p2_regular, scale},
 };
 use std::borrow::Cow;
-use std::fmt::Display;
 use std::str::FromStr;
 
 use liana_ui::{
     component::{
-        button, card,
+        button, card, key_slot,
         checkbox::labelled_radio,
         form,
         text::{new, p1_regular, text, Text},
@@ -101,7 +100,7 @@ pub fn path(
                 Column::new()
                     .spacing(5)
                     .align_x(Alignment::Center)
-                    .push(Column::with_children(keys).spacing(5)),
+                    .push(Column::with_children(keys).spacing(key_slot::CARD_SPACING)),
             )
             .push_maybe(if fixed {
                 if keys_len == 1 {
@@ -120,7 +119,9 @@ pub fn path(
                                 if sequence.path_kind() == PathKind::SafetyNet {
                                     t!("installer-add-safety-net-key")
                                 } else {
-                                    t!("installer-add-key")
+                                    // Each empty slot reads "Add key"
+                                    // (decided 2026-12-01).
+                                    t!("installer-add-another-key")
                                 },
                             )
                             .on_press(message::DefinePath::AddKey),
@@ -171,112 +172,6 @@ pub fn uneditable_defined_key<'a>(
             } else {
                 None
             }),
-    )
-    .into()
-}
-
-pub fn defined_key<'a>(
-    alias: &'a str,
-    color: theme::text::Tone,
-    title: impl Display,
-    warning: Option<String>,
-    note: Option<String>,
-    fixed: bool,
-) -> Element<'a, message::DefineKey> {
-    let valid = warning.is_none();
-    let delete_button = (!fixed).then_some(btn_remove(Some(message::DefineKey::Delete)));
-    let edit_button = btn_edit(Some(message::DefineKey::EditAlias));
-    card::simple(
-        Row::new()
-            .spacing(10)
-            .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(scale::ICON_LARGE).style(color))
-            .push(
-                Column::new()
-                    .width(Length::Fill)
-                    .spacing(5)
-                    .push(
-                        Row::new()
-                            .spacing(10)
-                            .push(p1_regular(format!("{title}")).style(theme::text::secondary))
-                            .push(p1_bold(alias))
-                            .push_maybe(note.map(key_note)),
-                    )
-                    .push_maybe(warning.map(|w| p2_regular(w).style(theme::text::error))),
-            )
-            .push_maybe(if valid {
-                Some(icon::check_icon().style(theme::text::success))
-            } else {
-                None
-            })
-            .push(edit_button)
-            .push_maybe(delete_button),
-    )
-    .into()
-}
-
-pub fn undefined_key<'a>(
-    color: theme::text::Tone,
-    title: impl Into<Cow<'a, str>> + std::fmt::Display,
-    active: bool,
-    fixed: bool,
-) -> Element<'a, message::DefineKey> {
-    let delete_button = (!fixed).then_some(btn_remove(Some(message::DefineKey::Delete)));
-    let set_button = active.then_some(btn_set(Some(message::DefineKey::Edit)));
-    card::simple(
-        Row::new()
-            .spacing(10)
-            .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(scale::ICON_LARGE).style(color))
-            .push(
-                Column::new()
-                    .width(Length::Fill)
-                    .spacing(5)
-                    .push(p1_bold(title)),
-            )
-            .push_maybe(set_button)
-            .push_maybe(delete_button),
-    )
-    .into()
-}
-
-/// Build your own: a slot reserved for one of 21st Capital's keys, filled by
-/// "Get my 21st Capital keys". Edit puts another key there instead (a pasted
-/// one, say); the cross gives the slot back.
-pub fn our_key<'a>(
-    name: Option<&'a str>,
-    title: String,
-    removable: bool,
-) -> Element<'a, message::DefineKey> {
-    let edit_button = btn_edit(Some(message::DefineKey::Edit));
-    let delete_button = removable.then_some(btn_remove(Some(message::DefineKey::Delete)));
-    let label: Element<'a, message::DefineKey> = match name {
-        Some(name) => p1_bold(name).into(),
-        None => Column::new()
-            .spacing(5)
-            .push(p1_bold(title))
-            .push(new::caption(t!("installer-talia-slot-pending")).style(theme::text::secondary))
-            .into(),
-    };
-    card::simple(
-        Row::new()
-            .spacing(10)
-            .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .push(
-                icon::round_key_icon()
-                    .size(scale::ICON_LARGE)
-                    .style(theme::text::gold),
-            )
-            .push(Container::new(label).width(Length::Fill))
-            .push_maybe(
-                name.is_some()
-                    .then(|| icon::check_icon().style(theme::text::success)),
-            )
-            .push(edit_button)
-            .push_maybe(delete_button),
     )
     .into()
 }

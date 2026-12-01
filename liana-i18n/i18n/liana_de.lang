@@ -2241,7 +2241,7 @@ installer-accepted-wallet-not-found
 => "The vault of the accepted invitation was not found"
 => "Vault der angenommenen Einladung nicht gefunden";;
 
-installer-add-key => "Add key" => "Schlüssel hinzufügen"
+installer-add-another-key => "Add another key" => "Weiteren Schlüssel hinzufügen"
 
 installer-add-safety-net-key
 => "Add Safety Net key"
@@ -2673,8 +2673,6 @@ installer-port-attempts-exhausted
 => "Exhausted attempts"
 => "Alle Versuche aufgebraucht";;
 
-installer-primary-key => "Primary key" => "Hauptschlüssel"
-
 installer-primary-spending-option
 => "Primary spending path"
 => "Hauptpfad zum Ausgeben";;
@@ -2692,8 +2690,6 @@ installer-public-server-none-answered
 installer-read-cookie-file-failed
 => "The cookie file could not be read: {$error}"
 => "Cookie-Datei konnte nicht gelesen werden: {$error}";;
-
-installer-recovery-key => "Recovery key" => "Wiederherstellungsschlüssel"
 
 installer-recovery-option
 => "Recovery path #{$number}"
@@ -2736,10 +2732,6 @@ installer-safety-net => "Rescue" => "Rescue"
 installer-safety-net-description
 => "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for 15 months."
 => "Fügt den 21st Capital Rescue-Schlüssel hinzu. Er kann Coins wiederherstellen, die 15 Monate lang nicht bewegt wurden.";;
-
-installer-safety-net-key
-=> "21st Capital Rescue Key"
-=> "21st Capital Rescue-Schlüssel";;
 
 installer-safety-net-token-disallowed
 => "Safety Net codes are not allowed for this path"
@@ -3072,10 +3064,6 @@ installer-talia-single
 installer-talia-single-description
 => "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for 15 months."
 => "Ihr einziger Schlüssel gibt allein aus. Geht er verloren, holt der 21st Capital Rescue-Schlüssel Ihre Coins zurück. Er gilt nur für Coins, die Sie 15 Monate lang nicht bewegt haben.";;
-
-installer-talia-slot-pending
-=> "Comes with Get my 21st Capital keys"
-=> "Kommt mit „Meine 21st-Capital-Schlüssel holen“";;
 
 installer-talia-who-holds-second
 => "Who holds the second key?"
