@@ -465,8 +465,14 @@ pub fn create_spend_tx<'a>(
     ]);
     let verify = single.map(|r| spend::verify_address(&r.address.value));
 
+    // Talia: a rescue is not signed here, only asked for: its step is "Next"
+    // (decided 2026-12-01).
     let forward = button::btn_forward(
-        t!("spend-sign-transaction"),
+        if is_recovery {
+            t!("btn-next")
+        } else {
+            t!("spend-sign-transaction")
+        },
         next_enabled.then_some(Message::CreateSpend(CreateSpendMessage::Generate)),
     );
     let previous = (!is_first_step).then_some(button::btn_previous(Some(Message::Previous)));
