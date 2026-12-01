@@ -1,12 +1,18 @@
 //! Talia: the BTC price on the day a transaction happened, for the value
 //! under each row of the history (decided 2026-11-30, as Talia for iPhone).
 //!
-//! The price comes from mempool.space's historical price, one per currency
-//! and day, the same source the iPhone uses. A past day's price never
-//! changes, so it is kept: in memory, and in a small file beside the global
-//! settings, so each day is asked once. Everything is best-effort: a row
-//! with no price shows none. After a failed lookup mempool.space is left
-//! alone for a while, so a blocked host does not slow every page.
+//! Talia: the prices come from the price source the client chose, as one
+//! series per currency, never one request per transaction day, so a request
+//! says nothing about the vault (decided 2026-12-01). mempool.space gives its
+//! whole history, CoinGecko its last year (all its free service gives). A
+//! source with no history is not asked, and no other source is asked in its
+//! place.
+//!
+//! A past day's price never changes, so it is kept: in memory, and in a small
+//! file beside the global settings, and a day already kept is never replaced.
+//! Everything is best-effort: a row with no price shows none. After an answer
+//! the source is asked again an hour later at the earliest, after a failure
+//! five minutes later, so a day the series lacks does not ask on every page.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -15,20 +21,26 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 
-use super::Currency;
+use super::{Currency, PriceSource};
 use crate::dir::LianaDirectory;
 
 const FILE_NAME: &str = "talia-historical-prices.json";
-const TIMEOUT: Duration = Duration::from_secs(6);
-/// After a failure, mempool.space is not asked again for this long.
+/// A whole series is larger than one price.
+const TIMEOUT: Duration = Duration::from_secs(20);
+/// After a failure, the source is not asked again for this long.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
-/// At most this many days are looked up for one page of history.
+/// After an answer, the source is not asked again for this long.
+const AGAIN: Duration = Duration::from_secs(60 * 60);
+/// At most this many days are looked for on one page of history.
 const MAX_DAYS: usize = 80;
+/// CoinGecko's free service answers for this many days back, no more.
+const COINGECKO_DAYS: u32 = 365;
 
 /// The prices known, by "CURRENCY:day" (days since 1970-01-01, UTC). `None`
 /// until the file has been read.
 static PRICES: Mutex<Option<HashMap<String, f64>>> = Mutex::new(None);
-static PAUSED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+/// When a source may next be asked for a currency's series.
+static NEXT_ASK: Mutex<Vec<(PriceSource, Currency, Instant)>> = Mutex::new(Vec::new());
 
 fn day(time: DateTime<Utc>) -> i64 {
     time.timestamp().div_euclid(86_400)
@@ -38,14 +50,18 @@ fn key(currency: Currency, day: i64) -> String {
     format!("{currency}:{day}")
 }
 
-/// The price of one BTC in `currency` on the day of `time`, if known.
-pub fn price(currency: Currency, time: DateTime<Utc>) -> Option<f64> {
+fn price_of_day(currency: Currency, day: i64) -> Option<f64> {
     PRICES
         .lock()
         .ok()?
         .as_ref()?
-        .get(&key(currency, day(time)))
+        .get(&key(currency, day))
         .copied()
+}
+
+/// The price of one BTC in `currency` on the day of `time`, if known.
+pub fn price(currency: Currency, time: DateTime<Utc>) -> Option<f64> {
+    price_of_day(currency, day(time))
 }
 
 /// The days of `times` whose price is not known yet, newest first, at most
@@ -83,51 +99,71 @@ fn load(datadir: &LianaDirectory) {
     }
 }
 
-/// Looks up the prices of `days` the app does not know yet, keeps them,
-/// and says whether any was found.
-pub async fn fetch(datadir: LianaDirectory, currency: Currency, days: Vec<i64>) -> bool {
-    load(&datadir);
-    if PAUSED_UNTIL
-        .lock()
-        .ok()
-        .and_then(|p| *p)
-        .is_some_and(|until| Instant::now() < until)
+/// The address of `source`'s series of prices in `currency`. None for a
+/// source with no history. It names the currency only, never a day.
+fn series_url(source: PriceSource, currency: Currency) -> Option<String> {
+    match source {
+        PriceSource::MempoolSpace => Some(format!(
+            "https://mempool.space/api/v1/historical-price?currency={currency}"
+        )),
+        PriceSource::CoinGecko => Some(format!(
+            "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency={}&days={COINGECKO_DAYS}",
+            currency.to_string().to_lowercase()
+        )),
+        PriceSource::Wizardsardine => None,
+    }
+}
+
+/// Whether `source` may be asked for `currency`'s series at `now`. When it
+/// may, it is not asked again before `PAUSE` has passed, so two pages
+/// opening together ask once.
+fn claim(source: PriceSource, currency: Currency, now: Instant) -> bool {
+    let Ok(mut next) = NEXT_ASK.lock() else {
+        return false;
+    };
+    if next
+        .iter()
+        .any(|(s, c, at)| *s == source && *c == currency && now < *at)
     {
         return false;
     }
-    let Ok(client) = reqwest::Client::builder().timeout(TIMEOUT).build() else {
+    next.retain(|(s, c, _)| !(*s == source && *c == currency));
+    next.push((source, currency, now + PAUSE));
+    true
+}
+
+fn ask_again_after(source: PriceSource, currency: Currency, wait: Duration) {
+    if let Ok(mut next) = NEXT_ASK.lock() {
+        next.retain(|(s, c, _)| !(*s == source && *c == currency));
+        next.push((source, currency, Instant::now() + wait));
+    }
+}
+
+/// Looks up the series of the chosen source when some of `days` is not
+/// known yet, keeps the days it did not know, and says whether any of
+/// `days` is known now.
+pub async fn fetch(
+    datadir: LianaDirectory,
+    source: PriceSource,
+    currency: Currency,
+    days: Vec<i64>,
+) -> bool {
+    let Some(url) = series_url(source, currency) else {
         return false;
     };
-    let mut found = false;
-    for day in days {
-        if price(
-            currency,
-            DateTime::from_timestamp(day * 86_400, 0).unwrap_or_default(),
-        )
-        .is_some()
-        {
-            continue;
-        }
-        // Noon of that day, UTC.
-        let timestamp = day * 86_400 + 43_200;
-        match lookup(&client, currency, timestamp).await {
-            Some(rate) => {
-                if let Ok(mut prices) = PRICES.lock() {
-                    prices
-                        .get_or_insert_with(HashMap::new)
-                        .insert(key(currency, day), rate);
-                }
-                found = true;
-            }
-            None => {
-                if let Ok(mut paused) = PAUSED_UNTIL.lock() {
-                    *paused = Some(Instant::now() + PAUSE);
-                }
-                break;
-            }
-        }
+    load(&datadir);
+    if !claim(source, currency, Instant::now()) {
+        return false;
     }
-    if found {
+    let prices = match ask(&url, source).await {
+        Some(json) => day_prices(series_from_json(source, currency, &json)),
+        None => HashMap::new(),
+    };
+    if prices.is_empty() {
+        return false;
+    }
+    ask_again_after(source, currency, AGAIN);
+    if keep(currency, prices) {
         let kept = PRICES
             .lock()
             .ok()
@@ -139,49 +175,196 @@ pub async fn fetch(datadir: LianaDirectory, currency: Currency, days: Vec<i64>) 
             }
         }
     }
-    found
+    days.iter().any(|d| price_of_day(currency, *d).is_some())
 }
 
-async fn lookup(client: &reqwest::Client, currency: Currency, timestamp: i64) -> Option<f64> {
-    let url = format!(
-        "https://mempool.space/api/v1/historical-price?currency={currency}&timestamp={timestamp}"
-    );
-    let response = client.get(url).send().await.ok()?;
+/// Keeps the prices of the days not kept yet; a day kept is never replaced.
+/// Says whether any day was new.
+fn keep(currency: Currency, prices: HashMap<i64, f64>) -> bool {
+    let Ok(mut kept) = PRICES.lock() else {
+        return false;
+    };
+    let kept = kept.get_or_insert_with(HashMap::new);
+    let mut new = false;
+    for (day, rate) in prices {
+        kept.entry(key(currency, day)).or_insert_with(|| {
+            new = true;
+            rate
+        });
+    }
+    new
+}
+
+async fn ask(url: &str, source: PriceSource) -> Option<serde_json::Value> {
+    let client = reqwest::Client::builder().timeout(TIMEOUT).build().ok()?;
+    let mut request = client.get(url);
+    if let Some(user_agent) = source.user_agent() {
+        request = request.header(reqwest::header::USER_AGENT, user_agent);
+    }
+    let response = request.send().await.ok()?;
     if !response.status().is_success() {
         return None;
     }
-    let json: serde_json::Value = response.json().await.ok()?;
-    rate_from_json(&json, currency)
+    response.json().await.ok()
 }
 
-/// The price in an answer of the endpoint:
-/// `{"prices":[{"time":…,"USD":…,…}],…}`.
-fn rate_from_json(json: &serde_json::Value, currency: Currency) -> Option<f64> {
-    let rate = json
-        .get("prices")?
-        .get(0)?
-        .get(currency.to_string())?
-        .as_f64()?;
-    (rate > 0.0).then_some(rate)
+/// The points of a series as (unix seconds, price). mempool.space:
+/// `{"prices":[{"time":…,"USD":…},…],…}`; CoinGecko:
+/// `{"prices":[[milliseconds, price],…],…}`.
+fn series_from_json(
+    source: PriceSource,
+    currency: Currency,
+    json: &serde_json::Value,
+) -> Vec<(i64, f64)> {
+    let Some(points) = json.get("prices").and_then(|p| p.as_array()) else {
+        return Vec::new();
+    };
+    let name = currency.to_string();
+    match source {
+        PriceSource::MempoolSpace => points
+            .iter()
+            .filter_map(|p| Some((p.get("time")?.as_i64()?, p.get(&name)?.as_f64()?)))
+            .collect(),
+        PriceSource::CoinGecko => points
+            .iter()
+            .filter_map(|p| {
+                let p = p.as_array()?;
+                let millis = p.first()?.as_f64()?;
+                Some(((millis / 1000.0) as i64, p.get(1)?.as_f64()?))
+            })
+            .collect(),
+        PriceSource::Wizardsardine => Vec::new(),
+    }
+}
+
+/// One price per day: the point nearest to noon (UTC) of that day. A point
+/// with no positive price is no price (mempool.space writes -1 for one it
+/// lacks).
+fn day_prices(points: impl IntoIterator<Item = (i64, f64)>) -> HashMap<i64, f64> {
+    let mut nearest: HashMap<i64, (i64, f64)> = HashMap::new();
+    for (time, rate) in points {
+        if rate <= 0.0 || !rate.is_finite() {
+            continue;
+        }
+        let day = time.div_euclid(86_400);
+        let from_noon = (time - (day * 86_400 + 43_200)).abs();
+        if nearest
+            .get(&day)
+            .is_none_or(|(closest, _)| from_noon < *closest)
+        {
+            nearest.insert(day, (from_noon, rate));
+        }
+    }
+    nearest
+        .into_iter()
+        .map(|(day, (_, rate))| (day, rate))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The series is asked of the source the client chose, and its address
+    /// names no day of the vault. A source with no history is not asked.
     #[test]
-    fn a_price_is_read_from_the_answer() {
+    fn the_series_is_asked_of_the_chosen_source_only() {
+        let mempool = series_url(PriceSource::MempoolSpace, Currency::USD).unwrap();
+        assert!(mempool.starts_with("https://mempool.space/"));
+        assert!(mempool.ends_with("currency=USD"));
+        let coingecko = series_url(PriceSource::CoinGecko, Currency::EUR).unwrap();
+        assert!(coingecko.starts_with("https://api.coingecko.com/"));
+        assert!(coingecko.contains("vs_currency=eur"));
+        assert!(coingecko.ends_with("&days=365"));
+        for url in [mempool, coingecko] {
+            assert!(!url.contains("timestamp"));
+        }
+        assert_eq!(series_url(PriceSource::Wizardsardine, Currency::USD), None);
+    }
+
+    /// A source with no history is never asked, so nothing is fetched for it.
+    #[tokio::test]
+    async fn a_source_with_no_history_is_not_asked() {
+        let datadir = LianaDirectory::new(std::env::temp_dir().join("talia-no-history-test"));
+        assert!(!fetch(datadir, PriceSource::Wizardsardine, Currency::USD, vec![1]).await);
+    }
+
+    /// A made-up mempool.space series: hourly points, one per day for older
+    /// days, and -1 where it lacks the currency.
+    #[test]
+    fn a_mempool_series_gives_one_price_a_day() {
         let json = serde_json::json!({
-            "prices": [{"time": 1764460800, "USD": 91234.5, "EUR": 78000.0}],
+            "prices": [
+                {"time": 172_800 + 39_600, "USD": 90.0, "EUR": -1},
+                {"time": 172_800 + 43_200, "USD": 91.0, "EUR": 81.0},
+                {"time": 172_800 + 46_800, "USD": 92.0, "EUR": 82.0},
+                {"time": 86_400, "USD": 80.0, "EUR": -1},
+                {"time": 0, "USD": 0, "EUR": 70.0}
+            ],
             "exchangeRates": {}
         });
-        assert_eq!(rate_from_json(&json, Currency::USD), Some(91234.5));
-        assert_eq!(rate_from_json(&json, Currency::EUR), Some(78000.0));
-        // A currency the answer does not have, or a zero, is no price.
-        assert_eq!(rate_from_json(&json, Currency::CHF), None);
-        let zero = serde_json::json!({"prices": [{"time": 1, "USD": 0}]});
-        assert_eq!(rate_from_json(&zero, Currency::USD), None);
-        assert_eq!(rate_from_json(&serde_json::json!({}), Currency::USD), None);
+        let usd = day_prices(series_from_json(
+            PriceSource::MempoolSpace,
+            Currency::USD,
+            &json,
+        ));
+        assert_eq!(usd, HashMap::from([(2, 91.0), (1, 80.0)]));
+        let eur = day_prices(series_from_json(
+            PriceSource::MempoolSpace,
+            Currency::EUR,
+            &json,
+        ));
+        assert_eq!(eur, HashMap::from([(2, 81.0), (0, 70.0)]));
+    }
+
+    /// A made-up CoinGecko series: a point at midnight each day, then now.
+    #[test]
+    fn a_coingecko_series_gives_one_price_a_day() {
+        let json = serde_json::json!({
+            "prices": [
+                [0, 70.5],
+                [86_400_000, 80.5],
+                [86_400_000 + 3_600_000, 81.5],
+                [172_800_000_u64, 90.5]
+            ],
+            "market_caps": [],
+            "total_volumes": []
+        });
+        let usd = day_prices(series_from_json(
+            PriceSource::CoinGecko,
+            Currency::USD,
+            &json,
+        ));
+        assert_eq!(usd, HashMap::from([(0, 70.5), (1, 81.5), (2, 90.5)]));
+        assert!(series_from_json(
+            PriceSource::CoinGecko,
+            Currency::USD,
+            &serde_json::json!({})
+        )
+        .is_empty());
+    }
+
+    /// Two pages opening together ask once; the source is asked again only
+    /// after the pause.
+    #[test]
+    fn a_source_is_asked_once_at_a_time() {
+        let now = Instant::now();
+        assert!(claim(PriceSource::CoinGecko, Currency::NZD, now));
+        assert!(!claim(PriceSource::CoinGecko, Currency::NZD, now));
+        // Another source or currency is its own.
+        assert!(claim(PriceSource::MempoolSpace, Currency::NZD, now));
+        assert!(claim(PriceSource::CoinGecko, Currency::ZAR, now));
+        assert!(claim(PriceSource::CoinGecko, Currency::NZD, now + PAUSE));
+    }
+
+    /// A day kept is never replaced by a later answer.
+    #[test]
+    fn a_kept_day_stays() {
+        assert!(keep(Currency::SEK, HashMap::from([(10, 1.0), (11, 2.0)])));
+        assert!(!keep(Currency::SEK, HashMap::from([(10, 9.0)])));
+        assert!(keep(Currency::SEK, HashMap::from([(10, 9.0), (12, 3.0)])));
+        assert_eq!(price_of_day(Currency::SEK, 10), Some(1.0));
+        assert_eq!(price_of_day(Currency::SEK, 12), Some(3.0));
     }
 
     #[test]

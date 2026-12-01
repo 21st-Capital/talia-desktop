@@ -208,16 +208,18 @@ pub fn fetch_prices(
     datadir: &crate::dir::LianaDirectory,
     times: impl IntoIterator<Item = chrono::DateTime<chrono::Utc>>,
 ) -> iced::Task<crate::app::message::Message> {
-    let Some(currency) = converter.map(|c| c.currency()) else {
+    let Some(converter) = converter else {
         return iced::Task::none();
     };
+    let currency = converter.currency();
     let days = crate::services::fiat::historical::missing(currency, times);
     if days.is_empty() {
         return iced::Task::none();
     }
     let datadir = datadir.clone();
     iced::Task::perform(
-        crate::services::fiat::historical::fetch(datadir, currency, days),
+        // Talia: from the source the client chose (decided 2026-12-01).
+        crate::services::fiat::historical::fetch(datadir, converter.source(), currency, days),
         |found| {
             if found {
                 crate::app::message::Message::HistoricalPrices
