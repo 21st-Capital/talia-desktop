@@ -222,7 +222,12 @@ impl DefineSpend {
         let Some(recipient) = self.recipients.get(index) else {
             return Vec::new();
         };
-        let takes_amount = self.send_max_to_recipient != Some(index) && !recipient.is_recovery;
+        // Talia: a payment request's amount is what gets paid, even when
+        // "Use all" was on for this recipient: the amount edit turns "Use
+        // all" off, as a typed amount does (decided 2026-12-01: it was
+        // dropped, and the whole vault went to an address that asked for a
+        // set amount).
+        let takes_amount = !recipient.is_recovery;
         let edits = crate::app::talia_send_scan::edits(payment, takes_amount);
         let in_btc = edits
             .iter()
@@ -2426,5 +2431,40 @@ mod tests {
             .payment_edits(0, bare)
             .iter()
             .any(|m| matches!(m, view::CreateSpendMessage::ShowAmountInBtc(_))));
+    }
+
+    /// Talia: a payment request pasted while "Use all" is on pays the
+    /// amount it asks for: "Use all" goes off (decided 2026-12-01).
+    #[test]
+    fn a_payment_request_under_use_all_pays_its_amount() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let (mut step, _cache, _conv) = money_step();
+        step.send_max_to_recipient = Some(0);
+        let payment = crate::app::talia_send_scan::read_payment(
+            "bitcoin:tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx?amount=0.0025",
+        )
+        .unwrap();
+        let edits = step.payment_edits(0, payment);
+        assert!(edits.iter().any(|m| matches!(
+            m,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", a) if a == "0.0025"
+        )));
+        // Applied as the page applies them: "Use all" is off and the
+        // amount asked for is the one paid.
+        let daemon: Arc<dyn Daemon + Sync + Send> = Arc::new(crate::daemon::client::Lianad::new(
+            crate::utils::mock::Daemon::new(Vec::new()).run(),
+        ));
+        for edit in edits {
+            let _ = step.update(
+                daemon.clone(),
+                &_cache,
+                Message::View(view::Message::CreateSpend(edit)),
+            );
+        }
+        assert_eq!(step.send_max_to_recipient, None);
+        assert_eq!(step.recipients[0].amount.value, "0.0025");
     }
 }
