@@ -20,6 +20,9 @@ use liana_ui::component::device::Model;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 
+#[cfg(test)]
+pub mod fake;
+
 #[derive(Debug, Clone)]
 pub enum UnsupportedReason {
     Version {
@@ -200,6 +203,18 @@ pub struct HardwareWallets {
     pub aliases: HashMap<Fingerprint, String>,
     wallet: Option<Arc<Wallet>>,
     datadir_path: LianaDirectory,
+    /// Talia: which poll fills this list (decided 2026-12-01). A list that
+    /// starts empty again gets a poll of its own: the poll sends a device
+    /// once and then only says it is "still" there, so a poll that kept
+    /// running behind an emptied list never sent its devices again. A
+    /// Coldcard that had just registered the vault was never asked to sign.
+    epoch: u64,
+}
+
+/// Talia: a new poll for each list that starts empty (decided 2026-12-01).
+fn next_epoch() -> u64 {
+    static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    EPOCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 impl std::fmt::Debug for HardwareWallets {
@@ -216,6 +231,7 @@ impl HardwareWallets {
             aliases: HashMap::new(),
             wallet: None,
             datadir_path,
+            epoch: next_epoch(),
         }
     }
 
@@ -225,13 +241,20 @@ impl HardwareWallets {
         self
     }
 
-    /// Talia: the vault as it is now, its devices kept in view until the
-    /// next poll (decided 2026-12-01). Its registrations are part of the
-    /// poll's name, so a device that has just registered it is read again
-    /// with the name and token it now holds.
+    /// Talia: the vault as it is now (decided 2026-12-01). Its registrations
+    /// are part of the poll's name, so a device that has just registered it
+    /// is read again with the name and token it now holds. The list starts
+    /// empty then: a device this list still held could not be opened again
+    /// (macOS gives one program, and one handle, a device at a time), and the
+    /// new poll fills it at once.
     pub fn set_wallet(&mut self, wallet: Arc<Wallet>) {
+        let changed = registrations_key(self.wallet.as_deref()) != registrations_key(Some(&wallet));
         self.aliases.clone_from(&wallet.keys_aliases);
         self.wallet = Some(wallet);
+        if changed {
+            self.list.clear();
+            self.epoch = next_epoch();
+        }
     }
 
     pub fn set_alias(&mut self, fg: Fingerprint, new_alias: String) {
@@ -254,6 +277,7 @@ impl HardwareWallets {
 
     pub fn reset_watch_list(&mut self) {
         self.list = Vec::new();
+        self.epoch = next_epoch();
     }
 
     pub fn load_aliases(&mut self, aliases: HashMap<Fingerprint, String>) {
@@ -263,6 +287,18 @@ impl HardwareWallets {
     pub fn set_network(&mut self, network: Network) {
         self.network = network;
         self.list = Vec::new();
+        self.epoch = next_epoch();
+    }
+
+    /// The name of the poll that fills this list: a new list, another
+    /// network or new registrations each get a poll of their own.
+    pub fn poll_id(&self) -> String {
+        format!(
+            "refresh-{}-{}-{}",
+            self.network,
+            registrations_key(self.wallet.as_deref()),
+            self.epoch
+        )
     }
 
     pub fn update(
@@ -278,6 +314,13 @@ impl HardwareWallets {
                 Ok(Task::none())
             }
             HardwareWalletMessage::List(ConnectedList { still, mut new }) => {
+                // Talia: a device the poll says is still there must be in
+                // this list (decided 2026-12-01); the log says so if not.
+                for id in &still {
+                    if !self.list.iter().any(|hw| hw.id() == id) {
+                        warn!("Devices: the poll keeps {id}, which this list does not hold");
+                    }
+                }
                 // remove disconnected
                 self.list.retain(|hw| still.contains(hw.id()));
                 self.list.append(&mut new);
@@ -375,12 +418,9 @@ impl HardwareWallets {
         crate::utils::subscription::run_with_id(
             // Talia: the vault's registrations are part of the name (decided
             // 2026-11-30): a device that has just registered the vault is
-            // read again with it (a Ledger's token), on a new poll.
-            format!(
-                "refresh-{}-{}",
-                self.network,
-                registrations_key(self.wallet.as_deref())
-            ),
+            // read again with it (a Ledger's token), on a new poll. And the
+            // list's own epoch (decided 2026-12-01): see `epoch`.
+            self.poll_id(),
             refresh(State {
                 network: self.network,
                 keys_aliases: self.aliases.clone(),
@@ -935,20 +975,22 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         if let Err(e) = &opened {
                             tracing::info!("Coldcard could not be opened: {e}");
                         }
-                        if let Ok((cc, _)) = opened {
-                            // Talia: the fingerprint first, then the name
-                            // this Coldcard holds the vault under (decided
-                            // 2026-12-01): its own, where it was kept.
+                        if let Ok((mut cc, _)) = opened {
+                            // Talia: the name this Coldcard holds the vault
+                            // under, read from the Coldcard itself (decided
+                            // 2026-12-01), then the fingerprint.
+                            let held = state
+                                .wallet
+                                .as_deref()
+                                .and_then(|wallet| coldcard_held_name(&mut cc, wallet));
                             let cc = coldcard::Coldcard::from(cc);
                             match (cc.get_master_fingerprint().await, cc.get_version().await) {
                                 (Ok(fingerprint), Ok(version)) => {
                                     let device: Arc<dyn HWI + Send + Sync> =
                                         if let Some(wallet) = &state.wallet {
-                                            cc.with_wallet_name(wallet.name_on(
-                                                &DeviceKind::Coldcard.to_string(),
-                                                fingerprint,
-                                            ))
-                                            .into()
+                                            let name = coldcard_name(wallet, fingerprint, held);
+                                            info!("Coldcard {fingerprint}: asked as {name:?}");
+                                            cc.with_wallet_name(name).into()
                                         } else {
                                             cc.into()
                                         };
@@ -1363,6 +1405,7 @@ pub fn error_message(error: &HWIError) -> String {
         HWIError::UnimplementedMethod => crate::t!("hw-error-not-available"),
         HWIError::DeviceDidNotSign => crate::t!("hw-error-did-not-sign"),
         HWIError::Device(_) if holds_no_vault(error) => crate::t!("hw-error-vault-not-on-device"),
+        HWIError::Device(_) if is_busy(error) => crate::t!("hw-error-busy"),
         HWIError::Device(said) => {
             let said = said.to_lowercase();
             if said.contains("pairing code rejected") {
@@ -1388,8 +1431,9 @@ pub fn error_message(error: &HWIError) -> String {
 
 /// Talia: a Coldcard answers the vault it is sent at once, before the client
 /// has confirmed it on the device (decided 2026-12-01). Until then it says it
-/// does not hold the vault, so the signature or address asked right after is
-/// asked again every `CONFIRM_RETRY`, for at most `CONFIRM_WAIT`.
+/// is busy (a transaction) or does not hold the vault (an address), so the
+/// signature or address asked right after is asked again every
+/// `CONFIRM_RETRY`, for at most `CONFIRM_WAIT`.
 pub const CONFIRM_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
 pub const CONFIRM_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
@@ -1397,6 +1441,61 @@ pub const CONFIRM_WAIT: std::time::Duration = std::time::Duration::from_secs(120
 /// client confirms it.
 pub fn confirms_later(kind: &DeviceKind) -> bool {
     matches!(kind, DeviceKind::Coldcard)
+}
+
+/// Talia: a Coldcard that was just sent the vault, while the client
+/// confirms it on the device (decided 2026-12-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Confirming {
+    pub fingerprint: Fingerprint,
+    since: tokio::time::Instant,
+    /// It said it was busy: its question was on screen.
+    asked: bool,
+}
+
+/// What a device's answer means while it confirms the vault.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Confirm {
+    /// Still on its question: asked again after `CONFIRM_RETRY`.
+    Wait,
+    /// Its question is gone and it holds no vault: refused, or refused as a
+    /// duplicate, on the device.
+    NotSaved,
+    /// `CONFIRM_WAIT` is over.
+    Expired,
+    /// Another answer: it stands as it is.
+    Other,
+}
+
+impl Confirming {
+    pub fn new(fingerprint: Fingerprint) -> Self {
+        Self {
+            fingerprint,
+            since: tokio::time::Instant::now(),
+            asked: false,
+        }
+    }
+
+    pub fn expired(&self) -> bool {
+        self.since.elapsed() >= CONFIRM_WAIT
+    }
+
+    pub fn answer(&mut self, error: &HWIError) -> Confirm {
+        if self.expired() {
+            Confirm::Expired
+        } else if is_busy(error) {
+            self.asked = true;
+            Confirm::Wait
+        } else if holds_no_vault(error) {
+            if self.asked {
+                Confirm::NotSaved
+            } else {
+                Confirm::Wait
+            }
+        } else {
+            Confirm::Other
+        }
+    }
 }
 
 /// Talia: the device says it does not hold this vault (decided 2026-12-01).
@@ -1410,6 +1509,85 @@ pub fn holds_no_vault(error: &HWIError) -> bool {
         }
         _ => false,
     }
+}
+
+/// Talia: the device is answering something else on its screen (decided
+/// 2026-12-01). A Coldcard refuses a transaction with "busy" while it asks
+/// the client to confirm the vault it was just sent.
+pub fn is_busy(error: &HWIError) -> bool {
+    matches!(error, HWIError::Device(said) if said.to_lowercase().contains("busy"))
+}
+
+/// Talia: the name to ask a Coldcard with about the vault (decided
+/// 2026-12-01): the one it holds the vault under, when it said so, else the
+/// one Talia kept for it.
+pub fn coldcard_name(wallet: &Wallet, fingerprint: Fingerprint, held: Option<String>) -> String {
+    held.unwrap_or_else(|| wallet.name_on(&DeviceKind::Coldcard.to_string(), fingerprint))
+}
+
+/// Talia: which of the vaults a Coldcard holds, by name and descriptor, is
+/// this one (decided 2026-12-01). A Coldcard refuses the same vault under a
+/// second name ("Duplicate wallet") on its screen alone, so a vault it holds
+/// under a name Talia did not keep (Liana's "Liana-…", or one typed on the
+/// device) is asked for by that name rather than registered again.
+pub fn held_name(
+    stored: impl IntoIterator<Item = (String, String)>,
+    descriptor: &liana::descriptors::LianaDescriptor,
+) -> Option<String> {
+    stored
+        .into_iter()
+        .find(|(_, theirs)| same_descriptor(descriptor, theirs))
+        .map(|(name, _)| name)
+}
+
+/// Whether a descriptor as a device writes it back is ours: the same text
+/// once the checksum is dropped and hardened steps are spelled alike, or
+/// the same descriptor once read. A Coldcard answers `{"name", "desc"}`.
+pub fn same_descriptor(ours: &liana::descriptors::LianaDescriptor, theirs: &str) -> bool {
+    use std::str::FromStr;
+    let theirs = serde_json::from_str::<serde_json::Value>(theirs)
+        .ok()
+        .and_then(|json| json.get("desc")?.as_str().map(str::to_string))
+        .unwrap_or_else(|| theirs.to_string());
+    let plain = |desc: &str| -> String {
+        desc.split('#')
+            .next()
+            .unwrap_or_default()
+            .replace('\'', "h")
+            .split_whitespace()
+            .collect()
+    };
+    let ours_text = plain(&ours.to_string());
+    if ours_text == plain(&theirs) {
+        return true;
+    }
+    liana::miniscript::Descriptor::<liana::miniscript::DescriptorPublicKey>::from_str(
+        theirs.split('#').next().unwrap_or_default().trim(),
+    )
+    .is_ok_and(|read| plain(&read.to_string()) == ours_text)
+}
+
+/// Asks a Coldcard just opened which vaults it holds, and returns the name
+/// it holds this one under. Nothing when it cannot say (older firmware).
+fn coldcard_held_name(cc: &mut coldcard::api::Coldcard, wallet: &Wallet) -> Option<String> {
+    // The device library reads the list by hand and would panic on a reply
+    // shorter than "[]": the poll goes on without the names then.
+    let names = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cc.miniscript_list()))
+        .ok()?
+        .ok()?;
+    let stored = names.into_iter().filter_map(|name| {
+        let descriptor_name = coldcard::api::protocol::DescriptorName::new(&name).ok()?;
+        let desc = cc.miniscript_get(descriptor_name).ok()??;
+        Some((name, desc))
+    });
+    // Collected first: the closure above borrows the Coldcard.
+    let stored: Vec<(String, String)> = stored.collect();
+    let held = held_name(stored.iter().cloned(), &wallet.main_descriptor);
+    info!(
+        "Coldcard holds {} vaults, this one as {held:?}",
+        stored.len()
+    );
+    held
 }
 
 /// Talia: what an outdated device is to update (decided 2026-11-30). A
@@ -1739,5 +1917,65 @@ mod registration_tests {
         );
         assert_ne!(before, registrations_key(Some(&after)));
         assert_eq!(before, registrations_key(Some(&wallet)));
+    }
+
+    /// Talia: the vault a Coldcard holds is found by its descriptor, as the
+    /// Coldcard writes it back, whatever its name (decided 2026-12-01).
+    #[test]
+    fn the_vault_on_a_coldcard_is_found_by_its_descriptor() {
+        let ours = liana::descriptors::LianaDescriptor::from_str(DESC).unwrap();
+        let plain = DESC.split('#').next().unwrap();
+        // Its answer to "which vault is this name": JSON, "h" for hardened.
+        let coldcard = serde_json::json!({
+            "name": "Testvault 1510",
+            "desc": plain.replace('\'', "h"),
+        })
+        .to_string();
+        assert!(same_descriptor(&ours, &coldcard));
+        assert!(same_descriptor(&ours, DESC));
+        assert!(same_descriptor(&ours, plain));
+        // Another wait, or another key, is another vault.
+        assert!(!same_descriptor(
+            &ours,
+            &plain.replace("older(3)", "older(4)")
+        ));
+        assert!(!same_descriptor(
+            &ours,
+            &plain.replace("de6eb005", "de6eb006")
+        ));
+        assert!(!same_descriptor(&ours, "not a descriptor"));
+        let stored = vec![
+            (
+                "Other vault".to_string(),
+                plain.replace("older(3)", "older(4)"),
+            ),
+            ("Liana-vtyjf875".to_string(), coldcard),
+        ];
+        assert_eq!(held_name(stored, &ours).as_deref(), Some("Liana-vtyjf875"));
+        assert_eq!(held_name(Vec::new(), &ours), None);
+    }
+
+    /// Talia: a Coldcard's answers while the client confirms the vault on
+    /// it (decided 2026-12-01).
+    #[tokio::test(start_paused = true)]
+    async fn a_coldcard_confirming_the_vault_is_waited_for() {
+        let said = |s: &str| HWIError::Device(s.to_string());
+        let busy = said("UnexpectedResponse(Busy)");
+        let not_found = said(r#"Decoding(Protocol("Miniscript wallet not found"))"#);
+        assert!(is_busy(&busy));
+        assert!(!is_busy(&not_found));
+        assert_eq!(error_message(&busy), crate::t!("hw-error-busy"));
+        let fp = Fingerprint::from_str("de6eb005").unwrap();
+        // Not found before its question was seen: maybe not up yet.
+        let mut confirming = Confirming::new(fp);
+        assert_eq!(confirming.answer(&not_found), Confirm::Wait);
+        // Busy: its question is up. Not found after that: it was refused.
+        assert_eq!(confirming.answer(&busy), Confirm::Wait);
+        assert_eq!(confirming.answer(&not_found), Confirm::NotSaved);
+        assert_eq!(confirming.answer(&HWIError::UserRefused), Confirm::Other);
+        // Two minutes at most.
+        let mut confirming = Confirming::new(fp);
+        tokio::time::advance(CONFIRM_WAIT).await;
+        assert_eq!(confirming.answer(&busy), Confirm::Expired);
     }
 }

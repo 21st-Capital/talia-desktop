@@ -810,7 +810,7 @@ pub struct SignModal {
     /// Talia: a Coldcard that was just sent the vault, and when: it is asked
     /// to sign again until the client has confirmed the vault on it
     /// (decided 2026-12-01).
-    confirming: Option<(Fingerprint, std::time::Instant)>,
+    confirming: Option<crate::hw::Confirming>,
     /// The state last written to the log.
     logged: String,
     datadir: LianaDirectory,
@@ -911,7 +911,9 @@ impl SignModal {
             ended: self.ended,
             // A Coldcard waiting for the client to confirm the vault shows
             // its registration step.
-            registering: self.registering.or(self.confirming.map(|(fp, _)| fp)),
+            registering: self
+                .registering
+                .or(self.confirming.map(|confirming| confirming.fingerprint)),
         }
     }
 
@@ -938,7 +940,7 @@ impl SignModal {
                 .map(|model| model.name()),
             self.signing.iter().map(|fp| fp.to_string()).collect::<Vec<_>>(),
             self.registering.map(|fp| fp.to_string()),
-            self.confirming.map(|(fp, _)| fp.to_string()),
+            self.confirming.map(|c| c.fingerprint.to_string()),
             self.ended.map(|(fp, ok)| (fp.to_string(), ok)),
             self.signed.iter().map(|fp| fp.to_string()).collect::<Vec<_>>(),
             self.replace.is_some() || self.rename.is_some(),
@@ -949,20 +951,38 @@ impl SignModal {
         }
     }
 
-    /// Talia: whether this answer is a Coldcard that does not hold the vault
-    /// yet only because the client has not confirmed it on the device
-    /// (decided 2026-12-01).
-    fn still_confirming(&mut self, fingerprint: Fingerprint, error: &Error) -> bool {
-        let Some((fp, since)) = self.confirming else {
-            return false;
+    /// Talia: a Coldcard's answer while the client confirms the vault on it
+    /// (decided 2026-12-01): asked again while its question is on screen,
+    /// and a plain reason once it is over. `None` for any other answer.
+    fn while_confirming(
+        &mut self,
+        fingerprint: Fingerprint,
+        error: &Error,
+    ) -> Option<Task<Message>> {
+        let confirming = self
+            .confirming
+            .as_mut()
+            .filter(|confirming| confirming.fingerprint == fingerprint)?;
+        let answer = match error {
+            Error::HardwareWallet(e) => confirming.answer(e),
+            _ => crate::hw::Confirm::Other,
         };
-        let waiting = fp == fingerprint
-            && since.elapsed() < crate::hw::CONFIRM_WAIT
-            && matches!(error, Error::HardwareWallet(e) if crate::hw::holds_no_vault(e));
-        if !waiting && fp == fingerprint {
-            self.confirming = None;
+        if answer == crate::hw::Confirm::Wait {
+            tracing::info!("Signing: {fingerprint} has not confirmed the vault yet, asked again");
+            self.guide = Some(fingerprint);
+            return Some(ask_again(fingerprint));
         }
-        waiting
+        self.confirming = None;
+        let reason = match answer {
+            crate::hw::Confirm::NotSaved => crate::t!("hw-error-vault-not-saved"),
+            crate::hw::Confirm::Expired => crate::t!("hw-error-vault-not-confirmed"),
+            _ => return None,
+        };
+        tracing::info!("Signing: {fingerprint} did not confirm the vault: {answer:?}");
+        self.guide = None;
+        self.display_modal = true;
+        self.error = Some(Error::Message(reason));
+        Some(Task::none())
     }
 
     /// Talia: the device of the key asked about, plugged in and ready, is
@@ -1090,8 +1110,9 @@ impl SignModal {
     /// once (decided 2026-11-30, as the iPhone goes on by itself).
     fn started(&self) -> Option<usize> {
         // A question about the key's device or name does not hold the
-        // device's own work (decided 2026-12-02).
-        if self.registering.is_some() {
+        // device's own work (decided 2026-12-02). A Coldcard confirming the
+        // vault is asked by `AskDeviceAgain` alone (decided 2026-12-01).
+        if self.registering.is_some() || self.confirming.is_some() {
             return None;
         }
         let fp = self.guide?;
@@ -1327,17 +1348,20 @@ impl Modal for SignModal {
                             matches!(hw, HardwareWallet::Supported { fingerprint: f, kind, .. }
                                 if *f == fingerprint && crate::hw::confirms_later(kind))
                         });
-                        if confirms_later {
-                            self.confirming = Some((fingerprint, std::time::Instant::now()));
-                        }
                         // The devices are read again with the vault they now
-                        // hold (a Ledger's token): the device answers as
-                        // registered, and signs by itself.
+                        // hold (a Ledger's token), by a poll of the new
+                        // list's own: the device answers as registered, and
+                        // signs by itself.
                         self.wallet = wallet.clone();
                         self.hws = HardwareWallets::new(self.datadir.clone(), self.network)
                             .with_wallet(wallet.clone());
                         self.guide = Some(fingerprint);
-                        return Task::done(Message::WalletUpdated(Ok(wallet)));
+                        let updated = Task::done(Message::WalletUpdated(Ok(wallet)));
+                        if confirms_later {
+                            self.confirming = Some(crate::hw::Confirming::new(fingerprint));
+                            return Task::batch([updated, ask_again(fingerprint)]);
+                        }
+                        return updated;
                     }
                     Err(e) => {
                         // Talia: back to the keys, the reason in view: the
@@ -1473,15 +1497,8 @@ impl Modal for SignModal {
                 };
                 match res {
                     Err(e) => {
-                        if self.still_confirming(fingerprint, &e) {
-                            tracing::info!(
-                                "Signing: {fingerprint} has not confirmed the vault yet, asked again"
-                            );
-                            self.guide = Some(fingerprint);
-                            return Task::perform(
-                                tokio::time::sleep(crate::hw::CONFIRM_RETRY),
-                                move |_| Message::AskDeviceAgain(fingerprint),
-                            );
+                        if let Some(task) = self.while_confirming(fingerprint, &e) {
+                            return task;
                         }
                         if let Some(i) = self.register_on_refusal(fingerprint, &e) {
                             self.guide = Some(fingerprint);
@@ -1540,15 +1557,36 @@ impl Modal for SignModal {
                 Err(e) => self.error = Some(e),
             },
 
+            // Talia: the Coldcard confirming the vault is asked again
+            // (decided 2026-12-01); while the new poll has not listed it yet,
+            // later.
             Message::AskDeviceAgain(fingerprint) => {
-                let waiting = matches!(self.confirming, Some((fp, _)) if fp == fingerprint);
-                if waiting && self.guide == Some(fingerprint) && self.signing.is_empty() {
-                    if let Some(i) = self.hws.list.iter().position(|hw| {
-                        matches!(hw, HardwareWallet::Supported { fingerprint: f, .. } if *f == fingerprint)
-                    }) {
-                        return self.sign_with(i, tx);
-                    }
+                let Some(confirming) = self
+                    .confirming
+                    .filter(|confirming| confirming.fingerprint == fingerprint)
+                else {
+                    return Task::none();
+                };
+                // A signature under way asks again with its answer.
+                if !self.signing.is_empty() {
+                    return Task::none();
                 }
+                if self.guide != Some(fingerprint) {
+                    self.confirming = None;
+                    return Task::none();
+                }
+                if confirming.expired() {
+                    self.confirming = None;
+                    self.guide = None;
+                    self.error = Some(Error::Message(crate::t!("hw-error-vault-not-confirmed")));
+                    return Task::none();
+                }
+                return match self.hws.list.iter().position(|hw| {
+                    matches!(hw, HardwareWallet::Supported { fingerprint: f, .. } if *f == fingerprint)
+                }) {
+                    Some(i) => self.sign_with(i, tx),
+                    None => ask_again(fingerprint),
+                };
             }
             Message::HardwareWallets(msg) => match self.hws.update(msg) {
                 Ok(cmd) => {
@@ -1648,6 +1686,14 @@ fn labels_to_save(tx: &SpendTx) -> HashMap<LabelItem, Option<String>> {
         .filter(|(_, label)| !label.is_empty())
         .map(|(item, label)| (label_item_from_str(item), Some(label.clone())))
         .collect()
+}
+
+/// Talia: the Coldcard confirming the vault, asked again in a moment
+/// (decided 2026-12-01).
+fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
+    Task::perform(tokio::time::sleep(crate::hw::CONFIRM_RETRY), move |_| {
+        Message::AskDeviceAgain(fingerprint)
+    })
 }
 
 fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) {
@@ -2277,5 +2323,526 @@ mod tests {
         // Once: a device that still says so after being asked shows the error.
         modal.asked_to_register.insert(coldcard);
         assert_eq!(modal.register_on_refusal(coldcard, &not_found), None);
+    }
+
+    /// Talia: the Coldcard end to end in the signing window (decided
+    /// 2026-12-01), on the test bench of `hw::fake`: the window as the app
+    /// runs it, its tasks on their own, the poll every 2 seconds, a client
+    /// who presses ENTER when the test says so.
+    mod coldcard {
+        use super::*;
+        use crate::hw::fake::{Bench, Harness, Mode, Window};
+        use liana_ui::component::device::Model;
+        use std::time::Duration;
+
+        const COLDCARD: &str = "f714c228";
+        /// The vault's saved name, as Liana named it.
+        const SAVED: &str = "Liana-vtyjf875";
+        /// The client's name for it, what a device registers it under now.
+        const CLIENT: &str = "Testvault 1510";
+
+        fn fp(hex: &str) -> Fingerprint {
+            Fingerprint::from_str(hex).unwrap()
+        }
+
+        /// The descriptor as a Coldcard writes it back: hardened steps with
+        /// an "h", no checksum.
+        fn as_coldcard_writes_it() -> String {
+            DESC.split('#').next().unwrap().replace('\'', "h")
+        }
+
+        /// The draft's page with its signing window, as the app runs it.
+        pub struct Draft {
+            pub state: PsbtState,
+            daemon: Arc<dyn crate::daemon::Daemon + Sync + Send>,
+            cache: Cache,
+        }
+
+        impl Window for Draft {
+            fn devices(&self) -> Option<&HardwareWallets> {
+                self.modal().map(|modal| &modal.hws)
+            }
+            fn update(&mut self, message: Message) -> Task<Message> {
+                self.state.update(self.daemon.clone(), &self.cache, message)
+            }
+        }
+
+        impl Draft {
+            fn modal(&self) -> Option<&SignModal> {
+                match &self.state.modal {
+                    Some(PsbtModal::Sign(modal)) => Some(modal),
+                    _ => None,
+                }
+            }
+            fn signed_by(&self, key: &str) -> bool {
+                let key = fp(key);
+                self.state.tx.psbt.inputs.iter().all(|input| {
+                    input.partial_sigs.keys().any(|pk| {
+                        input
+                            .bip32_derivation
+                            .get(&pk.inner)
+                            .is_some_and(|(f, _)| *f == key)
+                    })
+                })
+            }
+            fn closed(&self) -> bool {
+                self.state.modal.is_none()
+            }
+            /// What the window says went wrong, in the client's words.
+            fn said(&self) -> Option<String> {
+                match &self.modal()?.error {
+                    Some(Error::HardwareWallet(e)) => Some(crate::hw::error_message(e)),
+                    Some(Error::Message(m)) => Some(m.clone()),
+                    Some(other) => Some(other.to_string()),
+                    None => None,
+                }
+            }
+        }
+
+        /// A vault like RK's "Testvault 1510": its key on `device`, and the
+        /// name Talia kept for the Coldcard, if any, in a real settings file.
+        fn vault(
+            tag: &str,
+            device: Model,
+            kept: Option<&str>,
+        ) -> (Arc<Wallet>, LianaDirectory, std::path::PathBuf) {
+            let root =
+                std::env::temp_dir().join(format!("talia-coldcard-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let datadir = LianaDirectory::new(root.clone());
+            let mut wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+                .with_name(SAVED.to_string())
+                .with_alias(Some(CLIENT.to_string()))
+                .with_key_devices(HashMap::from([(fp(COLDCARD), device)]));
+            wallet
+                .keys_aliases
+                .insert(fp(COLDCARD), "My key".to_string());
+            let names = kept
+                .map(|name| {
+                    vec![crate::app::settings::DeviceName {
+                        kind: "coldcard".to_string(),
+                        fingerprint: fp(COLDCARD),
+                        name: name.to_string(),
+                    }]
+                })
+                .unwrap_or_default();
+            wallet.device_names = names.clone();
+            let network_dir = datadir.network_directory(Network::Testnet4);
+            std::fs::create_dir_all(network_dir.path()).unwrap();
+            std::fs::write(
+                network_dir
+                    .path()
+                    .join(crate::app::settings::SETTINGS_FILE_NAME),
+                json!({ "wallets": [{
+                    "name": SAVED,
+                    "alias": CLIENT,
+                    "descriptor_checksum": wallet.descriptor_checksum,
+                    "pinned_at": null,
+                    "keys": [{
+                        "name": "My key",
+                        "master_fingerprint": COLDCARD,
+                        "provider_key": null,
+                        "device": crate::app::settings::KeyDevice::of(device),
+                    }],
+                    "hardware_wallets": [],
+                    "remote_backend_auth": null,
+                    "start_internal_bitcoind": null,
+                    "device_names": names,
+                }]})
+                .to_string(),
+            )
+            .unwrap();
+            (Arc::new(wallet), datadir, root)
+        }
+
+        /// The names the settings file keeps for the Coldcard.
+        fn kept_names(datadir: &LianaDirectory, wallet: &Wallet) -> Vec<String> {
+            let network_dir = datadir.network_directory(Network::Testnet4);
+            crate::app::settings::WalletSettings::from_file(&network_dir, |w| {
+                w.descriptor_checksum == wallet.descriptor_checksum
+            })
+            .unwrap()
+            .unwrap()
+            .device_names
+            .into_iter()
+            .map(|kept| kept.name)
+            .collect()
+        }
+
+        /// The draft, unsigned, its page open; nothing plugged in yet.
+        fn draft(
+            wallet: Arc<Wallet>,
+            datadir: LianaDirectory,
+            plugged: Vec<Arc<Bench>>,
+        ) -> Harness<Draft> {
+            use liana::miniscript::bitcoin::secp256k1;
+            let desc = LianaDescriptor::from_str(DESC).unwrap();
+            let mut psbt = Psbt::from_str(PSBT).unwrap();
+            for input in &mut psbt.inputs {
+                input.partial_sigs.clear();
+            }
+            let secp = secp256k1::Secp256k1::verification_only();
+            let tx = SpendTx::new(None, psbt, Vec::new(), &desc, &secp, Network::Testnet4);
+            // Every answer the daemon gives when a signature is saved.
+            let answers = (0..40).map(|_| (None, Ok(json!({})))).collect();
+            let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+                Arc::new(Lianad::new(Daemon::new(answers).run()));
+            let cache = Cache {
+                datadir_path: datadir,
+                network: Network::Testnet4,
+                ..Cache::default()
+            };
+            Harness::new(
+                Draft {
+                    state: PsbtState::new(wallet, tx, true),
+                    daemon,
+                    cache,
+                },
+                plugged,
+            )
+        }
+
+        /// "Sign" on the key's row of the draft's page.
+        fn sign(h: &mut Harness<Draft>, key: &str) {
+            h.send(Message::View(view::Message::Spend(
+                view::SpendTxMessage::SignWith(fp(key)),
+            )));
+        }
+
+        /// (a) The Coldcard holds the vault under the name Talia kept: Sign
+        /// gives the signature, and the window closes.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_holding_the_vault_signs() {
+            let (wallet, datadir, root) = vault("a", Model::Coldcard, Some(CLIENT));
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(coldcard.asked(), [CLIENT]);
+            assert!(coldcard.enrolled().is_empty());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (b) It holds it under Liana's name and Talia kept none: it is
+        /// asked by that name and signs.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_holding_it_under_the_old_name_signs() {
+            let (wallet, datadir, root) = vault("b", Model::Coldcard, None);
+            let coldcard = Bench::coldcard(COLDCARD).holding(SAVED, &as_coldcard_writes_it());
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(coldcard.asked(), [SAVED]);
+            assert!(coldcard.enrolled().is_empty());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (b) And when Talia kept another name for it: the Coldcard's own
+        /// list wins. Registering it again would be refused on the device
+        /// as a duplicate, and nothing would ever sign.
+        #[tokio::test(start_paused = true)]
+        async fn the_name_the_coldcard_holds_wins_over_the_one_kept() {
+            let (wallet, datadir, root) = vault("b2", Model::Coldcard, Some(CLIENT));
+            let coldcard = Bench::coldcard(COLDCARD).holding(SAVED, &as_coldcard_writes_it());
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(coldcard.asked(), [SAVED]);
+            assert!(coldcard.enrolled().is_empty());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (c) A Coldcard without the vault: "not found", the vault sent
+        /// under the client's name, asked again while the client has not
+        /// confirmed it, then ENTER, then the signature. With the name kept
+        /// before (RK's settings) and without.
+        async fn registers_then_signs(tag: &str, kept: Option<&str>) {
+            let (wallet, datadir, root) = vault(tag, Model::Coldcard, kept);
+            let coldcard = Bench::coldcard(COLDCARD);
+            let mut h = draft(wallet.clone(), datadir.clone(), vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            // Sent the vault; its question is on its screen.
+            assert!(
+                h.run_until(Duration::from_secs(20), |_| coldcard.question_open())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(coldcard.enrolled(), [CLIENT]);
+            // The window shows the registration step meanwhile and asks
+            // again; the client takes 10 seconds.
+            h.run_for(Duration::from_secs(10)).await;
+            let modal = h.window.modal().expect("the window stays open");
+            assert!(modal.confirming.is_some(), "{}", h.report());
+            assert_eq!(modal.devices().registering, Some(fp(COLDCARD)));
+            assert_eq!(h.window.said(), None);
+            let asked_meanwhile = coldcard.asked().len();
+            assert!(asked_meanwhile >= 3, "asked {} times", asked_meanwhile);
+            assert!(coldcard.press_enter());
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            // Asked with the client's name from the registration on, and
+            // that name kept in the settings file.
+            let asked = coldcard.asked();
+            assert_eq!(asked.last().map(String::as_str), Some(CLIENT));
+            assert_eq!(coldcard.enrolled(), [CLIENT]);
+            assert_eq!(kept_names(&datadir, &wallet), [CLIENT]);
+            assert_eq!(coldcard.signed(), 1);
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_without_the_vault_registers_it_then_signs() {
+            registers_then_signs("c1", None).await;
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_without_the_vault_under_a_kept_name_registers_then_signs() {
+            registers_then_signs("c2", Some(CLIENT)).await;
+        }
+
+        /// (d) The client never confirms: after two minutes a plain reason,
+        /// nothing asked any more, and the window closes.
+        #[tokio::test(start_paused = true)]
+        async fn a_vault_never_confirmed_ends_in_a_reason() {
+            let (wallet, datadir, root) = vault("d", Model::Coldcard, Some(CLIENT));
+            let coldcard = Bench::coldcard(COLDCARD);
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(130), |d| d.said().is_some())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(
+                h.window.said().as_deref(),
+                Some(crate::t!("hw-error-vault-not-confirmed").as_str())
+            );
+            let asked = coldcard.asked().len();
+            h.run_for(Duration::from_secs(30)).await;
+            assert_eq!(coldcard.asked().len(), asked, "asked again: {}", h.report());
+            assert!(!h.window.modal().unwrap().on_the_device());
+            h.send(Message::View(view::Message::Spend(
+                view::SpendTxMessage::Cancel,
+            )));
+            assert!(h.window.closed());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (d) The client presses CANCEL on the device: said at once.
+        #[tokio::test(start_paused = true)]
+        async fn a_vault_refused_on_the_device_is_said_at_once() {
+            let (wallet, datadir, root) = vault("d2", Model::Coldcard, None);
+            let coldcard = Bench::coldcard(COLDCARD);
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |_| coldcard.question_open())
+                    .await
+            );
+            h.run_for(Duration::from_secs(5)).await;
+            coldcard.press_cancel();
+            assert!(
+                h.run_until(Duration::from_secs(10), |d| d.said().is_some())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(
+                h.window.said().as_deref(),
+                Some(crate::t!("hw-error-vault-not-saved").as_str())
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (e) A Coldcard on another network refuses the vault: the network
+        /// is named, and it is not asked again by itself.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_on_another_network_says_so_once() {
+            let (wallet, datadir, root) = vault("e", Model::Coldcard, None);
+            let coldcard = Bench::coldcard(COLDCARD);
+            coldcard.set_mode(Mode::WrongChain);
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.said().is_some())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(
+                h.window.said().as_deref(),
+                Some(crate::t!("hw-error-wrong-network").as_str())
+            );
+            let asked = coldcard.asked().len();
+            h.run_for(Duration::from_secs(30)).await;
+            assert_eq!(coldcard.asked().len(), asked);
+            assert!(h.window.modal().unwrap().confirming.is_none());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (f) After an error, a click on the key asks the device at once,
+        /// without waiting for the poll.
+        #[tokio::test(start_paused = true)]
+        async fn a_click_after_an_error_signs_at_once() {
+            let (wallet, datadir, root) = vault("f", Model::Coldcard, Some(CLIENT));
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            coldcard.set_mode(Mode::Refusing);
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            // Refused on the device: its last word, then back to the keys.
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d
+                    .modal()
+                    .is_some_and(|m| m.ended.is_some()))
+                    .await
+            );
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d
+                    .modal()
+                    .is_some_and(|m| m.ended.is_none() && m.signing.is_empty()))
+                    .await
+            );
+            coldcard.set_mode(Mode::Normal);
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::Key(fp(COLDCARD)),
+            )));
+            assert!(
+                h.window.modal().unwrap().signing.contains(&fp(COLDCARD)),
+                "not asked at once: {}",
+                h.report()
+            );
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (g) "This key is on a Coldcard" and "Rename this key?" while it
+        /// signs: the signature is made, and the window closes only once
+        /// both are answered.
+        #[tokio::test(start_paused = true)]
+        async fn the_questions_about_the_key_do_not_hold_the_signature() {
+            let (wallet, datadir, root) = vault("g", Model::LedgerNanoX, None);
+            let coldcard = Bench::coldcard(COLDCARD).holding(SAVED, &as_coldcard_writes_it());
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD))
+                    .await,
+                "{}",
+                h.report()
+            );
+            h.run_for(Duration::from_secs(5)).await;
+            let modal = h.window.modal().expect("open while the question is");
+            assert!(modal.replace.is_some());
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::ReplaceDevice,
+            )));
+            h.run_for(Duration::from_secs(2)).await;
+            let modal = h.window.modal().expect("open while the name is asked");
+            assert!(modal.rename.is_some());
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::KeepName,
+            )));
+            assert!(
+                h.run_until(Duration::from_secs(5), |d| d.closed()).await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(coldcard.signed(), 1);
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (h) A device that says it does not hold the vault (a Ledger)
+        /// registers it first, then signs.
+        #[tokio::test(start_paused = true)]
+        async fn a_ledger_without_the_vault_registers_then_signs() {
+            let (wallet, datadir, root) = vault("h", Model::LedgerNanoX, None);
+            let ledger = Bench::ledger(COLDCARD);
+            let mut h = draft(wallet, datadir, vec![ledger.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(ledger.enrolled(), [CLIENT]);
+            assert_eq!(ledger.signed(), 1);
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// (i) The poll lists the same device every 2 seconds while the
+        /// transaction waits on it: it is never sent a second time.
+        #[tokio::test(start_paused = true)]
+        async fn one_signature_at_a_time() {
+            let (wallet, datadir, root) = vault("i", Model::Coldcard, Some(CLIENT));
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            coldcard.set_mode(Mode::Hanging);
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(60)).await;
+            assert_eq!(coldcard.asked().len(), 1, "{}", h.report());
+            assert_eq!(coldcard.most_in_flight(), 1);
+            assert!(h.window.modal().unwrap().on_the_device());
+            // Its window stays while the transaction is on the device.
+            h.send(Message::View(view::Message::Spend(
+                view::SpendTxMessage::Cancel,
+            )));
+            assert!(!h.window.closed());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// A poll keeps running while its list starts over: what it keeps
+        /// is sent again, and our own handle never keeps a device closed.
+        #[tokio::test(start_paused = true)]
+        async fn a_new_list_gets_its_devices_again() {
+            let (wallet, datadir, root) = vault("poll", Model::Coldcard, Some(CLIENT));
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            let mut hws = HardwareWallets::new(datadir, Network::Testnet4).with_wallet(wallet);
+            let mut poll = crate::hw::fake::Poll::default();
+            let plugged = vec![coldcard.clone()];
+            let _ = hws.update(poll.tick(&hws, &plugged));
+            assert_eq!(hws.list.len(), 1);
+            let _ = hws.update(poll.tick(&hws, &plugged));
+            assert_eq!(hws.list.len(), 1);
+            // Emptied: the next round lists it again, opened anew.
+            hws.reset_watch_list();
+            let _ = hws.update(poll.tick(&hws, &plugged));
+            assert_eq!(hws.list.len(), 1);
+            assert_eq!(coldcard.opened(), 2);
+            assert!(poll.refused.is_empty());
+            let _ = std::fs::remove_dir_all(root);
+        }
     }
 }

@@ -1881,6 +1881,10 @@ hw-display-address-unavailable
 => "This device cannot show the address. \n Check it with the QR code in the options below."
 => NONE;; # "A Talia Desktop não consegue pedir ao dispositivo para mostrar o endereço.\nVerifique-o com o código QR nas opções abaixo."
 
+hw-error-busy
+=> "The signing device is waiting for an answer on its screen. Answer it there, then try again."
+=> NONE;;
+
 hw-error-did-not-sign => "The signing device did not sign." => NONE
 
 hw-error-disconnected
@@ -1899,8 +1903,16 @@ hw-error-update
 => "The signing device needs an update. Update it and try again."
 => NONE;;
 
+hw-error-vault-not-confirmed
+=> "The vault was not confirmed on the signing device in time. Try again, and confirm it there."
+=> NONE;;
+
 hw-error-vault-not-on-device
 => "This signing device does not hold this vault yet. Register the vault on it, then try again."
+=> NONE;;
+
+hw-error-vault-not-saved
+=> "The signing device did not save the vault. Try again, and confirm it there."
 => NONE;;
 
 hw-error-wrong-network

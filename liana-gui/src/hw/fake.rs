@@ -1,0 +1,583 @@
+//! Talia: signing devices on a test bench (decided 2026-12-01), and the
+//! poll and the clock of a window that uses them.
+//!
+//! A bench device answers as the device library answers for the real one,
+//! with the same words: a Coldcard returns from registering a vault before
+//! the client confirms it on its screen, says "busy" to a transaction while
+//! that question is up, and "Miniscript wallet not found" for a name it does
+//! not hold. Its client presses ENTER or CANCEL when the test says so.
+//!
+//! The poll is `refresh` in `hw.rs` without the cable: it opens a device
+//! once per run, under the name `refresh` gives it, and after that only says
+//! it is still there; a new run starts when the poll's name changes. A device
+//! opens once at a time, as on macOS: a second open while a handle lives
+//! fails.
+//!
+//! The harness runs a window as the app does: every task it returns runs on
+//! its own, its messages come back to the window, and the poll lists the
+//! devices every 2 seconds. Under a paused clock (`start_paused`) the waits
+//! pass at once.
+
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex, Weak},
+    time::Duration,
+};
+
+use async_hwi::{AddressScript, DeviceKind, Error as HWIError, Version, HWI};
+use iced::{
+    futures::{channel::mpsc, StreamExt},
+    Task,
+};
+use liana::miniscript::bitcoin::{
+    bip32::{DerivationPath, Fingerprint, Xpub},
+    ecdsa,
+    psbt::Psbt,
+    secp256k1, PublicKey,
+};
+
+use super::{ConnectedList, HardwareWallet, HardwareWalletMessage, HardwareWallets};
+use crate::app::message::Message;
+
+/// What the device library says for a Coldcard busy with another question.
+pub const BUSY: &str = "UnexpectedResponse(Busy)";
+/// A Coldcard asked with a name it does not hold.
+pub const NOT_FOUND: &str = r#"Decoding(Protocol("Miniscript wallet not found"))"#;
+/// A Coldcard set to another network than the vault.
+pub const WRONG_CHAIN: &str = r#"Decoding(Protocol("wrong chain"))"#;
+
+/// How the bench device's client behaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    Normal,
+    /// Set to another network: it refuses the vault.
+    WrongChain,
+    /// The client refuses every transaction.
+    Refusing,
+    /// The transaction shows, and the client never answers.
+    Hanging,
+}
+
+#[derive(Debug, Default)]
+struct BenchState {
+    /// The vaults it holds: name, descriptor.
+    stored: Vec<(String, String)>,
+    /// A vault sent to it, waiting for ENTER on its screen.
+    pending: Option<(String, String)>,
+    mode: Mode,
+    /// The names it was sent vaults under.
+    enrolled: Vec<String>,
+    /// The name each transaction or address was asked with.
+    asked: Vec<String>,
+    signed: usize,
+    /// Addresses it showed.
+    shown: usize,
+    in_flight: usize,
+    most_in_flight: usize,
+    opened: usize,
+    handle: Weak<Handle>,
+}
+
+/// The one open handle of a device.
+#[derive(Debug)]
+struct Handle;
+
+/// A signing device on the bench.
+#[derive(Debug)]
+pub struct Bench {
+    pub id: String,
+    pub kind: DeviceKind,
+    pub fingerprint: Fingerprint,
+    state: Mutex<BenchState>,
+}
+
+impl Bench {
+    fn new(id: String, kind: DeviceKind, fingerprint: &str) -> Arc<Self> {
+        use std::str::FromStr;
+        Arc::new(Self {
+            id,
+            kind,
+            fingerprint: Fingerprint::from_str(fingerprint).unwrap(),
+            state: Mutex::new(BenchState::default()),
+        })
+    }
+
+    pub fn coldcard(fingerprint: &str) -> Arc<Self> {
+        Self::new(
+            format!("coldcard-\"fake\"-53566-52240-{fingerprint}"),
+            DeviceKind::Coldcard,
+            fingerprint,
+        )
+    }
+
+    /// A Ledger Nano X: its USB product id ends its id, as `refresh` writes it.
+    pub fn ledger(fingerprint: &str) -> Arc<Self> {
+        Self::new(
+            format!("ledger-\"fake-{fingerprint}\"-11415-{}", 0x4011),
+            DeviceKind::Ledger,
+            fingerprint,
+        )
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, BenchState> {
+        self.state.lock().unwrap()
+    }
+
+    /// It holds this vault under this name already.
+    pub fn holding(self: Arc<Self>, name: &str, descriptor: &str) -> Arc<Self> {
+        self.state()
+            .stored
+            .push((name.to_string(), descriptor.to_string()));
+        self
+    }
+
+    pub fn set_mode(&self, mode: Mode) {
+        self.state().mode = mode;
+    }
+
+    /// The client presses ENTER on "Create new miniscript wallet?". A vault
+    /// it already holds under another name is refused, as the Coldcard
+    /// refuses a duplicate. Whether it saved one.
+    pub fn press_enter(&self) -> bool {
+        let mut state = self.state();
+        let Some((name, descriptor)) = state.pending.take() else {
+            return false;
+        };
+        if state.stored.iter().any(|(_, held)| *held == descriptor) {
+            return false;
+        }
+        state.stored.push((name, descriptor));
+        true
+    }
+
+    /// The client presses CANCEL on its question.
+    pub fn press_cancel(&self) {
+        self.state().pending = None;
+    }
+
+    pub fn question_open(&self) -> bool {
+        self.state().pending.is_some()
+    }
+
+    pub fn stored(&self) -> Vec<(String, String)> {
+        self.state().stored.clone()
+    }
+
+    pub fn enrolled(&self) -> Vec<String> {
+        self.state().enrolled.clone()
+    }
+
+    pub fn asked(&self) -> Vec<String> {
+        self.state().asked.clone()
+    }
+
+    pub fn signed(&self) -> usize {
+        self.state().signed
+    }
+
+    pub fn shown(&self) -> usize {
+        self.state().shown
+    }
+
+    pub fn most_in_flight(&self) -> usize {
+        self.state().most_in_flight
+    }
+
+    pub fn opened(&self) -> usize {
+        self.state().opened
+    }
+
+    /// Whether a handle on it is open.
+    pub fn held(&self) -> bool {
+        self.state().handle.upgrade().is_some()
+    }
+
+    fn version(&self) -> Version {
+        match self.kind {
+            DeviceKind::Coldcard => Version {
+                major: 6,
+                minor: 3,
+                patch: 3,
+                prerelease: None,
+            },
+            _ => Version {
+                major: 2,
+                minor: 4,
+                patch: 1,
+                prerelease: None,
+            },
+        }
+    }
+
+    /// Opens it, as hidapi on macOS: once at a time.
+    pub fn open(
+        self: &Arc<Self>,
+        name: Option<String>,
+        token: Option<[u8; 32]>,
+    ) -> Result<Arc<dyn HWI + Send + Sync>, String> {
+        let mut state = self.state();
+        if state.handle.upgrade().is_some() {
+            return Err(
+                "hid_open_path: failed to open IOHIDDevice from mach entry: (0xE00002C5) \
+                 (iokit/common) exclusive access and device already open"
+                    .to_string(),
+            );
+        }
+        let handle = Arc::new(Handle);
+        state.handle = Arc::downgrade(&handle);
+        state.opened += 1;
+        Ok(Arc::new(FakeDevice {
+            bench: self.clone(),
+            name,
+            token,
+            _handle: handle,
+        }))
+    }
+}
+
+/// An open handle on a bench device, with the name it was opened with.
+#[derive(Debug)]
+pub struct FakeDevice {
+    bench: Arc<Bench>,
+    name: Option<String>,
+    token: Option<[u8; 32]>,
+    _handle: Arc<Handle>,
+}
+
+/// Counts a transaction on the device for as long as it is there.
+struct InFlight(Arc<Bench>);
+
+impl InFlight {
+    fn new(bench: &Arc<Bench>) -> Self {
+        let mut state = bench.state();
+        state.in_flight += 1;
+        state.most_in_flight = state.most_in_flight.max(state.in_flight);
+        Self(bench.clone())
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        self.0.state().in_flight -= 1;
+    }
+}
+
+/// A made-up signature of `fingerprint`'s keys on every input.
+fn add_signature(psbt: &mut Psbt, fingerprint: Fingerprint) {
+    let secp = secp256k1::Secp256k1::signing_only();
+    let signature = ecdsa::Signature::sighash_all(secp.sign_ecdsa(
+        &secp256k1::Message::from_digest([3u8; 32]),
+        &secp256k1::SecretKey::from_slice(&[7u8; 32]).unwrap(),
+    ));
+    for input in &mut psbt.inputs {
+        let keys: Vec<_> = input
+            .bip32_derivation
+            .iter()
+            .filter(|(_, (fp, _))| *fp == fingerprint)
+            .map(|(key, _)| *key)
+            .collect();
+        for key in keys {
+            input.partial_sigs.insert(PublicKey::new(key), signature);
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl HWI for FakeDevice {
+    fn device_kind(&self) -> DeviceKind {
+        self.bench.kind
+    }
+
+    async fn get_version(&self) -> Result<Version, HWIError> {
+        Ok(self.bench.version())
+    }
+
+    async fn get_master_fingerprint(&self) -> Result<Fingerprint, HWIError> {
+        Ok(self.bench.fingerprint)
+    }
+
+    async fn get_extended_pubkey(&self, _path: &DerivationPath) -> Result<Xpub, HWIError> {
+        Err(HWIError::UnimplementedMethod)
+    }
+
+    async fn register_wallet(
+        &self,
+        name: &str,
+        policy: &str,
+    ) -> Result<Option<[u8; 32]>, HWIError> {
+        let mut state = self.bench.state();
+        if state.mode == Mode::WrongChain {
+            return Err(HWIError::Device(WRONG_CHAIN.to_string()));
+        }
+        state.enrolled.push(name.to_string());
+        if self.bench.kind == DeviceKind::Coldcard {
+            // Back at once: the question is on its screen now.
+            state.pending = Some((name.to_string(), policy.to_string()));
+            Ok(None)
+        } else {
+            // A Ledger answers once the client has approved.
+            state.stored.push((name.to_string(), policy.to_string()));
+            Ok(Some([7u8; 32]))
+        }
+    }
+
+    async fn is_wallet_registered(&self, name: &str, _policy: &str) -> Result<bool, HWIError> {
+        Ok(self
+            .bench
+            .state()
+            .stored
+            .iter()
+            .any(|(held, _)| held == name))
+    }
+
+    async fn display_address(&self, _script: &AddressScript) -> Result<(), HWIError> {
+        let mut state = self.bench.state();
+        let name = self.name.clone().unwrap_or_default();
+        state.asked.push(name.clone());
+        // The name first, then whether its screen is free.
+        if !state.stored.iter().any(|(held, _)| *held == name) {
+            return Err(HWIError::Device(NOT_FOUND.to_string()));
+        }
+        if state.pending.is_some() {
+            return Err(HWIError::Device(BUSY.to_string()));
+        }
+        state.shown += 1;
+        Ok(())
+    }
+
+    async fn sign_tx(&self, psbt: &mut Psbt) -> Result<(), HWIError> {
+        let _on_device = InFlight::new(&self.bench);
+        let mode = {
+            let mut state = self.bench.state();
+            let name = self.name.clone().unwrap_or_default();
+            state.asked.push(name.clone());
+            if self.bench.kind == DeviceKind::Coldcard {
+                // The upload is refused while its question is up, before
+                // the name is looked at.
+                if state.pending.is_some() {
+                    return Err(HWIError::Device(BUSY.to_string()));
+                }
+                if !state.stored.iter().any(|(held, _)| *held == name) {
+                    return Err(HWIError::Device(NOT_FOUND.to_string()));
+                }
+            } else if self.token.is_none() {
+                return Err(HWIError::Device("Wallet not registered".to_string()));
+            }
+            state.mode
+        };
+        match mode {
+            Mode::Refusing => return Err(HWIError::UserRefused),
+            Mode::Hanging => {
+                iced::futures::future::pending::<()>().await;
+            }
+            Mode::Normal | Mode::WrongChain => {}
+        }
+        add_signature(psbt, self.bench.fingerprint);
+        self.bench.state().signed += 1;
+        Ok(())
+    }
+}
+
+/// `refresh` without the cable.
+#[derive(Debug, Default)]
+pub struct Poll {
+    id: Option<String>,
+    connected: HashSet<String>,
+    /// How many runs it started.
+    pub runs: usize,
+    /// The devices it could not open.
+    pub refused: Vec<String>,
+}
+
+impl Poll {
+    /// One round of the poll for this list.
+    pub fn tick(&mut self, hws: &HardwareWallets, plugged: &[Arc<Bench>]) -> HardwareWalletMessage {
+        let id = hws.poll_id();
+        if self.id.as_deref() != Some(id.as_str()) {
+            // A new name is a new run, from nothing.
+            self.id = Some(id);
+            self.connected.clear();
+            self.runs += 1;
+        }
+        let wallet = hws.wallet.clone();
+        let mut new = Vec::new();
+        let mut still = Vec::new();
+        for bench in plugged {
+            if self.connected.contains(&bench.id) {
+                still.push(bench.id.clone());
+                continue;
+            }
+            let fingerprint = bench.fingerprint;
+            let (name, token, registered) = match bench.kind {
+                // As `refresh`: the name it holds the vault under, else the
+                // one kept.
+                DeviceKind::Coldcard => {
+                    let name = wallet.as_deref().map(|wallet| {
+                        let held = super::held_name(bench.stored(), &wallet.main_descriptor);
+                        super::coldcard_name(wallet, fingerprint, held)
+                    });
+                    (name, None, None)
+                }
+                // As `handle_ledger_device`: its registration, with its token.
+                _ => match wallet.as_deref().and_then(|wallet| {
+                    let cfg = wallet
+                        .hardware_wallets
+                        .iter()
+                        .find(|cfg| cfg.fingerprint == fingerprint)?;
+                    Some((wallet.name_on(&cfg.kind, fingerprint), cfg.token()))
+                }) {
+                    Some((name, token)) => (Some(name), Some(token), Some(true)),
+                    None => (None, None, Some(false)),
+                },
+            };
+            match bench.open(name, token) {
+                Ok(device) => new.push(HardwareWallet::Supported {
+                    id: bench.id.clone(),
+                    device,
+                    kind: bench.kind,
+                    fingerprint,
+                    version: Some(bench.version()),
+                    registered,
+                    alias: hws.aliases.get(&fingerprint).cloned(),
+                }),
+                Err(e) => {
+                    tracing::info!("{} could not be opened: {e}", bench.id);
+                    self.refused.push(bench.id.clone());
+                }
+            }
+        }
+        if let Some(wallet) = &wallet {
+            let keys = wallet.descriptor_keys();
+            for hw in &mut new {
+                if let HardwareWallet::Supported {
+                    id,
+                    kind,
+                    fingerprint,
+                    version,
+                    ..
+                } = hw
+                {
+                    if !keys.contains(fingerprint) {
+                        *hw = HardwareWallet::Unsupported {
+                            id: id.clone(),
+                            kind: *kind,
+                            version: version.clone(),
+                            reason: super::UnsupportedReason::NotPartOfWallet(*fingerprint),
+                        };
+                    }
+                }
+            }
+        }
+        self.connected = still
+            .iter()
+            .cloned()
+            .chain(new.iter().filter_map(|hw| match hw {
+                HardwareWallet::Unsupported { .. } => None,
+                other => Some(other.id().clone()),
+            }))
+            .collect();
+        HardwareWalletMessage::List(ConnectedList { new, still })
+    }
+}
+
+/// A window the harness runs: what it shows of the devices, and its update.
+pub trait Window {
+    /// The window's device list, while it polls.
+    fn devices(&self) -> Option<&HardwareWallets>;
+    fn update(&mut self, message: Message) -> Task<Message>;
+}
+
+/// The poll's pace in `refresh`.
+pub const POLL_EVERY: Duration = Duration::from_secs(2);
+
+/// A window, its devices and its clock.
+pub struct Harness<W: Window> {
+    pub window: W,
+    pub plugged: Vec<Arc<Bench>>,
+    pub poll: Poll,
+    sender: mpsc::UnboundedSender<Message>,
+    receiver: mpsc::UnboundedReceiver<Message>,
+    next_poll: tokio::time::Instant,
+    /// Every message the window was sent, shortened, for a failure's report.
+    pub log: Vec<String>,
+}
+
+impl<W: Window> Harness<W> {
+    pub fn new(window: W, plugged: Vec<Arc<Bench>>) -> Self {
+        let (sender, receiver) = mpsc::unbounded();
+        Self {
+            window,
+            plugged,
+            poll: Poll::default(),
+            sender,
+            receiver,
+            next_poll: tokio::time::Instant::now(),
+            log: Vec::new(),
+        }
+    }
+
+    /// The window is sent `message`; its task runs on its own.
+    pub fn send(&mut self, message: Message) {
+        let mut said = format!("{message:?}");
+        said.truncate(120);
+        self.log.push(said);
+        let task = self.window.update(message);
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            let sender = self.sender.clone();
+            tokio::spawn(async move {
+                while let Some(action) = stream.next().await {
+                    if let iced_runtime::Action::Output(message) = action {
+                        let _ = sender.unbounded_send(message);
+                    }
+                }
+            });
+        }
+    }
+
+    /// The next thing that happens before `until`: a task's message, or the
+    /// poll. False once `until` is reached.
+    async fn step(&mut self, until: tokio::time::Instant) -> bool {
+        let poll_at = self.next_poll;
+        tokio::select! {
+            biased;
+            Some(message) = self.receiver.next() => {
+                self.send(message);
+                true
+            }
+            _ = tokio::time::sleep_until(poll_at), if poll_at < until => {
+                self.next_poll = poll_at + POLL_EVERY;
+                if let Some(hws) = self.window.devices() {
+                    let list = self.poll.tick(hws, &self.plugged);
+                    self.send(Message::HardwareWallets(list));
+                }
+                true
+            }
+            _ = tokio::time::sleep_until(until) => false,
+        }
+    }
+
+    /// Runs for this long.
+    pub async fn run_for(&mut self, time: Duration) {
+        let until = tokio::time::Instant::now() + time;
+        while self.step(until).await {}
+    }
+
+    /// Runs until `done` holds, for at most `time`. Whether it came to hold.
+    pub async fn run_until(&mut self, time: Duration, done: impl Fn(&W) -> bool) -> bool {
+        let until = tokio::time::Instant::now() + time;
+        loop {
+            if done(&self.window) {
+                return true;
+            }
+            if !self.step(until).await {
+                return done(&self.window);
+            }
+        }
+    }
+
+    /// What the window was sent, for a failing test.
+    pub fn report(&self) -> String {
+        self.log.join("\n")
+    }
+}

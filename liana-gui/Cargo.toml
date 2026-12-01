@@ -129,6 +129,6 @@ winresource = { workspace = true }
 liana = { path = "../liana", features = ["test-utils"] }
 # Draws QR codes for the camera reader's tests (already in the build through iced).
 qrcode = { version = "=0.13.0", default-features = false }
-tokio = {workspace = true, features = ["rt", "macros"]}
+tokio = {workspace = true, features = ["rt", "macros", "test-util"]}
 # Puts an earlier sync's coins in a test vault's database (already in the build through lianad).
 rusqlite = { workspace = true, features = ["bundled"] }
