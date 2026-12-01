@@ -45,6 +45,40 @@ pub fn system_scheme() -> Option<liana_ui::theme::Scheme> {
     }
 }
 
+/// Talia: whether the computer asks for less motion (macOS: Accessibility,
+/// Display, "Reduce motion"), read from macOS itself (decided 2026-12-01).
+/// Pages, steps and dialogs then appear at once, as they always did.
+/// `false` where it cannot be read: the motions are a fade over a few pixels.
+pub fn reduce_motion() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{
+            msg_send,
+            runtime::{AnyClass, AnyObject},
+        };
+        let Some(class) = std::ffi::CStr::from_bytes_with_nul(b"NSWorkspace\0")
+            .ok()
+            .and_then(AnyClass::get)
+        else {
+            return false;
+        };
+        // SAFETY: `+[NSWorkspace sharedWorkspace]` returns the shared
+        // workspace object, and `accessibilityDisplayShouldReduceMotion` is
+        // a BOOL property of it; both may be asked from any thread.
+        unsafe {
+            let workspace: *mut AnyObject = msg_send![class, sharedWorkspace];
+            if workspace.is_null() {
+                return false;
+            }
+            msg_send![workspace, accessibilityDisplayShouldReduceMotion]
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// Load initial window size from global settings, or use default.
 pub fn load_initial_size(liana_directory: &LianaDirectory, default_size: Option<Size>) -> Size {
     let global_config_path = GlobalSettings::path(liana_directory);

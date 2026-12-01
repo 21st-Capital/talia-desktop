@@ -122,6 +122,10 @@ impl CreateSpendPanel {
 }
 
 impl State for CreateSpendPanel {
+    fn page_key(&self) -> usize {
+        self.current
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         self.steps.get(self.current).unwrap().view(cache)
     }

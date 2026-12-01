@@ -208,6 +208,10 @@ impl SettingsUI<Message> for LianaSettingsUI {
 
 // Keep the State trait implementation for backward compatibility with existing code
 impl State for LianaSettingsUI {
+    fn page_key(&self) -> usize {
+        usize::from(self.setting.is_some())
+    }
+
     fn update(
         &mut self,
         daemon: Arc<dyn Daemon + Sync + Send>,

@@ -8,6 +8,7 @@ pub mod checkbox;
 pub mod combobox;
 pub mod container;
 pub mod context_menu;
+mod fade;
 pub mod gloss;
 pub mod notification;
 pub mod overlay;
@@ -113,6 +114,9 @@ pub struct Theme {
     /// Talia: the person chose System, so the window follows the computer's
     /// appearance too (its title bar), and this theme was picked from it.
     pub follows_system: bool,
+    /// Talia: how solid everything is drawn, 1 everywhere but on a dialog's
+    /// panel while it fades in (see `fade`, decided 2026-12-01).
+    pub opacity: f32,
 }
 
 impl Default for Theme {
@@ -134,6 +138,7 @@ impl Theme {
             variant: ThemeVariant::Wallet,
             scheme,
             follows_system: false,
+            opacity: 1.0,
         }
     }
 
@@ -154,6 +159,7 @@ impl Theme {
             variant: ThemeVariant::Business,
             scheme: Scheme::Light,
             follows_system: false,
+            opacity: 1.0,
         }
     }
 

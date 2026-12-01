@@ -16,7 +16,7 @@ impl Catalog for Theme {
     }
 
     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style {
-        class(self, status)
+        self.fade_scrollable(class(self, status))
     }
 }
 

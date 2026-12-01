@@ -202,6 +202,9 @@ where
         update_notice::set_enabled(GlobalSettings::load_update_notice(&GlobalSettings::path(
             &config.liana_directory,
         )));
+        // Talia: pages, steps and dialogs arrive softly in the running app,
+        // unless the computer asks for less motion (decided 2026-12-01).
+        liana_ui::motion::set_enabled(!crate::window::reduce_motion());
 
         #[cfg(feature = "debugger")]
         let debug_stacks: &'static [&'static debug::DebugStack] = {
@@ -681,6 +684,9 @@ where
                 Task::none()
             }
             Message::Tick => {
+                // Talia: follows the computer's "Reduce motion" while the
+                // app runs (decided 2026-12-01).
+                liana_ui::motion::set_enabled(!crate::window::reduce_motion());
                 let mut tasks = vec![];
 
                 if update_notice::is_enabled()
@@ -884,12 +890,15 @@ where
 
     #[cfg(not(feature = "debugger"))]
     pub fn view(&self) -> Element<'_, Message<M>> {
-        self.base_view()
+        liana_ui::motion::stage(self.base_view())
     }
 
     #[cfg(feature = "debugger")]
     pub fn view(&self) -> Element<'_, Message<M>> {
-        let base = self.base_view();
+        // Talia: the whole view stands on the stage that keeps a motion's
+        // frames coming and lets a closed dialog's dim lift
+        // (`liana_ui::motion`, decided 2026-12-01).
+        let base = liana_ui::motion::stage(self.base_view());
         match self.debug_view {
             Some((stack, page)) => {
                 let overlay = debug::render_location(self.debug_stacks, stack, page)

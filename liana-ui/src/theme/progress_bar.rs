@@ -15,7 +15,7 @@ impl Catalog for Theme {
     }
 
     fn style(&self, class: &<Self as Catalog>::Class<'_>) -> Style {
-        class(self)
+        self.fade_progress_bar(class(self))
     }
 }
 

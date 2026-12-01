@@ -159,6 +159,10 @@ impl TransactionsPanel {
 }
 
 impl State for TransactionsPanel {
+    fn page_key(&self) -> usize {
+        usize::from(self.selected_tx.is_some())
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         match &self.selected_tx {
             Some(tx) => self.tx_view(cache, tx),

@@ -8,7 +8,7 @@ use bitcoin::Network;
 use liana_i18n::{self as i18n, t, SupportedLocale};
 
 use crate::{
-    component, icon, image,
+    component, icon, image, motion,
     spacing::{HSpacing, VSpacing},
     theme,
     widget::*,
@@ -464,13 +464,18 @@ pub fn layout_inner<'a, M: 'static + Clone + 'a>(
         }
     };
 
+    // Talia: a step arrives softly under the bars, which stay where they
+    // are (`motion`, decided 2026-12-01).
+    let body = motion::arrive(motion::Slot::Step, body);
     let content = column![top, body].width(Length::Fill).height(Length::Fill);
 
-    Container::new(content)
-        .center_x(Length::Fill)
-        .height(Length::Fill)
-        .style(theme::container::background)
-        .into()
+    motion::ground(
+        theme::container::background,
+        Container::new(content)
+            .center_x(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::container::background),
+    )
 }
 
 pub fn layout<'a, M: 'static + Clone + 'a>(
