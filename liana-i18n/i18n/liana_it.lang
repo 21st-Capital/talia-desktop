@@ -3773,10 +3773,10 @@ settings-email-invalid => "Email is invalid" => "Email non valida"
 
 settings-exchange-rate-source => "Exchange rate source" => NONE # "Fonte del tasso di cambio:"
 
-settings-export-descriptor => "Descriptor only, plain text" => NONE # "Solo descriptor - testo semplice"
+settings-export-descriptor => "Vault descriptor, plain text" => NONE # "Solo descriptor - testo semplice"
 
 settings-export-descriptor-description
-=> "Only the descriptor as a plain-text file (not encrypted), to use with other wallets."
+=> "The vault descriptor as a plain-text file (not encrypted), to watch the vault in other wallets."
 => NONE;; # "File descriptor in testo semplice (non criptato), da usare con altri portafogli."
 
 settings-export-encrypted-descriptor
@@ -3792,6 +3792,12 @@ settings-export-labels => "BIP 329 labels" => "Etichette BIP 329"
 settings-export-labels-description
 => "Labels in BIP 329 format, which other wallets can read."
 => NONE;; # "Esportazione etichette BIP 329, compatibile con altri portafogli."
+
+settings-export-statement => "Account statement" => NONE
+
+settings-export-statement-description
+=> "PDF or CSV (spreadsheet) of the transactions in a period you choose."
+=> NONE;;
 
 settings-export-transactions => "Transactions table" => "Tabella transazioni"
 

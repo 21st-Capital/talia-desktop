@@ -746,6 +746,15 @@ impl<S: SettingsTrait> App<S> {
                 // Every panel shares the dashboard scrollable, which keeps its offset.
                 operation::snap_to(view::DASHBOARD_SCROLLABLE, operation::RelativeOffset::START),
             ]),
+            // Talia: the statement lives on Transactions; Settings opens it
+            // there (decided 2026-12-01).
+            Message::View(view::Message::OpenStatement) => Task::batch([
+                self.set_current_panel(menu::Menu::Transactions),
+                operation::snap_to(view::DASHBOARD_SCROLLABLE, operation::RelativeOffset::START),
+                Task::done(Message::View(view::Message::TaliaStatement(
+                    crate::app::talia_statement::Action::Open,
+                ))),
+            ]),
             Message::View(view::Message::OpenUrl(url)) => {
                 if let Err(e) = open::that_detached(&url) {
                     tracing::error!("Error opening '{}': {}", url, e);

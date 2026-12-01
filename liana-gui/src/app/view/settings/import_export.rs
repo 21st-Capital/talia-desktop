@@ -58,15 +58,12 @@ pub fn import_export<'a>(
         Message::Settings(SettingsMessage::ExportPlaintextDescriptor),
     );
 
-    let export_transactions = export_section(
-        ImportExportKind::ExportTransactions,
-        Message::Settings(SettingsMessage::ExportTransactions),
-    );
-
-    let export_labels = export_section(
-        ImportExportKind::ExportLabels,
-        Message::Settings(SettingsMessage::ExportLabels),
-    );
+    // Talia: the phone's two exports (decided 2026-12-01): the account
+    // statement, and the vault descriptor as plain text. Liana's BIP 329
+    // labels and transactions table are gone: the vault backup and its QR
+    // code carry the labels, the statement the transactions.
+    let account_statement =
+        export_section(ImportExportKind::AccountStatement, Message::OpenStatement);
 
     let export_wallet = export_section(
         ImportExportKind::ExportWallet,
@@ -94,8 +91,7 @@ pub fn import_export<'a>(
             talia_backup_qr::entry(),
             import_wallet,
             separator.into(),
-            export_labels,
-            export_transactions,
+            account_statement,
             export_descriptor,
         ],
     );

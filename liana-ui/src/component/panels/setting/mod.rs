@@ -80,6 +80,9 @@ pub enum ImportExportKind {
     ExportTransactions,
     ExportDescriptor,
     ExportEncryptedDescriptor,
+    /// Talia: the account statement, as on Talia for iPhone (decided
+    /// 2026-12-01).
+    AccountStatement,
 }
 
 impl ImportExportKind {
@@ -109,6 +112,10 @@ impl ImportExportKind {
             ImportExportKind::ExportEncryptedDescriptor => (
                 t!("settings-export-encrypted-descriptor"),
                 t!("settings-export-encrypted-descriptor-description"),
+            ),
+            ImportExportKind::AccountStatement => (
+                t!("settings-export-statement"),
+                t!("settings-export-statement-description"),
             ),
         }
     }

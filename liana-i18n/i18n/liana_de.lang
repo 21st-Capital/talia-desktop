@@ -4246,12 +4246,12 @@ settings-email-invalid => "Email is invalid" => "Die E-Mail-Adresse ist ungülti
 settings-exchange-rate-source => "Exchange rate source" => "Quelle des Wechselkurses"
 
 settings-export-descriptor
-=> "Descriptor only, plain text"
-=> "Nur Descriptor, Klartext";;
+=> "Vault descriptor, plain text"
+=> "Vault-Descriptor, Klartext";;
 
 settings-export-descriptor-description
-=> "Only the descriptor as a plain-text file (not encrypted), to use with other wallets."
-=> "Nur die Descriptor-Datei als Klartext (nicht verschlüsselt), für andere Wallets.";;
+=> "The vault descriptor as a plain-text file (not encrypted), to watch the vault in other wallets."
+=> "Der Vault-Descriptor als Klartext-Datei (nicht verschlüsselt), um den Vault in anderen Wallets zu beobachten.";;
 
 settings-export-encrypted-descriptor
 => "Encrypted descriptor"
@@ -4266,6 +4266,12 @@ settings-export-labels => "BIP 329 labels" => "BIP-329-Labels"
 settings-export-labels-description
 => "Labels in BIP 329 format, which other wallets can read."
 => "Labels im Format BIP 329, das auch andere Wallets lesen.";;
+
+settings-export-statement => "Account statement" => "Kontoauszug"
+
+settings-export-statement-description
+=> "PDF or CSV (spreadsheet) of the transactions in a period you choose."
+=> "PDF oder CSV (Tabelle) mit den Transaktionen eines Zeitraums, den Sie wählen.";;
 
 settings-export-transactions => "Transactions table" => "Transaktionstabelle"
 

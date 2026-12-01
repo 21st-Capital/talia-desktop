@@ -80,6 +80,9 @@ pub enum Message {
     TaliaAddressBook(crate::app::talia_address_book::pages::Action),
     /// Talia: the account statement's page (app/talia_statement).
     TaliaStatement(crate::app::talia_statement::Action),
+    /// Talia: Settings > Import/Export opens the account statement on the
+    /// Transactions page (decided 2026-12-01).
+    OpenStatement,
     /// Talia: the Addresses page, and the address Receive shows (decided
     /// 2026-11-30).
     Addresses(AddressesMessage),
