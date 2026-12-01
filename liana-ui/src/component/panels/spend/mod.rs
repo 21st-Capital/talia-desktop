@@ -16,7 +16,7 @@ use crate::{
         button,
         checkbox::{labelled_checkbox, radio_button},
         form,
-        label::display_label,
+        label::display_coin_label,
         pill, scrollable,
         text::{caption, new},
     },
@@ -806,7 +806,7 @@ pub fn coin_row<'a, M: Clone + 'static>(
     // Talia: a coin inside the Coin Control fold, at the size of the rows
     // around it: its note, how long it is still locked, its amount in one
     // weight (decided 2026-11-30).
-    let coin_label = display_label(label, new::CAPTION_SPEC, Some(label_len(available_width)));
+    let coin_label = display_coin_label(label, new::CAPTION_SPEC, Some(label_len(available_width)));
 
     let timelock_pill: Container<M> = match status {
         CoinStatus::Spent => pill::spent(),

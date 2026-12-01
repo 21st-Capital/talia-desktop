@@ -80,18 +80,28 @@ pub fn create_rbf_modal<'a>(
     }
     let confirm = ((feerate.valid || is_cancel) && !processing)
         .then_some(Message::CreateRbf(CreateRbfMessage::Confirm));
-    let descendants = (!descendant_txids.is_empty()).then(|| {
-        let (invalidates, descendants) = if descendant_txids.len() > 1 {
-            (
-                t!("transactions-rbf-invalidates-some"),
-                t!("transactions-rbf-descendants-some"),
-            )
+    // Talia: the payment it undoes is named in the gold notice, with the
+    // transactions dropped under it; why they are dropped joins the help
+    // behind the info dot (decided 2026-12-01).
+    let (invalidates, why) = if descendant_txids.len() > 1 {
+        (
+            t!("transactions-rbf-invalidates-some"),
+            t!("transactions-rbf-descendants-some"),
+        )
+    } else {
+        (
+            t!("transactions-rbf-invalidates-one"),
+            t!("transactions-rbf-descendants-one"),
+        )
+    };
+    let with_why = |help: String| {
+        if descendant_txids.is_empty() {
+            help
         } else {
-            (
-                t!("transactions-rbf-invalidates-one"),
-                t!("transactions-rbf-descendants-one"),
-            )
-        };
+            format!("{help} {why}")
+        }
+    };
+    let descendants = (!descendant_txids.is_empty()).then(|| {
         let txids =
             descendant_txids
                 .iter()
@@ -108,7 +118,6 @@ pub fn create_rbf_modal<'a>(
                 });
         column![
             notice::banner(notice::warning(), invalidates, None, None),
-            new::small_caption(descendants).style(theme::text::secondary),
             txids
         ]
         .spacing(VSpacing::S)
@@ -128,7 +137,7 @@ pub fn create_rbf_modal<'a>(
     if is_cancel {
         dialog::dialog_with_info(
             t!("transactions-rbf-cancel-title"),
-            t!("transactions-rbf-cancel-help"),
+            with_why(t!("transactions-rbf-cancel-help")),
             Some(body.into()),
             vec![
                 dialog::destructive(t!("btn-cancel-transaction"), confirm),
@@ -138,7 +147,7 @@ pub fn create_rbf_modal<'a>(
     } else {
         dialog::dialog_with_info(
             t!("transactions-rbf-bump-title"),
-            t!("transactions-rbf-bump-help"),
+            with_why(t!("transactions-rbf-bump-help")),
             Some(body.into()),
             vec![
                 dialog::primary(t!("btn-bump-fee"), confirm),

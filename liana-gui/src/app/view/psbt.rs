@@ -95,18 +95,22 @@ pub fn broadcast_action<'a>(
         );
     }
 
+    // Talia: the payment it undoes is named in the gold notice, with the
+    // transactions dropped under it; why they are dropped sits behind the
+    // info dot (decided 2026-12-01).
+    let (invalidates, why) = if conflicting_txids.len() > 1 {
+        (
+            t!("psbt-broadcast-invalidates-some"),
+            t!("psbt-broadcast-conflicts-some"),
+        )
+    } else {
+        (
+            t!("psbt-broadcast-invalidates-one"),
+            t!("psbt-broadcast-conflicts-one"),
+        )
+    };
+    let why = (!conflicting_txids.is_empty()).then_some(why);
     let conflicts = (!conflicting_txids.is_empty()).then(|| {
-        let (invalidates, conflicts) = if conflicting_txids.len() > 1 {
-            (
-                t!("psbt-broadcast-invalidates-some"),
-                t!("psbt-broadcast-conflicts-some"),
-            )
-        } else {
-            (
-                t!("psbt-broadcast-invalidates-one"),
-                t!("psbt-broadcast-conflicts-one"),
-            )
-        };
         let txids =
             conflicting_txids
                 .iter()
@@ -124,7 +128,6 @@ pub fn broadcast_action<'a>(
                 });
         column![
             notice::banner(notice::warning(), invalidates, None, None),
-            new::small_caption(conflicts).style(theme::text::secondary),
             txids
         ]
         .spacing(VSpacing::S)
@@ -149,20 +152,20 @@ pub fn broadcast_action<'a>(
             .into()
     });
 
-    dialog::dialog_with_body(
-        t!("psbt-broadcast-transaction"),
-        body,
-        vec![
-            dialog::primary(
-                t!("btn-broadcast"),
-                Some(Message::Spend(SpendTxMessage::Confirm)),
-            ),
-            dialog::neutral(
-                t!("btn-cancel"),
-                Some(Message::Spend(SpendTxMessage::Cancel)),
-            ),
-        ],
-    )
+    let buttons = vec![
+        dialog::primary(
+            t!("btn-broadcast"),
+            Some(Message::Spend(SpendTxMessage::Confirm)),
+        ),
+        dialog::neutral(
+            t!("btn-cancel"),
+            Some(Message::Spend(SpendTxMessage::Cancel)),
+        ),
+    ];
+    match why {
+        Some(why) => dialog::dialog_with_info(t!("psbt-broadcast-transaction"), why, body, buttons),
+        None => dialog::dialog_with_body(t!("psbt-broadcast-transaction"), body, buttons),
+    }
 }
 
 /// Talia: the iPhone app's dialog (decided 2026-11-30). The title is the

@@ -1138,6 +1138,8 @@ coins-spend-block-height => "Spent in block"
 
 coins-spend-txid => "Spent in transaction"
 
+coins-untitled => "Coin"
+
 coldcard-qr-register-done => "Saved, go on to sign"
 
 coldcard-qr-register-reminder
@@ -2797,10 +2799,10 @@ psbt-autosave-saved => "Saved to Drafts"
 psbt-autosave-saving => "Saving to Drafts"
 
 psbt-broadcast-conflicts-one
-=> "This transaction spends the same coins and will be dropped, with any that depend on it:";;
+=> "This transaction spends the same coins and will be dropped, with any that depend on it.";;
 
 psbt-broadcast-conflicts-some
-=> "These transactions spend the same coins and will be dropped, with any that depend on them:";;
+=> "These transactions spend the same coins and will be dropped, with any that depend on them.";;
 
 psbt-broadcast-fee-high
 => "The network fee of {$fee} is unusually high for this payment.";;
@@ -3683,10 +3685,10 @@ transactions-rbf-cancel-title => "Cancel this transaction?"
 transactions-rbf-created => "Replacement draft created"
 
 transactions-rbf-descendants-one
-=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it:";;
+=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it.";;
 
 transactions-rbf-descendants-some
-=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them:";;
+=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them.";;
 
 transactions-rbf-disabled-body
 => "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment.";;

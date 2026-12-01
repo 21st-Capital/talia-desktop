@@ -1431,6 +1431,8 @@ coins-spend-block-height => "Spent in block" => "Ausgegeben in Block"
 
 coins-spend-txid => "Spent in transaction" => "Ausgegeben in Transaktion"
 
+coins-untitled => "Coin" => "Coin"
+
 coldcard-qr-register-done
 => "Saved, go on to sign"
 => "Gespeichert, weiter zum Signieren";;
@@ -3764,12 +3766,12 @@ psbt-autosave-saved => "Saved to Drafts" => "In Entwürfen gespeichert"
 psbt-autosave-saving => "Saving to Drafts" => "Wird in Entwürfen gespeichert"
 
 psbt-broadcast-conflicts-one
-=> "This transaction spends the same coins and will be dropped, with any that depend on it:"
-=> "Diese Transaktion gibt dieselben Coins aus und wird verworfen, ebenso alle, die von ihr abhängen:";;
+=> "This transaction spends the same coins and will be dropped, with any that depend on it."
+=> "Diese Transaktion gibt dieselben Coins aus und wird verworfen, ebenso alle, die von ihr abhängen.";;
 
 psbt-broadcast-conflicts-some
-=> "These transactions spend the same coins and will be dropped, with any that depend on them:"
-=> "Diese Transaktionen geben dieselben Coins aus und werden verworfen, ebenso alle, die von ihnen abhängen:";;
+=> "These transactions spend the same coins and will be dropped, with any that depend on them."
+=> "Diese Transaktionen geben dieselben Coins aus und werden verworfen, ebenso alle, die von ihnen abhängen.";;
 
 psbt-broadcast-fee-high
 => "The network fee of {$fee} is unusually high for this payment."
@@ -4966,12 +4968,12 @@ transactions-rbf-cancel-title
 transactions-rbf-created => "Replacement draft created" => "Ersatz-Entwurf erstellt"
 
 transactions-rbf-descendants-one
-=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it:"
-=> "Diese Transaktion gibt Coins der ersetzten Transaktion aus und wird verworfen, ebenso alle, die von ihr abhängen:";;
+=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it."
+=> "Diese Transaktion gibt Coins der ersetzten Transaktion aus und wird verworfen, ebenso alle, die von ihr abhängen.";;
 
 transactions-rbf-descendants-some
-=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them:"
-=> "Diese Transaktionen geben Coins der ersetzten Transaktion aus und werden verworfen, ebenso alle, die von ihnen abhängen:";;
+=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them."
+=> "Diese Transaktionen geben Coins der ersetzten Transaktion aus und werden verworfen, ebenso alle, die von ihnen abhängen.";;
 
 transactions-rbf-disabled-body
 => "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment."

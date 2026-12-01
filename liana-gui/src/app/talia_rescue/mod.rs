@@ -414,9 +414,12 @@ impl RescueModal {
             Self::Sending => {
                 dialog::dialog(t!("psbt-talia-rescue-sending"), None::<String>, Vec::new())
             }
-            Self::Open { .. } => dialog::dialog(
+            // Talia: a title and buttons; what comes next sits behind the
+            // info dot (decided 2026-12-01).
+            Self::Open { .. } => dialog::dialog_with_info(
                 t!("psbt-talia-rescue-continue"),
-                Some(t!("psbt-talia-rescue-by-email")),
+                t!("psbt-talia-rescue-by-email"),
+                None,
                 vec![
                     dialog::primary(t!("btn-ok"), Some(close.clone())),
                     dialog::neutral(
