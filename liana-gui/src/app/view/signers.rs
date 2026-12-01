@@ -447,11 +447,23 @@ pub fn signing_guide<'a>(
     // Registering the vault first: the device's registration pages.
     if devices.registering == Some(fp) {
         let phase = device::phase(hw, true, None);
-        let guide = device::card(hw, Job::Register, devices.facts.clone(), phase)?;
+        let guide = device::card_as(
+            hw,
+            devices.guided(fp),
+            Job::Register,
+            devices.facts.clone(),
+            phase,
+        )?;
         return Some((name(&fp, aliases, false), guide));
     }
     let phase = device::phase(hw, devices.signing.contains(&fp), devices.ended);
-    let guide = device::card(hw, Job::Sign, devices.facts.clone(), phase)?;
+    let guide = device::card_as(
+        hw,
+        devices.guided(fp),
+        Job::Sign,
+        devices.facts.clone(),
+        phase,
+    )?;
     Some((name(&fp, aliases, false), guide))
 }
 
@@ -522,6 +534,10 @@ pub fn start_guide<'a>(
     // the signed one it shows back.
     let krux = devices.krux.map(|krux| {
         krux.view(
+            Some((
+                liana_ui::component::device::art::Screen::QrSign,
+                devices.facts.clone(),
+            )),
             crate::talia_krux::sign_steps(),
             Some(t!("krux-load-reminder")),
             Some(t!("krux-scan-signed")),
@@ -604,12 +620,19 @@ fn coldcard_q_step<'a>(devices: &Devices<'a>, fp: Fingerprint) -> Option<Element
             let krux = devices.krux?;
             // The camera open: it alone, with its own Back.
             if krux.scanning() {
-                return Some(krux.view(Vec::new(), None, None).map(Message::Krux));
+                return Some(krux.view(None, Vec::new(), None, None).map(Message::Krux));
             }
             let (code, actions): (Element<'a, Message>, Vec<Element<'a, Message>>) =
                 match devices.qr_stage? {
                     QrStage::Vault { name } => (
                         krux.view(
+                            Some((
+                                liana_ui::component::device::art::Screen::QrRegister,
+                                liana_ui::component::device::Facts {
+                                    name: Some(name.clone()),
+                                    ..devices.facts.clone()
+                                },
+                            )),
                             crate::talia_coldcard::vault_steps(name),
                             Some(t!("coldcard-qr-register-reminder")),
                             None,
@@ -623,6 +646,10 @@ fn coldcard_q_step<'a>(devices: &Devices<'a>, fp: Fingerprint) -> Option<Element
                     ),
                     QrStage::Sign => (
                         krux.view(
+                            Some((
+                                liana_ui::component::device::art::Screen::QrSign,
+                                devices.facts.clone(),
+                            )),
                             crate::talia_coldcard::sign_steps(),
                             Some(t!("coldcard-qr-sign-reminder")),
                             Some(t!("krux-scan-signed")),

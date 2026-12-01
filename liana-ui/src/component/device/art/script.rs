@@ -7,7 +7,10 @@
 //! is on. Pure: the page, the hint and the device's own progress at a
 //! moment, so every pace is tested here and the drawing only draws.
 
-use super::{Facts, Screen};
+use super::{
+    walk::{self, Cc, Jd, Key, Kx},
+    Facts, Screen,
+};
 
 /// Which set of pages a drawing has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +23,13 @@ pub enum Family {
     Nova,
     /// A Ledger of unknown model: it stands still.
     Slab,
+    /// Talia: the Coldcard Q, the keypad Coldcards, the two Jades and the
+    /// Krux (decided 2026-12-01): each walks its own pages (`walk`).
+    Q,
+    Mk4,
+    Jade,
+    JadePlus,
+    Krux,
 }
 
 /// One page of a device, still.
@@ -82,6 +92,10 @@ pub enum Page {
     /// iPhone and the device itself).
     NovaPolicy(&'static str),
     NovaAddress,
+    /// A page of a Coldcard, of a Jade, of the Krux.
+    Cc(Cc),
+    Jade(Jd),
+    Krux(Kx),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +131,14 @@ pub enum Control {
     /// The Nova's lower edge, swiped: where the finger is, 1 at its right
     /// end to -1 at its left.
     Along(f32),
+    /// A key of a Coldcard.
+    Key(Key),
+    /// A Jade's wheel, rocker or right button, which moves what is chosen,
+    /// and its front button, which presses it.
+    Wheel,
+    Front,
+    /// The Krux's chosen row or answer, on its screen.
+    Item,
 }
 
 /// The one word of a hint.
@@ -128,6 +150,8 @@ pub enum Word {
     PressBoth,
     HoldBoth,
     Swipe,
+    Scroll,
+    Choose,
 }
 
 /// A control, lit: its ring and its fill, 0 to 1.
@@ -165,7 +189,7 @@ pub struct Shot {
 }
 
 impl Shot {
-    fn still(page: Page) -> Self {
+    pub(super) fn still(page: Page) -> Self {
         Self {
             page,
             index: (1, 1),
@@ -290,7 +314,7 @@ fn light(control: Control, ms: f32, on: f32, down: f32, at: f32, out: f32) -> Op
 
 /// A tap that turns the page at `at`. `with_page`: its light goes with the
 /// page that drew the control.
-fn tap(control: Control, ms: f32, at: f32, with_page: bool) -> Option<Hint> {
+pub(super) fn tap(control: Control, ms: f32, at: f32, with_page: bool) -> Option<Hint> {
     let out = if with_page { at - RING_OUT } else { at + FADE };
     light(control, ms, at - LEAD, at - PRESS, at, out)
 }
@@ -302,11 +326,17 @@ fn frame(starts: &[f32], ms: f32) -> usize {
 
 /// How long one pass is; 0 for a scene that stands still.
 pub fn cycle(family: Family, screen: Screen, facts: &Facts) -> f32 {
+    if walk::walks(family) {
+        return walk::cycle(family, screen, facts);
+    }
     plan(family, screen, facts, 0.0).1
 }
 
 /// The device `ms` into the scene.
 pub fn shot(family: Family, screen: Screen, facts: &Facts, ms: f32) -> Shot {
+    if walk::walks(family) {
+        return walk::shot(family, screen, facts, ms);
+    }
     let length = plan(family, screen, facts, 0.0).1;
     if length <= 0.0 {
         return plan(family, screen, facts, 0.0).0;
@@ -370,6 +400,10 @@ fn plan(family: Family, screen: Screen, facts: &Facts, ms: f32) -> (Shot, f32) {
         (Family::Nova, Screen::Address) => nova_policy_page(facts) + swipe_page() + SIDE_GONE,
         (Family::Nova, Screen::Pin | Screen::OpenApp)
         | (Family::Touch | Family::Nano, Screen::Side | Screen::Password) => 0.0,
+        // The scenes of a device that talks by QR codes are not theirs,
+        // and the walks have their own clock.
+        (_, Screen::Key | Screen::QrRegister | Screen::QrSign | Screen::QrAddress)
+        | (Family::Q | Family::Mk4 | Family::Jade | Family::JadePlus | Family::Krux, _) => 0.0,
     };
     (shot, length)
 }
@@ -904,6 +938,8 @@ fn plan_pass(family: Family, screen: Screen, facts: &Facts, ms: f32, pass: usize
         }
         (Family::Nova, Screen::Pin | Screen::OpenApp)
         | (Family::Touch | Family::Nano, Screen::Side | Screen::Password) => {}
+        (_, Screen::Key | Screen::QrRegister | Screen::QrSign | Screen::QrAddress)
+        | (Family::Q | Family::Mk4 | Family::Jade | Family::JadePlus | Family::Krux, _) => {}
     }
     shot
 }

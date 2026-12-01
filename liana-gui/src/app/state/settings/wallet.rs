@@ -628,7 +628,11 @@ impl RegisterWalletModal {
             started: false,
             network,
             ended: None,
-            facts: crate::view::device::register_facts(&wallet.main_descriptor, network),
+            facts: crate::view::device::about_vault(
+                crate::view::device::register_facts(&wallet.main_descriptor, network),
+                &wallet.main_descriptor,
+                &wallet.registration_name(),
+            ),
             krux: crate::talia_krux::Krux::showing(
                 &crate::talia_krux::vault_frames(
                     &wallet.main_descriptor.to_string(),
@@ -1303,6 +1307,11 @@ pub fn device_news(
     if !kept.is_exact() {
         return DeviceNews::Record;
     }
+    // Talia: both Jades answer alike: the one kept is the one the client
+    // named (decided 2026-12-01).
+    if kept.brand() == Brand::Jade {
+        return DeviceNews::Known;
+    }
     if kept.brand() == Brand::BitBox {
         return if found == Model::BitBoxNova {
             DeviceNews::Record
@@ -1362,6 +1371,8 @@ mod key_device_tests {
         use DeviceNews::*;
         // No device kept: first knowledge, written down.
         assert_eq!(device_news(None, Model::Coldcard), Record);
+        // Both Jades answer alike: the one the client named is kept.
+        assert_eq!(device_news(Some(Model::JadePlus), Model::Jade), Known);
         // The same again, or a Ledger of unknown model: nothing new.
         assert_eq!(device_news(Some(Model::Coldcard), Model::Coldcard), Known);
         assert_eq!(device_news(Some(Model::LedgerFlex), Model::Ledger), Known);

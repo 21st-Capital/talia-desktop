@@ -27,7 +27,7 @@ use liana::miniscript::{
 use liana_ui::{
     component::{
         button,
-        device::{self, Model},
+        device::{self, art::Screen, Facts, Model},
         text::new,
     },
     spacing::VSpacing,
@@ -412,11 +412,13 @@ impl Krux {
         self.scanner.is_some()
     }
 
-    /// The step: the Krux's own steps in words, the code it scans under
-    /// them, and the button that opens the camera for its answer. While the
+    /// The step: the device drawn on the pages of `scene` beside its own
+    /// steps in words, the code it scans under them, and the button that
+    /// opens the camera for its answer. While the
     /// camera is open, what it sees takes the step's place.
     pub fn view<'a>(
         &'a self,
+        scene: Option<(Screen, Facts)>,
         steps: Vec<String>,
         reminder: Option<String>,
         scan: Option<String>,
@@ -431,10 +433,17 @@ impl Krux {
                 .center_x(Length::Fill)
         });
         let scan = scan.map(|label| button::btn_forward(label, Some(Message::Scan)));
-        column![device::steps(self.model, steps, reminder), code, scan]
-            .spacing(VSpacing::M)
-            .width(Length::Fill)
-            .into()
+        // Talia: the device drawn beside its steps, walking the same
+        // menus (decided 2026-12-01).
+        let picture = scene.map(|(screen, facts)| device::Picture::new(screen, facts));
+        column![
+            device::steps(self.model, steps, reminder, picture),
+            code,
+            scan
+        ]
+        .spacing(VSpacing::M)
+        .width(Length::Fill)
+        .into()
     }
 
     fn camera<'a>(&'a self, scanner: &'a Scanner) -> Element<'a, Message> {

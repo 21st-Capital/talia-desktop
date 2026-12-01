@@ -1731,6 +1731,8 @@ devices-address-info-touch
 
 devices-another => "Another device" => "Anderes Gerät"
 
+devices-hint-choose => "Choose" => "Wählen"
+
 devices-hint-hold => "Hold" => "Halten"
 
 devices-hint-hold-both => "Hold both" => "Beide halten"
@@ -1738,6 +1740,8 @@ devices-hint-hold-both => "Hold both" => "Beide halten"
 devices-hint-press => "Press" => "Drücken"
 
 devices-hint-press-both => "Press both" => "Beide drücken"
+
+devices-hint-scroll => "Scroll" => "Scrollen"
 
 devices-hint-swipe => "Swipe" => "Wischen"
 

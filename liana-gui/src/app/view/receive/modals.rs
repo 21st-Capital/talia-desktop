@@ -96,8 +96,16 @@ pub fn verify_address_modal<'a>(
         // A Krux reads the address as a code and says whether it is the
         // vault's.
         Some(
-            krux.view(crate::talia_krux::address_steps(), None, None)
-                .map(Message::Krux),
+            krux.view(
+                Some((
+                    liana_ui::component::device::art::Screen::QrAddress,
+                    facts.clone(),
+                )),
+                crate::talia_krux::address_steps(),
+                None,
+                None,
+            )
+            .map(Message::Krux),
         ),
     ));
     // Back to the keys, when there was a choice of key.

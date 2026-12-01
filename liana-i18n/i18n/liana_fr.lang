@@ -1619,6 +1619,8 @@ devices-address-info-touch
 
 devices-another => "Another device" => NONE
 
+devices-hint-choose => "Choose" => NONE
+
 devices-hint-hold => "Hold" => NONE
 
 devices-hint-hold-both => "Hold both" => NONE
@@ -1626,6 +1628,8 @@ devices-hint-hold-both => "Hold both" => NONE
 devices-hint-press => "Press" => NONE
 
 devices-hint-press-both => "Press both" => NONE
+
+devices-hint-scroll => "Scroll" => NONE
 
 devices-hint-swipe => "Swipe" => NONE
 

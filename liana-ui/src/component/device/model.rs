@@ -40,7 +40,12 @@ pub enum Model {
     /// The keypad Coldcard, Mk4 or Mk5: no camera, by its cable alone.
     ColdcardMk4,
     Coldcard,
+    /// The Jade with its wheel or rocker over a front button.
     Jade,
+    /// Talia: the Jade Plus, with a larger screen and two buttons where
+    /// the wheel was (decided 2026-12-01). Both Jades answer alike on
+    /// their cable: they are matched by brand, as the BitBoxes are.
+    JadePlus,
     Specter,
     Krux,
 }
@@ -83,10 +88,17 @@ pub enum Drawing {
     /// A Ledger of unknown model: a body, a pale screen and the words every
     /// Ledger shows at that moment.
     Slab,
+    /// Talia: the Coldcard Q with its keyboard, the keypad Coldcards, the
+    /// two Jades and the Krux (decided 2026-12-01).
+    ColdcardQ,
+    ColdcardMk4,
+    Jade,
+    JadePlus,
+    Krux,
 }
 
 /// Every model a "Which device?" list offers, in the order it shows them.
-pub const MODELS: [Model; 12] = [
+pub const MODELS: [Model; 13] = [
     Model::LedgerGen5,
     Model::LedgerFlex,
     Model::LedgerStax,
@@ -97,6 +109,7 @@ pub const MODELS: [Model; 12] = [
     Model::ColdcardQ,
     Model::ColdcardMk4,
     Model::Jade,
+    Model::JadePlus,
     Model::Specter,
     Model::Krux,
 ];
@@ -154,6 +167,12 @@ impl Brand {
         }
     }
 
+    /// Whether the brand's models cannot be told apart on their cable: the
+    /// one the client named is then the one drawn.
+    pub fn answers_alike(self) -> bool {
+        matches!(self, Brand::BitBox | Brand::Jade)
+    }
+
     /// The brand's models a list offers.
     pub fn models(self) -> Vec<Model> {
         MODELS
@@ -174,7 +193,7 @@ impl Model {
             | Model::Ledger => Brand::Ledger,
             Model::BitBoxNova | Model::BitBox02 => Brand::BitBox,
             Model::ColdcardQ | Model::ColdcardMk4 | Model::Coldcard => Brand::Coldcard,
-            Model::Jade => Brand::Jade,
+            Model::Jade | Model::JadePlus => Brand::Jade,
             Model::Specter => Brand::Specter,
             Model::Krux => Brand::Krux,
         }
@@ -195,6 +214,7 @@ impl Model {
             Model::ColdcardMk4 => "Coldcard Mk4 / Mk5",
             Model::Coldcard => "Coldcard",
             Model::Jade => "Blockstream Jade",
+            Model::JadePlus => "Blockstream Jade Plus",
             Model::Specter => "Specter DIY",
             Model::Krux => "Krux",
         }
@@ -210,6 +230,8 @@ impl Model {
             Model::LedgerNanoSPlus => "Nano S Plus",
             Model::ColdcardQ => "Q",
             Model::ColdcardMk4 => "Mk4 / Mk5",
+            Model::Jade => "Jade",
+            Model::JadePlus => "Jade Plus",
             other => other.name(),
         }
     }
@@ -250,6 +272,7 @@ impl Model {
             Model::ColdcardMk4 => "coldcardMk4",
             Model::Coldcard => "coldcard",
             Model::Jade => "jade",
+            Model::JadePlus => "jadePlus",
             Model::Specter => "specter",
             Model::Krux => "krux",
         }
@@ -271,25 +294,25 @@ impl Model {
             Model::LedgerNanoSPlus => Some(Drawing::NanoSPlus),
             Model::Ledger => Some(Drawing::Slab),
             Model::BitBoxNova => Some(Drawing::Nova),
-            Model::BitBox02
-            | Model::ColdcardQ
-            | Model::ColdcardMk4
-            | Model::Coldcard
-            | Model::Jade
-            | Model::Specter
-            | Model::Krux => None,
+            Model::ColdcardQ => Some(Drawing::ColdcardQ),
+            Model::ColdcardMk4 => Some(Drawing::ColdcardMk4),
+            Model::Jade => Some(Drawing::Jade),
+            Model::JadePlus => Some(Drawing::JadePlus),
+            Model::Krux => Some(Drawing::Krux),
+            // A Coldcard whose model is not known is asked about first.
+            Model::BitBox02 | Model::Coldcard | Model::Specter => None,
         }
     }
 
     /// Whether the model is known for sure. A Ledger of unknown model is
     /// asked about once, among the Ledgers.
     /// Whether a device seen as `seen` is this one. Both BitBoxes answer
-    /// alike and are matched by brand; a Ledger whose product is not known
-    /// is every Ledger (decided 2026-11-30).
+    /// alike and are matched by brand, and so are both Jades; a Ledger
+    /// whose product is not known is every Ledger (decided 2026-11-30).
     pub fn is(self, seen: Model) -> bool {
         self == seen
             || (self.brand() == seen.brand()
-                && (self.brand() == Brand::BitBox || !self.is_exact() || !seen.is_exact()))
+                && (self.brand().answers_alike() || !self.is_exact() || !seen.is_exact()))
     }
 
     pub fn is_exact(self) -> bool {
@@ -613,7 +636,14 @@ mod tests {
         }
         assert!(BRANDS.iter().all(|brand| !brand.models().is_empty()));
         assert_eq!(Brand::BitBox.models(), [Model::BitBoxNova, Model::BitBox02]);
-        assert_eq!(Brand::Jade.models(), [Model::Jade]);
+        assert_eq!(Brand::Jade.models(), [Model::Jade, Model::JadePlus]);
+        assert_eq!(
+            Brand::Jade.line(&MODELS).as_deref(),
+            Some("Jade, Jade Plus")
+        );
+        // Both Jades answer alike: either is the Jade on the cable.
+        assert!(Model::JadePlus.is(Model::Jade));
+        assert_eq!(Model::of_kind("jade"), Some(Model::Jade));
     }
 
     #[test]

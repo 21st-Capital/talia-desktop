@@ -259,6 +259,7 @@ pub fn steps<'a, M: 'a>(
     model: Model,
     lines: Vec<String>,
     reminder: Option<String>,
+    picture: Option<Picture>,
 ) -> Element<'a, M> {
     let name = new::small_caption(model.name().to_uppercase()).style(theme::text::secondary);
     let lines = lines.into_iter().enumerate().fold(
@@ -276,15 +277,68 @@ pub fn steps<'a, M: 'a>(
             .style(theme::text::secondary)
             .width(Length::Fill)
     });
-    Container::new(
-        column![name, lines, reminder]
-            .spacing(VSpacing::S)
-            .width(Length::Fill),
-    )
-    .padding(GUIDE_PADDING)
-    .width(Length::Fill)
-    .style(theme::card::simple)
-    .into()
+    let words = column![name, lines, reminder]
+        .spacing(VSpacing::S)
+        .width(Length::Fill);
+    // Talia: the device drawn beside its steps, walking the same menus
+    // (decided 2026-12-01).
+    let body = match picture.and_then(|picture| Some((model.drawing()?, picture))) {
+        Some((drawing, picture)) => beside(
+            art::art(
+                drawing,
+                picture.screen,
+                &picture.facts,
+                art::width(drawing),
+                false,
+                picture.clock,
+            ),
+            drawing,
+            words,
+        ),
+        None => words.into(),
+    };
+    Container::new(body)
+        .padding(GUIDE_PADDING)
+        .width(Length::Fill)
+        .style(theme::card::simple)
+        .into()
+}
+
+/// What the drawing of a device that is walked through its own menus
+/// plays beside its steps.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picture {
+    pub screen: art::Screen,
+    pub facts: Facts,
+    pub clock: Clock,
+}
+
+impl Picture {
+    pub fn new(screen: art::Screen, facts: Facts) -> Self {
+        Self {
+            screen,
+            facts,
+            clock: Clock::Live,
+        }
+    }
+}
+
+/// A drawing with its words: a tall one beside them, a wide one above.
+fn beside<'a, M: 'a>(
+    picture: Element<'a, M>,
+    drawing: Drawing,
+    words: Column<'a, M>,
+) -> Element<'a, M> {
+    if art::is_portrait(drawing) {
+        row![picture, words]
+            .spacing(HSpacing::L)
+            .align_y(Alignment::Center)
+            .into()
+    } else {
+        column![Container::new(picture).center_x(Length::Fill), words]
+            .spacing(VSpacing::M)
+            .into()
+    }
 }
 
 /// A known device at a moment: which model, what the window asks of it and
@@ -340,12 +394,17 @@ impl Guide {
         let home = match self.model.brand() {
             Brand::Ledger => art::Screen::AppHome,
             Brand::BitBox => art::Screen::Splash,
+            // Talia: a Coldcard's menu, a Jade's own page (decided
+            // 2026-12-01).
+            Brand::Coldcard | Brand::Jade => art::Screen::AppHome,
             _ => art::Screen::Off,
         };
         match (standing.current.and_then(|step| plan.get(step)), self.state) {
             // Another program holds it: what it shows is not this app's.
             (_, State::InUse) => home,
-            (Some(Ask::Pin), _) => art::Screen::Pin,
+            // A Coldcard's USB port is turned on before its cable shows
+            // it: one scene with its PIN.
+            (Some(Ask::Pin | Ask::Usb), _) => art::Screen::Pin,
             (Some(Ask::App), _) => art::Screen::OpenApp,
             (Some(Ask::Side), _) => art::Screen::Side,
             (Some(Ask::Password), State::Pairing) => art::Screen::Pairing,
@@ -438,16 +497,7 @@ pub fn guide<'a, M: 'a>(guide: Guide) -> Element<'a, M> {
                 lit,
                 guide.clock,
             );
-            if art::is_portrait(drawing) {
-                row![picture, words]
-                    .spacing(HSpacing::L)
-                    .align_y(Alignment::Center)
-                    .into()
-            } else {
-                column![Container::new(picture).center_x(Length::Fill), words]
-                    .spacing(VSpacing::M)
-                    .into()
-            }
+            beside(picture, drawing, words)
         }
     };
     Container::new(body)
@@ -495,6 +545,30 @@ mod tests {
             screen(flex, Job::Register, State::Done),
             art::Screen::Registered
         );
+        // Talia: a Coldcard and a Jade play their own pages, and stand
+        // on their own menu at rest (decided 2026-12-01); the Krux, which
+        // is never plugged in, has no guide.
+        for model in [
+            Model::ColdcardQ,
+            Model::ColdcardMk4,
+            Model::Jade,
+            Model::JadePlus,
+        ] {
+            assert!(model.drawing().is_some(), "{model:?}");
+            assert_eq!(screen(model, Job::Sign, State::Absent), art::Screen::Pin);
+            assert_eq!(screen(model, Job::Sign, State::Ready), art::Screen::AppHome);
+            assert_eq!(screen(model, Job::Sign, State::Working), art::Screen::Sign);
+            assert_eq!(
+                screen(model, Job::Register, State::Working),
+                art::Screen::Register
+            );
+            assert_eq!(
+                screen(model, Job::Address, State::Working),
+                art::Screen::Address
+            );
+        }
+        assert!(Model::Krux.drawing().is_some());
+        assert!(Model::Coldcard.drawing().is_none());
         // Reading a key asks nothing once the device is started: it shows
         // what a started device shows, while it is read and after.
         for state in [State::Ready, State::Working, State::Done] {

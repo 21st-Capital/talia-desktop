@@ -99,3 +99,59 @@ pub mod nova {
     pub const MARK: f32 = 0.22;
     pub const SHEEN: [f32; 3] = [0.16, 0.02, 0.0];
 }
+
+/// Talia: the Coldcards (decided 2026-12-01), read off Coinkite's own
+/// simulator: a smoked clear case over a black board, amber type; the Q's
+/// colour screen prints amber on black, the keypad models' OLED white.
+pub mod coldcard {
+    use super::*;
+    pub const CASE: [Color; 2] = [rgb(0x3B3C3F), rgb(0x1B1C1E)];
+    pub const BOARD: Color = rgb(0x101112);
+    pub const PANEL: [Color; 2] = [rgb(0x2B2C2E), rgb(0x1D1E20)];
+    pub const KEY: [Color; 2] = [rgb(0x18191A), rgb(0x0B0B0C)];
+    pub const KEY_EDGE: Color = rgb(0x4A4B4E);
+    pub const LEGEND: Color = rgb(0xE6E6E6);
+    pub const FRAME: [Color; 2] = [rgb(0x9A9C9F), rgb(0x5A5C5F)];
+    pub const GLASS: Color = rgb(0x000000);
+    pub const AMBER: Color = rgb(0xFFAE00);
+    pub const AMBER_DIM: Color = rgb(0x523800);
+    pub const STATUS: Color = rgb(0x424142);
+    pub const SCAN: Color = rgb(0xE5241B);
+    pub const PAPER: Color = rgb(0xFFFFFF);
+    pub const OLED: Color = rgb(0xFFFFFF);
+    pub const MK4_BODY: [Color; 2] = [rgb(0x202123), rgb(0x0E0E0F)];
+    pub const MK4_KEY: Color = rgb(0x1A1B1C);
+    pub const EDGE: f32 = 0.22;
+}
+
+/// Talia: the Blockstream Jades (decided 2026-12-01): a dark shell, a
+/// colour screen whose chosen button is Blockstream's green.
+pub mod jade {
+    use super::*;
+    pub const BODY: [Color; 2] = [rgb(0x30343A), rgb(0x121417)];
+    pub const BUTTON: [Color; 2] = [rgb(0x45494F), rgb(0x1E2024)];
+    pub const BUTTON_EDGE: Color = rgb(0x5A5E64);
+    pub const GLASS: Color = rgb(0x000000);
+    pub const GREEN: Color = rgb(0x008A63);
+    pub const TILE: Color = rgb(0x4A494A);
+    pub const LINE: Color = rgb(0x212021);
+    pub const GREY: Color = rgb(0xB5B5B5);
+    pub const TEXT: Color = rgb(0xFFFFFF);
+    pub const SHEEN: [f32; 3] = [0.26, 0.04, 0.1];
+}
+
+/// Talia: the Krux (decided 2026-12-01), as its simulator draws it: a dark
+/// slab, a camera over a screen of white, cyan, green and red type.
+pub mod krux {
+    use super::*;
+    pub const BODY: [Color; 2] = [rgb(0x3A3B3D), rgb(0x1A1B1C)];
+    pub const GLASS: Color = rgb(0x000000);
+    pub const LENS: Color = rgb(0x2E2F31);
+    pub const TEXT: Color = rgb(0xFFFFFF);
+    pub const CYAN: Color = rgb(0x08D6EE);
+    pub const GREEN: Color = rgb(0x00FF00);
+    pub const RED: Color = rgb(0xFF0000);
+    pub const BAR: Color = rgb(0x7B7D7B);
+    pub const DIM: Color = rgb(0x9A9A9A);
+    pub const SHEEN: [f32; 3] = [0.22, 0.03, 0.08];
+}

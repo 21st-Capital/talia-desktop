@@ -420,16 +420,14 @@ impl PsbtState {
                     cache.network,
                     self.saved,
                     self.tx.recovery_timelock(),
-                    liana_ui::component::device::Facts {
-                        // A BitBox's first page names how many keys the
-                        // vault has (decided 2026-11-30).
-                        keys: crate::view::device::register_facts(
-                            &self.wallet.main_descriptor,
-                            cache.network,
-                        )
-                        .keys,
-                        ..crate::view::device::sign_facts(&self.tx)
-                    },
+                    // A BitBox's first page names how many keys the vault
+                    // has (decided 2026-11-30); a Coldcard, a Jade and a
+                    // Krux name the vault and list its keys.
+                    crate::view::device::about_vault(
+                        crate::view::device::sign_facts(&self.tx),
+                        &self.wallet.main_descriptor,
+                        &self.wallet.registration_name(),
+                    ),
                 );
                 let cmd = modal.load(daemon);
                 self.modal = Some(PsbtModal::Sign(modal));
