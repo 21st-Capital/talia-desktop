@@ -14,6 +14,8 @@ pub mod empty;
 pub mod facts;
 pub mod form;
 pub mod installer;
+/// Talia: the vault overview card of the vault builder (decided 2026-12-01).
+pub mod key_slot;
 pub mod keys;
 pub mod label;
 pub mod ledger;

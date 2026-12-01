@@ -98,6 +98,12 @@ fn light_stops(theme: &Theme, base: Color, strength: f32) -> (Color, Color, Colo
     }
 }
 
+/// Talia: `amount` of `over` laid on `base`, as the phone lays a see-through
+/// token over the card under it (decided 2026-12-01).
+pub fn over(base: Color, over: Color, amount: f32) -> Color {
+    mix(base, over, amount)
+}
+
 /// The light edge of a pane, between the app's bright top and dim bottom.
 /// On paper, the darker hairline the phone's pane shows.
 pub fn edge(theme: &Theme, base: Color) -> Color {

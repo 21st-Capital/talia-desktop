@@ -161,6 +161,17 @@ pub fn dialog(theme: &Theme) -> Style {
     }
 }
 
+/// Talia: the vault overview card of the vault builder
+/// (component::key_slot), the phone's Card: the card's glass at the phone's
+/// larger corner (decided 2026-12-01).
+pub const OVERVIEW_RADIUS: f32 = 20.0;
+
+pub fn overview(theme: &Theme) -> Style {
+    let mut style = card_with_shadow(theme, &theme.colors.cards.simple, false);
+    style.border.radius = OVERVIEW_RADIUS.into();
+    style
+}
+
 #[rustfmt::skip]
 styles!(
     themed card,

@@ -2,7 +2,12 @@ use iced::border::Dash;
 use iced::widget::button::{Catalog, Status, Style, StyleFn};
 use iced::{Background, Border, Color};
 
-use super::{card::CARD_RADIUS, gloss, palette::Button, Theme};
+use super::{
+    card::{CARD_RADIUS, OVERVIEW_RADIUS},
+    gloss,
+    palette::Button,
+    Theme,
+};
 
 pub const BUTTON_RADIUS: f32 = 12.0;
 /// On/off length of the auxiliary button's dashed border, in logical pixels.
@@ -88,6 +93,96 @@ pub fn list_entry(theme: &Theme, status: Status) -> Style {
 /// that is itself the thing to click (decided 2026-11-30).
 pub fn bare(_theme: &Theme, _status: Status) -> Style {
     Style::default()
+}
+
+/// Talia: the vault overview's key rows (component::key_slot), the phone's
+/// KeySlotRow (decided 2026-12-01). A filled row is the card's ground lifted
+/// as the phone's see-through `surface` lifts it (off-white at 7% on dark,
+/// white at 72% on paper), with the card's finish and the pane's edge.
+fn slot_ground(theme: &Theme, status: Status) -> Color {
+    let card = theme.colors.cards.simple.background;
+    let g = &theme.colors.glass;
+    if theme.is_light() {
+        match status {
+            Status::Hovered => g.row_hover,
+            Status::Pressed => g.row_pressed,
+            Status::Active | Status::Disabled => gloss::over(card, g.light, 0.72),
+        }
+    } else {
+        let amount = match status {
+            Status::Hovered => 0.12,
+            Status::Pressed => 0.16,
+            Status::Active | Status::Disabled => 0.07,
+        };
+        gloss::over(card, g.light, amount)
+    }
+}
+
+pub fn key_slot_filled(theme: &Theme, status: Status) -> Style {
+    let base = slot_ground(theme, status);
+    Style {
+        background: Some(gloss::fill(theme, base, gloss::CARD)),
+        text_color: theme.colors.text.primary,
+        border: Border {
+            radius: OVERVIEW_RADIUS.into(),
+            width: 1.0,
+            color: gloss::edge(theme, base),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// A chosen answer: the filled row framed in the selection green.
+pub fn key_slot_chosen(theme: &Theme, status: Status) -> Style {
+    let mut style = key_slot_filled(theme, status);
+    style.border.width = 1.5;
+    style.border.color = theme.colors.text.accent;
+    style
+}
+
+/// The phone's dash, as its graph draws one: 5 on, 4 off.
+const SLOT_DASH: (f32, f32) = (5.0, 4.0);
+
+/// An outline row lifts under the pointer a little less than a filled one,
+/// in a solid colour worked out from the card under it.
+fn key_slot_dashed(theme: &Theme, status: Status, edge: Color) -> Style {
+    let card = theme.colors.cards.simple.background;
+    let g = &theme.colors.glass;
+    let lift = |amount: f32, light: Color| {
+        Some(Background::Color(if theme.is_light() {
+            light
+        } else {
+            gloss::over(card, g.light, amount)
+        }))
+    };
+    let background = match status {
+        Status::Hovered => lift(0.05, g.row_hover),
+        Status::Pressed => lift(0.09, g.row_pressed),
+        Status::Active | Status::Disabled => None,
+    };
+    Style {
+        background,
+        text_color: edge,
+        border: Border {
+            radius: OVERVIEW_RADIUS.into(),
+            width: 1.0,
+            color: edge,
+            ..Default::default()
+        }
+        .dashes(Dash::new(SLOT_DASH.0, SLOT_DASH.1)),
+        ..Default::default()
+    }
+}
+
+/// An empty slot the client fills: dashed in the selection green.
+pub fn key_slot_add(theme: &Theme, status: Status) -> Style {
+    key_slot_dashed(theme, status, theme.colors.text.accent)
+}
+
+/// An option not taken: dashed in grey.
+pub fn key_slot_inactive(theme: &Theme, status: Status) -> Style {
+    key_slot_dashed(theme, status, theme.colors.text.muted)
 }
 
 /// Talia: a row of the history (component::ledger), inside its day's card.

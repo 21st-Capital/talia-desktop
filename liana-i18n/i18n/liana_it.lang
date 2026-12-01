@@ -2423,6 +2423,10 @@ installer-switch-account-help
 
 installer-talia-add-heir => "Add an heir" => NONE
 
+installer-talia-add-key => "Add key" => NONE
+
+installer-talia-added-at-creation => "added at creation" => NONE
+
 installer-talia-backup => "What happens if you lose one of your two keys?" => NONE
 
 installer-talia-backup-expand => "Expanding multisig, 2 of 3" => NONE
@@ -2434,10 +2438,6 @@ installer-talia-backup-expand-help
 installer-talia-backup-help
 => "A 2 of 2 needs both keys for every transaction, so losing either one locks the vault permanently. You can add an optional backup way in that only opens after a waiting period. The waiting period counts from your last transaction, and any spend from your normal path resets it."
 => NONE;;
-
-installer-talia-backup-key => "Backup key" => NONE
-
-installer-talia-backup-key-number => "Backup key {$number}" => NONE
 
 installer-talia-backup-no => "No, keep it 2 of 2 only" => NONE
 
@@ -2498,8 +2498,6 @@ installer-talia-footnote-single
 installer-talia-get-keys => "Get my 21st Capital keys" => NONE
 
 installer-talia-heir-key => "Heir key" => NONE
-
-installer-talia-heir-key-number => "Heir {$number} key" => NONE
 
 installer-talia-heir-number => "Heir {$number}" => NONE
 
@@ -2619,7 +2617,19 @@ installer-talia-our-key-help
 => "Sign in on our website and the key comes back to Talia Desktop."
 => NONE;;
 
-installer-talia-primary-keys => "Primary keys" => NONE
+installer-talia-overview => "VAULT OVERVIEW" => NONE
+
+installer-talia-overview-help
+=> "A row drawn as an outline holds no key yet. 21st Capital keys are added when the vault is created."
+=> NONE;;
+
+installer-talia-overview-primary-key => "Primary Key 1/1:" => NONE
+
+installer-talia-overview-primary-keys
+=> "Primary Keys {$threshold}/{$total}:"
+=> NONE;;
+
+installer-talia-overview-rescue => "Rescue Key" => NONE
 
 installer-talia-rescue-caption
 => "21st Capital holds the Rescue Key. We can use it only when you ask for a rescue and send us your vault's backup file."
@@ -2660,8 +2670,6 @@ installer-talia-slot-pending => "Comes with Get my 21st Capital keys" => NONE
 installer-talia-who-holds-second => "Who holds the second key?" => NONE
 
 installer-talia-who-holds-third => "Who holds the third key?" => NONE
-
-installer-talia-your-extra-key => "Your extra key" => NONE
 
 installer-talia-your-key => "Your key" => NONE
 

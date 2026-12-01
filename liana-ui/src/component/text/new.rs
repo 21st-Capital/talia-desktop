@@ -9,7 +9,7 @@ use crate::font;
 //   TITLE    d2 d3 d4, h1 h2 h2_semi, b0 b1 b1_bold b2 b2_medium
 //   HEADING  h3 h3_semi, b3 b3_medium, b4 b4_medium b4_bold, mono_large, button_text_wide
 //   BODY     b5_medium b5_bold, caption caption_semi, mono, button_text
-//   SMALL    small_caption, mono_small, button_text_compact
+//   SMALL    small_caption, label, mono_small, button_text_compact
 //
 // New code picks a role by its step: `d2` for a page's title, `h3_semi` for
 // a heading, `caption` for a sentence, `small_caption` for a second line.
@@ -50,6 +50,9 @@ text_roles! {
     caption,                CAPTION_SPEC,               font::REGULAR,          BODY;
     caption_semi,           CAPTION_SEMI_SPEC,          font::MANROPE_SEMIBOLD, BODY;
     small_caption,          SMALL_CAPTION_SPEC,         font::REGULAR,          SMALL;
+    // Talia: the phone's `label`, a quiet caption over a group of rows
+    // (decided 2026-12-01).
+    label,                  LABEL_SPEC,                 font::MANROPE_SEMIBOLD, SMALL;
     // Talia: addresses, transaction IDs and fingerprints (decided 2026-11-30).
     mono_large,             MONO_LARGE_SPEC,            font::MONO,             HEADING;
     mono,                   MONO_SPEC,                  font::MONO,             BODY;

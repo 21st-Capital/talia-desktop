@@ -179,6 +179,40 @@ pub fn custom(color: iced::Color) -> Box<dyn Fn(&Theme) -> Style> {
     })
 }
 
+/// Talia: the radio mark of the vault overview's rows (component::key_slot),
+/// the phone's RadioMark: a ring, green once chosen, and the green dot
+/// (decided 2026-12-01).
+fn radio_ring_of(color: iced::Color) -> Style {
+    Style {
+        border: Border {
+            radius: 100.0.into(),
+            width: 2.0,
+            color,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+pub fn radio_ring(theme: &Theme) -> Style {
+    radio_ring_of(theme.colors.radio_buttons.border)
+}
+
+pub fn radio_ring_on(theme: &Theme) -> Style {
+    radio_ring_of(theme.colors.radio_buttons.dot)
+}
+
+pub fn radio_dot(theme: &Theme) -> Style {
+    Style {
+        background: Some(Background::Color(theme.colors.radio_buttons.dot)),
+        border: Border {
+            radius: 100.0.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 /// Talia: the round disc behind the coin's mark on the amount card (decided
 /// 2026-11-30).
 pub fn coin_disc(theme: &Theme) -> Style {
