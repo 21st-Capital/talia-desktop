@@ -496,12 +496,16 @@ impl VerifyAddressModal {
             chosen_hws: HashSet::new(),
             hws: HardwareWallets::new(data_dir.clone(), network).with_wallet(wallet.clone()),
             krux: crate::talia_krux::Krux::showing(&[address.to_string()]),
-            facts: liana_ui::component::device::Facts {
-                testnet: crate::view::device::testnet(network),
-                address: Some(address.to_string()),
-                keys: crate::view::device::register_facts(&wallet.main_descriptor, network).keys,
-                ..Default::default()
-            },
+            facts: crate::view::device::about_vault(
+                liana_ui::component::device::Facts {
+                    testnet: crate::view::device::testnet(network),
+                    address: Some(address.to_string()),
+                    index: Some(u32::from(derivation_index)),
+                    ..Default::default()
+                },
+                &wallet.main_descriptor,
+                &wallet.registration_name(),
+            ),
             address,
             derivation_index,
             qr_section_open: false,

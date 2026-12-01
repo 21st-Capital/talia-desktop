@@ -1144,6 +1144,15 @@ impl SelectKeySource {
             Some(
                 self.krux
                     .view(
+                        // The Krux drawn from its seed to its key's code,
+                        // set to the account this vault takes.
+                        Some((
+                            liana_ui::component::device::art::Screen::Key,
+                            liana_ui::component::device::Facts {
+                                taproot: Some(self.use_taproot),
+                                ..self.device_facts()
+                            },
+                        )),
                         crate::talia_krux::key_steps(self.network, self.use_taproot),
                         None,
                         Some(crate::t!("krux-scan-key")),

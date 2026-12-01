@@ -7,6 +7,13 @@
 //!                           S Plus has its two buttons on the top edge
 //!   BitBox02 Nova           the slab with its plug and OLED
 //!   a Ledger of no model    a plain slab in the app's own colours
+//!   Coldcard Q              the keyboard under its colour screen
+//!   Coldcard Mk4, Mk5       the keypad under its OLED
+//!   Jade, Jade Plus         the wheel or the two buttons, the front button
+//!   Krux                    a slab, its camera over its screen
+//!
+//! The last five are not on the iPhone (decided 2026-12-01): their shapes
+//! and their pages are read off the makers' own simulators.
 //!
 //! The pages move as on the iPhone: each scene plays the device's own pages
 //! round and round on one clock, with the control to press ringed and named
@@ -19,8 +26,13 @@
 //! art::art(Drawing::Flex, art::Screen::Sign, &facts, art::width(Drawing::Flex), true, art::Clock::Live)
 //! ```
 
+mod coldcard;
+mod jade;
+mod krux;
 mod pages;
+pub mod policy;
 pub mod script;
+pub mod walk;
 
 use std::time::{Duration, Instant};
 
@@ -76,6 +88,14 @@ pub enum Screen {
     Verified,
     /// Its word when its owner refused to sign.
     Rejected,
+    /// Talia: a device that talks by QR codes alone (decided 2026-12-01):
+    /// the Krux showing its key as a code; a vault read from a code (the
+    /// Krux, a Coldcard Q); a transaction read from a code, signed and
+    /// shown back as one; an address read from a code and checked.
+    Key,
+    QrRegister,
+    QrSign,
+    QrAddress,
 }
 
 /// What the app knows that a page prints. Everything is optional: a page
@@ -99,6 +119,36 @@ pub struct Facts {
     pub payment: Option<(String, String)>,
     /// The code a BitBox shows at its first pairing.
     pub code: Option<String>,
+    /// Talia: what the pages of a Coldcard, a Jade or the Krux print
+    /// (decided 2026-12-01). The name the device holds the vault under.
+    pub name: Option<String>,
+    /// The vault's script with its keys numbered, as the devices print it
+    /// ("tr(@0/**,and_v(v:pk(@1/**),older(52560)))"), and whether it is a
+    /// taproot one.
+    pub policy: Option<String>,
+    pub taproot: Option<bool>,
+    /// The vault's keys, in the script's order.
+    pub signers: Vec<Signer>,
+    /// The first amount paid and the fee, in sats: each device prints
+    /// amounts its own way.
+    pub pay_sats: Option<u64>,
+    pub fee_sats: Option<u64>,
+    /// What the coins it spends hold together.
+    pub spent_sats: Option<u64>,
+    /// How many coins the transaction spends and how many it makes.
+    pub inputs: Option<usize>,
+    pub outputs: Option<usize>,
+    /// The checked address's place among the vault's.
+    pub index: Option<u32>,
+}
+
+/// One of a vault's keys, as a device lists it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Signer {
+    pub fingerprint: String,
+    /// "m/48'/1'/0'/2'".
+    pub derivation: String,
+    pub xpub: String,
 }
 
 /// The clock a drawing plays on.
@@ -125,6 +175,11 @@ pub fn width(drawing: Drawing) -> f32 {
         Drawing::Gen5 | Drawing::Flex | Drawing::Stax | Drawing::Slab => 176.0,
         Drawing::NanoX | Drawing::NanoSPlus => 250.0,
         Drawing::Nova => 205.0,
+        Drawing::ColdcardQ => 226.0,
+        Drawing::ColdcardMk4 => 190.0,
+        Drawing::Jade => 240.0,
+        Drawing::JadePlus => 250.0,
+        Drawing::Krux => 190.0,
     }
 }
 
@@ -152,13 +207,26 @@ fn body_size(drawing: Drawing, width: f32) -> Size {
         }
         Drawing::Nova => Size::new(width * (1.0 + BB_PLUG.0), width * BB_H),
         Drawing::Slab => Size::new(width, width * 108.0 / 160.0),
+        Drawing::ColdcardQ => Size::new(width, width * coldcard::Q_H),
+        Drawing::ColdcardMk4 => Size::new(width, width * coldcard::MK4_H),
+        Drawing::Jade => Size::new(width, width * (jade::CLASSIC.h + jade::RISE)),
+        Drawing::JadePlus => Size::new(width, width * (jade::PLUS.h + jade::RISE)),
+        Drawing::Krux => Size::new(width, width * krux::H),
     }
 }
 
 /// Whether a drawing stands taller than it is wide: it sits beside its
 /// steps, a wide one above them.
 pub fn is_portrait(drawing: Drawing) -> bool {
-    matches!(drawing, Drawing::Gen5 | Drawing::Flex | Drawing::Stax)
+    matches!(
+        drawing,
+        Drawing::Gen5
+            | Drawing::Flex
+            | Drawing::Stax
+            | Drawing::ColdcardQ
+            | Drawing::ColdcardMk4
+            | Drawing::Krux
+    )
 }
 
 /// The drawing. `lit` rings the device in the one green: it is the client's
@@ -201,6 +269,11 @@ impl Art {
             Drawing::NanoX | Drawing::NanoSPlus => Family::Nano,
             Drawing::Nova => Family::Nova,
             Drawing::Slab => Family::Slab,
+            Drawing::ColdcardQ => Family::Q,
+            Drawing::ColdcardMk4 => Family::Mk4,
+            Drawing::Jade => Family::Jade,
+            Drawing::JadePlus => Family::JadePlus,
+            Drawing::Krux => Family::Krux,
         }
     }
 }
@@ -277,6 +350,11 @@ impl<M> canvas::Program<M, Theme, Renderer> for Art {
             Drawing::NanoSPlus => pen.nano_x(u, true, &shot, facts, self.lit),
             Drawing::Nova => pen.nova(u, &shot, facts, self.lit),
             Drawing::Slab => pen.slab(u, &shot, facts, self.lit),
+            Drawing::ColdcardQ => pen.coldcard_q(u, &shot, facts, self.lit),
+            Drawing::ColdcardMk4 => pen.coldcard_mk4(u, &shot, facts, self.lit),
+            Drawing::Jade => pen.jade(u, &jade::CLASSIC, &shot, facts, self.lit),
+            Drawing::JadePlus => pen.jade(u, &jade::PLUS, &shot, facts, self.lit),
+            Drawing::Krux => pen.krux(u, &shot, facts, self.lit),
         }
         let body = body_size(self.drawing, u);
         pen.word(&shot, body.width / 2.0, body.height + 6.0);
@@ -1232,6 +1310,11 @@ mod tests {
             Drawing::NanoSPlus,
             Drawing::Nova,
             Drawing::Slab,
+            Drawing::ColdcardQ,
+            Drawing::ColdcardMk4,
+            Drawing::Jade,
+            Drawing::JadePlus,
+            Drawing::Krux,
         ] {
             let size = size(drawing, width(drawing));
             assert!(size.width >= width(drawing), "{drawing:?}");

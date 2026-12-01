@@ -67,6 +67,8 @@ fn word(word: Word) -> String {
         Word::PressBoth => t!("devices-hint-press-both"),
         Word::HoldBoth => t!("devices-hint-hold-both"),
         Word::Swipe => t!("devices-hint-swipe"),
+        Word::Scroll => t!("devices-hint-scroll"),
+        Word::Choose => t!("devices-hint-choose"),
     }
 }
 

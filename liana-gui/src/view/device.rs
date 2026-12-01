@@ -326,8 +326,10 @@ pub fn card_as<'a, M: 'a>(
 ) -> Option<Element<'a, M>> {
     let state = state_of(hw, phase)?;
     let seen = hw.model()?;
+    // Talia: the model the client named, too, where a brand's models
+    // answer alike on their cable: the two Jades (decided 2026-12-01).
     let model = expected
-        .filter(|expected| !seen.is_exact() && expected.is(seen))
+        .filter(|expected| (!seen.is_exact() || seen.brand() == Brand::Jade) && expected.is(seen))
         .unwrap_or(seen);
     let code = match hw {
         HardwareWallet::Locked { pairing_code, .. } => pairing_code.clone(),
@@ -379,7 +381,7 @@ pub fn station<'a, M: Clone + 'a>(
         .filter(|(_, hw)| is_picked(hw, picked.model))
         .fold(Column::new().spacing(VSpacing::S), |devices, (i, hw)| {
             let phase = phase(i, hw);
-            let card = card(hw, job, facts.clone(), phase);
+            let card = card_as(hw, picked.model, job, facts.clone(), phase);
             // The row is what is pressed: a started device that is asked
             // nothing yet, or one whose trouble is not a step.
             let pressed = match &card {
@@ -432,6 +434,17 @@ pub fn sign_facts(tx: &SpendTx) -> Facts {
         payments: Some(tx.wallet_tx.external_outputs.len()),
         total: fee.map(|fee| device_amount(outside + fee, tx.network)),
         fee: fee.map(|fee| device_amount(fee, tx.network)),
+        // Talia: in sats too, for the devices that print amounts their
+        // own way, and the coins counted (decided 2026-12-01).
+        pay_sats: tx
+            .wallet_tx
+            .external_outputs
+            .first()
+            .map(|coin| coin.amount.to_sat()),
+        fee_sats: fee.map(Amount::to_sat),
+        spent_sats: spent.map(Amount::to_sat),
+        inputs: Some(unsigned.input.len()),
+        outputs: Some(unsigned.output.len()),
         ..Facts::default()
     }
 }
@@ -453,11 +466,20 @@ pub fn register_facts(descriptor: &LianaDescriptor, network: Network) -> Facts {
             PathInfo::Multi(_, keys) => keys.iter().for_each(&mut add),
         }
     }
+    // Talia: its script and its keys as a Coldcard, a Jade or a Krux
+    // lists them (decided 2026-12-01).
     Facts {
         testnet: testnet(network),
         keys: Some(keys.len()),
         ..Facts::default()
     }
+    .vault(&descriptor.to_string(), None)
+}
+
+/// Talia: `facts` with what a device prints of the vault itself (decided
+/// 2026-12-01): its script, its keys, and the name it is registered under.
+pub fn about_vault(facts: Facts, descriptor: &LianaDescriptor, name: &str) -> Facts {
+    facts.vault(&descriptor.to_string(), Some(name))
 }
 
 #[cfg(test)]

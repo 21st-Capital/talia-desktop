@@ -701,6 +701,10 @@ pub fn register_wallet_modal<'a>(
         // memory card.
         Some(
             krux.view(
+                Some((
+                    liana_ui::component::device::art::Screen::QrRegister,
+                    facts.clone(),
+                )),
                 crate::talia_krux::load_steps(),
                 Some(t!("krux-save-to-card")),
                 None,

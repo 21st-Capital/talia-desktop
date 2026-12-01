@@ -720,16 +720,20 @@ impl RefreshPanel {
                 plain
             }
         });
-        device::Facts {
-            testnet,
-            payments: Some(0),
-            total: fee.clone(),
-            fee,
-            // A BitBox's first page names how many keys the vault has.
-            keys: crate::view::device::register_facts(&self.wallet.main_descriptor, self.network)
-                .keys,
-            ..device::Facts::default()
-        }
+        // A BitBox's first page names how many keys the vault has; a
+        // Coldcard, a Jade and a Krux name the vault.
+        crate::view::device::about_vault(
+            device::Facts {
+                testnet,
+                payments: Some(0),
+                total: fee.clone(),
+                fee,
+                fee_sats: self.legs.get(index).map(|leg| leg.fee.to_sat()),
+                ..device::Facts::default()
+            },
+            &self.wallet.main_descriptor,
+            &self.wallet.registration_name(),
+        )
     }
 
     /// Start, or go on with, the pass of `fingerprint`: the first leg it

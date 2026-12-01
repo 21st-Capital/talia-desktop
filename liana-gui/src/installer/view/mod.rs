@@ -688,6 +688,10 @@ pub fn register_descriptor<'a>(
         // memory card.
         Some(
             krux.view(
+                Some((
+                    liana_ui::component::device::art::Screen::QrRegister,
+                    crate::view::device::register_facts(descriptor, network),
+                )),
                 crate::talia_krux::load_steps(),
                 Some(t!("krux-save-to-card")),
                 None,

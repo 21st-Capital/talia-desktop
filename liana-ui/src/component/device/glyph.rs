@@ -250,6 +250,16 @@ impl Pen<'_> {
                 self.circle(20.0, 28.5, 3.0, false);
                 self.circle(20.0, 28.5, 0.9, true);
             }
+            // Talia: the Jade Plus, held as it is read: a wide screen, its
+            // front button beside it, its two buttons on the top edge
+            // (decided 2026-12-01).
+            Model::JadePlus => {
+                self.outline(4.0, 12.0, 32.0, 18.0, 3.5);
+                self.tint(7.0, 15.0, 19.0, 12.0, 1.5);
+                self.circle(31.0, 21.0, 2.2, false);
+                self.solid(22.5, 9.8, 4.0, 2.2, 1.0);
+                self.solid(28.0, 9.8, 4.0, 2.2, 1.0);
+            }
             // A bare board: one large touchscreen, its plug at the foot.
             Model::Specter => {
                 self.outline(8.0, 4.0, 24.0, 29.0, 2.0);
@@ -302,6 +312,6 @@ mod tests {
     fn every_model_has_an_outline_of_its_own() {
         // Compiles only while `Pen::model` matches every model; the list,
         // the unknown Ledger and the unknown Coldcard are all drawn.
-        assert_eq!(MODELS.len() + 2, 14);
+        assert_eq!(MODELS.len() + 2, 15);
     }
 }
