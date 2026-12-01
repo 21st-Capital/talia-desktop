@@ -11,7 +11,11 @@ use liana::miniscript::bitcoin::{
 };
 
 use liana_ui::{
-    component::{button, panels::recovery, text::new},
+    component::{
+        button::{self, BtnWidth},
+        panels::recovery,
+        text::new,
+    },
     spacing::VSpacing,
     theme,
     widget::*,
@@ -21,7 +25,7 @@ use crate::{
     app::{
         cache::Cache,
         menu::Menu,
-        talia_rescue::{recovery_notice_text, RecoveryNotice},
+        talia_rescue::{self, recovery_notice_text, RecoveryNotice},
         view::{
             dashboard,
             message::{CreateSpendMessage, Message},
@@ -37,6 +41,7 @@ pub fn recovery<'a>(
     selected_path: Option<usize>,
     warning: Option<&'a Error>,
     notice: RecoveryNotice,
+    fetching: bool,
 ) -> Element<'a, Message> {
     let no_recovery_paths = recovery_paths.is_empty();
     let title = new::d2(Menu::Recovery.title());
@@ -62,13 +67,24 @@ pub fn recovery<'a>(
         Space::fill_width(),
         button::btn_next(selected_path.map(|_| Message::Next))
     ]);
+    // Talia: 21st Capital could not be reached: its keys are asked for
+    // again here, not by leaving the page (decided 2026-12-01).
+    let try_again = (notice == RecoveryNotice::Unknown).then(|| {
+        button::btn_primary(
+            None,
+            t!("btn-try-again"),
+            BtnWidth::L,
+            (!fetching).then_some(Message::TaliaRescue(talia_rescue::Action::TryAgain)),
+        )
+    });
 
     let content = column![
         header,
         Space::with_height(VSpacing::XL),
         paths,
         Space::with_height(VSpacing::L),
-        next
+        next,
+        try_again
     ];
 
     dashboard(&Menu::Recovery, cache, warning, content)

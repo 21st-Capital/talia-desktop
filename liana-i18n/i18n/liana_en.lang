@@ -2939,7 +2939,7 @@ recovery-signatures-from
 recovery-talia-info => "Ask 21st Capital to rescue this vault with its Rescue Key."
 
 recovery-talia-keys-unknown
-=> "21st Capital could not be reached. Check your connection and open Rescue again.";;
+=> "21st Capital could not be reached. Check your connection and try again.";;
 
 recovery-talia-no-rescue-key => "This vault has no 21st Capital Rescue Key."
 

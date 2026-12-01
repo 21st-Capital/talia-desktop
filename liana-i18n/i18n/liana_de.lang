@@ -3974,8 +3974,8 @@ recovery-talia-info
 => "Bitten Sie 21st Capital um eine Rescue dieses Vaults mit dem Rescue-Schlüssel.";;
 
 recovery-talia-keys-unknown
-=> "21st Capital could not be reached. Check your connection and open Rescue again."
-=> "21st Capital ist nicht erreichbar. Prüfen Sie Ihre Verbindung und öffnen Sie Rescue erneut.";;
+=> "21st Capital could not be reached. Check your connection and try again."
+=> "21st Capital ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.";;
 
 recovery-talia-no-rescue-key
 => "This vault has no 21st Capital Rescue Key."
