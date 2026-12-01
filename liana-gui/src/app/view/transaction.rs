@@ -35,7 +35,7 @@ use crate::{
         view::{
             self, label,
             message::{CreateRbfMessage, LabelMessage, Message, SpendTxMessage},
-            signers::{self, Owner, Requests, Signers},
+            signers::{self, Requests, Signers},
             warning::warn,
             FiatAmountConverter,
         },
@@ -623,10 +623,9 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
     });
     // Talia: the file is no longer a way to sign from the page (decided
     // 2026-11-30): each key signs from its own row. Export and Import stay
-    // only under the rows that sign by file: a Krux key while it has to
-    // sign (its SD card), and 21st Capital's co-signer from the moment it
-    // is the next step (as its row turns from waiting), for the rare
-    // client who sends us the draft by hand, next to the request online.
+    // only under the rows that sign by file (`Signers::by_file`): a Krux
+    // key, our co-signer once it is next, and our Rescue Key (decided
+    // 2026-12-01).
     let files = || -> Element<'a, Message> {
         let export = wide_button(dialog::neutral(
             t!("tx-export-file"),
@@ -654,18 +653,7 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
         .spacing(HSpacing::M)
         .into()
     };
-    let client_signed = signers.client_signed();
-    let by_file = |key: &signers::Signer| {
-        waiting
-            && !key.signed
-            && match key.owner {
-                Owner::Client => {
-                    kept.recorded(key.fingerprint) == Some(liana_ui::component::device::Model::Krux)
-                }
-                Owner::Cosigner => client_signed,
-                Owner::Rescue => false,
-            }
-    };
+    let by_file = |key: &signers::Signer| signers.by_file(key, waiting, *kept);
     let rows = signers::key_rows(&signers, key_aliases, None, requests, Some(*kept));
     let rows = signers
         .keys
