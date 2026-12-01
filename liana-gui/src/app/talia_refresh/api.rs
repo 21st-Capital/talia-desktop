@@ -140,8 +140,9 @@ pub async fn submit_batch(
 }
 
 /// Where a request stands at 21st Capital.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ServerStatus {
+    #[default]
     Pending,
     Signed,
     Completed,
@@ -149,13 +150,20 @@ pub enum ServerStatus {
     Rejected,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ServerRequest {
     pub id: String,
     pub status: ServerStatus,
     /// The co-signed request, base64, once signed.
     pub signed_psbt: String,
     pub rejection_reason: String,
+    /// Talia: what the request was filed with, to find a batch whose answer
+    /// never arrived (decided 2026-12-01).
+    pub batch_id: String,
+    pub destination: String,
+    pub amount_sats: Option<u64>,
+    /// Seconds since 1970, when the server says.
+    pub created_at: Option<i64>,
 }
 
 /// The client's requests as the server lists them. Anything that is not a
@@ -184,10 +192,72 @@ pub fn read_mine(body: &Value) -> Option<Vec<ServerRequest>> {
                     status,
                     signed_psbt: text(row, "signed_psbt"),
                     rejection_reason: text(row, "rejection_reason"),
+                    batch_id: text(row, "batch_id"),
+                    destination: text(row, "destination"),
+                    amount_sats: row.get("amount_sats").and_then(Value::as_u64),
+                    created_at: row
+                        .get("created_at")
+                        .and_then(Value::as_str)
+                        .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+                        .map(|at| at.timestamp()),
                 })
             })
             .collect(),
     )
+}
+
+/// Talia: the batch a submit whose answer never arrived created after all
+/// (decided 2026-12-01): a timeout can come after the server took the
+/// batch, and its requests would have no record here to withdraw them by.
+/// It is the newest batch, filed no earlier than `since`, that holds one
+/// request for every transaction of the session (its destination and
+/// amount, each a fresh address of the vault), and nothing else. `legs`
+/// are the session's (destination, amount) in order; the ids come back in
+/// that order.
+pub fn find_batch(list: &[ServerRequest], legs: &[(String, u64)], since: i64) -> Option<Submitted> {
+    let newest = |batch: &str| {
+        list.iter()
+            .filter(|r| r.batch_id == batch)
+            .filter_map(|r| r.created_at)
+            .max()
+    };
+    let mut batches: Vec<&str> = Vec::new();
+    for r in list {
+        if !r.batch_id.is_empty() && !batches.contains(&r.batch_id.as_str()) {
+            batches.push(&r.batch_id);
+        }
+    }
+    batches.sort_by_key(|batch| std::cmp::Reverse(newest(batch)));
+    batches.into_iter().find_map(|batch| {
+        let rows: Vec<&ServerRequest> = list.iter().filter(|r| r.batch_id == batch).collect();
+        if legs.is_empty()
+            || rows.len() != legs.len()
+            || rows.iter().any(|r| {
+                !matches!(r.status, ServerStatus::Pending | ServerStatus::Rejected)
+                    || r.created_at.is_none_or(|at| at < since)
+            })
+        {
+            return None;
+        }
+        let mut ids = Vec::with_capacity(legs.len());
+        for (destination, amount) in legs {
+            let row = rows.iter().find(|r| {
+                r.destination == *destination
+                    && r.amount_sats == Some(*amount)
+                    && !ids.contains(&r.id)
+            })?;
+            ids.push(row.id.clone());
+        }
+        let rejected = rows
+            .iter()
+            .all(|r| r.status == ServerStatus::Rejected)
+            .then(|| rows[0].rejection_reason.clone());
+        Some(Submitted {
+            batch_id: batch.to_string(),
+            ids,
+            rejected,
+        })
+    })
 }
 
 pub async fn fetch_mine(client: &Client) -> Result<Vec<ServerRequest>, AccountError> {
@@ -321,5 +391,64 @@ mod tests {
         assert_eq!(mine.len(), 3);
         assert_eq!(mine[0].status, ServerStatus::Signed);
         assert_eq!(mine[2].rejection_reason, "No.");
+    }
+
+    /// Talia: a submit whose answer never arrived finds the batch the server
+    /// took, by each transaction's destination and amount, and only one
+    /// filed since it was sent (decided 2026-12-01).
+    #[test]
+    fn a_batch_whose_answer_was_lost_is_found() {
+        let row = |id: &str, batch: &str, dest: &str, sats: u64, at: &str, status: &str| {
+            json!({ "id": id, "batch_id": batch, "destination": dest, "amount_sats": sats,
+                    "created_at": at, "status": status, "signed_psbt": "" })
+        };
+        let list = read_mine(&json!([
+            row(
+                "n-2",
+                "new",
+                "tb1qb",
+                20,
+                "2026-12-01T10:00:01.5Z",
+                "pending"
+            ),
+            row(
+                "n-1",
+                "new",
+                "tb1qa",
+                10,
+                "2026-12-01T10:00:01+00:00",
+                "pending"
+            ),
+            // An earlier session of the same coins, withdrawn or not.
+            row("o-1", "old", "tb1qa", 10, "2026-11-30T09:00:00Z", "pending"),
+            row("o-2", "old", "tb1qb", 20, "2026-11-30T09:00:00Z", "pending"),
+        ]))
+        .unwrap();
+        assert_eq!(list[0].batch_id, "new");
+        assert_eq!(list[0].amount_sats, Some(20));
+        let legs = vec![("tb1qa".to_string(), 10), ("tb1qb".to_string(), 20)];
+        let sent_at = chrono::DateTime::parse_from_rfc3339("2026-12-01T09:59:30Z")
+            .unwrap()
+            .timestamp();
+        let found = find_batch(&list, &legs, sent_at).unwrap();
+        assert_eq!(found.batch_id, "new");
+        assert_eq!(found.ids, ["n-1", "n-2"]);
+        assert_eq!(found.rejected, None);
+        // Nothing filed since: nothing found, and the old one is not taken.
+        assert_eq!(find_batch(&list[2..], &legs, sent_at), None);
+        // Another amount is another transaction.
+        let other = vec![("tb1qa".to_string(), 11), ("tb1qb".to_string(), 20)];
+        assert_eq!(find_batch(&list, &other, sent_at), None);
+        // One transaction more or less is another session.
+        assert_eq!(find_batch(&list, &legs[..1], sent_at), None);
+        // Rejected on arrival, with its reason.
+        let rejected = read_mine(&json!([
+            { "id": "r-1", "batch_id": "b", "destination": "tb1qa", "amount_sats": 10,
+              "created_at": "2026-12-01T10:00:00Z", "status": "rejected",
+              "rejection_reason": "Over the limit." },
+        ]))
+        .unwrap();
+        let found = find_batch(&rejected, &legs[..1], sent_at).unwrap();
+        assert_eq!(found.rejected.as_deref(), Some("Over the limit."));
     }
 }

@@ -3677,6 +3677,10 @@ refresh-info-title => "What a refresh does" => NONE
 
 refresh-keep => "Keep it" => NONE
 
+refresh-kept-in-drafts
+=> "{ $n ->\n    [one] The transaction stays in Drafts\n   *[other] The {$n} transactions stay in Drafts\n}"
+=> NONE;;
+
 refresh-key-already-signed
 => "This key has already signed this refresh. Connect the other key of this vault."
 => NONE;;
