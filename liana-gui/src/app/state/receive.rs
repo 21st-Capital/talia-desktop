@@ -659,6 +659,10 @@ impl VerifyAddressModal {
                 }
             },
             Message::View(view::Message::Device(view::DeviceMessage::Key(fingerprint))) => {
+                // Talia: the client's own choice asks its device to register
+                // the vault again, if it still needs to (decided 2026-12-01).
+                self.asked_to_register.remove(&fingerprint);
+                self.warning = None;
                 self.pick.choose(fingerprint);
                 self.started = false;
                 self.start(&daemon)
@@ -686,6 +690,9 @@ impl VerifyAddressModal {
                         Task::done(Message::WalletUpdated(Ok(wallet)))
                     }
                     Err(e) => {
+                        // Talia: the reason stays in view: the device is not
+                        // asked again behind it (decided 2026-12-01).
+                        self.started = true;
                         if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
                             self.warning = Some(e);
                         }

@@ -1148,6 +1148,11 @@ impl Modal for SignModal {
                         return Task::done(Message::WalletUpdated(Ok(wallet)));
                     }
                     Err(e) => {
+                        // Talia: back to the keys, the reason in view: the
+                        // device is not asked again behind it, which would
+                        // replace the reason with "does not hold this vault"
+                        // (decided 2026-12-01).
+                        self.guide = None;
                         if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
                             self.error = Some(e);
                         }
@@ -1157,6 +1162,11 @@ impl Modal for SignModal {
             Message::View(view::Message::Device(message)) => {
                 match message {
                     view::DeviceMessage::Key(fingerprint) => {
+                        // Talia: the client's own choice of the key asks
+                        // its device to register the vault again, if it
+                        // still needs to (decided 2026-12-01).
+                        self.asked_to_register.remove(&fingerprint);
+                        self.error = None;
                         self.guide = Some(fingerprint);
                         self.picking = Default::default();
                     }

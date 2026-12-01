@@ -2092,8 +2092,8 @@ hw-error-vault-not-on-device
 => "Dieses Signiergerät kennt diesen Vault noch nicht. Registrieren Sie den Vault darauf und versuchen Sie es erneut.";;
 
 hw-error-wrong-network
-=> "The signing device is set up for another network."
-=> "Das Signiergerät ist für ein anderes Netzwerk eingerichtet.";;
+=> "The signing device is set to another network than this vault. Switch its network, then try again."
+=> "Das Signiergerät ist auf ein anderes Netzwerk eingestellt als dieser Vault. Stellen Sie sein Netzwerk um und versuchen Sie es erneut.";;
 
 hw-no-taproot-miniscript
 => "This device cannot sign Taproot vaults. Use another device, or a Segwit vault."

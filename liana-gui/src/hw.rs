@@ -1341,6 +1341,10 @@ pub fn error_message(error: &HWIError) -> String {
                 crate::t!("hw-error-disconnected")
             } else if said.starts_with("firmware version") {
                 crate::t!("hw-error-update")
+            } else if said.contains("wrong chain") {
+                // Talia: a Coldcard set to another network than the vault
+                // (decided 2026-12-01).
+                crate::t!("hw-error-wrong-network")
             } else {
                 crate::t!("hw-error-other")
             }
@@ -1525,6 +1529,14 @@ mod open_ask_tests {
             crate::t!("hw-error-vault-not-on-device")
         );
         assert!(holds_no_vault(&said("Wallet not registered")));
+        // A Coldcard on another network says "wrong chain".
+        assert_eq!(
+            error_message(&said(r#"Decoding(Protocol("wrong chain"))"#)),
+            crate::t!("hw-error-wrong-network")
+        );
+        assert!(!holds_no_vault(&said(
+            r#"Decoding(Protocol("wrong chain"))"#
+        )));
         assert!(!holds_no_vault(&said("Transport(Hid)")));
         assert!(!holds_no_vault(&HWIError::UserRefused));
         assert!(!holds_no_vault(&HWIError::DeviceDisconnected));

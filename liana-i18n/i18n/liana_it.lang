@@ -1913,7 +1913,9 @@ hw-error-vault-not-on-device
 => "This signing device does not hold this vault yet. Register the vault on it, then try again."
 => NONE;;
 
-hw-error-wrong-network => "The signing device is set up for another network." => NONE
+hw-error-wrong-network
+=> "The signing device is set to another network than this vault. Switch its network, then try again."
+=> NONE;;
 
 hw-no-taproot-miniscript
 => "This device cannot sign Taproot vaults. Use another device, or a Segwit vault."
