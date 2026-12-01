@@ -308,11 +308,82 @@ mod register_first {
 
     /// The master fingerprint of the client's first key.
     fn first_key() -> String {
+        key_of(1)
+    }
+
+    /// The master fingerprint of the client's key from seed `seed`.
+    fn key_of(seed: u8) -> String {
         let secp = secp256k1::Secp256k1::new();
-        Xpriv::new_master(Network::Testnet, &[1; 32])
+        Xpriv::new_master(Network::Testnet, &[seed; 32])
             .unwrap()
             .fingerprint(&secp)
             .to_string()
+    }
+
+    /// The vault registered on a Ledger of each of `keys`: they sign at once.
+    fn held_by(h: &mut Harness<Page>, keys: &[&str]) {
+        let mut wallet = h.window.panel.wallet.as_ref().clone();
+        for key in keys {
+            wallet
+                .hardware_wallets
+                .push(crate::hw::HardwareWalletConfig {
+                    kind: "ledger".to_string(),
+                    token: hex::encode([7u8; 32]),
+                    fingerprint: Fingerprint::from_str(key).unwrap(),
+                });
+        }
+        let wallet = Arc::new(wallet);
+        h.window.panel.wallet = wallet.clone();
+        if let Some(step) = h.window.panel.sign.as_mut() {
+            step.hws = HardwareWallets::new(h.window.panel.datadir.clone(), Network::Testnet4)
+                .with_wallet(wallet);
+        }
+    }
+
+    /// A daemon that keeps every transaction it is asked to save, and
+    /// answers nothing else.
+    #[derive(Debug, Clone, Default)]
+    struct Saves(Arc<std::sync::Mutex<Vec<Psbt>>>);
+
+    impl crate::daemon::client::Client for Saves {
+        type Error = crate::daemon::DaemonError;
+        fn request<
+            S: serde::Serialize + std::fmt::Debug,
+            D: serde::de::DeserializeOwned + std::fmt::Debug,
+        >(
+            &self,
+            method: &str,
+            params: Option<S>,
+        ) -> Result<D, Self::Error> {
+            if method != "updatespend" {
+                return Err(crate::daemon::DaemonError::Unexpected(format!(
+                    "{method} is not answered here"
+                )));
+            }
+            let params = serde_json::to_value(params).unwrap();
+            let psbt = Psbt::from_str(params[0].as_str().unwrap()).unwrap();
+            self.0.lock().unwrap().push(psbt);
+            Ok(serde_json::from_value(json!({})).unwrap())
+        }
+    }
+
+    impl Saves {
+        /// The transactions saved with a signature of `key` they did not
+        /// have in `before`.
+        fn signed_by(&self, key: &str, before: &[Psbt]) -> HashSet<Txid> {
+            let key = Fingerprint::from_str(key).unwrap();
+            self.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|saved| {
+                    before.iter().any(|unsigned| {
+                        crate::talia_krux::new_signers(unsigned, saved).contains(&key)
+                    })
+                })
+                .map(|saved| saved.unsigned_tx.compute_txid())
+                .collect()
+        }
     }
 
     /// The refresh page with its signing window open, as the app runs it.
@@ -502,20 +573,7 @@ mod register_first {
         let key = first_key();
         let ledger = Bench::ledger(&key);
         let (mut h, root) = page("ledger-holds", 2, vec![ledger.clone()]);
-        let mut wallet = h.window.panel.wallet.as_ref().clone();
-        wallet
-            .hardware_wallets
-            .push(crate::hw::HardwareWalletConfig {
-                kind: "ledger".to_string(),
-                token: hex::encode([7u8; 32]),
-                fingerprint: Fingerprint::from_str(&key).unwrap(),
-            });
-        let wallet = Arc::new(wallet);
-        h.window.panel.wallet = wallet.clone();
-        if let Some(step) = h.window.panel.sign.as_mut() {
-            step.hws = HardwareWallets::new(h.window.panel.datadir.clone(), Network::Testnet4)
-                .with_wallet(wallet);
-        }
+        held_by(&mut h, &[&key]);
         press(&mut h, &key).await;
         assert!(
             h.run_until(Duration::from_secs(20), |p| p.passed(&key))
@@ -552,6 +610,102 @@ mod register_first {
         assert!(h.window.panel.signed_fps.is_empty());
         let _ = std::fs::remove_dir_all(root);
     }
+
+    /// Talia: each transaction a key signs is saved into its draft as it
+    /// comes back, and another key never throws it away (decided
+    /// 2026-12-01): the first key, pressed again, is asked only for the
+    /// rest.
+    #[tokio::test(start_paused = true)]
+    async fn a_signed_transaction_is_kept_when_another_key_signs() {
+        let (a, b) = (first_key(), key_of(2));
+        let (ledger_a, ledger_b) = (Bench::ledger(&a), Bench::ledger(&b));
+        let (mut h, root) = page("keep-signed", 3, vec![ledger_a.clone(), ledger_b.clone()]);
+        held_by(&mut h, &[&a, &b]);
+        let saves = Saves::default();
+        h.window.daemon = Arc::new(Lianad::new(saves.clone()));
+        let unsigned: Vec<Psbt> = h.window.panel.legs.iter().map(|l| l.psbt.clone()).collect();
+        let txids: Vec<Txid> = h.window.panel.legs.iter().map(|l| l.txid).collect();
+
+        // Two approved on the device, the third declined.
+        press(&mut h, &a).await;
+        assert!(
+            h.run_until(Duration::from_secs(20), |_| ledger_a.signed() == 2)
+                .await,
+            "{}",
+            h.report()
+        );
+        ledger_a.set_mode(crate::hw::fake::Mode::Refusing);
+        assert!(
+            h.run_until(Duration::from_secs(20), |p| p.step().signing.is_empty())
+                .await,
+            "{}",
+            h.report()
+        );
+        h.run_for(Duration::from_secs(1)).await;
+        // Both approvals are in their drafts already.
+        assert_eq!(
+            saves.signed_by(&a, &unsigned),
+            HashSet::from([txids[0], txids[1]]),
+            "{}",
+            h.report()
+        );
+
+        // The other key signs the whole session.
+        press(&mut h, &b).await;
+        assert!(
+            h.run_until(Duration::from_secs(30), |p| p.passed(&b)
+                && !p.step().checking)
+                .await,
+            "{}",
+            h.report()
+        );
+        assert_eq!(ledger_b.signed(), 3);
+
+        // The first key again: only the transaction it has not signed.
+        ledger_a.set_mode(crate::hw::fake::Mode::Normal);
+        press(&mut h, &a).await;
+        assert!(
+            h.run_until(Duration::from_secs(30), |p| p.passed(&a)).await,
+            "{}",
+            h.report()
+        );
+        assert_eq!(ledger_a.signed(), 3, "{}", h.report());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+/// Talia: a signature given in Drafts counts for the session (decided
+/// 2026-12-01): a Krux signs each refresh transaction there, and the page,
+/// opened again, goes on to the next signature.
+#[test]
+fn signatures_given_in_drafts_count_for_the_session() {
+    let (mut panel, daemon) = panel_with(2);
+    panel.phase = Phase::Summary;
+    let cast = panel.cast().unwrap();
+    let (a, b) = (cast.customer_fps[0], cast.customer_fps[1]);
+    let signed_on = |panel: &RefreshPanel, count: usize| -> HashMap<Txid, Psbt> {
+        panel
+            .legs
+            .iter()
+            .take(count)
+            .map(|leg| {
+                let mut psbt = leg.psbt.clone();
+                crate::hw::fake::add_signature(&mut psbt, a);
+                (leg.txid, psbt)
+            })
+            .collect()
+    };
+    // One transaction of two: the key has not signed the session yet.
+    let one = signed_on(&panel, 1);
+    let _ = panel.on_event(daemon.clone(), Event::Absorbed(None, Ok(one)));
+    assert_eq!(panel.phase, Phase::Summary);
+    assert!(panel.signed_fps.is_empty());
+    // Both: it has, and the session asks for the next signature.
+    let both = signed_on(&panel, 2);
+    let _ = panel.on_event(daemon, Event::Absorbed(None, Ok(both)));
+    assert_eq!(panel.signed_fps, vec![a]);
+    assert_eq!(panel.phase, Phase::Choose);
+    assert_eq!(panel.plan().own_keys_left, vec![b]);
 }
 
 /// Talia: "Ready to send" has a way back (decided 2026-12-01).

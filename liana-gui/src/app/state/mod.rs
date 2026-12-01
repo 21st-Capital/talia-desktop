@@ -51,8 +51,9 @@ use crate::utils::now;
 pub use addresses::AddressesPanel;
 pub use coins::CoinsPanel;
 use label::LabelsEdited;
-// Talia: Refresh Coins signs with the same two calls (app/talia_refresh).
-pub(crate) use psbt::{sign_psbt, sign_psbt_with_hot_signer};
+// Talia: Refresh Coins signs with the same two calls, and merges what a
+// device signed as a draft's page does (app/talia_refresh).
+pub(crate) use psbt::{merge_signatures, sign_psbt, sign_psbt_with_hot_signer};
 pub use psbts::PsbtsPanel;
 pub use receive::ReceivePanel;
 pub use settings::{LianaSettingsUI, SettingsState};

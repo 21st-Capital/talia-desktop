@@ -153,6 +153,8 @@ pub enum Event {
         index: usize,
         result: Result<Psbt, Error>,
     },
+    /// One signed transaction was saved into its draft, or not.
+    LegSaved(Txid, Result<(), String>),
     /// The working copies read back from the vault's database after a pass
     /// (`Some` key) or when the page was opened again.
     Absorbed(Option<Fingerprint>, Result<HashMap<Txid, Psbt>, String>),
@@ -780,9 +782,23 @@ impl RefreshPanel {
         )
     }
 
+    /// Whether `psbt` carries a signature of `fingerprint` on the everyday
+    /// keys' path.
+    fn signed_on(&self, fingerprint: Fingerprint, psbt: &Psbt) -> bool {
+        self.descriptor()
+            .partial_spend_info(psbt)
+            .is_ok_and(|info| {
+                info.primary_path()
+                    .signed_pubkeys
+                    .contains_key(&fingerprint)
+            })
+    }
+
     /// Start, or go on with, the pass of `fingerprint`: the first leg it
     /// has not signed yet. A leg already signed on this key is not asked
-    /// again; another key starts afresh.
+    /// again. Talia: also when another key signed in between, or the
+    /// signature was given in Drafts (decided 2026-12-01): a leg that
+    /// carries this key's signature already counts for its pass.
     fn sign_next(
         &mut self,
         daemon: Arc<dyn Daemon + Sync + Send>,
@@ -790,6 +806,14 @@ impl RefreshPanel {
         device: Option<Arc<dyn async_hwi::HWI + Send + Sync>>,
     ) -> Task<Message> {
         let count = self.legs.len();
+        let already: Vec<Option<Psbt>> = self
+            .legs
+            .iter()
+            .map(|leg| {
+                self.signed_on(fingerprint, &leg.psbt)
+                    .then(|| leg.psbt.clone())
+            })
+            .collect();
         let Some(step) = self.sign.as_mut() else {
             return Task::none();
         };
@@ -800,6 +824,11 @@ impl RefreshPanel {
             });
         }
         let pass = step.pass.as_mut().expect("just set");
+        for (slot, signed) in pass.signed.iter_mut().zip(already) {
+            if slot.is_none() {
+                *slot = signed;
+            }
+        }
         let Some(index) = pass.signed.iter().position(|signed| signed.is_none()) else {
             // Every leg is back: merge the pass into the session.
             let copies: Vec<Psbt> = pass.signed.iter().flatten().cloned().collect();
@@ -1164,10 +1193,27 @@ impl RefreshPanel {
             }
             self.sign = None;
         }
+        // Talia: a key of the client's whose signature is on every leg has
+        // signed the session, wherever it signed (decided 2026-12-01): a
+        // Krux signs each refresh transaction in Drafts, and the session
+        // goes on from there when the page is opened again.
+        let mut from_drafts = false;
+        for key in self
+            .cast()
+            .map(|cast| cast.customer_fps)
+            .unwrap_or_default()
+        {
+            let everywhere =
+                !self.legs.is_empty() && self.legs.iter().all(|leg| self.signed_on(key, &leg.psbt));
+            if everywhere && !self.signed_fps.contains(&key) {
+                self.signed_fps.push(key);
+                from_drafts = true;
+            }
+        }
         if self.plan().can_send {
             self.sign = None;
             self.phase = Phase::Sending;
-        } else if fingerprint.is_some() {
+        } else if fingerprint.is_some() || (from_drafts && self.phase == Phase::Summary) {
             self.phase = Phase::Choose;
         }
     }
@@ -1842,11 +1888,20 @@ impl RefreshPanel {
                         Err(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
                     }
                 });
-                let Some(step) = self.sign.as_mut() else {
-                    return Task::none();
-                };
                 match result {
                     Ok(psbt) => {
+                        // Talia: what the device signed is saved into its
+                        // draft at once, and is the session's from now on
+                        // (decided 2026-12-01): pressing another key,
+                        // leaving the page or closing the app never loses
+                        // an approval given on the device.
+                        let saved = save_signed(daemon.clone(), psbt.clone());
+                        if let Some(leg) = self.legs.get_mut(index) {
+                            state::merge_signatures(&mut leg.psbt, &psbt);
+                        }
+                        let Some(step) = self.sign.as_mut() else {
+                            return saved;
+                        };
                         if let Some(pass) = step
                             .pass
                             .as_mut()
@@ -1858,7 +1913,7 @@ impl RefreshPanel {
                         }
                         let kept = self.keep_confirmed_name(&daemon, fingerprint);
                         if !on_page {
-                            return kept;
+                            return Task::batch([saved, kept]);
                         }
                         // The next one, on the same device, with nothing to
                         // press in between.
@@ -1871,7 +1926,7 @@ impl RefreshPanel {
                                 Task::none()
                             }
                         };
-                        return Task::batch([kept, next]);
+                        return Task::batch([saved, kept, next]);
                     }
                     Err(e) => {
                         if let Some(task) = self.while_confirming(fingerprint, &e) {
@@ -1893,6 +1948,12 @@ impl RefreshPanel {
                     }
                 }
             }
+            // A save that failed is said by the pass's own save at its end:
+            // the copy stays with the pass meanwhile.
+            Event::LegSaved(txid, Err(e)) => {
+                tracing::warn!("Refresh: the signed {txid} could not be saved yet: {e}");
+            }
+            Event::LegSaved(_, Ok(())) => {}
             Event::RegisteredFirst(fingerprint, res) => {
                 return self.registered_first(fingerprint, res);
             }
@@ -2151,9 +2212,6 @@ async fn drafts(
         .collect())
 }
 
-/// Save one key's signed copies into the drafts (the daemon merges the
-/// signatures into what it holds) and read every draft back. A gap is a
-/// bug, never absorbed.
 /// Talia: the Coldcard confirming the vault, asked again in a moment
 /// (decided 2026-12-01).
 fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
@@ -2162,6 +2220,25 @@ fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
     })
 }
 
+/// Talia: one transaction a device just signed, saved into its draft
+/// (decided 2026-12-01). The daemon merges its signatures into what the
+/// draft holds, as at the end of a pass.
+fn save_signed(daemon: Arc<dyn Daemon + Sync + Send>, psbt: Psbt) -> Task<Message> {
+    let txid = psbt.unsigned_tx.compute_txid();
+    Task::perform(
+        async move {
+            daemon
+                .update_spend_tx(&psbt)
+                .await
+                .map_err(plain_daemon_error)
+        },
+        move |result| Message::TaliaRefresh(Event::LegSaved(txid, result)),
+    )
+}
+
+/// Save one key's signed copies into the drafts (the daemon merges the
+/// signatures into what it holds) and read every draft back. A gap is a
+/// bug, never absorbed.
 async fn absorb(
     daemon: Arc<dyn Daemon + Sync + Send>,
     copies: Vec<Psbt>,

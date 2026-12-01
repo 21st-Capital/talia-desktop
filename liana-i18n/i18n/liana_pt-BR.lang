@@ -3649,6 +3649,10 @@ refresh-key-already-signed
 => "This key has already signed this refresh. Connect the other key of this vault."
 => NONE;;
 
+refresh-krux-in-drafts
+=> "Sign each transaction in Drafts with your Krux, then come back here."
+=> NONE;;
+
 refresh-log-in-to-check => "Please log in" => NONE
 
 refresh-more => "More signatures to go" => NONE

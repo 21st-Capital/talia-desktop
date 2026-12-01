@@ -1899,7 +1899,7 @@ fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
     })
 }
 
-fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) {
+pub(crate) fn merge_signatures(psbt: &mut Psbt, signed_psbt: &Psbt) {
     for i in 0..signed_psbt.inputs.len() {
         let psbtin = match psbt.inputs.get_mut(i) {
             Some(psbtin) => psbtin,
