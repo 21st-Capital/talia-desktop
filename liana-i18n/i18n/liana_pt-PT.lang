@@ -3741,6 +3741,12 @@ rename-key-keep => "Keep name" => NONE
 
 rename-key-title => "Rename this key?" => NONE
 
+replace-device-keep => "Keep {$device}" => NONE
+
+replace-device-line => "Replace {$old} with {$new}?" => NONE
+
+replace-device-title => "This key is on a {$device}" => NONE
+
 settings-alias => "Name" => NONE # "Alias"
 
 settings-alias-too-long => "Please enter a shorter name" => NONE # "Introduza um alias que não seja demasiado longo"

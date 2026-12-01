@@ -1219,7 +1219,11 @@ impl State for RefreshPanel {
                         }
                         app_view::DeviceMessage::Back => step.guide = None,
                         // The pass shows no last word: it goes on by itself.
-                        app_view::DeviceMessage::Ended => {}
+                        // It never learns a device by itself, so it never
+                        // asks to replace one.
+                        app_view::DeviceMessage::Ended
+                        | app_view::DeviceMessage::ReplaceDevice
+                        | app_view::DeviceMessage::KeepDevice => {}
                         app_view::DeviceMessage::Rename(_)
                         | app_view::DeviceMessage::SaveName
                         | app_view::DeviceMessage::KeepName => {

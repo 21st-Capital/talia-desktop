@@ -1978,7 +1978,10 @@ mod auto_pick_tests {
         let [Message::DefineDescriptor(message::DefineDescriptor::KeysEdited(_, key))] =
             sent.as_slice()
         else {
-            panic!("our key goes in at once, without its label asked: {:?}", sent);
+            panic!(
+                "our key goes in at once, without its label asked: {:?}",
+                sent
+            );
         };
         assert!(matches!(key, SelectedKey::New(k) if k.name == fixed));
         let _ = ours.on_update_alias("My co-signer".into());
