@@ -24,6 +24,7 @@ use crate::{
         menu::Menu,
         message::Message,
         state::{fiat_converter_for_wallet, label::LabelsEdited, State},
+        talia_statement::{self, StatementPage},
         view,
         wallet::Wallet,
     },
@@ -34,17 +35,13 @@ use crate::{
         },
         Daemon,
     },
-    export::{ImportExportMessage, ImportExportType},
     utils::now,
 };
-
-use super::export::ExportModal;
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum TransactionsModal {
     CreateRbf(CreateRbfModal),
-    Export(ExportModal),
     None,
 }
 
@@ -59,12 +56,16 @@ pub struct TransactionsPanel {
     is_last_page: bool,
     next_cursor: Option<HistoryCursor>,
     processing: bool,
+    /// Talia: the account statement's page, open over the list (decided
+    /// 2026-12-01).
+    statement: Option<StatementPage>,
 }
 
 impl TransactionsPanel {
     pub fn new(wallet: Arc<Wallet>) -> Self {
         Self {
             wallet,
+            statement: None,
             selected_tx: None,
             txs: Vec::new(),
             labels_edited: LabelsEdited::default(),
@@ -79,6 +80,7 @@ impl TransactionsPanel {
 
     pub fn preselect(&mut self, tx: HistoryTransaction) {
         self.selected_tx = Some(tx);
+        self.statement = None;
         self.rbf_check = None;
         self.warning = None;
         self.modal = TransactionsModal::None;
@@ -131,7 +133,18 @@ impl TransactionsPanel {
     }
 
     fn list_view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
-        let content = view::dashboard(
+        if let Some(page) = &self.statement {
+            return view::statement::over(
+                page,
+                view::dashboard(
+                    &Menu::Transactions,
+                    cache,
+                    self.warning.as_ref(),
+                    view::statement::statement_page(page),
+                ),
+            );
+        }
+        view::dashboard(
             &Menu::Transactions,
             cache,
             self.warning.as_ref(),
@@ -141,11 +154,7 @@ impl TransactionsPanel {
                 self.processing,
                 super::fiat_converter_for_wallet(&self.wallet, cache),
             ),
-        );
-        match &self.modal {
-            TransactionsModal::Export(export) => export.view(content),
-            _ => content,
-        }
+        )
     }
 }
 
@@ -313,32 +322,32 @@ impl State for TransactionsPanel {
                     );
                 }
             }
-            Message::View(view::Message::ImportExport(ImportExportMessage::Open)) => {
-                if let TransactionsModal::None = &self.modal {
-                    self.modal = TransactionsModal::Export(ExportModal::new(
-                        Some(daemon),
-                        ImportExportType::Transactions,
-                    ));
-                    if let TransactionsModal::Export(m) = &self.modal {
-                        return m.launch(true);
+            Message::View(view::Message::TaliaStatement(talia_statement::Action::Open)) => {
+                if self.statement.is_none() {
+                    self.warning = None;
+                    self.statement = Some(StatementPage::new(&self.wallet, _cache.network));
+                    return StatementPage::load(daemon);
+                }
+            }
+            Message::View(view::Message::TaliaStatement(action)) => {
+                if let Some(page) = &mut self.statement {
+                    let (task, done) = page.update(action);
+                    if done {
+                        self.statement = None;
+                    }
+                    return task;
+                }
+            }
+            Message::TaliaStatement(event) => {
+                if let Some(page) = &mut self.statement {
+                    if let Some(e) = page.on_event(event) {
+                        self.warning = Some(e);
                     }
                 }
             }
-            Message::View(view::Message::ImportExport(ImportExportMessage::Close)) => {
-                if let TransactionsModal::Export(_) = &self.modal {
-                    self.modal = TransactionsModal::None;
-                }
-            }
-            ref msg => {
+            _ => {
                 return match &mut self.modal {
                     TransactionsModal::CreateRbf(modal) => modal.update(daemon, _cache, message),
-                    TransactionsModal::Export(modal) => {
-                        if let Message::View(view::Message::ImportExport(m)) = msg {
-                            modal.update::<Message>(m.clone())
-                        } else {
-                            Task::none()
-                        }
-                    }
                     TransactionsModal::None => Task::none(),
                 };
             }
@@ -352,6 +361,7 @@ impl State for TransactionsPanel {
         _wallet: Arc<Wallet>,
     ) -> Task<Message> {
         self.selected_tx = None;
+        self.statement = None;
         let now: u32 = now().as_secs().try_into().unwrap();
         Task::batch(vec![Task::perform(
             async move {
@@ -368,19 +378,6 @@ impl State for TransactionsPanel {
             },
             Message::HistoryTransactions,
         )])
-    }
-
-    fn subscription(&self) -> iced::Subscription<Message> {
-        if let TransactionsModal::Export(modal) = &self.modal {
-            if let Some(sub) = modal.subscription() {
-                return sub.map(|m| {
-                    Message::View(view::Message::ImportExport(ImportExportMessage::Progress(
-                        m,
-                    )))
-                });
-            }
-        }
-        iced::Subscription::none()
     }
 }
 

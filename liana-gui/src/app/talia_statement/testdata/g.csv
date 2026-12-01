@@ -1,0 +1,5 @@
+DATUM,Uhrzeit,ART,Amount (BTC),Betrag (Sats),Fee (BTC),Gebühr (Sats),Balance (BTC),Saldo (Sats),Status,Transaction ID,Notiz
+,,Anfangsbestand,,,,,0.00000000,0,,,
+2026-08-10,12:00,Erhalten,+0.00100000,100000,0.00000200,200,0.00100000,100000,Bestätigt,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+2026-08-20,12:00,Gesendet,-0.00020000,-20000,0.00000300,300,0.00080000,80000,Bestätigt,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+2026-08-21,,Endbestand,,,,,0.00080000,80000,,,

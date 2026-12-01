@@ -1,0 +1,5 @@
+DATUM,Uhrzeit,ART,Amount (BTC),Betrag (Sats),Fee (BTC),Gebühr (Sats),Balance (BTC),Saldo (Sats),Status,Transaction ID,Notiz
+2026-08-15,,Anfangsbestand,,,,,0.00100000,100000,,,
+2026-08-20,12:00,Gesendet,-0.00020000,-20000,0.00000300,300,0.00080000,80000,Bestätigt,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,"Miete, ""Juni"""
+2026-08-25,,Auffrischung,-0.00000200,-200,0.00000200,200,0.00079800,79800,Bestätigt,,"1 Auffrischung, Gebühren zusammengefasst"
+2026-08-31,,Endbestand,,,,,0.00079800,79800,,,

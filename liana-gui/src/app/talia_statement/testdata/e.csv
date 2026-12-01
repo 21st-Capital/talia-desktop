@@ -1,0 +1,3 @@
+DATE,Time,TYPE,Amount (BTC),Amount (sats),Fee (BTC),Fee (sats),Balance (BTC),Balance (sats),Status,Transaction ID,Note
+2026-01-01,,Opening balance,,,,,0.00000000,0,,,
+2026-01-31,,Closing balance,,,,,0.00000000,0,,,
