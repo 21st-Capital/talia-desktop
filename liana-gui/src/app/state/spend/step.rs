@@ -63,6 +63,8 @@ pub struct TransactionDraft {
     /// Otherwise, its value should always be set to a recovery path,
     /// which may change from one to another.
     recovery_timelock: Option<u16>,
+    /// Talia: the recipient "Use all" gives the rest to (decided 2026-12-01).
+    send_all_to: Option<Address<address::NetworkUnchecked>>,
 }
 
 impl TransactionDraft {
@@ -75,6 +77,7 @@ impl TransactionDraft {
             tx_label: None,
             labels: HashMap::new(),
             recovery_timelock,
+            send_all_to: None,
         }
     }
 
@@ -1192,6 +1195,12 @@ impl Step for DefineSpend {
             }
         }
         draft.recipients.clone_from(&self.recipients);
+        // Talia: "Use all" is kept with the payment, so a later layer's
+        // rebuild changes only its amount (decided 2026-12-01).
+        draft.send_all_to = self
+            .send_max_to_recipient
+            .and_then(|i| self.recipients.get(i))
+            .and_then(|recipient| Address::from_str(&recipient.address.value).ok());
         // An empty note is no note: nothing is written for it.
         draft.tx_label = (self.needs_tx_label() && !self.tx_label.value.is_empty())
             .then(|| self.tx_label.value.clone());
@@ -1573,6 +1582,7 @@ impl Step for SaveSpend {
         self.attempt_over = false;
         let mut state = psbt::PsbtState::new(self.wallet.clone(), tx, false);
         state.autosave.replaces = replaces;
+        state.send_all_to.clone_from(&draft.send_all_to);
         self.spend = Some((state, warnings));
     }
 
@@ -2466,5 +2476,39 @@ mod tests {
         }
         assert_eq!(step.send_max_to_recipient, None);
         assert_eq!(step.recipients[0].amount.value, "0.0025");
+    }
+
+    /// Talia: "Use all" is kept with the payment for "Use this layer", which
+    /// changes only that payment's amount (decided 2026-12-01). A payment of
+    /// an exact amount keeps none.
+    #[test]
+    fn use_all_is_kept_with_the_payment() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let (mut step, _cache, _conv) = money_step();
+        let to = "tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx";
+        step.recipients[0].address.value = to.to_string();
+        step.send_max_to_recipient = Some(0);
+        let mut draft = TransactionDraft::new(Network::Testnet, None);
+        step.apply(&mut draft);
+        assert_eq!(draft.send_all_to, Some(Address::from_str(to).unwrap()));
+        // The transaction's screen keeps it.
+        draft.generated = Some((crate::app::talia_autosave::tests::psbt(1), Vec::new()));
+        draft.inputs = vec![confirmed_coin()];
+        let mut screen = SaveSpend::new(step.wallet.clone());
+        screen.load(&[], 1000, &draft);
+        assert_eq!(
+            screen
+                .spend
+                .as_ref()
+                .map(|(state, _)| state.send_all_to.clone()),
+            Some(Some(Address::from_str(to).unwrap()))
+        );
+        // An exact amount: nothing kept.
+        step.send_max_to_recipient = None;
+        step.apply(&mut draft);
+        assert_eq!(draft.send_all_to, None);
     }
 }

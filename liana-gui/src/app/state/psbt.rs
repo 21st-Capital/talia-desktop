@@ -6,7 +6,9 @@ use iced::Subscription;
 use iced::Task;
 use liana::{
     descriptors::LianaPolicy,
-    miniscript::bitcoin::{bip32::Fingerprint, psbt::Psbt, Network, Txid},
+    miniscript::bitcoin::{
+        address::NetworkUnchecked, bip32::Fingerprint, psbt::Psbt, Address, Network, Txid,
+    },
 };
 use lianad::commands::CoinStatus;
 
@@ -141,6 +143,10 @@ pub struct PsbtState {
     pub rebuilt_for_layer: bool,
     /// Talia: a new payment's draft saves itself (app/talia_autosave).
     pub autosave: AutoSave,
+    /// Talia: the recipient Send's "Use all" gave the rest to, when it built
+    /// this payment; "Use this layer" keeps every other payment's amounts
+    /// exact (decided 2026-12-01).
+    pub send_all_to: Option<Address<NetworkUnchecked>>,
 }
 
 impl PsbtState {
@@ -157,6 +163,7 @@ impl PsbtState {
             layer_error: None,
             rebuilt_for_layer: false,
             autosave: AutoSave::default(),
+            send_all_to: None,
         }
     }
 
@@ -536,6 +543,7 @@ impl PsbtState {
                         talia_layers::layer_coins(cache.coins(), timelock, tip),
                         tip,
                         self.saved,
+                        self.send_all_to.clone(),
                     );
                 }
             }
