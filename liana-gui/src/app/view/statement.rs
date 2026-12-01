@@ -331,13 +331,19 @@ fn grid<'a>(cells: Vec<Element<'a, Message>>, columns: usize) -> Element<'a, Mes
 }
 
 /// One choice of the picker; the field's own date is filled, a day after
-/// today cannot be pressed.
+/// today cannot be pressed. Talia: the chosen one in the accent green, as a
+/// chosen chip: the secondary button's rim did not show it on the dark
+/// ground, nor its white on paper. A day that cannot be pressed is its
+/// number alone, dimmed: the muted button's grey block stood out more than
+/// the days that can (decided 2026-12-01).
 fn cell<'a>(label: String, chosen: bool, on_press: Option<Message>) -> Element<'a, Message> {
     let mut b = Button::new(Container::new(new::caption(label)).center_x(Length::Fill))
         .padding([10, 4])
         .width(Length::Fill)
         .style(if chosen {
-            theme::button::secondary
+            segmented::chosen
+        } else if on_press.is_none() {
+            theme::button::transparent
         } else {
             theme::button::tertiary
         });

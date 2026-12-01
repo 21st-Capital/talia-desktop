@@ -24,7 +24,7 @@ macro_rules! button_styles {
     ($($name:ident),* $(,)?) => {
         $(
             pub fn $name(theme: &Theme, status: Status) -> Style {
-                button(&theme.colors.buttons.$name, status, theme.button_border_width)
+                button(theme, &theme.colors.buttons.$name, status, theme.button_border_width)
             }
         )*
     };
@@ -48,11 +48,11 @@ button_styles!(
 );
 
 pub fn tertiary(theme: &Theme, status: Status) -> Style {
-    button(&theme.colors.buttons.tertiary, status, 1.0)
+    button(theme, &theme.colors.buttons.tertiary, status, 1.0)
 }
 
 pub fn auxiliary(theme: &Theme, status: Status) -> Style {
-    let mut style = button(&theme.colors.buttons.auxiliary, status, 1.0);
+    let mut style = button(theme, &theme.colors.buttons.auxiliary, status, 1.0);
     style.border.radius = CARD_RADIUS.into();
     style.border = style
         .border
@@ -63,6 +63,7 @@ pub fn auxiliary(theme: &Theme, status: Status) -> Style {
 pub fn list_entry(theme: &Theme, status: Status) -> Style {
     // Talia: a list row is a card, so it carries the card's finish and light edge.
     let mut style = glossed(
+        theme,
         flat(
             &theme.colors.buttons.list_entry,
             status,
@@ -94,8 +95,8 @@ pub fn bare(_theme: &Theme, _status: Status) -> Style {
 /// 2026-11-30).
 pub fn ledger_row(theme: &Theme, status: Status) -> Style {
     let background = match status {
-        Status::Hovered => Some(Background::Color(crate::color::GLASS_SURFACE)),
-        Status::Pressed => Some(Background::Color(crate::color::GLASS_SURFACE_RAISED)),
+        Status::Hovered => Some(Background::Color(theme.colors.glass.surface)),
+        Status::Pressed => Some(Background::Color(theme.colors.glass.surface_raised)),
         Status::Active | Status::Disabled => None,
     };
     Style {
@@ -119,6 +120,7 @@ pub fn list_entry_unfolded(theme: &Theme, status: Status) -> Style {
 
 pub fn tab_menu(theme: &Theme, status: Status) -> Style {
     let mut style = button(
+        theme,
         &theme.colors.buttons.tab_menu,
         status,
         theme.button_border_width,
@@ -130,6 +132,7 @@ pub fn tab_menu(theme: &Theme, status: Status) -> Style {
 
 pub fn tab_menu_bottom(theme: &Theme, status: Status) -> Style {
     let mut style = button(
+        theme,
         &theme.colors.buttons.tab_menu,
         status,
         theme.button_border_width,
@@ -146,6 +149,7 @@ pub fn tab_menu_bottom(theme: &Theme, status: Status) -> Style {
 
 pub fn signing_devices_non_clickable(theme: &Theme, _status: Status) -> Style {
     button(
+        theme,
         &theme.colors.buttons.signing_devices,
         Status::Active,
         theme.button_border_width,
@@ -177,21 +181,22 @@ pub fn menu(theme: &Theme, status: Status) -> Style {
 /// the arrow brightens to the label's off-white; nothing jumps to a colour.
 pub fn menu_toggle(theme: &Theme, status: Status) -> Style {
     let lit = matches!(status, Status::Hovered | Status::Pressed);
+    let glass = &theme.colors.glass;
     Style {
         background: Some(Background::Color(if lit {
-            crate::color::GREY_5
+            glass.toggle_lit
         } else {
-            crate::color::GREY_6
+            glass.toggle
         })),
         text_color: if lit {
-            crate::color::OFF_WHITE
+            glass.hero
         } else {
             theme.colors.text.secondary
         },
         border: Border {
             radius: 999.0.into(),
             width: 1.0,
-            color: crate::color::GREY_4,
+            color: glass.toggle_rim,
             ..Default::default()
         },
         ..Default::default()
@@ -200,6 +205,7 @@ pub fn menu_toggle(theme: &Theme, status: Status) -> Style {
 
 pub fn menu_pressed(theme: &Theme, _status: Status) -> Style {
     button(
+        theme,
         &theme.colors.buttons.menu,
         Status::Pressed,
         theme.button_border_width,
@@ -208,6 +214,7 @@ pub fn menu_pressed(theme: &Theme, _status: Status) -> Style {
 
 pub fn transparent_primary_text(theme: &Theme, status: Status) -> Style {
     let mut style = button(
+        theme,
         &theme.colors.buttons.transparent,
         status,
         theme.button_border_width,
@@ -218,6 +225,7 @@ pub fn transparent_primary_text(theme: &Theme, status: Status) -> Style {
 
 pub fn breadcrumb(theme: &Theme, _status: Status) -> Style {
     let mut style = button(
+        theme,
         &theme.colors.buttons.transparent,
         Status::Active,
         theme.button_border_width,
@@ -226,8 +234,8 @@ pub fn breadcrumb(theme: &Theme, _status: Status) -> Style {
     style
 }
 
-fn round_button(p: &Button, status: Status, width: f32, radius: f32) -> Style {
-    let mut btn = button(p, status, width);
+fn round_button(theme: &Theme, p: &Button, status: Status, width: f32, radius: f32) -> Style {
+    let mut btn = button(theme, p, status, width);
     btn.border.radius = radius.into();
     btn
 }
@@ -254,17 +262,24 @@ pub fn field(theme: &Theme, _status: Status) -> Style {
 /// pointer over it lights it up; pressed, it dims.
 pub fn field_control(theme: &Theme, status: Status) -> Style {
     let accent = theme.colors.text.accent;
-    let toward_white = |c: Color, by: f32| Color {
-        r: c.r + (1.0 - c.r) * by,
-        g: c.g + (1.0 - c.g) * by,
-        b: c.b + (1.0 - c.b) * by,
+    // Talia: on paper the pointer deepens the green instead (decided
+    // 2026-12-01): a paler green would fade into the white field.
+    let lit = if theme.is_light() {
+        Color::BLACK
+    } else {
+        Color::WHITE
+    };
+    let toward = |c: Color, by: f32| Color {
+        r: c.r + (lit.r - c.r) * by,
+        g: c.g + (lit.g - c.g) * by,
+        b: c.b + (lit.b - c.b) * by,
         a: c.a,
     };
     Style {
         background: None,
         text_color: match status {
             Status::Active => accent,
-            Status::Hovered => toward_white(accent, 0.45),
+            Status::Hovered => toward(accent, if theme.is_light() { 0.3 } else { 0.45 }),
             Status::Pressed => Color { a: 0.6, ..accent },
             Status::Disabled => theme.colors.text_inputs.primary.active.placeholder,
         },
@@ -274,6 +289,7 @@ pub fn field_control(theme: &Theme, status: Status) -> Style {
 
 pub fn round_icon_btn(theme: &Theme, status: Status, radius: f32) -> Style {
     round_button(
+        theme,
         &theme.colors.buttons.list_entry,
         status,
         theme.button_border_width,
@@ -282,18 +298,18 @@ pub fn round_icon_btn(theme: &Theme, status: Status, radius: f32) -> Style {
 }
 
 /// Talia: the glass finish over a flat style. A button that cannot be pressed stays flat.
-fn glossed(mut style: Style, status: Status, strength: f32, lip: bool) -> Style {
+fn glossed(theme: &Theme, mut style: Style, status: Status, strength: f32, lip: bool) -> Style {
     if let (Some(Background::Color(base)), true) = (style.background, status != Status::Disabled) {
-        style.background = Some(gloss::fill(base, strength));
-        if gloss::is_glass(base) && (lip || style.border.color.a == 0.0) {
-            style.border.color = gloss::edge(base);
+        style.background = Some(gloss::fill(theme, base, strength));
+        if gloss::is_glass(theme, base) && (lip || style.border.color.a == 0.0) {
+            style.border.color = gloss::edge(theme, base);
         }
     }
     style
 }
 
-fn button(p: &Button, status: Status, width: f32) -> Style {
-    glossed(flat(p, status, width), status, gloss::BUTTON, false)
+fn button(theme: &Theme, p: &Button, status: Status, width: f32) -> Style {
+    glossed(theme, flat(p, status, width), status, gloss::BUTTON, false)
 }
 
 fn flat(p: &Button, status: Status, width: f32) -> Style {
@@ -394,7 +410,12 @@ fn flat(p: &Button, status: Status, width: f32) -> Style {
 }
 
 pub fn tab(theme: &Theme, status: Status) -> Style {
-    let mut style = button(&theme.colors.buttons.tab, status, theme.button_border_width);
+    let mut style = button(
+        theme,
+        &theme.colors.buttons.tab,
+        status,
+        theme.button_border_width,
+    );
     style.border.radius = 0.0.into();
     style.border.width = 0.0;
     style

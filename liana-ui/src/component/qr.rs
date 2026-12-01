@@ -60,12 +60,20 @@ pub fn branded<'a, M: 'a>(data: &'a qr_code::Data, size: f32) -> Element<'a, M> 
     let stack = Stack::new()
         .push(code)
         .push(Container::new(badge).center(Length::Fill));
+    // Talia: on paper the white tile keeps a hairline, or it melts into the
+    // page (decided 2026-12-01). The code stays dark on white in both.
     Container::new(stack)
         .padding(TILE_PADDING)
-        .style(|_| iced::widget::container::Style {
+        .style(|theme: &Theme| iced::widget::container::Style {
             background: Some(Background::Color(color::WHITE)),
             border: Border {
                 radius: TILE_RADIUS.into(),
+                width: if theme.colors.glass.tile_rim.a > 0.0 {
+                    1.0
+                } else {
+                    0.0
+                },
+                color: theme.colors.glass.tile_rim,
                 ..Default::default()
             },
             ..Default::default()

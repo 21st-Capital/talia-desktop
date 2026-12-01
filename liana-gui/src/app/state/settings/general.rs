@@ -235,6 +235,26 @@ impl State for GeneralSettingsState {
                 }
                 Task::none()
             }
+            Message::View(view::Message::Settings(view::SettingsMessage::AppearanceEdited(
+                appearance,
+            ))) => {
+                // Talia: applied at once; System reads the computer's
+                // appearance again, as the window may have been held to
+                // Light or Dark until now (decided 2026-12-01).
+                liana_ui::theme::appearance::set(appearance);
+                if appearance == liana_ui::theme::Appearance::System {
+                    if let Some(scheme) = crate::window::system_scheme() {
+                        liana_ui::theme::appearance::set_system(scheme);
+                    }
+                }
+                let path = GlobalSettings::path(&cache.datadir_path);
+                if let Err(e) = GlobalSettings::update_appearance(&path, appearance) {
+                    self.error = Some(Error::SaveAppearance(e));
+                } else {
+                    self.error = None;
+                }
+                Task::none()
+            }
             Message::View(view::Message::Settings(view::SettingsMessage::UpdateNoticeEdited(
                 enabled,
             ))) => {

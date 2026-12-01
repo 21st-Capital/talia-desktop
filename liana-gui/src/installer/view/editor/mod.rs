@@ -83,7 +83,7 @@ pub fn descriptor_type<'a>(use_taproot: bool, editing: bool) -> Element<'a, Mess
 }
 
 pub fn path(
-    color: iced::Color,
+    color: theme::text::Tone,
     title: Option<String>,
     sequence: PathSequence,
     warning: Option<PathWarning>,
@@ -141,7 +141,7 @@ fn key_note<'a>(text: String) -> Element<'a, message::DefineKey> {
 #[allow(dead_code)] // Liana's; the Talia slots draw their filled row themselves
 pub fn uneditable_defined_key<'a>(
     alias: &'a str,
-    color: iced::Color,
+    color: theme::text::Tone,
     title: impl Into<Cow<'a, str>> + std::fmt::Display,
     warning: Option<String>,
     note: Option<String>,
@@ -152,7 +152,7 @@ pub fn uneditable_defined_key<'a>(
             .spacing(10)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(scale::ICON_LARGE).color(color))
+            .push(icon::round_key_icon().size(scale::ICON_LARGE).style(color))
             .push(
                 Column::new()
                     .width(Length::Fill)
@@ -177,7 +177,7 @@ pub fn uneditable_defined_key<'a>(
 
 pub fn defined_key<'a>(
     alias: &'a str,
-    color: iced::Color,
+    color: theme::text::Tone,
     title: impl Display,
     warning: Option<String>,
     note: Option<String>,
@@ -191,7 +191,7 @@ pub fn defined_key<'a>(
             .spacing(10)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(scale::ICON_LARGE).color(color))
+            .push(icon::round_key_icon().size(scale::ICON_LARGE).style(color))
             .push(
                 Column::new()
                     .width(Length::Fill)
@@ -217,7 +217,7 @@ pub fn defined_key<'a>(
 }
 
 pub fn undefined_key<'a>(
-    color: iced::Color,
+    color: theme::text::Tone,
     title: impl Into<Cow<'a, str>> + std::fmt::Display,
     active: bool,
     fixed: bool,
@@ -229,7 +229,7 @@ pub fn undefined_key<'a>(
             .spacing(10)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(scale::ICON_LARGE).color(color))
+            .push(icon::round_key_icon().size(scale::ICON_LARGE).style(color))
             .push(
                 Column::new()
                     .width(Length::Fill)
@@ -268,7 +268,7 @@ pub fn our_key<'a>(
             .push(
                 icon::round_key_icon()
                     .size(scale::ICON_LARGE)
-                    .color(liana_ui::color::ORANGE),
+                    .style(theme::text::gold),
             )
             .push(Container::new(label).width(Length::Fill))
             .push_maybe(

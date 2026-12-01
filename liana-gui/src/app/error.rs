@@ -31,6 +31,7 @@ pub enum Error {
     NoAvailableCurrencies,
     SaveLanguage(String),
     SaveUpdateNotice(String),
+    SaveAppearance(String),
 }
 
 impl std::fmt::Display for Error {
@@ -79,6 +80,7 @@ impl std::fmt::Display for Error {
             Self::NoAvailableCurrencies => write!(f, "No available currencies in the list."),
             Self::SaveLanguage(e) => write!(f, "Failed to save language setting: {e}"),
             Self::SaveUpdateNotice(e) => write!(f, "Failed to save new version setting: {e}"),
+            Self::SaveAppearance(e) => write!(f, "Failed to save the appearance: {e}"),
         }
     }
 }

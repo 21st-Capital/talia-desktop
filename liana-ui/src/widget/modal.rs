@@ -8,12 +8,25 @@ use iced::alignment::Alignment;
 use iced::mouse;
 use iced::{Color, Element, Event, Length, Point, Rectangle, Size, Vector};
 
+/// Talia: the dim a theme lays behind a dialog, dark in Light and Dark alike
+/// (decided 2026-12-01).
+pub trait Scrim {
+    fn scrim(&self) -> Color;
+}
+
+impl Scrim for crate::theme::Theme {
+    fn scrim(&self) -> Color {
+        self.colors.glass.scrim
+    }
+}
+
 /// A widget that centers a modal element over some base element
 pub struct Modal<'a, Message, Theme, Renderer> {
     base: Element<'a, Message, Theme, Renderer>,
     modal: Option<Element<'a, Message, Theme, Renderer>>,
     on_blur: Option<Message>,
-    backdrop: Color,
+    /// The theme's scrim unless set.
+    backdrop: Option<Color>,
 }
 
 impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
@@ -34,7 +47,7 @@ impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
             base: base.into(),
             modal: modal.map(Into::into),
             on_blur: None,
-            backdrop: crate::color::BLACK_80,
+            backdrop: None,
         }
     }
 
@@ -46,7 +59,10 @@ impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
 
     /// Sets the color used to dim the base element behind the modal.
     pub fn backdrop(self, backdrop: Color) -> Self {
-        Self { backdrop, ..self }
+        Self {
+            backdrop: Some(backdrop),
+            ..self
+        }
     }
 }
 
@@ -55,6 +71,7 @@ impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
 where
     Renderer: advanced::Renderer,
     Message: Clone,
+    Theme: Scrim,
 {
     fn children(&self) -> Vec<Tree> {
         let mut children = vec![Tree::new(&self.base)];
@@ -195,7 +212,7 @@ struct Overlay<'a, 'b, Message, Theme, Renderer> {
     tree: &'b mut Tree,
     size: Size,
     on_blur: Option<Message>,
-    backdrop: Color,
+    backdrop: Option<Color>,
 }
 
 impl<Message, Theme, Renderer> overlay::Overlay<Message, Theme, Renderer>
@@ -203,6 +220,7 @@ impl<Message, Theme, Renderer> overlay::Overlay<Message, Theme, Renderer>
 where
     Renderer: advanced::Renderer,
     Message: Clone,
+    Theme: Scrim,
 {
     fn layout(&mut self, renderer: &Renderer, _bounds: Size) -> layout::Node {
         let limits = layout::Limits::new(Size::ZERO, self.size)
@@ -272,7 +290,7 @@ where
                 bounds: layout.bounds(),
                 ..renderer::Quad::default()
             },
-            self.backdrop,
+            self.backdrop.unwrap_or_else(|| theme.scrim()),
         );
 
         self.content.as_widget().draw(
@@ -346,7 +364,7 @@ impl<'a, Message, Theme, Renderer> From<Modal<'a, Message, Theme, Renderer>>
 where
     Renderer: 'a + advanced::Renderer,
     Message: 'a + Clone,
-    Theme: 'a,
+    Theme: 'a + Scrim,
 {
     fn from(modal: Modal<'a, Message, Theme, Renderer>) -> Self {
         Element::new(modal)

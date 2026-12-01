@@ -10,7 +10,6 @@ use std::fmt::{self, Display};
 use bitcoin::{Amount, Denomination};
 
 use crate::{
-    color,
     component::{
         address,
         amount::{btc_exact, btc_plain, Currency, DisplayAmount, FiatAmount},
@@ -286,15 +285,16 @@ pub fn recipient_card<'a, M: Clone + 'static>(
 
     // Show dust warning, if any, or otherwise any amount warning.
     let warning = dust_warning
-        .map(|w| new::caption(w.to_string()).color(color::RED))
+        .map(|w| new::caption(w.to_string()).style(theme::text::error))
         .or_else(|| {
             amount
                 .warning
                 .as_ref()
-                .map(|w| new::caption(w).color(color::ORANGE))
+                .map(|w| new::caption(w).style(theme::text::warning))
         })
         .or_else(|| {
-            (!amount.valid).then(|| new::caption(t!("spend-invalid-amount")).color(color::RED))
+            (!amount.valid)
+                .then(|| new::caption(t!("spend-invalid-amount")).style(theme::text::error))
         });
 
     let remove = on_delete.map(|msg| button::btn_remove(Some(msg)));
@@ -389,7 +389,7 @@ fn unit_chip<'a, M: Clone + 'a>(
                 new::h3_semi(sign)
                     .size(size)
                     .font(font::MANROPE_BOLD)
-                    .color(color::ORANGE)
+                    .style(theme::text::gold)
                     .into(),
                 currency.to_string(),
             )
@@ -397,7 +397,7 @@ fn unit_chip<'a, M: Clone + 'a>(
         _ => (
             icon::bitcoin_icon()
                 .size(COIN_ICON_SIZE)
-                .color(color::ORANGE)
+                .style(theme::text::gold)
                 .into(),
             "BTC".to_string(),
         ),
@@ -582,7 +582,7 @@ pub fn priority_card<'a, M: Clone + 'static>(
                 "spend-feerate-max-warning",
                 max_feerate = custom.max_feerate
             ))
-            .color(color::RED),
+            .style(theme::text::error),
         )
         .padding(PRIORITY_ROW_PADDING)
     });

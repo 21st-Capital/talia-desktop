@@ -124,6 +124,9 @@ where
 
     UpdateNotice(Result<Option<Version>, NoticeError>),
     OpenDownloadPage,
+    /// Talia: the computer's appearance, at start and when it changes
+    /// (decided 2026-12-01).
+    SystemTheme(iced::theme::Mode),
 }
 
 #[derive(Debug)]
@@ -188,6 +191,7 @@ where
         let mut cmds = vec![
             window::oldest().map(Message::Window),
             Task::perform(ctrl_c(), |_| Message::CtrlC),
+            iced::system::theme().map(Message::SystemTheme),
         ];
         let (pane, cmd) = pane::Pane::<I, S, M>::new(&config);
         let (panes, focused_pane) = pane_grid::State::new(pane);
@@ -238,6 +242,23 @@ where
 
     pub fn update(&mut self, message: Message<M>) -> Task<Message<M>> {
         match message {
+            // Talia: only while the person follows the computer: under Light
+            // or Dark the window is held to that look, and its events then
+            // report the window, not the computer (decided 2026-12-01).
+            Message::SystemTheme(mode) => {
+                if liana_ui::theme::appearance::get() == liana_ui::theme::Appearance::System {
+                    match mode {
+                        iced::theme::Mode::Light => {
+                            liana_ui::theme::appearance::set_system(liana_ui::theme::Scheme::Light)
+                        }
+                        iced::theme::Mode::Dark => {
+                            liana_ui::theme::appearance::set_system(liana_ui::theme::Scheme::Dark)
+                        }
+                        iced::theme::Mode::None => {}
+                    }
+                }
+                Task::none()
+            }
             // we get this message only once at startup
             Message::Window(id) => {
                 self.window_id = id;
@@ -844,7 +865,7 @@ where
                     .map(|(id, msg)| Message::Pane(id, msg)),
             );
         }
-        Subscription::batch(vec).with_filter(|event| {
+        let events = Subscription::batch(vec).with_filter(|event| {
             matches!(
                 event,
                 iced::advanced::subscription::Event::Interaction {
@@ -852,7 +873,13 @@ where
                     ..
                 }
             )
-        })
+        });
+        // Talia: outside the filter above, which lets only keyboard and
+        // window events through (decided 2026-12-01).
+        Subscription::batch([
+            events,
+            iced::system::theme_changes().map(Message::SystemTheme),
+        ])
     }
 
     #[cfg(not(feature = "debugger"))]

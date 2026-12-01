@@ -3226,6 +3226,14 @@ settings-select-device => "Pick the signing device"
 
 settings-socket-address => "Socket address"
 
+settings-theme => "Theme"
+
+settings-theme-dark => "Dark"
+
+settings-theme-light => "Light"
+
+settings-theme-system => "System"
+
 settings-update-notice => "Tell me about new versions"
 
 settings-update-notice-tooltip

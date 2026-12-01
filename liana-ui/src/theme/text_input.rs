@@ -22,8 +22,8 @@ pub fn field_radius(theme: &Theme) -> f32 {
 
 /// The fill of a field in this theme: Talia's carries the finish.
 pub fn field_fill(theme: &Theme, base: iced::Color) -> Background {
-    if !theme.is_business() && gloss::is_glass(base) {
-        gloss::fill(base, gloss::BUTTON)
+    if !theme.is_business() && gloss::is_glass(theme, base) {
+        gloss::fill(theme, base, gloss::BUTTON)
     } else {
         Background::Color(base)
     }
@@ -78,7 +78,7 @@ pub fn hero(theme: &Theme, status: Status) -> Style {
         value: if theme.is_business() {
             style.value
         } else {
-            crate::color::OFF_WHITE
+            theme.colors.glass.hero
         },
         ..style
     }

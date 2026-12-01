@@ -3863,6 +3863,14 @@ settings-select-device => "Pick the signing device" => NONE # "Selecionar dispos
 
 settings-socket-address => "Socket address" => NONE # "Endereço do socket:"
 
+settings-theme => "Theme" => NONE
+
+settings-theme-dark => "Dark" => NONE
+
+settings-theme-light => "Light" => NONE
+
+settings-theme-system => "System" => NONE
+
 settings-update-notice => "Tell me about new versions" => NONE
 
 settings-update-notice-tooltip

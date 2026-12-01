@@ -64,9 +64,10 @@ impl From<&Error> for WarningMessage {
                 WarningMessage(t!("warning-restore-backup", error = e.to_string()))
             }
             Error::FiatPrice(_) => WarningMessage(t!("warning-prices-unavailable")),
-            Error::NoAvailableCurrencies | Error::SaveLanguage(_) | Error::SaveUpdateNotice(_) => {
-                WarningMessage(error.to_string())
-            }
+            Error::NoAvailableCurrencies
+            | Error::SaveLanguage(_)
+            | Error::SaveUpdateNotice(_)
+            | Error::SaveAppearance(_) => WarningMessage(error.to_string()),
         }
     }
 }

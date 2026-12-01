@@ -1440,16 +1440,14 @@ impl Step for DefineDescriptor {
             .flatten()
             .and_then(|modal| (!modal.processing()).then_some(Message::Close));
 
-        let backdrop = if self.processing {
-            liana_ui::color::BLACK_60
+        // Talia: a lighter dim while it works, on the dark ground; on paper
+        // the theme's own dim (decided 2026-12-01).
+        let modal = Modal::with_optional(content, modal).on_blur(on_blur);
+        if self.processing && !liana_ui::theme::appearance::is_light() {
+            modal.backdrop(liana_ui::color::BLACK_60).into()
         } else {
-            liana_ui::color::BLACK_80
-        };
-
-        Modal::with_optional(content, modal)
-            .on_blur(on_blur)
-            .backdrop(backdrop)
-            .into()
+            modal.into()
+        }
     }
 }
 

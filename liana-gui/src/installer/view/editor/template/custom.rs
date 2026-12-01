@@ -5,7 +5,6 @@ use iced::{
 use liana::miniscript::bitcoin::Network;
 
 use liana_ui::{
-    color,
     component::{
         button::{self, btn_add_recovery_option, btn_add_safety_net},
         text::{new, p1_bold},
@@ -86,7 +85,7 @@ pub fn custom_template<'a>(
     let descriptor_type = descriptor_type(use_taproot, editing_descriptor_type);
 
     let primary = path(
-        color::GREEN,
+        theme::text::accent,
         Some(t!("installer-primary-spending-option")),
         primary_path.sequence,
         primary_path.warning,
@@ -105,7 +104,7 @@ pub fn custom_template<'a>(
                 } else if let Some(key) = primary_key {
                     defined_key(
                         &key.name,
-                        color::GREEN,
+                        theme::text::accent,
                         t!("installer-primary-key"),
                         use_taproot.then(|| key.source.taproot_warning()).flatten(),
                         use_taproot.then(|| key.source.taproot_note()).flatten(),
@@ -113,7 +112,7 @@ pub fn custom_template<'a>(
                     )
                 } else {
                     undefined_key(
-                        color::GREEN,
+                        theme::text::accent,
                         t!("installer-primary-key"),
                         !primary_path.keys[0..i].iter().any(|k| k.is_none()),
                         prim_keys_fixed,
@@ -131,7 +130,7 @@ pub fn custom_template<'a>(
         |col, (i, (p_idx, p))| {
             col.push(
                 path(
-                    color::ORANGE,
+                    theme::text::gold,
                     Some(t!("installer-recovery-option", number = i + 1)),
                     p.sequence,
                     p.warning,
@@ -153,7 +152,7 @@ pub fn custom_template<'a>(
                             } else if let Some(key) = recovery_key {
                                 defined_key(
                                     &key.name,
-                                    color::ORANGE,
+                                    theme::text::gold,
                                     t!("installer-recovery-key"),
                                     use_taproot.then(|| key.source.taproot_warning()).flatten(),
                                     use_taproot.then(|| key.source.taproot_note()).flatten(),
@@ -161,7 +160,7 @@ pub fn custom_template<'a>(
                                 )
                             } else {
                                 undefined_key(
-                                    color::ORANGE,
+                                    theme::text::gold,
                                     t!("installer-recovery-key"),
                                     !p.keys[0..j].iter().any(|k| k.is_none()),
                                     fixed,
@@ -197,7 +196,7 @@ pub fn custom_template<'a>(
 
     let safety_net = safety_net_path.map(|(sn_index, sn_path)| {
         path(
-            color::WHITE,
+            theme::text::primary,
             Some(t!("installer-safety-net")),
             sn_path.sequence,
             sn_path.warning,
@@ -219,7 +218,7 @@ pub fn custom_template<'a>(
                     } else if let Some(key) = sn_key {
                         defined_key(
                             &key.name,
-                            color::WHITE,
+                            theme::text::primary,
                             t!("installer-safety-net-key"),
                             use_taproot.then(|| key.source.taproot_warning()).flatten(),
                             use_taproot.then(|| key.source.taproot_note()).flatten(),
@@ -227,7 +226,7 @@ pub fn custom_template<'a>(
                         )
                     } else {
                         undefined_key(
-                            color::WHITE,
+                            theme::text::primary,
                             t!("installer-safety-net-key"),
                             !sn_path.keys[0..i].iter().any(|k| k.is_none()),
                             fixed,

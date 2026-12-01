@@ -9,7 +9,6 @@ use iced::{
 use liana::miniscript::bitcoin::Network;
 
 use liana_ui::{
-    color,
     component::{
         button::{self, btn_remove},
         card,
@@ -46,12 +45,13 @@ use crate::installer::{
 };
 use crate::t;
 
+// Talia: the keys' colours follow Light and Dark (decided 2026-12-01).
 /// The client's keys.
-const OWN: iced::Color = color::GREEN;
+const OWN: theme::text::Tone = theme::text::accent;
 /// The heirs' keys.
-const HEIR: iced::Color = color::WHITE;
+const HEIR: theme::text::Tone = theme::text::primary;
 /// 21st Capital's keys.
-const OURS: iced::Color = color::ORANGE;
+const OURS: theme::text::Tone = theme::text::gold;
 
 fn title(template: TaliaTemplate) -> String {
     match template {
@@ -148,7 +148,7 @@ impl fmt::Display for Months {
 /// One of the client's or an heir's key slots, edited as Liana edits keys.
 fn key_slot<'a>(
     key: Option<&'a Key>,
-    color: iced::Color,
+    color: theme::text::Tone,
     label: String,
     path: usize,
     index: usize,
@@ -182,7 +182,7 @@ fn our_slot<'a>(key: Option<&'a Key>, label: String) -> Element<'a, Message> {
         // written once, not as label and name side by side.
         return card::simple(
             row![
-                icon::round_key_icon().size(scale::ICON_LARGE).color(OURS),
+                icon::round_key_icon().size(scale::ICON_LARGE).style(OURS),
                 p1_bold(&key.name).width(Length::Fill),
                 icon::check_icon().style(theme::text::success),
             ]
@@ -193,7 +193,7 @@ fn our_slot<'a>(key: Option<&'a Key>, label: String) -> Element<'a, Message> {
     }
     card::simple(
         row![
-            icon::round_key_icon().size(scale::ICON_LARGE).color(OURS),
+            icon::round_key_icon().size(scale::ICON_LARGE).style(OURS),
             column![
                 p2_regular(label).style(theme::text::secondary),
                 new::caption(t!("installer-talia-slot-pending")).style(theme::text::secondary),

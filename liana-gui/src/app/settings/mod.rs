@@ -693,6 +693,7 @@ pub mod global {
     use async_hwi::bitbox::{ConfigError, NoiseConfig, NoiseConfigData};
     use fs2::FileExt;
     use liana_i18n::SupportedLocale;
+    use liana_ui::theme::Appearance;
     use serde::{Deserialize, Serialize};
     use std::fs::OpenOptions;
     use std::io::{Read, Seek, SeekFrom, Write};
@@ -730,6 +731,11 @@ pub mod global {
         /// the "Opening your vault" bar is paced on it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub open_ms: Option<std::collections::HashMap<String, u64>>,
+        /// Talia: Light, Dark or the computer's own appearance, as chosen in
+        /// Settings > General (decided 2026-12-01): "system", "light" or
+        /// "dark". System when nothing is saved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub appearance: Option<String>,
     }
 
     impl GlobalSettings {
@@ -821,6 +827,26 @@ pub mod global {
             )
         }
 
+        /// Talia: the appearance chosen in Settings. System when nothing is
+        /// saved, the value is unknown or the file cannot be read.
+        pub fn load_appearance(path: &PathBuf) -> Appearance {
+            let mut ret = None;
+            if let Err(e) = Self::update(path, |s| ret = s.appearance.clone(), false) {
+                tracing::error!("Failed to load the appearance: {e}");
+            }
+            ret.as_deref()
+                .and_then(Appearance::from_code)
+                .unwrap_or_default()
+        }
+
+        pub fn update_appearance(path: &PathBuf, appearance: Appearance) -> Result<(), String> {
+            Self::update(
+                path,
+                |s| s.appearance = Some(appearance.code().to_string()),
+                true,
+            )
+        }
+
         pub fn load_bitbox_settings(path: &PathBuf) -> Result<Option<BitboxSettings>, String> {
             let mut ret = None;
             Self::update(path, |s| ret = s.bitbox.clone(), false)?;
@@ -877,6 +903,7 @@ pub mod global {
                 && global_settings.sidebar_collapsed.is_none()
                 && global_settings.update_notice.is_none()
                 && global_settings.open_ms.is_none()
+                && global_settings.appearance.is_none()
             {
                 write = false;
             }
@@ -967,7 +994,29 @@ pub mod global {
 mod test {
     use super::global::{GlobalSettings, WindowConfig};
     use crate::app::settings::LianaWalletSettings;
+    use liana_ui::theme::Appearance;
     use std::env;
+
+    #[test]
+    fn the_appearance_is_kept_and_system_by_default() {
+        let path = env::temp_dir().join(format!(
+            "talia-appearance-{}/global_settings.json",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(path.parent().unwrap());
+        let _ = std::fs::remove_file(&path);
+        // Nothing saved: System, and reading writes no file.
+        assert_eq!(GlobalSettings::load_appearance(&path), Appearance::System);
+        assert!(!path.exists());
+        GlobalSettings::update_appearance(&path, Appearance::Light).unwrap();
+        assert_eq!(GlobalSettings::load_appearance(&path), Appearance::Light);
+        GlobalSettings::update_appearance(&path, Appearance::Dark).unwrap();
+        assert_eq!(GlobalSettings::load_appearance(&path), Appearance::Dark);
+        // A value this version does not know reads as System.
+        std::fs::write(&path, r#"{"appearance":"sepia"}"#).unwrap();
+        assert_eq!(GlobalSettings::load_appearance(&path), Appearance::System);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
 
     const RAW_GLOBAL_SETTINGS: &str = r#"{
           "bitbox": {

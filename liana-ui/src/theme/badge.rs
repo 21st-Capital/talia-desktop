@@ -59,9 +59,9 @@ fn tx_mark(tint: iced::Color, ink: iced::Color) -> Style {
 }
 
 pub fn tx_in(theme: &Theme) -> Style {
-    tx_mark(crate::color::TX_IN_TINT, theme.colors.price.receive)
+    tx_mark(theme.colors.glass.tx_in_tint, theme.colors.price.receive)
 }
 
 pub fn tx_out(theme: &Theme) -> Style {
-    tx_mark(crate::color::TX_OUT_TINT, theme.colors.price.send)
+    tx_mark(theme.colors.glass.tx_out_tint, theme.colors.price.send)
 }
