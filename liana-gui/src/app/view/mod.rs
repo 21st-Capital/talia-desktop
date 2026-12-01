@@ -19,6 +19,7 @@ pub mod signers;
 pub mod spend;
 pub mod transaction;
 pub mod transactions;
+pub mod tx_advanced;
 
 pub use fiat::FiatAmountConverter;
 pub use message::*;

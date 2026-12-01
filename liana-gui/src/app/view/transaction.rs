@@ -20,6 +20,7 @@ use liana_ui::{
         panels::{psbts, transactions},
         status::{status_text, Status, Tone},
         text::{format_datetime, new},
+        tx_diagram,
     },
     spacing::{HSpacing, VSpacing},
     theme,
@@ -33,9 +34,10 @@ use crate::{
         menu::Menu,
         talia_autosave, talia_cosign,
         view::{
-            self, label,
+            label,
             message::{CreateRbfMessage, LabelMessage, Message, SpendTxMessage},
             signers::{self, Requests, Signers},
+            tx_advanced,
             warning::warn,
             FiatAmountConverter,
         },
@@ -180,6 +182,8 @@ const TWO_COLUMNS_FROM: f32 = 1700.0;
 /// The room the two columns share.
 const TWO_COLUMNS_WIDTH: f32 = 1400.0;
 const COLUMN_GAP: u32 = 40;
+/// Below this height of the window the diagram is Sparrow's shorter one.
+const REDUCED_DIAGRAM_BELOW: f32 = 800.0;
 
 /// The addresses a transaction pays: the outputs that are not ours when we
 /// send, the ones that are ours when we receive.
@@ -379,7 +383,23 @@ pub fn tx_view<'a>(
     .into_iter()
     .flatten()
     .collect();
-    let details = facts::card_with_footer(Some(t!("tx-details")), rows, note_field);
+    let figures = match &detail {
+        TxDetail::Transaction(tx) => tx_advanced::figures_of(&tx.tx, tx.wallet_tx.fee()),
+        TxDetail::Psbt { tx, .. } => tx_advanced::figures_of_draft(tx),
+    };
+    // Talia: a draft's Details open with Sparrow Wallet's diagram of where
+    // each coin goes (decided 2026-12-01).
+    let diagram = match &detail {
+        TxDetail::Psbt { tx, .. } => {
+            let book = crate::app::talia_address_book::names(cache.datadir_path.path());
+            let diagram =
+                tx_advanced::diagram_of(tx, cache.network, &book, tx_advanced::about(&figures));
+            let reduced = cache.pane_size.get().height < REDUCED_DIAGRAM_BELOW;
+            Some(tx_diagram::diagram(diagram, reduced, Message::Clipboard))
+        }
+        TxDetail::Transaction(_) => None,
+    };
+    let details = facts::card_with(Some(t!("tx-details")), diagram, rows, note_field);
 
     let warnings = match &detail {
         TxDetail::Psbt { warnings, .. } if !warnings.is_empty() => Some(
@@ -436,23 +456,22 @@ pub fn tx_view<'a>(
         TxDetail::Psbt { .. } => None,
     };
 
-    // "Advanced": the coins it spends and the payments it makes, folded.
-    // We do not need to display inputs for external incoming transactions
-    let inputs =
-        (!is_incoming).then(|| view::psbt::inputs_view(coins, unsigned_tx, labels, labels_editing));
-    let outputs = view::psbt::outputs_view(
-        unsigned_tx,
-        cache.network,
-        &owned_indexes,
-        labels,
-        labels_editing,
-        is_incoming,
-        &owned_default_labels,
+    // Talia: "Advanced" is the iPhone app's card, closed until clicked
+    // (decided 2026-12-01): the fee rate, the sizes, the hex, then the coins
+    // spent and created, each with its label, address and ID as before.
+    let advanced = tx_advanced::advanced_card(
+        &figures,
+        tx_advanced::Coins {
+            tx: unsigned_tx,
+            coins,
+            labels,
+            labels_editing,
+            network: cache.network,
+            owned: &owned_indexes,
+            owned_default_labels: &owned_default_labels,
+            is_incoming,
+        },
     );
-    // Talia: "Advanced" keeps the rhythm of the keys and the layers above
-    // it, one token for all three: the kicker, then its rows (decided
-    // 2026-11-30).
-    let advanced = column![keys::kicker(t!("tx-advanced")), inputs, outputs].spacing(keys::ROW_GAP);
 
     let signing = signing_section(&detail);
     let footer = match detail {
@@ -483,24 +502,38 @@ pub fn tx_view<'a>(
         }
     };
 
-    let facts = column![hero, warnings, details, rbf].spacing(VSpacing::XL);
     // Talia: the page's own bottom room (`PAGE_BOTTOM`) is the only room
     // under the last button (decided 2026-11-30).
     let rest = column![advanced, footer].spacing(VSpacing::L);
+    // Talia: a draft is signed first (decided 2026-12-01): its keys come
+    // right under the amount and its signatures, the Details and the rest
+    // below them. In a wide window the keys take the left column.
     let content: Element<'a, Message> = match signing {
         Some(signing) if cache.pane_size.get().width >= TWO_COLUMNS_FROM => {
-            let left = column![facts, rest].spacing(VSpacing::XXL);
+            let top = column![hero, warnings].spacing(VSpacing::XL);
+            let right = column![details, rest].spacing(VSpacing::XXL);
             Container::new(
-                row![
-                    Container::new(left).width(Length::FillPortion(1)),
-                    Container::new(signing).width(Length::FillPortion(1)),
+                column![
+                    top,
+                    row![
+                        Container::new(signing).width(Length::FillPortion(1)),
+                        Container::new(right).width(Length::FillPortion(1)),
+                    ]
+                    .spacing(COLUMN_GAP),
                 ]
-                .spacing(COLUMN_GAP),
+                .spacing(VSpacing::XXL),
             )
             .max_width(TWO_COLUMNS_WIDTH)
             .into()
         }
-        signing => Container::new(column![facts, signing, rest].spacing(VSpacing::XXL)).into(),
+        Some(signing) => {
+            let top = column![hero, warnings].spacing(VSpacing::XL);
+            Container::new(column![top, signing, details, rest].spacing(VSpacing::XXL)).into()
+        }
+        None => {
+            let facts = column![hero, details, rbf].spacing(VSpacing::XL);
+            Container::new(column![facts, rest].spacing(VSpacing::XXL)).into()
+        }
     };
     Container::new(content).center_x(Length::Fill).into()
 }

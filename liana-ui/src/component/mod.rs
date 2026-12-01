@@ -35,6 +35,8 @@ pub mod text;
 pub mod timeline;
 pub mod toast;
 pub mod tooltip;
+/// Talia: the transaction diagram of Sparrow Wallet (decided 2026-12-01).
+pub mod tx_diagram;
 
 use bitcoin::Network;
 use liana_i18n::t;

@@ -299,6 +299,38 @@ pub fn load(path: &Path) -> Result<Vec<Entry>, BookError> {
     }
 }
 
+/// Talia: the names the book gives addresses, by address, for a
+/// transaction's diagram (decided 2026-12-01). Read again only when the file
+/// changed since, so a page can ask on every frame; no book, or one that
+/// cannot be read, names nothing.
+pub fn names(datadir: &Path) -> std::sync::Arc<std::collections::HashMap<String, String>> {
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex},
+        time::SystemTime,
+    };
+    type Read = (PathBuf, Option<SystemTime>, Arc<HashMap<String, String>>);
+    static LAST: Mutex<Option<Read>> = Mutex::new(None);
+    let path = path_in(datadir);
+    let modified = std::fs::metadata(&path)
+        .and_then(|meta| meta.modified())
+        .ok();
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((read, at, names)) = last.as_ref() {
+        if *read == path && *at == modified {
+            return names.clone();
+        }
+    }
+    let names: HashMap<String, String> = load(&path)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| (entry.address, entry.name))
+        .collect();
+    let names = Arc::new(names);
+    *last = Some((path, modified, names.clone()));
+    names
+}
+
 fn write(path: &Path, list: &[Entry]) -> Result<(), BookError> {
     let file = BookFile {
         version: VERSION,

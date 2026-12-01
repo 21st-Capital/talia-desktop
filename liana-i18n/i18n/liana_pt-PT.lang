@@ -1653,6 +1653,28 @@ devices-which-key => "Which device holds your key?" => NONE
 
 devices-which-using => "Which device are you using?" => NONE
 
+diagram-change-of => "Change of {$amount} to {$address}" => NONE
+
+diagram-consolidate => "Consolidate {$amount} to {$address}" => NONE
+
+diagram-fee => "Fee" => NONE
+
+diagram-fee-of => "Fee of {$amount} ({$percent}%)" => NONE
+
+diagram-high-fee => "High fee" => NONE
+
+diagram-more => "{$count} more…" => NONE
+
+diagram-pay => "Pay {$amount} to {$address}" => NONE
+
+diagram-pay-more => "Pay {$amount} to:" => NONE
+
+diagram-spending => "Spending {$amount}" => NONE
+
+diagram-spending-from => "Spending {$amount} from:" => NONE
+
+diagram-transaction => "Transaction" => NONE
+
 download-stalled => "The download stopped. Check your internet connection." => NONE # "A transferência falhou, verifique a sua ligação à internet"
 
 duration-days
@@ -3215,10 +3237,6 @@ psbt-broadcast-transaction => "Send this transaction?" => NONE # "Transmitir a t
 
 psbt-change => "Change" => "Troco"
 
-psbt-coins-spent
-=> "{ $count ->\n    [one] 1 coin spent\n   *[other] {$count} coins spent\n}"
-=> "{ $count ->\n    [one] 1 moeda gasta\n   *[other] {$count} moedas gastas\n}";;
-
 psbt-delete-success => "Draft deleted" => NONE # "Transação apagada com sucesso."
 
 psbt-delete-this => "Delete this draft?" => NONE # "Apagar este PSBT"
@@ -4130,6 +4148,32 @@ transactions-rbf-invalidates-some
 => NONE;; # "AVISO: substituir esta transação invalidará alguns pagamentos posteriores."
 
 transactions-rbf-keep => "Keep it" => NONE
+
+tx-adv-bytes => "{$count} B" => NONE
+
+tx-adv-bytes-approx => "about {$count} B" => NONE
+
+tx-adv-coins-created => "Coins created ({$count})" => NONE
+
+tx-adv-coins-spent => "Coins spent ({$count})" => NONE
+
+tx-adv-copied => "Copied" => NONE
+
+tx-adv-fee-rate => "Fee rate" => NONE
+
+tx-adv-hex => "Tx Hex" => NONE
+
+tx-adv-rate => "{$rate} sats/vB" => NONE
+
+tx-adv-rate-approx => "about {$rate} sats/vB" => NONE
+
+tx-adv-size => "Size" => NONE
+
+tx-adv-vbytes => "{$count} vB" => NONE
+
+tx-adv-vbytes-approx => "about {$count} vB" => NONE
+
+tx-adv-vsize => "Virtual size" => NONE
 
 tx-advanced => "Advanced" => NONE
 

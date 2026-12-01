@@ -1783,6 +1783,34 @@ devices-which-using
 => "Which device are you using?"
 => "Welches Gerät verwenden Sie?";;
 
+diagram-change-of
+=> "Change of {$amount} to {$address}"
+=> "Wechselgeld von {$amount} an {$address}";;
+
+diagram-consolidate
+=> "Consolidate {$amount} to {$address}"
+=> "Zusammenführen von {$amount} auf {$address}";;
+
+diagram-fee => "Fee" => "Gebühr"
+
+diagram-fee-of
+=> "Fee of {$amount} ({$percent}%)"
+=> "Gebühr von {$amount} ({$percent}%)";;
+
+diagram-high-fee => "High fee" => "Hohe Gebühr"
+
+diagram-more => "{$count} more…" => "{$count} weitere…"
+
+diagram-pay => "Pay {$amount} to {$address}" => "Zahlung von {$amount} an {$address}"
+
+diagram-pay-more => "Pay {$amount} to:" => "Zahlung von {$amount} an:"
+
+diagram-spending => "Spending {$amount}" => "Ausgabe von {$amount}"
+
+diagram-spending-from => "Spending {$amount} from:" => "Ausgabe von {$amount} aus:"
+
+diagram-transaction => "Transaction" => "Transaktion"
+
 download-stalled
 => "The download stopped. Check your internet connection."
 => "Der Download ist stehen geblieben. Prüfen Sie Ihre Internetverbindung.";;
@@ -3597,10 +3625,6 @@ psbt-broadcast-transaction => "Send this transaction?" => "Diese Transaktion sen
 
 psbt-change => "Change" => "Wechselgeld"
 
-psbt-coins-spent
-=> "{ $count ->\n    [one] 1 coin spent\n   *[other] {$count} coins spent\n}"
-=> "{ $count ->\n    [one] 1 Coin ausgegeben\n   *[other] {$count} Coins ausgegeben\n}";;
-
 psbt-delete-success => "Draft deleted" => "Entwurf gelöscht"
 
 psbt-delete-this => "Delete this draft?" => "Diesen Entwurf löschen?"
@@ -4656,6 +4680,32 @@ transactions-rbf-invalidates-some
 => "Wenn Sie diese Transaktion ersetzen, werden spätere Zahlungen ungültig.";;
 
 transactions-rbf-keep => "Keep it" => "Behalten"
+
+tx-adv-bytes => "{$count} B" => "{$count} B"
+
+tx-adv-bytes-approx => "about {$count} B" => "etwa {$count} B"
+
+tx-adv-coins-created => "Coins created ({$count})" => "Erzeugte Coins ({$count})"
+
+tx-adv-coins-spent => "Coins spent ({$count})" => "Ausgegebene Coins ({$count})"
+
+tx-adv-copied => "Copied" => "Kopiert"
+
+tx-adv-fee-rate => "Fee rate" => "Gebührenrate"
+
+tx-adv-hex => "Tx Hex" => "Tx-Hex"
+
+tx-adv-rate => "{$rate} sats/vB" => "{$rate} sats/vB"
+
+tx-adv-rate-approx => "about {$rate} sats/vB" => "etwa {$rate} sats/vB"
+
+tx-adv-size => "Size" => "Grösse"
+
+tx-adv-vbytes => "{$count} vB" => "{$count} vB"
+
+tx-adv-vbytes-approx => "about {$count} vB" => "etwa {$count} vB"
+
+tx-adv-vsize => "Virtual size" => "Virtuelle Grösse"
 
 tx-advanced => "Advanced" => "Erweitert"
 

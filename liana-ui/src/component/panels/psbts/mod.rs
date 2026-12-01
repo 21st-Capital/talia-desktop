@@ -1,28 +1,21 @@
 use bitcoin::Amount;
 use iced::{
-    widget::{column, row, Space},
-    Alignment, Length,
+    widget::{row, Space},
+    Alignment,
 };
 use liana::{label::Label, spend::SpendStatus};
 use liana_i18n::t;
 
 use crate::{
     component::{
-        address::address as address_view,
-        amount::amount,
-        button, card,
         checkbox::{self, TogglerSize},
-        keys, ledger,
-        panels::{
-            self,
-            home::payment::{FiatPrice, FiatSource},
-        },
+        ledger,
+        panels::home::payment::{FiatPrice, FiatSource},
         status::{Status, Tone},
         text::new,
     },
-    spacing::{HSpacing, VSpacing},
-    theme,
-    widget::{Column, Container, Element, Fit, Row, SpaceExt},
+    spacing::HSpacing,
+    widget::{Element, SpaceExt},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -124,122 +117,6 @@ pub fn list_entry<'a, M: Clone + 'static>(
     // Talia: a draft is a card, as the address book's rows (decided
     // 2026-11-30).
     ledger::card_row(entry, msg)
-}
-
-pub fn collapsible_section<'a, M: Clone + 'static>(
-    title: String,
-    rows: Vec<Element<'a, M>>,
-) -> Element<'a, M> {
-    let rows = Column::with_children(rows)
-        .spacing(VSpacing::S)
-        .padding(card::CardPadding::Soft);
-
-    // Talia: a fold is as tall as a key's row above it, not a list entry's
-    // 100: one line of words needs no more (decided 2026-11-30).
-    let header = row![new::h3_semi(title)]
-        .height(keys::ROW_HEIGHT - 2.0 * f32::from(panels::FOLDABLE_ENTRY_PADDING[0]))
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-    card::foldable::FoldableCard::new(None, header, Some(rows.into()))
-        .padding(panels::FOLDABLE_ENTRY_PADDING)
-        .into()
-}
-
-fn address_row<'a, M: Clone + 'static>(address: String, copy: M) -> Row<'a, M> {
-    let title = new::b5_bold(t!("common-address-label")).style(theme::text::secondary);
-    let copy = button::btn_copy(Some(copy));
-    row![title, Fit::new(address_view(address)), copy]
-        .align_y(Alignment::Center)
-        .width(Length::Fill)
-        .spacing(HSpacing::S)
-}
-
-fn address_label_row<'a, M: 'a>(label: &'a str) -> Row<'a, M> {
-    let title = new::b5_bold(t!("coins-address-label")).style(theme::text::secondary);
-    row![
-        title,
-        new::small_caption(label).style(theme::text::secondary)
-    ]
-    .align_y(Alignment::Center)
-    .width(Length::Fill)
-    .spacing(HSpacing::S)
-}
-
-pub fn change_row<'a, M: Clone + 'static>(
-    label: Element<'a, M>,
-    value: Amount,
-    address: String,
-    copy: M,
-) -> Element<'a, M> {
-    let header = row![Container::new(label).width(Length::Fill), amount(&value)]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center);
-
-    column![header, address_row(address, copy)]
-        .width(Length::Fill)
-        .spacing(VSpacing::XS)
-        .into()
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn input_row<'a, M: Clone + 'static>(
-    label: Element<'a, M>,
-    value: Option<Amount>,
-    outpoint: String,
-    copy_outpoint: M,
-    address: Option<String>,
-    address_label: Option<&'a str>,
-    copy_address: Option<M>,
-) -> Element<'a, M> {
-    let header = row![
-        Container::new(label).width(Length::Fill),
-        value.map(|value| amount(&value))
-    ]
-    .spacing(HSpacing::S)
-    .align_y(Alignment::Center);
-
-    let title = new::b5_bold(t!("coins-outpoint")).style(theme::text::secondary);
-    let outpoint = row![
-        title,
-        new::mono_small(outpoint).style(theme::text::secondary),
-        button::btn_copy(Some(copy_outpoint))
-    ]
-    .align_y(Alignment::Center)
-    .spacing(HSpacing::S);
-
-    let address = address
-        .zip(copy_address)
-        .map(|(address, copy)| address_row(address, copy));
-    let details = column![outpoint, address, address_label.map(address_label_row)];
-
-    column![header, details]
-        .width(Length::Fill)
-        .spacing(VSpacing::XS)
-        .into()
-}
-
-pub fn payment_row<'a, M: Clone + 'static>(
-    label: Element<'a, M>,
-    value: Amount,
-    address: Option<String>,
-    address_label: Option<&'a str>,
-    copy_address: Option<M>,
-) -> Element<'a, M> {
-    let header = row![Container::new(label).width(Length::Fill), amount(&value)]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center);
-
-    let address = address.zip(copy_address).map(|(address, copy)| {
-        column![
-            address_row(address, copy),
-            address_label.map(address_label_row)
-        ]
-    });
-
-    column![header, address]
-        .width(Length::Fill)
-        .spacing(VSpacing::XS)
-        .into()
 }
 
 #[cfg(test)]
