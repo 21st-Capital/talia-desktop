@@ -733,8 +733,6 @@ address-book-not-saved
 
 address-book-private => "Private Address" => "Private Adresse"
 
-address-book-recent => "Recent contacts" => "Letzte Kontakte"
-
 address-book-remove => "Remove" => "Entfernen"
 
 address-book-remove-title => "Remove {$name}?" => "{$name} entfernen?"
