@@ -589,6 +589,33 @@ mod register_first {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// Talia: the drawing names the vault the way the Coldcard holds it,
+    /// not by the client's name for it (decided 2026-12-01).
+    #[tokio::test(start_paused = true)]
+    async fn the_drawing_names_the_vault_as_the_coldcard_holds_it() {
+        const HELD: &str = "Held-on-cc";
+        let key = first_key();
+        let as_coldcard_writes_it = descriptor()
+            .to_string()
+            .split('#')
+            .next()
+            .unwrap()
+            .replace('\'', "h");
+        let coldcard = Bench::coldcard(&key).holding(HELD, &as_coldcard_writes_it);
+        coldcard.set_mode(crate::hw::fake::Mode::Hanging);
+        let (mut h, root) = page("cc-name", 2, vec![coldcard.clone()]);
+        press(&mut h, &key).await;
+        assert!(
+            h.run_until(Duration::from_secs(20), |p| !p.step().signing.is_empty())
+                .await,
+            "{}",
+            h.report()
+        );
+        let wallet = h.window.panel.wallet.clone();
+        assert_eq!(h.window.step().name_in_view(&wallet), HELD);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// A Ledger already holding the vault signs at once, nothing sent.
     #[tokio::test(start_paused = true)]
     async fn a_ledger_holding_the_vault_just_signs() {

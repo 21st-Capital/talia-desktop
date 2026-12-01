@@ -263,6 +263,59 @@ pub struct SignStep {
     pub confirming: Option<crate::hw::Confirming>,
 }
 
+impl SignStep {
+    /// Talia: the vault's name in the device drawing is the name the device
+    /// in view holds it under, as in the signing window (decided
+    /// 2026-12-01): the one a Coldcard listed, the one kept for the device,
+    /// and while it registers the vault the name it is sent.
+    pub fn name_in_view(&self, wallet: &Wallet) -> String {
+        let in_view = self
+            .signing
+            .iter()
+            .next()
+            .copied()
+            .or(self.registering)
+            .or(self.confirming.map(|confirming| confirming.fingerprint))
+            .or(self.guide);
+        let remote = wallet.remote_backend_auth.is_some();
+        let named = in_view.and_then(|fp| {
+            let registering = self.registering == Some(fp)
+                || self
+                    .confirming
+                    .is_some_and(|confirming| confirming.fingerprint == fp);
+            let kind = self.hws.list.iter().find_map(|hw| match hw {
+                HardwareWallet::Supported {
+                    fingerprint, kind, ..
+                } if *fingerprint == fp => Some(*kind),
+                _ => None,
+            });
+            match kind {
+                Some(kind) if registering => {
+                    Some(crate::app::state::settings::wallet::name_to_register(
+                        wallet,
+                        &kind,
+                        remote,
+                        self.hws.coldcard_vaults(fp).as_deref(),
+                        self.hws.jade_names(fp).as_deref(),
+                    ))
+                }
+                Some(async_hwi::DeviceKind::Coldcard) => Some(crate::hw::coldcard_name(
+                    wallet,
+                    fp,
+                    self.hws.coldcard_vaults(fp).as_deref(),
+                )),
+                Some(kind) => Some(wallet.name_on(&kind.to_string(), fp)),
+                None => wallet
+                    .device_names
+                    .iter()
+                    .find(|kept| kept.fingerprint == fp)
+                    .map(|kept| kept.name.clone()),
+            }
+        });
+        named.unwrap_or_else(|| wallet.registration_name())
+    }
+}
+
 /// The codes of the co-signing request.
 #[derive(Debug, Clone)]
 pub struct CosignStep {
@@ -1599,6 +1652,23 @@ impl State for RefreshPanel {
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
+        let task = self.on_message(daemon, cache, message);
+        // Talia: the device drawing names the vault as the device in view
+        // holds it, as in the signing window (decided 2026-12-01).
+        if let Some(step) = self.sign.as_mut() {
+            step.facts.name = Some(step.name_in_view(&self.wallet));
+        }
+        task
+    }
+}
+
+impl RefreshPanel {
+    fn on_message(
+        &mut self,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        cache: &Cache,
+        message: Message,
+    ) -> Task<Message> {
         match message {
             Message::CoinsTipHeight(Ok(coins), Ok(tip)) => {
                 self.tip_height = tip.max(0) as u32;
@@ -1741,9 +1811,7 @@ impl State for RefreshPanel {
         }
         Task::none()
     }
-}
 
-impl RefreshPanel {
     /// Talia: the client's answer to "Which device?" is kept at once, as
     /// the signing window keeps it (decided 2026-11-30): asked once per
     /// key, never again.
