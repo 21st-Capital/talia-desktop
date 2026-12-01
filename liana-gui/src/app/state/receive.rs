@@ -390,15 +390,27 @@ impl State for ReceivePanel {
                 };
                 Task::none()
             }
-            Message::Verified(fingerprint, Ok(())) => {
-                // The device has shown the address: the page says so, and
-                // the window that asked for the device has done its work.
-                if let Modal::VerifyAddress(m) = &self.modal {
-                    self.verified
-                        .insert(m.address().to_string(), m.device_name(fingerprint));
+            Message::Verified(fingerprint, address, Ok(())) => {
+                // The device has shown the address: the window does its own
+                // last work first (a Coldcard's confirmed name is kept), then
+                // the page says so and the window closes. Talia: an answer
+                // about another address than the window's is a late one from
+                // an earlier window, and changes nothing (decided 2026-12-01).
+                let Modal::VerifyAddress(m) = &mut self.modal else {
+                    return Task::none();
+                };
+                if m.address() != &address {
+                    return Task::none();
                 }
+                let kept = m.update(
+                    daemon,
+                    cache,
+                    Message::Verified(fingerprint, address.clone(), Ok(())),
+                );
+                self.verified
+                    .insert(address.to_string(), m.device_name(fingerprint));
                 self.modal = Modal::None;
-                Task::none()
+                kept
             }
             Message::View(view::Message::ShowAddressQrCode(view::AddressQrSource::WithIndex(
                 address,
@@ -646,9 +658,10 @@ impl VerifyAddressModal {
             self.warning = None;
             self.chosen_hws.insert(*fingerprint);
             let fg = *fingerprint;
+            let address = self.address.clone();
             Task::perform(
                 verify_address(device.clone(), self.derivation_index),
-                move |res| Message::Verified(fg, res),
+                move |res| Message::Verified(fg, address, res),
             )
         } else {
             Task::none()
@@ -809,7 +822,10 @@ impl VerifyAddressModal {
                     }
                 }
             }
-            Message::Verified(fg, res) => {
+            // An answer about another address is a late one from an
+            // earlier window (decided 2026-12-01).
+            Message::Verified(_, address, _) if address != self.address => Task::none(),
+            Message::Verified(fg, _, res) => {
                 self.chosen_hws.remove(&fg);
                 if res.is_ok() {
                     // Talia: a Coldcard that confirmed the vault and then
@@ -1254,7 +1270,7 @@ mod tests {
             .update(
                 client.clone(),
                 &cache,
-                Message::Verified(fingerprint, Ok(())),
+                Message::Verified(fingerprint, derive(2), Ok(())),
             )
             .await;
         let panel = sandbox.state();
@@ -1276,6 +1292,73 @@ mod tests {
         let panel = sandbox.state();
         assert_eq!(panel.hero_position(), Some(0));
         assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&derive(4)));
+    }
+
+    /// Talia: a device's answer about an address whose window was closed
+    /// never marks the address of the next window (decided 2026-12-01).
+    #[tokio::test]
+    async fn a_late_answer_for_another_address_changes_nothing() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let secp = secp256k1::Secp256k1::verification_only();
+        let derive = |i: u32| {
+            wallet
+                .main_descriptor
+                .receive_descriptor()
+                .derive(ChildNumber::from_normal_idx(i).unwrap(), &secp)
+                .address(Network::Bitcoin)
+        };
+        let mut panel = ReceivePanel::new(LianaDirectory::new(PathBuf::new()), wallet.clone());
+        for i in [3u32, 2] {
+            panel.prev_addresses.list.push(derive(i));
+            panel
+                .prev_addresses
+                .derivation_indexes
+                .push(ChildNumber::from_normal_idx(i).unwrap());
+        }
+        panel.refresh_hero();
+        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        let cache = Cache::default();
+        let fingerprint = Fingerprint::from_str("ffd63c8d").unwrap();
+        let verify = || Message::View(viewMessage::Addresses(view::AddressesMessage::Verify));
+        // The device is asked to show #3; the client closes the window,
+        // picks #2 and asks again.
+        let _ = State::update(&mut panel, daemon.clone(), &cache, verify());
+        let _ = State::update(
+            &mut panel,
+            daemon.clone(),
+            &cache,
+            Message::View(viewMessage::Close),
+        );
+        let _ = State::update(
+            &mut panel,
+            daemon.clone(),
+            &cache,
+            Message::View(viewMessage::Addresses(view::AddressesMessage::Open(
+                ChildNumber::from_normal_idx(2).unwrap(),
+            ))),
+        );
+        let _ = State::update(&mut panel, daemon.clone(), &cache, verify());
+        assert!(matches!(&panel.modal, Modal::VerifyAddress(m) if m.address() == &derive(2)));
+        // The device's answer about #3 arrives: nothing is marked, the
+        // window for #2 stays.
+        let _ = State::update(
+            &mut panel,
+            daemon.clone(),
+            &cache,
+            Message::Verified(fingerprint, derive(3), Ok(())),
+        );
+        assert!(panel.verified.is_empty());
+        assert!(matches!(&panel.modal, Modal::VerifyAddress(m) if m.address() == &derive(2)));
+        // Its own answer marks it.
+        let _ = State::update(
+            &mut panel,
+            daemon,
+            &cache,
+            Message::Verified(fingerprint, derive(2), Ok(())),
+        );
+        assert!(panel.verified.contains_key(&derive(2).to_string()));
+        assert!(matches!(&panel.modal, Modal::None));
     }
 
     #[tokio::test]
@@ -1563,6 +1646,95 @@ mod tests {
             assert_eq!(coldcard.enrolled(), [CLIENT]);
             assert_eq!(coldcard.asked().last().map(String::as_str), Some(CLIENT));
             assert!(h.window.modal.warning.is_none());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// The Receive page, not the bare window: a Coldcard that confirmed
+        /// the vault and then showed the address keeps its name there too
+        /// (decided 2026-12-01: the page took the answer first and the name
+        /// was never kept).
+        struct Page {
+            panel: ReceivePanel,
+            daemon: Arc<dyn crate::daemon::Daemon + Sync + Send>,
+            cache: Cache,
+        }
+
+        impl Window for Page {
+            fn devices(&self) -> Option<&HardwareWallets> {
+                match &self.panel.modal {
+                    Modal::VerifyAddress(m) => Some(&m.hws),
+                    _ => None,
+                }
+            }
+            fn update(&mut self, message: Message) -> Task<Message> {
+                State::update(&mut self.panel, self.daemon.clone(), &self.cache, message)
+            }
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn the_receive_page_keeps_a_coldcards_confirmed_name() {
+            let coldcard = Bench::coldcard(COLDCARD);
+            let (check, root) = window("page", None, &coldcard);
+            let Check {
+                modal,
+                daemon,
+                cache,
+            } = check.window;
+            let address = modal.address().clone();
+            let mut panel = ReceivePanel::new(cache.datadir_path.clone(), modal.wallet.clone());
+            panel.prev_addresses.list.push(address.clone());
+            panel
+                .prev_addresses
+                .derivation_indexes
+                .push(ChildNumber::from_normal_idx(0).unwrap());
+            panel.refresh_hero();
+            let mut h = Harness::new(
+                Page {
+                    panel,
+                    daemon,
+                    cache,
+                },
+                vec![coldcard.clone()],
+            );
+            h.send(Message::View(viewMessage::Addresses(
+                view::AddressesMessage::Verify,
+            )));
+            h.send(Message::View(viewMessage::Device(
+                crate::app::view::DeviceMessage::Key(fp()),
+            )));
+            assert!(
+                h.run_until(Duration::from_secs(20), |_| coldcard.question_open())
+                    .await,
+                "{}",
+                h.report()
+            );
+            h.run_for(Duration::from_secs(5)).await;
+            assert!(coldcard.press_enter());
+            assert!(
+                h.run_until(Duration::from_secs(20), |p| p
+                    .panel
+                    .verified
+                    .contains_key(&address.to_string()))
+                    .await,
+                "{}",
+                h.report()
+            );
+            h.run_for(Duration::from_secs(2)).await;
+            let settings: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(
+                    root.join("testnet4")
+                        .join(crate::app::settings::SETTINGS_FILE_NAME),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            assert!(
+                settings["wallets"][0]["device_names"]
+                    .to_string()
+                    .contains(CLIENT),
+                "{}",
+                settings["wallets"][0]["device_names"]
+            );
             let _ = std::fs::remove_dir_all(root);
         }
 

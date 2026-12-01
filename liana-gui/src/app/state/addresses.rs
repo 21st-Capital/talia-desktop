@@ -475,15 +475,27 @@ impl State for AddressesPanel {
             Message::View(view::Message::Label(_, _)) | Message::LabelsUpdated(_) => {
                 self.update_labels(daemon, message)
             }
-            Message::Verified(fingerprint, Ok(())) => {
-                // The device has shown the address: the page says so, and
-                // the window that asked for the device has done its work.
-                if let Modal::Verify(m) = &self.modal {
-                    self.verified
-                        .insert(m.address().to_string(), m.device_name(fingerprint));
+            Message::Verified(fingerprint, address, Ok(())) => {
+                // The device has shown the address: the window does its own
+                // last work first (a Coldcard's confirmed name is kept), then
+                // the page says so and the window closes. Talia: an answer
+                // about another address than the window's is a late one from
+                // an earlier window, and changes nothing (decided 2026-12-01).
+                let Modal::Verify(m) = &mut self.modal else {
+                    return Task::none();
+                };
+                if m.address() != &address {
+                    return Task::none();
                 }
+                let kept = m.update(
+                    daemon,
+                    cache,
+                    Message::Verified(fingerprint, address.clone(), Ok(())),
+                );
+                self.verified
+                    .insert(address.to_string(), m.device_name(fingerprint));
                 self.modal = Modal::None;
-                Task::none()
+                kept
             }
             Message::View(view::Message::ShowAddressQrCode(view::AddressQrSource::WithIndex(
                 address,

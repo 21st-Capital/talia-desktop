@@ -610,6 +610,9 @@ pub struct RegisterWalletModal {
     /// The key whose device just registered the vault or refused, while
     /// its last word shows.
     ended: crate::view::device::Ended,
+    /// Talia: a Coldcard that was sent the vault, while the client confirms
+    /// it there (decided 2026-12-01): "registered" only once it holds it.
+    confirming: Option<crate::hw::Confirming>,
 }
 
 impl RegisterWalletModal {
@@ -628,6 +631,7 @@ impl RegisterWalletModal {
             started: false,
             network,
             ended: None,
+            confirming: None,
             facts: crate::view::device::about_vault(
                 crate::view::device::register_facts(&wallet.main_descriptor, network),
                 &wallet.main_descriptor,
@@ -815,6 +819,23 @@ impl RegisterWalletModal {
                 Task::none()
             }
             Message::WalletUpdated(res) => {
+                // Talia: a Coldcard returns before the client confirms the
+                // vault on its screen: it is asked until it holds it
+                // (decided 2026-12-01).
+                let coldcard = self
+                    .chosen_hw
+                    .and_then(|i| self.hws.list.get(i))
+                    .and_then(|hw| match hw {
+                        HardwareWallet::Supported {
+                            fingerprint, kind, ..
+                        } if crate::hw::confirms_later(kind) => Some(*fingerprint),
+                        _ => None,
+                    });
+                if let (Some(fingerprint), Ok(wallet), None) = (coldcard, &res, self.confirming) {
+                    self.wallet = wallet.clone();
+                    self.confirming = Some(crate::hw::Confirming::new(fingerprint));
+                    return ask_again(fingerprint);
+                }
                 self.processing = false;
                 // The device's last word shows a moment: registered, or
                 // refused.
@@ -826,9 +847,11 @@ impl RegisterWalletModal {
                     res,
                     Err(Error::HardwareWallet(async_hwi::Error::UserRefused))
                 );
-                self.ended = chosen
-                    .filter(|_| res.is_ok() || refused)
-                    .map(|fingerprint| (fingerprint, res.is_ok()));
+                if chosen.is_some() {
+                    self.ended = chosen
+                        .filter(|_| res.is_ok() || refused)
+                        .map(|fingerprint| (fingerprint, res.is_ok()));
+                }
                 let shown = match self.ended {
                     Some(_) => crate::view::device::end_shown(|| {
                         Message::View(view::Message::Device(view::DeviceMessage::Ended))
@@ -857,9 +880,91 @@ impl RegisterWalletModal {
                 shown
             }
             Message::View(view::Message::SelectHardwareWallet(i)) => self.register(i, daemon),
+            Message::AskDeviceAgain(fingerprint) => self.ask_coldcard(fingerprint, &daemon),
+            Message::VaultOnDevice(fingerprint, res) => {
+                if self
+                    .confirming
+                    .is_none_or(|confirming| confirming.fingerprint != fingerprint)
+                {
+                    return Task::none();
+                }
+                match res {
+                    Ok((wallet, true)) => {
+                        tracing::info!("Coldcard {fingerprint} holds the vault: registered");
+                        self.confirming = None;
+                        self.processing = false;
+                        self.chosen_hw = None;
+                        self.ended = Some((fingerprint, true));
+                        self.wallet = wallet.clone();
+                        self.pick.set_wallet(wallet.clone());
+                        self.hws.set_wallet(wallet.clone());
+                        Task::batch([
+                            crate::view::device::end_shown(|| {
+                                Message::View(view::Message::Device(view::DeviceMessage::Ended))
+                            }),
+                            Task::done(Message::WalletUpdated(Ok(wallet))),
+                        ])
+                    }
+                    // Not yet: asked again in a moment.
+                    _ => ask_again(fingerprint),
+                }
+            }
             _ => Task::none(),
         }
     }
+
+    /// Asks the Coldcard confirming the vault whether it holds it now; past
+    /// the wait, the reason in plain words.
+    fn ask_coldcard(
+        &mut self,
+        fingerprint: Fingerprint,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+    ) -> Task<Message> {
+        let Some(confirming) = self
+            .confirming
+            .filter(|confirming| confirming.fingerprint == fingerprint)
+        else {
+            return Task::none();
+        };
+        if confirming.expired() {
+            tracing::info!("Coldcard {fingerprint} did not confirm the vault in time");
+            self.confirming = None;
+            self.processing = false;
+            self.chosen_hw = None;
+            self.warning = Some(Error::Message(crate::t!("hw-error-vault-not-confirmed")));
+            return Task::none();
+        }
+        let Some(device) = self.hws.list.iter().find_map(|hw| match hw {
+            HardwareWallet::Supported {
+                fingerprint: f,
+                device,
+                ..
+            } if *f == fingerprint => Some(device.clone()),
+            _ => None,
+        }) else {
+            return ask_again(fingerprint);
+        };
+        Task::perform(
+            confirmed_on_device(
+                self.data_dir.clone(),
+                self.network,
+                device,
+                fingerprint,
+                self.wallet.clone(),
+                daemon.backend() == DaemonBackend::RemoteBackend,
+                self.hws.coldcard_vaults(fingerprint),
+            ),
+            move |res| Message::VaultOnDevice(fingerprint, res),
+        )
+    }
+}
+
+/// Talia: the Coldcard confirming the vault, asked again in a moment
+/// (decided 2026-12-01).
+fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
+    Task::perform(tokio::time::sleep(crate::hw::CONFIRM_RETRY), move |_| {
+        Message::AskDeviceAgain(fingerprint)
+    })
 }
 
 /// Registers the vault on a signing device.
@@ -998,6 +1103,30 @@ pub async fn keep_confirmed_name(
     remote: bool,
     on_device: Option<Vec<(String, String)>>,
 ) -> Result<Arc<Wallet>, Error> {
+    confirmed_on_device(
+        data_dir,
+        network,
+        hw,
+        fingerprint,
+        wallet,
+        remote,
+        on_device,
+    )
+    .await
+    .map(|(wallet, _)| wallet)
+}
+
+/// Talia: whether the device holds this vault under the name it was sent,
+/// with that name kept when it does (decided 2026-12-01).
+pub async fn confirmed_on_device(
+    data_dir: LianaDirectory,
+    network: Network,
+    hw: std::sync::Arc<dyn async_hwi::HWI + Send + Sync>,
+    fingerprint: Fingerprint,
+    wallet: Arc<Wallet>,
+    remote: bool,
+    on_device: Option<Vec<(String, String)>>,
+) -> Result<(Arc<Wallet>, bool), Error> {
     let kind = hw.device_kind().to_string();
     let name = match &on_device {
         Some(stored) => crate::hw::coldcard_vault_name(&wallet, remote, stored),
@@ -1008,7 +1137,7 @@ pub async fn keep_confirmed_name(
         .iter()
         .any(|n| n.kind == kind && n.fingerprint == fingerprint && n.name == name);
     if kept {
-        return Ok(wallet);
+        return Ok((wallet, true));
     }
     let holds = hw
         .is_wallet_registered(&name, &wallet.main_descriptor.to_string())
@@ -1016,10 +1145,12 @@ pub async fn keep_confirmed_name(
         .unwrap_or(false);
     if !holds {
         tracing::info!("{kind} {fingerprint} does not show this vault under {name:?}: not kept");
-        return Ok(wallet);
+        return Ok((wallet, false));
     }
     tracing::info!("{kind} {fingerprint} holds this vault under {name:?}: kept");
-    keep_device_name(data_dir, network, wallet, kind, fingerprint, name, remote).await
+    keep_device_name(data_dir, network, wallet, kind, fingerprint, name, remote)
+        .await
+        .map(|wallet| (wallet, true))
 }
 
 pub async fn save_privacy_mode(
@@ -1888,5 +2019,143 @@ mod key_holder_tests {
             Some("Jade at home")
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+/// Talia: Settings > Vault > Register on a Coldcard says "registered" only
+/// once the client confirmed the vault on the Coldcard (decided
+/// 2026-12-01): it returns from being sent the vault before that, and a
+/// CANCEL there left the window saying it was done.
+#[cfg(test)]
+mod register_coldcard_tests {
+    use super::*;
+    use crate::{
+        daemon::client::Lianad,
+        hw::fake::{Bench, Harness, Window},
+        utils::mock::Daemon as MockDaemon,
+    };
+    use liana_ui::component::device::Model;
+    use std::{str::FromStr, time::Duration};
+
+    const DESC: &str = "wsh(or_d(multi(2,[f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j/<0;1>/*,[2522f23c/48'/1'/0'/2']tpubDEoTU4bDW1EXN1rnLXnRfue1a7DeqjJcs39PkEeLcVXhVKzCnFo9yQX2EeeXJ6kh4hgbz5o9v7YAc1EE97AEJpJbKNmDxE3ZQo4msGPSp2J/<0;1>/*),and_v(v:thresh(1,pkh([f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j/<2;3>/*),a:pkh([2522f23c/48'/1'/0'/2']tpubDEoTU4bDW1EXN1rnLXnRfue1a7DeqjJcs39PkEeLcVXhVKzCnFo9yQX2EeeXJ6kh4hgbz5o9v7YAc1EE97AEJpJbKNmDxE3ZQo4msGPSp2J/<2;3>/*)),older(65535))))#9s8ekrce";
+
+    struct Reg {
+        modal: RegisterWalletModal,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        cache: Cache,
+        /// Every "registered" the window showed.
+        said_registered: usize,
+    }
+
+    impl Window for Reg {
+        fn devices(&self) -> Option<&HardwareWallets> {
+            Some(&self.modal.hws)
+        }
+        fn update(&mut self, message: Message) -> Task<Message> {
+            let task = self.modal.update(self.daemon.clone(), &self.cache, message);
+            if matches!(self.modal.ended, Some((_, true))) {
+                self.said_registered += 1;
+            }
+            task
+        }
+    }
+
+    fn window(tag: &str, coldcard: &Arc<Bench>) -> (Harness<Reg>, std::path::PathBuf) {
+        let root = std::env::temp_dir().join(format!(
+            "talia-register-coldcard-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let fp = Fingerprint::from_str("f714c228").unwrap();
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_alias(Some("Testvault".into()))
+            .with_key_devices(HashMap::from([(fp, Model::ColdcardQ)]));
+        let network_dir = datadir.network_directory(Network::Testnet4);
+        std::fs::create_dir_all(network_dir.path()).unwrap();
+        std::fs::write(
+            network_dir.path().join(settings::SETTINGS_FILE_NAME),
+            serde_json::json!({ "wallets": [{
+                "name": wallet.name, "alias": "Testvault",
+                "descriptor_checksum": wallet.descriptor_checksum, "pinned_at": null,
+                "keys": [], "hardware_wallets": [], "remote_backend_auth": null,
+                "start_internal_bitcoind": null,
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        let modal = RegisterWalletModal::new(datadir.clone(), Arc::new(wallet), Network::Testnet4);
+        let answers = (0..20).map(|_| (None, Ok(serde_json::json!({})))).collect();
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(answers).run()));
+        let cache = Cache {
+            datadir_path: datadir,
+            network: Network::Testnet4,
+            ..Cache::default()
+        };
+        let mut h = Harness::new(
+            Reg {
+                modal,
+                daemon,
+                cache,
+                said_registered: 0,
+            },
+            vec![coldcard.clone()],
+        );
+        h.send(Message::View(view::Message::Device(
+            view::DeviceMessage::Key(fp),
+        )));
+        (h, root)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn registered_once_the_client_confirms_on_the_coldcard() {
+        let coldcard = Bench::coldcard("f714c228");
+        let (mut h, root) = window("confirm", &coldcard);
+        assert!(
+            h.run_until(Duration::from_secs(20), |_| coldcard.question_open())
+                .await,
+            "{}",
+            h.report()
+        );
+        // While its question is open: nothing said yet.
+        h.run_for(Duration::from_secs(10)).await;
+        assert_eq!(h.window.said_registered, 0, "{}", h.report());
+        assert!(h.window.modal.warning.is_none());
+        assert!(coldcard.press_enter());
+        assert!(
+            h.run_until(Duration::from_secs(10), |r| r.said_registered > 0)
+                .await,
+            "{}",
+            h.report()
+        );
+        assert!(h.window.modal.warning.is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_vault_cancelled_on_the_coldcard_is_never_called_registered() {
+        let coldcard = Bench::coldcard("f714c228");
+        let (mut h, root) = window("cancel", &coldcard);
+        assert!(
+            h.run_until(Duration::from_secs(20), |_| coldcard.question_open())
+                .await,
+            "{}",
+            h.report()
+        );
+        coldcard.press_cancel();
+        assert!(
+            h.run_until(Duration::from_secs(130), |r| r.modal.warning.is_some())
+                .await,
+            "{}",
+            h.report()
+        );
+        assert_eq!(h.window.said_registered, 0);
+        assert!(matches!(
+            &h.window.modal.warning,
+            Some(Error::Message(m)) if *m == crate::t!("hw-error-vault-not-confirmed")
+        ));
+        assert!(!h.window.modal.processing);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

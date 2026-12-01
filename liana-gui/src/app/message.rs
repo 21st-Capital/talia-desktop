@@ -96,9 +96,15 @@ pub enum Message {
     /// (decided 2026-12-01).
     KeyRenamed(Fingerprint, Result<String, Error>),
     WalletUpdated(Result<Arc<Wallet>, Error>),
+    /// Talia: whether a Coldcard that was sent the vault holds it now, the
+    /// vault with its name kept when it does (decided 2026-12-01).
+    VaultOnDevice(Fingerprint, Result<(Arc<Wallet>, bool), Error>),
     Updated(Result<(), Error>),
     Saved(Result<(), Error>),
-    Verified(Fingerprint, Result<(), Error>),
+    /// A device's answer to showing an address: the address it was asked to
+    /// show travels with it, so a late answer about another address is
+    /// never taken for this one (decided 2026-12-01).
+    Verified(Fingerprint, Address, Result<(), Error>),
     StartRescan(Result<(), Error>),
     HardwareWallets(HardwareWalletMessage),
     HistoryTransactionsExtension(Result<HistoryPage, Error>),
