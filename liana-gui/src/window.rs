@@ -20,6 +20,31 @@ pub fn create_app_settings(app_id: &str) -> Settings {
     }
 }
 
+/// Talia: the computer's appearance, read from macOS itself (decided
+/// 2026-12-01): at start, so the first frame is already in the right scheme,
+/// and when the person picks System, since the window may have been held to
+/// Light or Dark until then and its own events then speak for the window, not
+/// the computer. `None` where it cannot be read; iced's own report of the
+/// system theme takes over there.
+pub fn system_scheme() -> Option<liana_ui::theme::Scheme> {
+    #[cfg(target_os = "macos")]
+    {
+        use liana_ui::theme::Scheme;
+        // The key is only there while the computer is dark.
+        let out = std::process::Command::new("/usr/bin/defaults")
+            .args(["read", "-g", "AppleInterfaceStyle"])
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let dark = out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == "Dark";
+        Some(if dark { Scheme::Dark } else { Scheme::Light })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
 /// Load initial window size from global settings, or use default.
 pub fn load_initial_size(liana_directory: &LianaDirectory, default_size: Option<Size>) -> Size {
     let global_config_path = GlobalSettings::path(liana_directory);

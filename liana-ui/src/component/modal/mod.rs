@@ -18,7 +18,6 @@ use bitcoin::{
 use liana_i18n::t;
 
 use crate::{
-    color,
     component::{
         badge::{self, Tile},
         button,
@@ -290,13 +289,15 @@ where
         form::Form::new_disabled(&input_placeholder, input_value)
     }
     .padding(10);
-    let paste = Button::new(icon::paste_icon().color(color::BLACK)).on_press(paste_message());
+    // Talia: the icon takes the button's own ink, so it reads on the white
+    // button and the black one (decided 2026-12-01).
+    let paste = Button::new(icon::paste_icon()).on_press(paste_message());
 
     let expanded = {
         let line = row![form, paste].spacing(H_SPACING);
         let check_box = CheckBox::new(ack).label(disclaimer).on_toggle(ack_message);
         let label = row![
-            caption(label.clone()).color(color::WHITE),
+            caption(label.clone()).style(theme::text::primary),
             Space::fill_width()
         ];
         let content = if ack {
@@ -369,7 +370,7 @@ pub fn key_entry_marked<'a, M: 'a + Clone>(
         message = None;
     }
     let message = message.map(caption);
-    let error = error.map(|e| caption(e).color(color::ORANGE));
+    let error = error.map(|e| caption(e).style(theme::text::warning));
     let tt = tooltip_str.map(|s| tooltip(s.into()));
 
     let designation = column![
@@ -587,7 +588,7 @@ where
     M: 'static + Fn() -> Message,
     Message: Clone + 'static,
 {
-    let error = error.map(|e| row![caption(e).color(color::ORANGE), Space::fill_width()]);
+    let error = error.map(|e| row![caption(e).style(theme::text::warning), Space::fill_width()]);
 
     let tt = tooltip_str.map(|s| tooltip(s.into()));
 

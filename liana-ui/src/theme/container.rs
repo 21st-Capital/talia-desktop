@@ -24,7 +24,7 @@ fn ground(theme: &Theme) -> Background {
     if theme.is_business() {
         return Background::Color(ground);
     }
-    gloss::page(ground)
+    gloss::page(theme, ground)
 }
 
 pub fn background(theme: &Theme) -> Style {
@@ -117,7 +117,7 @@ pub fn tab_menu_panel(theme: &Theme) -> Style {
             },
             ..Default::default()
         },
-        shadow: CARD_SHADOW,
+        shadow: theme.colors.glass.shadow,
         ..Default::default()
     }
 }
@@ -154,17 +154,17 @@ pub fn form_field(theme: &Theme) -> Style {
         };
     }
     let fill = theme.colors.general.form_field_background;
-    let glass = !theme.is_business() && gloss::is_glass(fill);
+    let glass = !theme.is_business() && gloss::is_glass(theme, fill);
     Style {
         background: Some(if glass {
-            gloss::fill(fill, gloss::BUTTON)
+            gloss::fill(theme, fill, gloss::BUTTON)
         } else {
             Background::Color(fill)
         }),
         border: Border {
             radius: 4.0.into(),
             width: if glass { 1.0 } else { 0.0 },
-            color: gloss::edge(fill),
+            color: gloss::edge(theme, fill),
             ..Default::default()
         },
         shadow: CARD_SHADOW,

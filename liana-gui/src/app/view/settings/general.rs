@@ -10,14 +10,14 @@ use liana_ui::{
         card,
         checkbox::{toggler_button, TogglerSize},
         panels::setting::{page, setting_row, SectionKind},
-        pick_list,
+        pick_list, segmented,
         text::new,
         tooltip::help_text,
         tooltip_custom,
     },
     icon,
     spacing::VSpacing,
-    theme,
+    theme::{self, Appearance},
     widget::*,
 };
 
@@ -45,10 +45,14 @@ pub fn general_section<'a>(
     );
 
     let language = language();
+    let appearance = appearance();
     let fiat_price = fiat_price(new_price_setting, currencies_list);
     let update_notice = update_notice();
 
-    let content = page(header, vec![language, fiat_price, update_notice]);
+    let content = page(
+        header,
+        vec![language, appearance, fiat_price, update_notice],
+    );
 
     dashboard(&Menu::Settings, cache, warning, content)
 }
@@ -65,6 +69,29 @@ pub fn language<'a>() -> Element<'a, Message> {
         new::caption(t!("settings-language-description")).style(theme::text::secondary);
 
     card::simple(column![language, description].spacing(VSpacing::S))
+        .width(Length::Fill)
+        .into()
+}
+
+/// Talia: the iPhone's Theme choice, under the language as on the phone's
+/// General page: System, Light or Dark (decided 2026-12-01). It changes the
+/// app at once.
+pub fn appearance<'a>() -> Element<'a, Message> {
+    let options: Vec<(Appearance, String)> = Appearance::ALL
+        .iter()
+        .map(|&a| {
+            let label = match a {
+                Appearance::System => t!("settings-theme-system"),
+                Appearance::Light => t!("settings-theme-light"),
+                Appearance::Dark => t!("settings-theme-dark"),
+            };
+            (a, label)
+        })
+        .collect();
+    let choice = segmented::segmented(&options, &theme::appearance::get(), |a| {
+        SettingsMessage::AppearanceEdited(*a).into()
+    });
+    card::simple(setting_row(t!("settings-theme"), None, choice))
         .width(Length::Fill)
         .into()
 }

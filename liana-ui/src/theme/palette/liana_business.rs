@@ -840,6 +840,32 @@ impl Palette {
                 },
                 badge_ink: color::WHITE,
             },
+            // Talia's own tokens, as Liana Business drew them before they
+            // were tokens (decided 2026-12-01).
+            glass: Glass {
+                hero: color::BUSINESS_BLACK,
+                surface: color::GLASS_SURFACE,
+                surface_raised: color::GLASS_SURFACE_RAISED,
+                tx_in_tint: color::TX_IN_TINT,
+                tx_out_tint: color::TX_OUT_TINT,
+                notice_fill: color::NOTICE_FILL,
+                notice_edge: color::NOTICE_EDGE,
+                dialog: color::WHITE,
+                dialog_edge: INPUT_BORDER,
+                scrim: color::BLACK_80,
+                glow: crate::theme::gloss::GLOW,
+                light: crate::theme::gloss::LIGHT,
+                shade: crate::theme::gloss::SHADE,
+                page_glow: crate::theme::gloss::PAGE_GLOW,
+                on_accent: color::LIGHT_BLACK,
+                shadow: CARD_SHADOW,
+                shadow_raised: CARD_SHADOW_HOVER,
+                toggle: color::GREY_6,
+                toggle_lit: color::GREY_5,
+                toggle_rim: color::GREY_4,
+                gold: color::ORANGE,
+                tile_rim: color::TRANSPARENT,
+            },
         }
     }
 }

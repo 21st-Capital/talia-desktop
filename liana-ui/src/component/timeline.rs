@@ -75,15 +75,18 @@ pub fn ground_card<'a, M: 'a>(
     crate::widget::Container::new(content)
         .padding(PAD)
         .width(iced::Length::Fill)
-        .style(|_| iced::widget::container::Style {
-            background: Some(iced::Background::Color(GROUND)),
-            border: iced::Border {
-                color: GROUND_BORDER,
-                width: HAIRLINE,
-                radius: GROUND_RADIUS.into(),
+        .style(|theme: &Theme| {
+            let inks = Inks::of(theme);
+            iced::widget::container::Style {
+                background: Some(iced::Background::Color(inks.ground)),
+                border: iced::Border {
+                    color: inks.ground_border,
+                    width: HAIRLINE,
+                    radius: GROUND_RADIUS.into(),
+                    ..Default::default()
+                },
                 ..Default::default()
-            },
-            ..Default::default()
+            }
         })
 }
 
@@ -187,18 +190,68 @@ impl Graph {
     }
 }
 
-// The graph's colours are pinned: the same amber, card green and inks in every
-// drawing of it, whatever palette the application runs with.
-const AMBER: Color = Color::from_rgb8(0xF2, 0xA9, 0x00);
+// The key card's green and its white words are pinned: the same in every
+// drawing of the graph, the phone's and the Estate Plan's, on paper and on
+// the dark ground alike.
 const CARD_GREEN: Color = Color::from_rgb8(0x12, 0x4A, 0x38);
-const GROUND: Color = Color::from_rgb8(0x0F, 0x15, 0x13);
 const WHITE: Color = Color::WHITE;
+// The dark scheme's ground, amber and inks.
+const AMBER: Color = Color::from_rgb8(0xF2, 0xA9, 0x00);
+const GROUND: Color = Color::from_rgb8(0x0F, 0x15, 0x13);
 /// A lane that is still waiting: its dashed line and its starting dot.
 const WAITING: Color = Color::from_rgb8(0x5C, 0x60, 0x5F);
 const AXIS_INK: Color = Color::from_rgba8(0xFF, 0xFF, 0xFF, 0.72);
 const FOOTNOTE_INK: Color = Color::from_rgba8(0xFF, 0xFF, 0xFF, 0.50);
 const GRIDLINE: Color = Color::from_rgba8(0xFF, 0xFF, 0xFF, 0.16);
 const GROUND_BORDER: Color = Color::from_rgba8(0xFF, 0xFF, 0xFF, 0.08);
+// The light scheme's waiting line and gridline (decided 2026-12-01).
+const WAITING_ON_PAPER: Color = Color::from_rgb8(0xA9, 0xB2, 0xAE);
+const GRIDLINE_ON_PAPER: Color = Color::from_rgba8(0x13, 0x25, 0x1F, 0.12);
+
+/// Talia: the graph's colours in one scheme (decided 2026-12-01). As on the
+/// phone, the ground, the amber and the quiet inks follow Light and Dark;
+/// the key card keeps its green.
+#[derive(Debug, Clone, Copy)]
+struct Inks {
+    amber: Color,
+    ground: Color,
+    ground_border: Color,
+    waiting: Color,
+    axis: Color,
+    footnote: Color,
+    gridline: Color,
+}
+
+impl Inks {
+    fn of(theme: &Theme) -> Self {
+        if theme.is_light() {
+            Self {
+                amber: theme.colors.glass.gold,
+                ground: theme.colors.cards.simple.background,
+                ground_border: theme
+                    .colors
+                    .cards
+                    .simple
+                    .border
+                    .unwrap_or(GRIDLINE_ON_PAPER),
+                waiting: WAITING_ON_PAPER,
+                axis: theme.colors.text.secondary,
+                footnote: theme.colors.text.muted,
+                gridline: GRIDLINE_ON_PAPER,
+            }
+        } else {
+            Self {
+                amber: AMBER,
+                ground: GROUND,
+                ground_border: GROUND_BORDER,
+                waiting: WAITING,
+                axis: AXIS_INK,
+                footnote: FOOTNOTE_INK,
+                gridline: GRIDLINE,
+            }
+        }
+    }
+}
 
 const CANVAS_WIDTH: f32 = 800.0;
 const PAD: f32 = 28.0;
@@ -469,7 +522,7 @@ impl<M> canvas::Program<M, Theme, Renderer> for Graph {
         &self,
         _state: &Self::State,
         renderer: &Renderer,
-        _theme: &Theme,
+        theme: &Theme,
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
@@ -478,6 +531,7 @@ impl<M> canvas::Program<M, Theme, Renderer> for Graph {
             width: bounds.width,
             pad: if self.bare { 0.0 } else { PAD },
             frame: &mut frame,
+            inks: Inks::of(theme),
         }
         .draw(self);
         vec![frame.into_geometry()]
@@ -490,6 +544,7 @@ struct Painter<'a> {
     /// Its margin inside its own panel; none when drawn bare.
     pad: f32,
     frame: &'a mut Frame,
+    inks: Inks,
 }
 
 impl Painter<'_> {
@@ -551,11 +606,11 @@ impl Painter<'_> {
             Size::new(self.width - HAIRLINE, self.frame.height() - HAIRLINE),
             GROUND_RADIUS.into(),
         );
-        self.frame.fill(&ground, GROUND);
+        self.frame.fill(&ground, self.inks.ground);
         self.frame.stroke(
             &ground,
             Stroke::default()
-                .with_color(GROUND_BORDER)
+                .with_color(self.inks.ground_border)
                 .with_width(HAIRLINE),
         );
     }
@@ -565,12 +620,17 @@ impl Painter<'_> {
         self.frame.fill_rectangle(
             Point::new(x - GRID_WIDTH / 2.0, GRID_TOP),
             Size::new(GRID_WIDTH, bottom - GRID_TOP),
-            GRIDLINE,
+            self.inks.gridline,
         );
     }
 
     fn axis_label(&mut self, x: f32, text: String, width: f32) {
-        let header = fit(label(text, font::MEDIUM, AXIS_INK), AXIS_SIZES, width, 3);
+        let header = fit(
+            label(text, font::MEDIUM, self.inks.axis),
+            AXIS_SIZES,
+            width,
+            3,
+        );
         self.text(
             &header.text,
             Point::new(x, AXIS_BOTTOM),
@@ -587,7 +647,7 @@ impl Painter<'_> {
             Size::new(TILE_WIDTH, lane.height),
             BOX_RADIUS.into(),
         );
-        self.frame.fill(&tile, AMBER);
+        self.frame.fill(&tile, self.inks.amber);
 
         let key = glyph(KEY_GLYPH, KEY_GLYPH_SIZE, WHITE);
         let x = self.pad + TILE_WIDTH / 2.0;
@@ -645,17 +705,19 @@ impl Painter<'_> {
                         segments: &DASH,
                         offset: 0,
                     },
-                    ..Stroke::default().with_color(WAITING).with_width(LINE_WIDTH)
+                    ..Stroke::default()
+                        .with_color(self.inks.waiting)
+                        .with_width(LINE_WIDTH)
                 },
             );
-            self.dot(x_start, y, WAITING);
+            self.dot(x_start, y, self.inks.waiting);
         }
 
         let x_arrow = x_end - ARROW_LENGTH;
         self.frame.fill_rectangle(
             Point::new(x_open, y - LINE_WIDTH / 2.0),
             Size::new(x_arrow - x_open + 1.0, LINE_WIDTH),
-            AMBER,
+            self.inks.amber,
         );
         let arrow = Path::new(|path| {
             path.move_to(Point::new(x_end, y));
@@ -663,8 +725,8 @@ impl Painter<'_> {
             path.line_to(Point::new(x_arrow, y + ARROW_HALF));
             path.close();
         });
-        self.frame.fill(&arrow, AMBER);
-        self.dot(x_open, y, AMBER);
+        self.frame.fill(&arrow, self.inks.amber);
+        self.dot(x_open, y, self.inks.amber);
 
         // A path open from the start wears its pill before the next gridline;
         // one that opens later wears it between its dot and its arrowhead.
@@ -674,7 +736,8 @@ impl Painter<'_> {
 
     fn dot(&mut self, x: f32, y: f32, color: Color) {
         let center = Point::new(x, y);
-        self.frame.fill(&Path::circle(center, DOT_RING), GROUND);
+        self.frame
+            .fill(&Path::circle(center, DOT_RING), self.inks.ground);
         self.frame.fill(&Path::circle(center, DOT_RADIUS), color);
     }
 
@@ -701,7 +764,7 @@ impl Painter<'_> {
             size,
             PILL_RADIUS.into(),
         );
-        self.frame.fill(&pill, AMBER);
+        self.frame.fill(&pill, self.inks.amber);
         self.text(
             &state.text,
             Point::new(left + size.width / 2.0, y),
@@ -712,7 +775,7 @@ impl Painter<'_> {
 
     fn footnote(&mut self, footnote: String, top: f32) {
         let note = fit(
-            label(footnote, font::REGULAR, FOOTNOTE_INK),
+            label(footnote, font::REGULAR, self.inks.footnote),
             FOOTNOTE_SIZES,
             self.width - 2.0 * self.pad,
             2,

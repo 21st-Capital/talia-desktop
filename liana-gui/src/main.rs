@@ -43,6 +43,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     i18n::init(
         GlobalSettings::load_locale(&GlobalSettings::path(&config.liana_directory)).offered(),
     );
+    // Talia: Light, Dark or the computer's own appearance (decided
+    // 2026-12-01), known before the first frame.
+    theme::appearance::set(GlobalSettings::load_appearance(&GlobalSettings::path(
+        &config.liana_directory,
+    )));
+    if let Some(scheme) = liana_gui::window::system_scheme() {
+        theme::appearance::set_system(scheme);
+    }
 
     setup_panic_hook(&config.liana_directory);
 
@@ -62,7 +70,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         LianaGUI::view,
     )
     .title(LianaGUI::title)
-    .theme(|_: &_| theme::Theme::default())
+    .theme(|_: &_| theme::Theme::current())
     .scale_factor(LianaGUI::scale_factor)
     .subscription(LianaGUI::subscription)
     .settings(settings)

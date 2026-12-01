@@ -9,7 +9,6 @@ use iced::{
 use liana_i18n::t;
 
 use crate::{
-    color,
     component::{
         badge::{self, Tile},
         button::{self, EntryWidth, ListEntryAccent},
@@ -829,7 +828,7 @@ pub fn entry_accent(status: EntryAccent) -> ListEntryAccent {
         },
         EntryAccent::Bitcoin => |t| t.colors.general.accent,
         // Talia: a test network is a notice: the one gold (decided 2026-11-30).
-        EntryAccent::Testnet => |_| color::ORANGE,
+        EntryAccent::Testnet => |t| t.colors.text.warning,
     }
 }
 

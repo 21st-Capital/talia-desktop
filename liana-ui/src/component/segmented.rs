@@ -19,7 +19,6 @@ use iced::{
 };
 
 use crate::{
-    color,
     component::text::new,
     theme::Theme,
     widget::{Button, Container, Element, Row},
@@ -34,11 +33,11 @@ const SEGMENT_PADDING: [u16; 2] = [8 /* Top/Bottom */, 16 /* Left/Right */];
 
 fn segment_style(theme: &Theme, status: Status, active: bool) -> Style {
     let (background, text_color) = if active {
-        (Some(theme.colors.text.accent), color::LIGHT_BLACK)
+        (Some(theme.colors.text.accent), theme.colors.glass.on_accent)
     } else {
         match status {
             Status::Hovered | Status::Pressed => {
-                (Some(color::GLASS_SURFACE), theme.colors.text.primary)
+                (Some(theme.colors.glass.surface), theme.colors.text.primary)
             }
             _ => (None, theme.colors.text.secondary),
         }
@@ -75,8 +74,8 @@ pub fn segmented<'a, K: PartialEq, L: Display, M: Clone + 'a>(
     Container::new(segments)
         .padding(PADDING)
         .width(Length::Fixed(WIDTH))
-        .style(|_| iced::widget::container::Style {
-            background: Some(Background::Color(color::GLASS_SURFACE_RAISED)),
+        .style(|theme: &Theme| iced::widget::container::Style {
+            background: Some(Background::Color(theme.colors.glass.surface_raised)),
             border: Border {
                 radius: RADIUS.into(),
                 ..Default::default()

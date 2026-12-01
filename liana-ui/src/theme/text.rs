@@ -14,6 +14,10 @@ impl Catalog for Theme {
     }
 }
 
+/// Talia: a text colour that follows the scheme, for a view that hands one
+/// colour to several pieces (decided 2026-12-01).
+pub type Tone = fn(&Theme) -> Style;
+
 pub fn default(_theme: &Theme) -> Style {
     Style { color: None }
 }
@@ -81,14 +85,22 @@ pub fn field_placeholder(theme: &Theme) -> Style {
 }
 
 /// Talia: the warm off-white of every balance and headline on the iPhone
-/// (decided 2026-11-30). Liana's other themes keep their primary colour.
+/// (decided 2026-11-30), its dark ink on paper. Liana's other themes keep
+/// their primary colour.
 pub fn hero(theme: &Theme) -> Style {
     Style {
         color: Some(if theme.is_business() {
             theme.colors.text.primary
         } else {
-            crate::color::OFF_WHITE
+            theme.colors.glass.hero
         }),
+    }
+}
+
+/// Talia: the brand gold as words or an icon (decided 2026-12-01).
+pub fn gold(theme: &Theme) -> Style {
+    Style {
+        color: Some(theme.colors.glass.gold),
     }
 }
 

@@ -683,8 +683,8 @@ pub fn address_chip<'a, T: 'a>(label: impl Display, dimmed: bool) -> Container<'
     Container::new(new::small_caption(label).style(style))
         .padding(ADDRESS_CHIP_PADDING)
         .center_x(Length::Fixed(ADDRESS_CHIP_WIDTH))
-        .style(|_| Style {
-            background: Some(iced::Background::Color(crate::color::GLASS_SURFACE_RAISED)),
+        .style(|theme: &crate::theme::Theme| Style {
+            background: Some(iced::Background::Color(theme.colors.glass.surface_raised)),
             border: iced::Border {
                 radius: ADDRESS_CHIP_RADIUS.into(),
                 ..Default::default()

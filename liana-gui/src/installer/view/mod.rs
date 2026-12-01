@@ -1421,7 +1421,7 @@ pub fn install<'a>(
 }
 
 pub fn defined_threshold<'a>(
-    color: iced::Color,
+    color: theme::text::Tone,
     fixed: bool,
     threshold: (usize, usize),
 ) -> Element<'a, message::DefinePath> {
@@ -1431,7 +1431,7 @@ pub fn defined_threshold<'a>(
                 .spacing(10)
                 .push((0..threshold.1).fold(Row::new(), |row, i| {
                     if i < threshold.0 {
-                        row.push(icon::round_key_icon().color(color))
+                        row.push(icon::round_key_icon().style(color))
                     } else {
                         row.push(icon::round_key_icon())
                     }
@@ -1453,7 +1453,7 @@ pub fn defined_threshold<'a>(
                 .spacing(10)
                 .push((0..threshold.1).fold(Row::new(), |row, i| {
                     if i < threshold.0 {
-                        row.push(icon::round_key_icon().color(color))
+                        row.push(icon::round_key_icon().style(color))
                     } else {
                         row.push(icon::round_key_icon())
                     }

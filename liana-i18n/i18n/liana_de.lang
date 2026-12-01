@@ -4335,6 +4335,14 @@ settings-select-device => "Pick the signing device" => "Signiergerät wählen"
 
 settings-socket-address => "Socket address" => "Socket-Adresse"
 
+settings-theme => "Theme" => "Darstellung"
+
+settings-theme-dark => "Dark" => "Dunkel"
+
+settings-theme-light => "Light" => "Hell"
+
+settings-theme-system => "System" => "System"
+
 settings-update-notice
 => "Tell me about new versions"
 => "Über neue Versionen informieren";;

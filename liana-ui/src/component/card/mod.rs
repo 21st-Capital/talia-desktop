@@ -1,7 +1,6 @@
 pub mod foldable;
 
 use crate::{
-    color,
     component::text::{new, text},
     icon, theme,
     widget::*,
@@ -101,8 +100,8 @@ pub fn error<'a, T: 'a>(message: impl std::fmt::Display, error: String) -> Conta
             Row::new()
                 .spacing(20)
                 .align_y(iced::Alignment::Center)
-                .push(icon::warning_icon().color(color::RED))
-                .push(text(message).color(color::RED)),
+                .push(icon::warning_icon().style(theme::text::error))
+                .push(text(message).style(theme::text::error)),
             Text::new(error),
             iced::widget::tooltip::Position::Bottom,
         )

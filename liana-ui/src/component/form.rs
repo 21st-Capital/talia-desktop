@@ -1,7 +1,6 @@
 use std::fmt::Display;
 
 use crate::{
-    color,
     component::{text, tooltip::tooltip_custom},
     font, icon, theme,
     widget::{text_input, *},
@@ -292,7 +291,7 @@ impl<'a, Message: 'a + Clone> Form<'a, Message> {
                 .push(input)
                 .push_maybe(if !self.valid {
                     self.warning
-                        .map(|message| text::caption(message).color(color::RED))
+                        .map(|message| text::caption(message).style(theme::text::error))
                 } else {
                     None
                 })
@@ -550,7 +549,7 @@ impl<'a, Message: 'a + Clone> From<AddressField<'a, Message>> for Element<'a, Me
                     .warning
                     .clone()
                     .or(field.warning)
-                    .map(|message| text::caption(message).color(color::RED))
+                    .map(|message| text::caption(message).style(theme::text::error))
             } else {
                 None
             })

@@ -20,7 +20,6 @@ use liana::miniscript::{
 };
 
 use liana_ui::{
-    color,
     component::{
         button, card, form,
         modal::{self, KeySourceKind},
@@ -1572,7 +1571,9 @@ where
     let info = crate::t!("installer-switch-account-help");
 
     let submit = error.is_none().then(|| apply_msg.clone()).flatten();
-    let error = error.as_deref().map(|e| p1_regular(e).color(color::ORANGE));
+    let error = error
+        .as_deref()
+        .map(|e| p1_regular(e).style(liana_ui::theme::text::warning));
 
     let spacer = replace_message.is_some().then_some(Space::with_width(10));
     let replace_btn = replace_message.map(|m| {
