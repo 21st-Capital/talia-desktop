@@ -433,6 +433,9 @@ impl Installer<'_, Message> for LianaInstaller {
         remote_backend: Option<BackendClient>,
         user_flow: UserFlow,
     ) -> (Box<LianaInstaller>, Task<Message>) {
+        // Talia: 21st Capital's keys as last fetched, so a key of ours
+        // pasted here takes its fixed label (decided 2026-12-01).
+        crate::app::talia_cosign::load_kept(&destination_path);
         let signer = Arc::new(Mutex::new(Signer::generate(network).unwrap()));
         let context = Context::new(
             network,

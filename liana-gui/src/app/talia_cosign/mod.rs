@@ -264,10 +264,21 @@ pub fn our_key(
     fingerprint: Fingerprint,
     datadir: Option<&crate::dir::LianaDirectory>,
 ) -> Option<OurKey> {
-    let (cosigners, rescue) = our_keys_or_kept(datadir)?;
+    our_key_in(&our_keys_or_kept(datadir)?, fingerprint)
+}
+
+/// Which of these lists of our keys (co-signers, Rescue Keys) holds a
+/// fingerprint.
+pub fn our_key_in(
+    (cosigners, rescue): &(Vec<Fingerprint>, Option<Vec<Fingerprint>>),
+    fingerprint: Fingerprint,
+) -> Option<OurKey> {
     if cosigners.contains(&fingerprint) {
         Some(OurKey::Cosigner)
-    } else if rescue.is_some_and(|rescue| rescue.contains(&fingerprint)) {
+    } else if rescue
+        .as_ref()
+        .is_some_and(|rescue| rescue.contains(&fingerprint))
+    {
         Some(OurKey::Rescue)
     } else {
         None
