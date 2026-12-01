@@ -106,6 +106,18 @@ fn csv_field(v: &str) -> String {
     }
 }
 
+/// Talia: a transaction's own note goes into the CSV with a single quote in
+/// front when it starts like a spreadsheet formula, so opening the file can
+/// never run it (decided 2026-12-01). Same rule as the phone's `csvNote`, so
+/// both apps still write the same bytes.
+fn csv_note(v: &str) -> String {
+    if v.starts_with(['=', '+', '-', '@']) {
+        csv_field(&format!("'{v}"))
+    } else {
+        csv_field(v)
+    }
+}
+
 /// The ordering key of a time: a missing one sorts last.
 fn time_key(timestamp: Option<i64>) -> f64 {
     timestamp.map(|t| t as f64).unwrap_or(f64::INFINITY)
@@ -437,7 +449,7 @@ pub fn build_statement_csv(input: &StatementInput) -> String {
                         balance.to_string(),
                         if t.confirmed { s.confirmed } else { s.pending }.to_string(),
                         t.txid.clone(),
-                        csv_field(input.notes.get(&t.txid).map(String::as_str).unwrap_or("")),
+                        csv_note(input.notes.get(&t.txid).map(String::as_str).unwrap_or("")),
                     ]
                     .join(","),
                 );
@@ -984,6 +996,30 @@ pub(super) mod tests {
             ..Default::default()
         };
         assert!(build_statement_csv(&base.input()).contains("\"rent, June\""));
+    }
+
+    #[test]
+    fn csv_never_lets_a_note_start_like_a_formula() {
+        for (note, written) in [
+            ("-5 fee", "'-5 fee"),
+            ("=HYPERLINK(\"x\")", "\"'=HYPERLINK(\"\"x\"\")\""),
+            ("+1", "'+1"),
+            ("@SUM(A1)", "'@SUM(A1)"),
+            ("rent", "rent"),
+            ("a-b", "a-b"),
+        ] {
+            let base = Base {
+                notes: HashMap::from([(TXID_B.to_string(), note.to_string())]),
+                ..Default::default()
+            };
+            let csv = build_statement_csv(&base.input());
+            assert!(
+                csv.lines().any(|l| l.ends_with(&format!(",{written}"))),
+                "{:?} should be written as {:?}",
+                note,
+                written
+            );
+        }
     }
 
     #[test]
