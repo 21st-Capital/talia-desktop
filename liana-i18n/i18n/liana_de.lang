@@ -72,21 +72,21 @@ account-country-placeholder
 account-delete => "Delete account" => "Konto löschen"
 
 account-delete-body
-=> "This deletes your account, your plan and your Estate Plan. Your bitcoin is not touched."
-=> "Damit werden Ihr Konto, Ihr Plan und Ihr Erbschaftsplan gelöscht. Ihre Bitcoin bleiben unberührt.";;
+=> "This deletes your account, your plan and your Estate Plan. Your coins are not touched."
+=> "Damit werden Ihr Konto, Ihr Plan und Ihr Erbschaftsplan gelöscht. Ihre Coins bleiben unberührt.";;
 
 account-delete-consent
-=> "I understand my account, plan and Estate Plan will be deleted, and that my on-chain funds are unaffected."
-=> "Ich verstehe, dass mein Konto, mein Plan und mein Erbschaftsplan gelöscht werden und dass meine Coins on-chain davon unberührt bleiben.";;
+=> "I understand my account, plan and Estate Plan will be deleted, and that my coins are unaffected."
+=> "Ich verstehe, dass mein Konto, mein Plan und mein Erbschaftsplan gelöscht werden und dass meine Coins davon unberührt bleiben.";;
 
 account-delete-info
-=> "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your bitcoin: your vaults are on-chain, not in the account, and they stay in this app."
-=> "Das Löschen des Kontos entfernt Ihren Plan, Ihren Erbschaftsplan und Ihre Services von 21st Capital. Ihre Bitcoin bleiben unberührt: Ihre Vaults sind on-chain, nicht im Konto, und bleiben in dieser App.";;
+=> "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your coins: your vaults are on-chain, not in the account, and they stay in this app."
+=> "Das Löschen des Kontos entfernt Ihren Plan, Ihren Erbschaftsplan und Ihre Services von 21st Capital. Ihre Coins bleiben unberührt: Ihre Vaults sind on-chain, nicht im Konto, und bleiben in dieser App.";;
 
 account-delete-keep => "Keep my account" => "Konto behalten"
 
 account-delete-line
-=> "Confirmed by email. Your funds are unaffected."
+=> "Confirmed by email. Your coins are unaffected."
 => "Bestätigung per E-Mail. Ihre Coins bleiben unberührt.";;
 
 account-delete-link
@@ -622,7 +622,7 @@ account-support-booked
 => "Ihr Meeting ist für {$date} gebucht. Sie erhalten eine Bestätigung per E-Mail.";;
 
 account-support-footnote
-=> "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your funds. Only a rescue you request, sharing the descriptor with us, lets us help move them."
+=> "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your coins. Only a rescue you request, sharing the descriptor with us, lets us help move them."
 => "Talia ist selbstverwahrend. 21st Capital hilft Ihnen bei der Nutzung der App, verwahrt aber nie Ihre Schlüssel oder den Descriptor Ihres Vaults und kann Ihre Coins daher nicht bewegen. Nur eine Rescue, die Sie anfordern und für die Sie uns den Descriptor mitteilen, erlaubt uns, beim Bewegen zu helfen.";;
 
 account-support-line
@@ -1326,8 +1326,8 @@ business-service-token-help
 business-service-token-placeholder => "e.g. 42-absent-cake-eagle" => NONE
 
 business-service-unavailable
-=> "The service is temporarily unavailable. Your wallet data and funds are not affected."
-=> NONE;;
+=> "The service is temporarily unavailable. Your vault's data and coins are not affected."
+=> "Der Dienst ist vorübergehend nicht verfügbar. Die Daten und Coins Ihres Vaults sind nicht betroffen.";;
 
 business-set-keys => "Set keys" => NONE
 
@@ -2135,7 +2135,7 @@ home-no-transactions
 
 home-recovery-left
 => "A recovery path opens in about {$units}. Nothing to do now."
-=> "In etwa {$units} öffnet sich ein Wiederherstellungspfad. Jetzt ist nichts zu tun.";;
+=> "Ein Wiederherstellungspfad öffnet sich in etwa: {$units}. Jetzt ist nichts zu tun.";;
 
 home-recovery-warning
 => "{ $count ->\n    [one] A recovery path is open, or opens soon, for 1 coin.\n   *[other] A recovery path is open, or opens soon, for {$count} coins.\n}"
@@ -3017,11 +3017,11 @@ installer-talia-overview-help
 => "A row drawn as an outline holds no key yet. 21st Capital keys are added when the vault is created."
 => "Eine nur umrandete Zeile hält noch keinen Schlüssel. Schlüssel von 21st Capital kommen hinzu, wenn der Vault erstellt wird.";;
 
-installer-talia-overview-primary-key => "Primary Key 1/1:" => "Primärschlüssel 1/1:"
+installer-talia-overview-primary-key => "Primary Key 1/1:" => "Hauptschlüssel 1/1:"
 
 installer-talia-overview-primary-keys
 => "Primary Keys {$threshold}/{$total}:"
-=> "Primärschlüssel {$threshold}/{$total}:";;
+=> "Hauptschlüssel {$threshold}/{$total}:";;
 
 installer-talia-overview-rescue => "Rescue Key" => "Rescue-Schlüssel"
 
@@ -4040,8 +4040,8 @@ refresh-device-info-text
 refresh-device-info-title => "What your device shows" => "Was Ihr Gerät anzeigt"
 
 refresh-device-warning
-=> "If the device shows a full address, do NOT approve. That would mean the coins are leaving the vault."
-=> "Zeigt das Gerät eine vollständige Adresse, bestätigen Sie NICHT. Das würde bedeuten, dass die Coins den Vault verlassen.";;
+=> "Approve only if the device shows no payment to anyone: only the network fee leaves the vault. Otherwise, do not approve."
+=> "Bestätigen Sie nur, wenn das Gerät keine Zahlung an jemanden zeigt: Nur die Netzwerkgebühr verlässt den Vault. Andernfalls nicht bestätigen.";;
 
 refresh-done => "Done" => "Fertig"
 
@@ -4298,8 +4298,8 @@ refresh-tx-back-one
 => "1 Transaktion zurück an diesen Vault";;
 
 refresh-tx-count
-=> "{$count} transactions to sign"
-=> "{$count} Transaktionen zu signieren";;
+=> "{ $count ->\n    [one] 1 transaction to sign\n   *[other] {$count} transactions to sign\n}"
+=> "{ $count ->\n    [one] 1 Transaktion zu signieren\n   *[other] {$count} Transaktionen zu signieren\n}";;
 
 refresh-tx-n-of => "Transaction {$n} of {$count}" => "Transaktion {$n} von {$count}"
 

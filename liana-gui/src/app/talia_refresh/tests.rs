@@ -633,3 +633,17 @@ fn only_a_payment_to_the_vault_itself_is_a_refresh() {
     );
     assert!(!plan::pays_the_vault(&other, &psbt));
 }
+
+/// One transaction is one, not "1 transactions" (decided 2026-12-01).
+#[test]
+fn one_transaction_reads_in_the_singular() {
+    let plain = |s: String| s.replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(
+        plain(t!("refresh-tx-count", count = 1)),
+        "1 transaction to sign"
+    );
+    assert_eq!(
+        plain(t!("refresh-tx-count", count = 3)),
+        "3 transactions to sign"
+    );
+}

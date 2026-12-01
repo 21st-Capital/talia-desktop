@@ -60,20 +60,20 @@ account-country-placeholder => "Start typing, e.g. Germany" => NONE
 account-delete => "Delete account" => NONE
 
 account-delete-body
-=> "This deletes your account, your plan and your Estate Plan. Your bitcoin is not touched."
+=> "This deletes your account, your plan and your Estate Plan. Your coins are not touched."
 => NONE;;
 
 account-delete-consent
-=> "I understand my account, plan and Estate Plan will be deleted, and that my on-chain funds are unaffected."
+=> "I understand my account, plan and Estate Plan will be deleted, and that my coins are unaffected."
 => NONE;;
 
 account-delete-info
-=> "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your bitcoin: your vaults are on-chain, not in the account, and they stay in this app."
+=> "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your coins: your vaults are on-chain, not in the account, and they stay in this app."
 => NONE;;
 
 account-delete-keep => "Keep my account" => NONE
 
-account-delete-line => "Confirmed by email. Your funds are unaffected." => NONE
+account-delete-line => "Confirmed by email. Your coins are unaffected." => NONE
 
 account-delete-link
 => "We email you a link. The deletion happens only when you open it, and the link expires in 24 hours."
@@ -482,7 +482,7 @@ account-support-booked
 => NONE;;
 
 account-support-footnote
-=> "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your funds. Only a rescue you request, sharing the descriptor with us, lets us help move them."
+=> "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your coins. Only a rescue you request, sharing the descriptor with us, lets us help move them."
 => NONE;;
 
 account-support-line => "Get help from the 21st Capital team" => NONE
@@ -1234,8 +1234,8 @@ business-service-token-placeholder
 => "p. ex. 42-absent-cake-eagle";;
 
 business-service-unavailable
-=> "The service is temporarily unavailable. Your wallet data and funds are not affected."
-=> "Le service est temporairement indisponible. Les données de votre portefeuille et vos fonds ne sont pas affectés.";;
+=> "The service is temporarily unavailable. Your vault's data and coins are not affected."
+=> NONE;; # "Le service est temporairement indisponible. Les données de votre portefeuille et vos fonds ne sont pas affectés."
 
 business-set-keys => "Set keys" => "Définir les clés"
 
@@ -3616,7 +3616,7 @@ refresh-device-info-text
 refresh-device-info-title => "What your device shows" => NONE
 
 refresh-device-warning
-=> "If the device shows a full address, do NOT approve. That would mean the coins are leaving the vault."
+=> "Approve only if the device shows no payment to anyone: only the network fee leaves the vault. Otherwise, do not approve."
 => NONE;;
 
 refresh-done => "Done" => NONE
@@ -3827,7 +3827,9 @@ refresh-tx-back-many => "{$n} transactions back to this vault" => NONE
 
 refresh-tx-back-one => "1 transaction back to this vault" => NONE
 
-refresh-tx-count => "{$count} transactions to sign" => NONE
+refresh-tx-count
+=> "{ $count ->\n    [one] 1 transaction to sign\n   *[other] {$count} transactions to sign\n}"
+=> NONE;;
 
 refresh-tx-n-of => "Transaction {$n} of {$count}" => NONE
 
