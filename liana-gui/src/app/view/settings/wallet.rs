@@ -47,6 +47,101 @@ const FINGERPRINT_WIDTH: f32 = 76.0;
 /// The copy button beside a fingerprint, so the key label's title starts
 /// where its fields start.
 const COPY_BUTTON_WIDTH: f32 = 46.0;
+/// Talia: the Device column, compact so the labels keep most of the row
+/// (decided 2026-12-01): the device's tile, its name over its action.
+const DEVICE_WIDTH: f32 = 196.0;
+/// A field's height, for a fixed label that sits where a field would.
+const FIELD_HEIGHT: f32 = 40.0;
+
+/// Talia: what holds a key, for its row on Settings > Vault (decided
+/// 2026-12-01), as the app shows a key's device elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyHolder {
+    /// The client's signing device, its model where the vault keeps it.
+    Device(Option<liana_ui::component::device::Model>),
+    /// The key is kept on this computer.
+    ThisComputer,
+    /// 21st Capital's: its label is fixed, and it has no device to choose.
+    Ours,
+}
+
+/// The Device column of a key's row: the device's tile, its name, and for
+/// the client's own device "Replace", or "Choose" while none is set.
+fn key_holder<'a>(fg: Fingerprint, holder: KeyHolder) -> Element<'a, Message> {
+    use liana_ui::component::{
+        badge::{self, Tile},
+        button::btn_text_link,
+        device::{glyph, Glyph},
+    };
+    let (tile, name, action): (Element<'a, Message>, String, Option<String>) = match holder {
+        KeyHolder::Device(Some(model)) => (
+            badge::tile_holding_compact(glyph::glyph(Glyph::Model(model), false)).into(),
+            model.name().to_string(),
+            Some(t!("btn-replace")),
+        ),
+        KeyHolder::Device(None) => (
+            badge::tile_compact(Tile::DeviceMuted).into(),
+            t!("settings-key-device-not-set"),
+            Some(t!("settings-key-device-choose")),
+        ),
+        KeyHolder::ThisComputer => (
+            badge::tile_compact(Tile::KeyHot).into(),
+            t!("keys-this-computer"),
+            None,
+        ),
+        KeyHolder::Ours => (
+            badge::tile_compact(Tile::KeyService).into(),
+            t!("keys-ours-name"),
+            None,
+        ),
+    };
+    let name = new::caption(name).style(if matches!(holder, KeyHolder::Device(None)) {
+        theme::text::secondary
+    } else {
+        theme::text::primary
+    });
+    let action = action.map(|label| {
+        btn_text_link(
+            label,
+            Some(Message::Settings(SettingsMessage::ChooseKeyDevice(fg))),
+        )
+    });
+    row![tile, column![name, action].spacing(2).width(Length::Fill)]
+        .spacing(HSpacing::S)
+        .align_y(Alignment::Center)
+        .width(DEVICE_WIDTH)
+        .into()
+}
+
+/// Talia: "Which device holds your key?" for one key, from Settings > Vault
+/// (decided 2026-12-01): the same list "Replace device" opens, in a dialog
+/// titled with the key's label. Picking a model makes it the key's device.
+pub fn key_device_dialog<'a>(
+    cache: &Cache,
+    label: String,
+    open: Option<liana_ui::component::device::Brand>,
+) -> Element<'a, Message> {
+    use liana_ui::component::{device, dialog, scrollable};
+    let list = device::picker(t!("devices-which-key"), &device::MODELS, open, |choice| {
+        Message::Device(crate::app::view::DeviceMessage::Guide(choice.into()))
+    });
+    // The list scrolls in a short window, so "Cancel" stays in view.
+    let room = (cache.pane_size.get().height - DIALOG_ROOM).max(MIN_LIST_HEIGHT);
+    dialog::dialog_with_body(
+        label,
+        Some(
+            Container::new(scrollable::vertical_thin(list))
+                .max_height(room)
+                .into(),
+        ),
+        vec![dialog::neutral(t!("btn-cancel"), Some(Message::Close))],
+    )
+}
+
+/// What a dialog needs around its list: its padding, title, gaps and
+/// button, and a margin to the window's edges.
+const DIALOG_ROOM: f32 = 240.0;
+const MIN_LIST_HEIGHT: f32 = 200.0;
 
 #[allow(clippy::too_many_arguments)]
 pub fn wallet_settings<'a>(
@@ -56,6 +151,7 @@ pub fn wallet_settings<'a>(
     wallet_alias: &'a form::Value<String>,
     keys_aliases: &'a [(Fingerprint, form::Value<String>)],
     provider_keys: &'a HashMap<Fingerprint, ProviderKey>,
+    holders: &'a HashMap<Fingerprint, KeyHolder>,
     encrypted_backup_privacy_mode: bool,
     processing: bool,
     updated: bool,
@@ -104,6 +200,7 @@ pub fn wallet_settings<'a>(
     fn key_alias_entry<'a>(
         fg: &'a Fingerprint,
         name: &'a form::Value<String>,
+        holder: Option<KeyHolder>,
     ) -> Element<'a, Message> {
         let fg = *fg;
         // Talia: a fingerprint is mono and can be copied, with the copy
@@ -111,11 +208,24 @@ pub fn wallet_settings<'a>(
         let fingerprint =
             new::mono(liana_ui::component::keys::fingerprint(fg)).width(FINGERPRINT_WIDTH);
         let copy = btn_copy(Some(Message::Clipboard(fg.to_string())));
-        let alias = form::Form::new(&t!("settings-alias"), name, move |msg| {
-            Message::Settings(SettingsMessage::FingerprintAliasEdited(fg, msg))
-        })
-        .warning(t!("settings-correct-alias"));
-        row![fingerprint, copy, alias]
+        // Talia: 21st Capital's keys keep their fixed label, as text
+        // where a field would be (decided 2026-12-01).
+        let alias: Element<'a, Message> = if holder == Some(KeyHolder::Ours) {
+            Container::new(new::caption(name.value.clone()))
+                .height(FIELD_HEIGHT)
+                .padding([0, 10])
+                .center_y(FIELD_HEIGHT)
+                .width(Length::Fill)
+                .into()
+        } else {
+            form::Form::new(&t!("settings-alias"), name, move |msg| {
+                Message::Settings(SettingsMessage::FingerprintAliasEdited(fg, msg))
+            })
+            .warning(t!("settings-correct-alias"))
+            .into()
+        };
+        let device = holder.map(|holder| key_holder(fg, holder));
+        row![fingerprint, copy, alias, device]
             .spacing(HSpacing::S)
             .align_y(Alignment::Center)
             .width(Length::Fill)
@@ -124,11 +234,18 @@ pub fn wallet_settings<'a>(
 
     // Each column says what it holds (decided 2026-11-30): the fingerprint
     // over the fingerprints and their copy buttons, the key label over the
-    // names.
+    // names, and the device holding each key (decided 2026-12-01).
     let column_titles = row![
         Container::new(new::caption(t!("settings-key-fingerprint")).style(theme::text::secondary))
             .width(FINGERPRINT_WIDTH + HSpacing::S.pixels() as f32 + COPY_BUTTON_WIDTH),
-        new::caption(t!("settings-key-label")).style(theme::text::secondary),
+        new::caption(t!("settings-key-label"))
+            .style(theme::text::secondary)
+            .width(Length::Fill),
+        (!holders.is_empty()).then(|| {
+            new::caption(t!("settings-key-device"))
+                .style(theme::text::secondary)
+                .width(DEVICE_WIDTH)
+        }),
     ]
     .spacing(HSpacing::S)
     .align_y(Alignment::Center)
@@ -145,7 +262,7 @@ pub fn wallet_settings<'a>(
     ];
 
     for (fg, name) in keys_aliases.iter() {
-        col_content.push(key_alias_entry(fg, name));
+        col_content.push(key_alias_entry(fg, name, holders.get(fg).copied()));
     }
 
     let update_msg =

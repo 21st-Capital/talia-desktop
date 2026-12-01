@@ -221,6 +221,9 @@ pub enum SettingsMessage {
     AboutSection,
     RegisterWallet,
     FingerprintAliasEdited(Fingerprint, String),
+    /// Talia: "Replace" or "Choose" beside a key on Settings > Vault: the
+    /// device list for that key (decided 2026-12-01).
+    ChooseKeyDevice(Fingerprint),
     WalletAliasEdited(String),
     Save,
     GeneralSection,

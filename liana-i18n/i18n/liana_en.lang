@@ -3201,6 +3201,12 @@ settings-import-wallet-description
 
 settings-invitation-sent => "Invitation was sent"
 
+settings-key-device => "Device"
+
+settings-key-device-choose => "Choose"
+
+settings-key-device-not-set => "Not set"
+
 settings-key-fingerprint => "Fingerprint"
 
 settings-key-label => "Key label"
