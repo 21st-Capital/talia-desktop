@@ -3478,8 +3478,10 @@ psbt-talia-layers-rescue-only => "Only signs in a rescue" => NONE
 psbt-talia-layers-title => "Timelocked layers" => NONE
 
 psbt-talia-rescue-already-open
-=> "This vault already has a rescue request with us."
+=> "This vault already has a rescue request with us. Book a meeting to change or withdraw it."
 => NONE;;
+
+psbt-talia-rescue-book-meeting => "Book a meeting" => NONE
 
 psbt-talia-rescue-by-email
 => "Finish the request on our website. The signed rescue comes by email: open it here with Import file, then press Send."

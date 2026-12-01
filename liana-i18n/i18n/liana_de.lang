@@ -3888,8 +3888,10 @@ psbt-talia-layers-rescue-only
 psbt-talia-layers-title => "Timelocked layers" => "Ebenen mit Sperrfrist"
 
 psbt-talia-rescue-already-open
-=> "This vault already has a rescue request with us."
-=> "Für diesen Vault liegt uns bereits eine Rescue-Anfrage vor.";;
+=> "This vault already has a rescue request with us. Book a meeting to change or withdraw it."
+=> "Für diesen Vault liegt uns bereits eine Rescue-Anfrage vor. Vereinbaren Sie einen Termin, um sie zu ändern oder zurückzuziehen.";;
+
+psbt-talia-rescue-book-meeting => "Book a meeting" => "Termin vereinbaren"
 
 psbt-talia-rescue-by-email
 => "Finish the request on our website. The signed rescue comes by email: open it here with Import file, then press Send."
