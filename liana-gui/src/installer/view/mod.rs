@@ -1434,8 +1434,13 @@ pub fn defined_threshold<'a>(
     color: theme::text::Tone,
     fixed: bool,
     threshold: (usize, usize),
+    min: usize,
 ) -> Element<'a, message::DefinePath> {
-    if !fixed && threshold.1 > 1 {
+    let editable = !fixed && threshold.1 > 1;
+    if editable && editor::ThresholdDesign::current() == editor::ThresholdDesign::Inline {
+        return editor::inline_threshold(threshold, min);
+    }
+    if editable {
         Button::new(
             Row::new()
                 .spacing(10)
