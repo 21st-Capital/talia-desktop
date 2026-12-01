@@ -4179,9 +4179,9 @@ tx-adv-fee-rate => "Fee rate" => NONE
 
 tx-adv-hex => "Tx Hex" => NONE
 
-tx-adv-rate => "{$rate} sats/vB" => NONE
+tx-adv-rate => "{$rate} sat/vB" => NONE
 
-tx-adv-rate-approx => "about {$rate} sats/vB" => NONE
+tx-adv-rate-approx => "about {$rate} sat/vB" => NONE
 
 tx-adv-size => "Size" => NONE
 

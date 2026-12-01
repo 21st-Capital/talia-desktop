@@ -3478,9 +3478,9 @@ tx-adv-fee-rate => "Fee rate"
 
 tx-adv-hex => "Tx Hex"
 
-tx-adv-rate => "{$rate} sats/vB"
+tx-adv-rate => "{$rate} sat/vB"
 
-tx-adv-rate-approx => "about {$rate} sats/vB"
+tx-adv-rate-approx => "about {$rate} sat/vB"
 
 tx-adv-size => "Size"
 
