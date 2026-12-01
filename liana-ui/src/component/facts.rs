@@ -157,8 +157,19 @@ pub fn card_with_footer<'a, M: Clone + 'a>(
     facts: Vec<Fact<'a, M>>,
     footer: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
+    card_with(title, None, facts, footer)
+}
+
+/// Talia: the card with something drawn between its title and its facts,
+/// a draft's diagram (decided 2026-12-01).
+pub fn card_with<'a, M: Clone + 'a>(
+    title: Option<String>,
+    top: Option<Element<'a, M>>,
+    facts: Vec<Fact<'a, M>>,
+    footer: Option<Element<'a, M>>,
+) -> Element<'a, M> {
     let title = title.map(|title| new::h3_semi(title).style(theme::text::hero));
-    Container::new(column![title, rows(facts), footer].spacing(VSpacing::M))
+    Container::new(column![title, top, rows(facts), footer].spacing(VSpacing::M))
         .padding(CardPadding::Soft)
         .width(Length::Fill)
         .style(theme::card::simple)

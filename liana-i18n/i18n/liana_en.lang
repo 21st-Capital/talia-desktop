@@ -1405,6 +1405,28 @@ devices-which-key => "Which device holds your key?"
 
 devices-which-using => "Which device are you using?"
 
+diagram-change-of => "Change of {$amount} to {$address}"
+
+diagram-consolidate => "Consolidate {$amount} to {$address}"
+
+diagram-fee => "Fee"
+
+diagram-fee-of => "Fee of {$amount} ({$percent}%)"
+
+diagram-high-fee => "High fee"
+
+diagram-more => "{$count} more…"
+
+diagram-pay => "Pay {$amount} to {$address}"
+
+diagram-pay-more => "Pay {$amount} to:"
+
+diagram-spending => "Spending {$amount}"
+
+diagram-spending-from => "Spending {$amount} from:"
+
+diagram-transaction => "Transaction"
+
 download-stalled => "The download stopped. Check your internet connection."
 
 duration-days => "{ $count ->\n    [one] 1 day\n   *[other] {$count} days\n}"
@@ -2676,9 +2698,6 @@ psbt-broadcast-transaction => "Send this transaction?"
 
 psbt-change => "Change"
 
-psbt-coins-spent
-=> "{ $count ->\n    [one] 1 coin spent\n   *[other] {$count} coins spent\n}";;
-
 psbt-delete-success => "Draft deleted"
 
 psbt-delete-this => "Delete this draft?"
@@ -3444,6 +3463,32 @@ transactions-rbf-invalidates-some
 => "Replacing this transaction undoes later payments.";;
 
 transactions-rbf-keep => "Keep it"
+
+tx-adv-bytes => "{$count} B"
+
+tx-adv-bytes-approx => "about {$count} B"
+
+tx-adv-coins-created => "Coins created ({$count})"
+
+tx-adv-coins-spent => "Coins spent ({$count})"
+
+tx-adv-copied => "Copied"
+
+tx-adv-fee-rate => "Fee rate"
+
+tx-adv-hex => "Tx Hex"
+
+tx-adv-rate => "{$rate} sats/vB"
+
+tx-adv-rate-approx => "about {$rate} sats/vB"
+
+tx-adv-size => "Size"
+
+tx-adv-vbytes => "{$count} vB"
+
+tx-adv-vbytes-approx => "about {$count} vB"
+
+tx-adv-vsize => "Virtual size"
 
 tx-advanced => "Advanced"
 

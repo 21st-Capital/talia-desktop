@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use iced::{
     widget::{column, row},
@@ -7,17 +7,11 @@ use iced::{
 
 use liana::{
     descriptors::LianaPolicy,
-    label::Label,
-    miniscript::bitcoin::{
-        bip32::Fingerprint, blockdata::transaction::TxOut, Address, Network, OutPoint, Transaction,
-        Txid,
-    },
+    miniscript::bitcoin::{bip32::Fingerprint, Txid},
 };
 
 use liana_ui::{
-    component::{
-        button, dialog, facts, form, keys, notice, notification, panels::psbts, text::new,
-    },
+    component::{button, dialog, facts, form, keys, notice, notification, text::new},
     spacing::{HSpacing, VSpacing},
     theme,
     widget::{Column, Element},
@@ -30,7 +24,6 @@ use crate::{
         menu::Menu,
         view::{
             dashboard,
-            label::{self, LabelSize},
             message::*,
             signers::{self, Devices, Requests, Signers},
             transaction::{tx_view, TxDetail},
@@ -38,7 +31,7 @@ use crate::{
             FiatAmountConverter,
         },
     },
-    daemon::model::{Coin, SpendTx},
+    daemon::model::SpendTx,
     hw::HardwareWallet,
     t,
 };
@@ -185,164 +178,6 @@ pub fn delete_action<'a>(warning: Option<&Error>, deleted: bool) -> Element<'a, 
             ],
         )
     }
-}
-
-pub fn inputs_view<'a>(
-    coins: &'a HashMap<OutPoint, Coin>,
-    tx: &'a Transaction,
-    labels: &'a HashMap<String, String>,
-    labels_editing: &'a HashMap<String, form::Value<String>>,
-) -> Element<'a, Message> {
-    let title = t!("psbt-coins-spent", count = tx.input.len());
-
-    let inputs = tx
-        .input
-        .iter()
-        .map(|input| {
-            input_view(
-                &input.previous_output,
-                coins.get(&input.previous_output),
-                labels,
-                labels_editing,
-            )
-        })
-        .collect();
-
-    psbts::collapsible_section(title, inputs)
-}
-
-pub fn outputs_view<'a>(
-    tx: &'a Transaction,
-    network: Network,
-    change_indexes: &[usize],
-    labels: &'a HashMap<String, String>,
-    labels_editing: &'a HashMap<String, form::Value<String>>,
-    is_external: bool,
-    owned_default_labels: &BTreeMap<usize, Label>,
-) -> Element<'a, Message> {
-    let txid = tx.compute_txid();
-    let label_field = |i: usize| {
-        let outpoint = OutPoint::new(txid, i as u32).to_string();
-        let default_label = owned_default_labels.get(&i).unwrap_or(&Label::None);
-        let label = liana::label::resolve(labels.get(&outpoint).map(String::as_str), default_label);
-        label::label_field(
-            vec![outpoint.clone()],
-            labels_editing.get(&outpoint),
-            &label,
-            LabelSize::Body,
-        )
-    };
-    let is_payment = |i: &usize| is_external || !change_indexes.contains(i);
-    let count = tx
-        .output
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| is_payment(i))
-        .count();
-
-    let payments = (count > 0).then_some({
-        let title = t!("psbt-payments", count = count);
-        let rows = tx
-            .output
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| is_payment(i))
-            .map(|(i, output)| {
-                let label = if !is_external || change_indexes.contains(&i) {
-                    label_field(i)
-                } else {
-                    let outpoint = OutPoint::new(txid, i as u32).to_string();
-                    label::label_non_editable(vec![outpoint], None, LabelSize::Body)
-                };
-                payment_view(label, output, network, labels)
-            })
-            .collect();
-
-        psbts::collapsible_section(title, rows)
-    });
-
-    let change = (!is_external && !change_indexes.is_empty()).then(|| {
-        let rows = tx
-            .output
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| change_indexes.contains(i))
-            .map(|(i, output)| change_view(label_field(i), output, network))
-            .collect();
-
-        psbts::collapsible_section(t!("psbt-change"), rows)
-    });
-
-    column![payments, change].spacing(keys::ROW_GAP).into()
-}
-
-fn input_view<'a>(
-    outpoint: &'a OutPoint,
-    coin: Option<&'a Coin>,
-    labels: &'a HashMap<String, String>,
-    labels_editing: &'a HashMap<String, form::Value<String>>,
-) -> Element<'a, Message> {
-    let outpoint = outpoint.to_string();
-
-    let default_label = coin.map_or(&Label::None, |c| &c.default_label);
-    let label = liana::label::resolve(labels.get(&outpoint).map(String::as_str), default_label);
-    let label_widget = label::label_field(
-        vec![outpoint.clone()],
-        labels_editing.get(&outpoint),
-        &label,
-        LabelSize::Body,
-    );
-
-    let address = coin.map(|c| c.address.to_string());
-    let address_label = coin
-        .and_then(|c| labels.get(&c.address.to_string()))
-        .map(String::as_str);
-
-    psbts::input_row(
-        label_widget,
-        coin.map(|c| c.amount),
-        outpoint.clone(),
-        Message::Clipboard(outpoint),
-        address.clone(),
-        address_label,
-        address.map(Message::Clipboard),
-    )
-}
-
-fn payment_view<'a>(
-    label: Element<'a, Message>,
-    output: &'a TxOut,
-    network: Network,
-    labels: &'a HashMap<String, String>,
-) -> Element<'a, Message> {
-    let addr = Address::from_script(&output.script_pubkey, network)
-        .ok()
-        .map(|a| a.to_string());
-
-    let address_label = addr
-        .as_ref()
-        .and_then(|addr| labels.get(addr))
-        .map(String::as_str);
-
-    psbts::payment_row(
-        label,
-        output.value,
-        addr.clone(),
-        address_label,
-        addr.map(Message::Clipboard),
-    )
-}
-
-fn change_view<'a>(
-    label: Element<'a, Message>,
-    output: &TxOut,
-    network: Network,
-) -> Element<'a, Message> {
-    let addr = Address::from_script(&output.script_pubkey, network)
-        .unwrap()
-        .to_string();
-
-    psbts::change_row(label, output.value, addr.clone(), Message::Clipboard(addr))
 }
 
 /// Talia: the signing window is the iPhone app's "Sign with the next key"

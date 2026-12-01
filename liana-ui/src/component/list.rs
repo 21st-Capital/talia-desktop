@@ -206,6 +206,15 @@ pub fn down_chevron<'a, M: 'a>() -> Element<'a, M> {
         .into()
 }
 
+/// Talia: the chevron of an open "Advanced" card, as on the iPhone
+/// (decided 2026-12-01).
+pub fn up_chevron<'a, M: 'a>() -> Element<'a, M> {
+    icon::up_icon()
+        .size(CHEVRON_SIZE)
+        .style(theme::text::secondary)
+        .into()
+}
+
 /// The smaller, lighter chevron used as a breadcrumb separator.
 pub fn breadcrumb_chevron<'a, M: 'a>() -> Element<'a, M> {
     icon::chevron_right()

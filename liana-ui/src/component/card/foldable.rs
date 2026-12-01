@@ -105,6 +105,19 @@ impl<'a, Message: 'a> FoldableCard<'a, Message> {
         self
     }
 
+    /// Talia: other chevrons than right while folded and down while
+    /// unfolded, the iPhone app's down and up for "Advanced" (decided
+    /// 2026-12-01).
+    pub fn chevrons(
+        mut self,
+        folded: impl Into<Element<'a, Message, Theme, Renderer>>,
+        unfolded: impl Into<Element<'a, Message, Theme, Renderer>>,
+    ) -> Self {
+        self.chevron_folded = folded.into();
+        self.chevron_unfolded = unfolded.into();
+        self
+    }
+
     /// Lets the caller own the folded state instead of the card.
     pub fn expanded(mut self, expanded: bool) -> Self {
         self.expanded = Some(expanded);
