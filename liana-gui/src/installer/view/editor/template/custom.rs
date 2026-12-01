@@ -25,7 +25,8 @@ use crate::installer::{
         editor::{
             descriptor_type, path,
             template::{
-                caption_block, row_next, BOTTOM_PADDING, DESCRIPTION_BOTTOM_PADDING, FOOTER_SPACING,
+                build_error, caption_block, row_next, BOTTOM_PADDING, DESCRIPTION_BOTTOM_PADDING,
+                FOOTER_SPACING,
             },
         },
         layout,
@@ -79,6 +80,7 @@ pub fn custom_template<'a>(
     valid: bool,
     processing: bool,
     ours: Ours<'a>,
+    error: Option<&'a String>,
 ) -> Element<'a, Message> {
     let prim_keys_fixed = primary_path.keys.len() < 2; // can only delete a primary key if there are 2 or more
 
@@ -207,10 +209,11 @@ pub fn custom_template<'a>(
         btn_row,
         safety_net,
         our_keys(&ours),
-        Space::with_height(FOOTER_SPACING),
-        last_btn_row,
-        Space::with_height(BOTTOM_PADDING),
     ]
+    .push_maybe(build_error(error))
+    .push(Space::with_height(FOOTER_SPACING))
+    .push(last_btn_row)
+    .push(Space::with_height(BOTTOM_PADDING))
     .align_x(Alignment::Start)
     .spacing(VSpacing::L);
 

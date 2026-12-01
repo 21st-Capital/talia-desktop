@@ -63,7 +63,10 @@ impl KeySource {
         };
         // Talia: said only of a device known not to (decided 2026-11-30).
         if !is_known_incompatible_with_tapminiscript(device_kind, version.as_ref()) {
-            return None;
+            // Talia: a device whose version was not read is not taken for a
+            // Taproot vault either, and the slot says why (decided
+            // 2026-12-01): Next stayed off with no word.
+            return (!self.is_compatible_taproot()).then(|| t!("hw-taproot-version-unknown"));
         }
         Some(match min_taproot_version(device_kind) {
             Some(required) => t!(

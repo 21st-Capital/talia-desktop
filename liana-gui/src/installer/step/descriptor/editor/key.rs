@@ -63,6 +63,21 @@ fn our_fixed_name(ours: &Option<OurKeys>, fingerprint: Fingerprint) -> Option<St
 /// 21st Capital's co-signers and Rescue Keys, as a window read them when it
 /// opened.
 type OurKeys = (Vec<Fingerprint>, Option<Vec<Fingerprint>>);
+
+/// Talia: whether a key's origin fits the key itself (decided 2026-12-01):
+/// as many steps as the key's depth, the last one its child number. A typo
+/// in a pasted origin gave a vault its device could not sign for. The
+/// fingerprint itself cannot be checked.
+fn origin_fits(key: &DescriptorXKey<Xpub>) -> bool {
+    let Some((_, path)) = &key.origin else {
+        return true;
+    };
+    let steps: &[ChildNumber] = path.as_ref();
+    steps.len() == usize::from(key.xkey.depth)
+        && steps
+            .last()
+            .is_none_or(|last| *last == key.xkey.child_number)
+}
 pub const ALIAS_INPUT_ID: &str = "key_alias";
 
 pub fn new_multixkey_from_xpub(
@@ -748,8 +763,11 @@ impl SelectKeySource {
                 if !self.form_xpub.valid {
                     self.form_xpub.warning = Some(crate::t!("installer-xpub-wrong-network"));
                     self.form_xpub.valid = false;
+                } else if !origin_fits(&key) {
+                    self.form_xpub.warning = Some(crate::t!("installer-xpub-origin-mismatch"));
+                    self.form_xpub.valid = false;
                 }
-                if self.keys.contains_key(&fingerprint) {
+                if self.keys.contains_key(&fingerprint) || self.xpub_in_vault(&key.xkey) {
                     self.form_xpub.warning = Some(crate::t!("installer-key-already-used"));
                     self.form_xpub.valid = false;
                 }
@@ -776,7 +794,10 @@ impl SelectKeySource {
     fn on_import_xpub(&mut self, xpub: String) -> Task<Message> {
         if let Ok(DescriptorPublicKey::XPub(key)) = DescriptorPublicKey::from_str(&xpub) {
             if let Some((fingerprint, _)) = key.origin {
-                if self.keys.contains_key(&fingerprint) {
+                if !origin_fits(&key) {
+                    self.import_xpub_error = Some(crate::t!("installer-xpub-origin-mismatch"));
+                    self.focus = Focus::None;
+                } else if self.keys.contains_key(&fingerprint) || self.xpub_in_vault(&key.xkey) {
                     self.import_xpub_error = Some(crate::t!("installer-imported-key-already-used"));
                     self.focus = Focus::None;
                 } else if self.ours_by_hand(fingerprint) {
@@ -789,6 +810,17 @@ impl SelectKeySource {
         }
         Task::none()
     }
+    /// Talia: whether this extended key is already one of the vault's keys,
+    /// under any fingerprint (decided 2026-12-01). The same key twice made a
+    /// vault that could not be built.
+    fn xpub_in_vault(&self, xkey: &Xpub) -> bool {
+        self.keys.values().any(|(_, key)| match &key.key {
+            DescriptorPublicKey::XPub(held) => held.xkey == *xkey,
+            DescriptorPublicKey::MultiXPub(held) => held.xkey == *xkey,
+            DescriptorPublicKey::Single(_) => false,
+        })
+    }
+
     /// Talia: on Bitcoin, a key of 21st Capital's entered by hand (pasted,
     /// loaded from a file or scanned) is refused (decided 2026-12-01): only
     /// "Get my 21st Capital keys" adds one, and it checks each key's proof.
@@ -1209,7 +1241,12 @@ impl SelectKeySource {
             self.krux.refuse(crate::t!("installer-xpub-wrong-network"));
             return Task::none();
         }
-        if self.keys.contains_key(&fingerprint) {
+        if !origin_fits(&key) {
+            self.krux
+                .refuse(crate::t!("installer-xpub-origin-mismatch"));
+            return Task::none();
+        }
+        if self.keys.contains_key(&fingerprint) || self.xpub_in_vault(&key.xkey) {
             self.krux.refuse(crate::t!("installer-key-already-used"));
             return Task::none();
         }
@@ -2232,5 +2269,113 @@ mod auto_pick_tests {
         w.network = Network::Bitcoin;
         let sent = yields(w.on_update_xpub(own)).await;
         assert!(w.form_xpub.valid, "{:?}", sent);
+    }
+
+    /// A throwaway test seed's master key, and its key at 48'/1'/0'/2'.
+    fn seed_keys(seed: u8) -> (Fingerprint, Xpub, Xpub) {
+        use liana::miniscript::bitcoin::{bip32::Xpriv, secp256k1::Secp256k1, NetworkKind};
+        let secp = Secp256k1::new();
+        let master = Xpriv::new_master(NetworkKind::Test, &[seed; 32]).unwrap();
+        let path = DerivationPath::from_str("m/48'/1'/0'/2'").unwrap();
+        let account = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
+        (
+            master.fingerprint(&secp),
+            Xpub::from_priv(&secp, &master),
+            account,
+        )
+    }
+
+    /// Talia: a pasted, loaded or scanned key whose origin does not fit the
+    /// key itself (as many steps as its depth, the last one its child
+    /// number) is refused, and says why (decided 2026-12-01). A key whose
+    /// origin fits goes in.
+    #[tokio::test]
+    async fn a_key_whose_origin_does_not_fit_it_is_refused() {
+        let (fingerprint, master, account) = seed_keys(9);
+        assert_eq!((master.depth, account.depth), (0, 4));
+        let mismatch = crate::t!("installer-xpub-origin-mismatch");
+        for text in [
+            // A master key labelled as if it were at 48'/1'/0'/2'.
+            format!("[aabbccdd/48'/1'/0'/2']{master}"),
+            // One step missing.
+            format!("[{fingerprint}/48'/1'/0']{account}"),
+            // The last step is not the key's own.
+            format!("[{fingerprint}/48'/1'/0'/1']{account}"),
+        ] {
+            // Pasted.
+            let mut w = window(false);
+            let sent = yields(w.on_update_xpub(text.clone())).await;
+            assert!(sent.is_empty(), "{}: {:?}", text, sent);
+            assert!(!w.form_xpub.valid, "{}", text);
+            assert_eq!(w.form_xpub.warning.as_deref(), Some(mismatch.as_str()));
+            assert!(matches!(w.selected_key, SelectedKey::None));
+            // Loaded from a file.
+            let mut w = window(false);
+            w.focus = Focus::LoadXpubFromFile;
+            let sent = yields(w.on_import_xpub(text.clone())).await;
+            assert!(sent.is_empty(), "{}: {:?}", text, sent);
+            assert_eq!(w.import_xpub_error.as_deref(), Some(mismatch.as_str()));
+            assert!(matches!(w.selected_key, SelectedKey::None));
+            // Scanned off a Krux.
+            let mut w = window(false);
+            let _ = w.on_krux_key(crate::talia_krux::Read::Text(text.replace('\'', "h")));
+            assert!(matches!(w.selected_key, SelectedKey::None), "{}", text);
+        }
+        // The key with its own origin goes in, however it comes.
+        let good = format!("[{fingerprint}/48'/1'/0'/2']{account}");
+        let mut w = window(false);
+        let _ = w.on_update_xpub(good.clone());
+        assert!(w.form_xpub.valid, "{:?}", w.form_xpub.warning);
+        assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
+        let mut w = window(false);
+        let _ = w.on_krux_key(crate::talia_krux::Read::Text(good.replace('\'', "h")));
+        assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
+    }
+
+    /// Talia: an extended key already in the vault is refused under another
+    /// fingerprint too, pasted, loaded or scanned (decided 2026-12-01): the
+    /// same key twice made a vault that could not be built.
+    #[tokio::test]
+    async fn the_same_key_under_another_fingerprint_is_refused() {
+        let (fingerprint, _, account) = seed_keys(9);
+        let held = format!("[{fingerprint}/48'/1'/0'/2']{account}");
+        let in_vault = |w: &mut SelectKeySource| {
+            let key = Key {
+                source: KeySource::Manual,
+                fingerprint,
+                name: "Mine".to_string(),
+                key: DescriptorPublicKey::from_str(&held).unwrap(),
+                account: None,
+            };
+            w.keys.insert(fingerprint, (vec![(0, 0)], key));
+        };
+        let again = format!("[deadbeef/48'/1'/0'/2']{account}");
+        let mut w = window(false);
+        in_vault(&mut w);
+        let sent = yields(w.on_update_xpub(again.clone())).await;
+        assert!(sent.is_empty(), "{:?}", sent);
+        assert!(!w.form_xpub.valid);
+        assert_eq!(
+            w.form_xpub.warning.as_deref(),
+            Some(crate::t!("installer-key-already-used").as_str())
+        );
+        let mut w = window(false);
+        in_vault(&mut w);
+        w.focus = Focus::LoadXpubFromFile;
+        assert!(yields(w.on_import_xpub(again.clone())).await.is_empty());
+        assert_eq!(
+            w.import_xpub_error.as_deref(),
+            Some(crate::t!("installer-imported-key-already-used").as_str())
+        );
+        let mut w = window(false);
+        in_vault(&mut w);
+        let _ = w.on_krux_key(crate::talia_krux::Read::Text(again.replace('\'', "h")));
+        assert!(matches!(w.selected_key, SelectedKey::None));
+        // A key of another seed goes in.
+        let (_, _, other) = seed_keys(10);
+        let mut w = window(false);
+        in_vault(&mut w);
+        let _ = w.on_update_xpub(format!("[deadbeef/48'/1'/0'/2']{other}"));
+        assert!(w.form_xpub.valid, "{:?}", w.form_xpub.warning);
     }
 }

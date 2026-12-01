@@ -402,6 +402,23 @@ impl LianaInstaller {
                     .expect("There is always a step")
                     .update(&mut self.hws, Message::Installed(wallet_id, Err(e)))
             }
+            // Talia: 21st Capital's keys go to the step that asked for them,
+            // whichever step shows (decided 2026-12-01). They were dropped
+            // when the client went back while the website was open, and the
+            // step waited for ever.
+            Message::DefineDescriptor(message::DefineDescriptor::Talia(
+                message::TaliaMessage::KeysFetched(..),
+            )) => {
+                let waiting = self
+                    .steps
+                    .iter()
+                    .position(|step| step.waits_for_keys())
+                    .unwrap_or(self.current);
+                self.steps
+                    .get_mut(waiting)
+                    .expect("There is always a step")
+                    .update(&mut self.hws, message)
+            }
             _ => self
                 .steps
                 .get_mut(self.current)

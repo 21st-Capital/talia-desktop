@@ -33,8 +33,8 @@ use crate::installer::{
         editor::{
             descriptor_type,
             template::{
-                caption_block, key_legend, row_next, BOTTOM_PADDING, DESCRIPTION_BOTTOM_PADDING,
-                FOOTER_SPACING, KEY_LEGEND_SPACING,
+                build_error, caption_block, key_legend, row_next, BOTTOM_PADDING,
+                DESCRIPTION_BOTTOM_PADDING, FOOTER_SPACING, KEY_LEGEND_SPACING,
             },
         },
         layout,
@@ -118,6 +118,8 @@ pub struct TaliaEditor<'a> {
     pub editing_descriptor_type: bool,
     pub valid: bool,
     pub processing: bool,
+    /// Why the vault could not be built, when it could not.
+    pub error: Option<&'a String>,
 }
 
 fn talia(msg: TaliaMessage) -> Message {
@@ -628,6 +630,7 @@ pub fn talia_template<'a>(
         overview(&e)
     ]
     .push_maybe(ours)
+    .push_maybe(build_error(e.error))
     .push(Space::with_height(FOOTER_SPACING))
     .push(footer)
     .push(Space::with_height(BOTTOM_PADDING))

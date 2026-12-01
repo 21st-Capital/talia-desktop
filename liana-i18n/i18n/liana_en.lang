@@ -1700,6 +1700,9 @@ hw-not-in-spending-path => "This device's key cannot sign this transaction."
 hw-taproot-firmware-outdated
 => "Update this device to version {$version} or later to use Taproot.";;
 
+hw-taproot-version-unknown
+=> "Talia could not read this signing device's version: unlock it and add its key again.";;
+
 import-success => "Import successful"
 
 installer-able-to-move-any-time => "Can move the coins at any time."
@@ -1813,6 +1816,8 @@ installer-custom-template-description-1
 
 installer-custom-template-description-2
 => "The keys of your primary path can always spend. The keys of a recovery path can spend only coins that have not moved for a set time. That allows a safe recovery.";;
+
+installer-descriptor-build-failed => "Talia could not build this vault."
 
 installer-descriptor-generating
 => "Building and checking your vault. This can take a few seconds.";;
@@ -2340,6 +2345,8 @@ installer-wallet-alias => "Vault name"
 installer-wallet-alias-too-long => "The vault name is too long."
 
 installer-xpub-invalid => "This key is not valid"
+
+installer-xpub-origin-mismatch => "The path in brackets does not fit this key"
 
 installer-xpub-origin-missing
 => "The key must start with its device fingerprint and path, like [a1b2c3d4/48'/0'/0'/2']";;

@@ -2019,6 +2019,10 @@ hw-taproot-firmware-outdated
 => "Update this device to version {$version} or later to use Taproot."
 => NONE;; # "Atualize o firmware para a versão {$version} ou posterior para usar Taproot."
 
+hw-taproot-version-unknown
+=> "Talia could not read this signing device's version: unlock it and add its key again."
+=> NONE;;
+
 import-success => "Import successful" => "Importação concluída com sucesso"
 
 installer-able-to-move-any-time => "Can move the coins at any time." => NONE # "Pode mover os fundos a qualquer momento."
@@ -2170,6 +2174,8 @@ installer-custom-template-description-1
 installer-custom-template-description-2
 => "The keys of your primary path can always spend. The keys of a recovery path can spend only coins that have not moved for a set time. That allows a safe recovery."
 => NONE;; # "As chaves do seu caminho principal podem sempre gastar. As chaves dos caminhos de recuperação só poderão gastar após um tempo definido de inatividade da carteira, permitindo recuperação segura e políticas de gasto avançadas."
+
+installer-descriptor-build-failed => "Talia could not build this vault." => NONE
 
 installer-descriptor-generating
 => "Building and checking your vault. This can take a few seconds."
@@ -2820,6 +2826,10 @@ installer-wallet-alias => "Vault name" => NONE # "Nome da carteira"
 installer-wallet-alias-too-long => "The vault name is too long." => NONE # "O alias da carteira é demasiado longo."
 
 installer-xpub-invalid => "This key is not valid" => NONE # "Chave pública alargada inválida"
+
+installer-xpub-origin-mismatch
+=> "The path in brackets does not fit this key"
+=> NONE;;
 
 installer-xpub-origin-missing
 => "The key must start with its device fingerprint and path, like [a1b2c3d4/48'/0'/0'/2']"
