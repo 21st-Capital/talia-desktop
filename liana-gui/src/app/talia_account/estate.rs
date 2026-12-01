@@ -392,11 +392,12 @@ pub fn overview_network(name: &str) -> Option<Network> {
 /// Talia: whether a row of the Estate Plan list is the open vault's
 /// (decided 2026-12-01): the same account number on the same network.
 /// Testnet4 vault N has account number N as Bitcoin vault N does. A row
-/// the server names no network for is a Bitcoin vault's: the list holds
-/// Testnet4 vaults of test accounts only.
+/// the server names no network for matches by its number alone, as before:
+/// the list holds one network's vaults, Bitcoin's when the client has any,
+/// and a server that does not name it yet must not cut a test account off
+/// its own rows.
 pub fn is_open_vault(row: Row, account: Option<u32>, network: Network) -> bool {
-    account.map(u64::from) == Some(row.account)
-        && row.network.unwrap_or(Network::Bitcoin) == network
+    account.map(u64::from) == Some(row.account) && row.network.is_none_or(|row| row == network)
 }
 
 /// The open vault's network, as its payload names it.
@@ -751,16 +752,20 @@ mod tests {
         };
         let site = "https://21stcapital.com";
         let bare = "https://21stcapital.com/inheritance?account=1012";
-        // A Bitcoin row, named or not: the Testnet4 vault is not it.
-        for network in [Some(Network::Bitcoin), None] {
-            assert_eq!(
-                vault_form_url(site, false, row(network), Some(&testnet)),
-                bare
-            );
-            assert!(!is_open_vault(row(network), Some(1012), Network::Testnet4));
-            assert!(is_open_vault(row(network), Some(1012), Network::Bitcoin));
-            assert!(vault_form_url(site, false, row(network), Some(&bitcoin)).contains('#'));
-        }
+        // A Bitcoin row: the Testnet4 vault is not it.
+        let bitcoin_row = row(Some(Network::Bitcoin));
+        assert_eq!(
+            vault_form_url(site, false, bitcoin_row, Some(&testnet)),
+            bare
+        );
+        assert!(!is_open_vault(bitcoin_row, Some(1012), Network::Testnet4));
+        assert!(is_open_vault(bitcoin_row, Some(1012), Network::Bitcoin));
+        assert!(vault_form_url(site, false, bitcoin_row, Some(&bitcoin)).contains('#'));
+        // A row the server names no network for matches by number, on
+        // either network, as before the server named it.
+        assert!(is_open_vault(row(None), Some(1012), Network::Testnet4));
+        assert!(is_open_vault(row(None), Some(1012), Network::Bitcoin));
+        assert!(!is_open_vault(row(None), Some(1013), Network::Bitcoin));
         // A Testnet4 row: the Testnet4 vault is.
         let test_row = row(Some(Network::Testnet4));
         assert!(vault_form_url(site, false, test_row, Some(&testnet)).contains('#'));
