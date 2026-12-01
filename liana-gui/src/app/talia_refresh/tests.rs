@@ -527,4 +527,109 @@ mod register_first {
         assert_eq!(ledger.signed(), 2);
         let _ = std::fs::remove_dir_all(root);
     }
+
+    /// A device that hands the transactions back with no signature of its
+    /// key did not sign: the key is not counted, and it can be pressed
+    /// again (decided 2026-12-01).
+    #[tokio::test(start_paused = true)]
+    async fn a_device_that_signs_nothing_is_not_counted() {
+        let key = first_key();
+        let ledger = Bench::ledger(&key);
+        ledger.set_mode(crate::hw::fake::Mode::SignsNothing);
+        let (mut h, root) = page("signs-nothing", 2, vec![ledger.clone()]);
+        press(&mut h, &key).await;
+        assert!(
+            h.run_until(Duration::from_secs(30), |p| p.step().error.is_some())
+                .await,
+            "{}",
+            h.report()
+        );
+        assert!(matches!(
+            &h.window.step().error,
+            Some(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
+        ));
+        assert!(!h.window.passed(&key));
+        assert!(h.window.panel.signed_fps.is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+/// Talia: "Ready to send" has a way back (decided 2026-12-01).
+#[test]
+fn ready_to_send_goes_back() {
+    let (mut panel, daemon) = panel_with(2);
+    panel.phase = Phase::Sending;
+    let _ = panel.act(daemon, &Cache::default(), Action::Back);
+    assert_eq!(panel.phase, Phase::Pick);
+    assert!(panel.legs.is_empty());
+}
+
+/// Talia: 21st Capital's co-signed copy counts only for its own
+/// transaction (decided 2026-12-01).
+#[test]
+fn a_cosigned_copy_of_another_transaction_never_counts() {
+    use base64::Engine;
+    let (mut panel, _) = panel_with(2);
+    panel.requested.requests = vec![
+        Request {
+            id: "a".into(),
+            status: ServerStatus::Pending,
+            rejection_reason: String::new(),
+        },
+        Request {
+            id: "b".into(),
+            status: ServerStatus::Pending,
+            rejection_reason: String::new(),
+        },
+    ];
+    let encode = |psbt: &Psbt| base64::engine::general_purpose::STANDARD.encode(psbt.serialize());
+    // "a" comes back with its own transaction, "b" with the first one's.
+    let first = encode(&panel.legs[0].psbt);
+    panel.mine(vec![
+        ServerRequest {
+            id: "a".into(),
+            status: ServerStatus::Signed,
+            signed_psbt: first.clone(),
+            rejection_reason: String::new(),
+        },
+        ServerRequest {
+            id: "b".into(),
+            status: ServerStatus::Signed,
+            signed_psbt: first,
+            rejection_reason: String::new(),
+        },
+    ]);
+    assert!(panel.requested.signed.contains_key("a"));
+    assert!(!panel.requested.signed.contains_key("b"));
+    assert_eq!(panel.requested.requests[1].status, ServerStatus::Rejected);
+    assert_eq!(panel.requested.ready(), 1);
+    assert!(!panel.requested.all_ready());
+}
+
+/// Talia: a refresh's one output is the vault's own address, or the leg is
+/// never signed (decided 2026-12-01): one paying anyone else, as a server
+/// building it could make it, is told apart.
+#[test]
+fn only_a_payment_to_the_vault_itself_is_a_refresh() {
+    let desc = descriptor();
+    let psbt = refresh_of(&desc, &[1], 50_000);
+    assert!(plan::pays_the_vault(&desc, &psbt));
+    // The same transaction paying another address.
+    let mut elsewhere = psbt.clone();
+    let stranger = liana::miniscript::bitcoin::Address::from_str(
+        "tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx",
+    )
+    .unwrap()
+    .assume_checked();
+    elsewhere.unsigned_tx.output[0].script_pubkey = stranger.script_pubkey();
+    assert!(!plan::pays_the_vault(&desc, &elsewhere));
+    // Another vault's descriptor does not own it either.
+    let other = LianaDescriptor::new(
+        LianaPolicy::new(
+            PathInfo::Multi(2, vec![key(7), key(8)]),
+            BTreeMap::from([(65_535, PathInfo::Single(key(9)))]),
+        )
+        .unwrap(),
+    );
+    assert!(!plan::pays_the_vault(&other, &psbt));
 }

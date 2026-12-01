@@ -569,13 +569,24 @@ impl RefreshPanel {
                 gone.push(row.id.clone());
                 continue;
             };
+            // Talia: a draft that is not this coin's refresh to the vault
+            // itself is never taken back into the session (decided
+            // 2026-12-01); its amounts are read from the transaction, not
+            // from the file.
+            if !plan::is_one_coin_refresh(psbt, &outpoint)
+                || !plan::pays_the_vault(self.descriptor(), psbt)
+            {
+                tracing::warn!("Refresh: draft {txid} is not a refresh of {outpoint}: left out");
+                gone.push(row.id.clone());
+                continue;
+            }
             self.legs.push(Leg {
                 outpoint,
                 txid,
                 psbt: psbt.clone(),
                 destination: row.destination.clone(),
-                amount: Amount::from_sat(row.amount_sats),
-                fee: Amount::from_sat(row.fee_sats),
+                amount: psbt.unsigned_tx.output[0].value,
+                fee: psbt.fee().unwrap_or(Amount::from_sat(row.fee_sats)),
                 finalized: plan::finalized(self.descriptor(), psbt),
                 sent: false,
                 error: None,
@@ -648,7 +659,7 @@ impl RefreshPanel {
     /// co-signed copies. A list that does not name a request leaves it as
     /// it was.
     fn mine(&mut self, list: Vec<ServerRequest>) {
-        for request in self.requested.requests.iter_mut() {
+        for (i, request) in self.requested.requests.iter_mut().enumerate() {
             let Some(server) = list.iter().find(|s| s.id == request.id) else {
                 continue;
             };
@@ -656,7 +667,20 @@ impl RefreshPanel {
             request.rejection_reason = server.rejection_reason.clone();
             if server.status == ServerStatus::Signed {
                 if let Some(psbt) = api::signed_psbt(server) {
-                    self.requested.signed.insert(request.id.clone(), psbt);
+                    // Talia: the co-signed copy counts only for its own
+                    // transaction (decided 2026-12-01): another one is
+                    // never merged, saved or sent.
+                    let ours = self.legs.get(i).map(|leg| leg.txid);
+                    if ours == Some(psbt.unsigned_tx.compute_txid()) {
+                        self.requested.signed.insert(request.id.clone(), psbt);
+                    } else {
+                        tracing::warn!(
+                            "Refresh: 21st Capital's copy for {} is of another transaction",
+                            request.id
+                        );
+                        request.status = ServerStatus::Rejected;
+                        request.rejection_reason = t!("refresh-cosigned-other");
+                    }
                 }
             }
         }
@@ -1665,6 +1689,21 @@ impl RefreshPanel {
                     self.set_coins(cache.coins(), None);
                 }
                 Phase::Sign => self.interrupt(),
+                // Talia: "Ready to send" has a way back (decided 2026-12-01).
+                // The drafts stay in Drafts with their signatures; a session
+                // with 21st Capital goes back to its own page, where it can
+                // be withdrawn.
+                Phase::Sending if self.sending.is_none() => {
+                    if self.requested.requests.is_empty() {
+                        self.phase = Phase::Pick;
+                        self.legs.clear();
+                        self.signed_fps.clear();
+                        self.sign = None;
+                        self.set_coins(cache.coins(), None);
+                    } else {
+                        self.phase = Phase::Requested;
+                    }
+                }
                 Phase::Cosign => match self.cosign.step {
                     CodeStep::Authenticator if !self.cosign.busy => {
                         self.cosign.step = CodeStep::Email;
@@ -1743,8 +1782,25 @@ impl RefreshPanel {
 
     fn on_event(&mut self, daemon: Arc<dyn Daemon + Sync + Send>, event: Event) -> Task<Message> {
         match event {
-            Event::Built(Ok(built)) => {
+            Event::Built(Ok(mut built)) => {
                 self.building = false;
+                // Talia: a transaction whose one output is not this vault's
+                // own address is left out, never signed (decided
+                // 2026-12-01).
+                let descriptor = self.descriptor().clone();
+                let (legs, foreign): (Vec<_>, Vec<_>) = built
+                    .legs
+                    .into_iter()
+                    .partition(|leg| plan::pays_the_vault(&descriptor, &leg.psbt));
+                built.legs = legs;
+                for leg in foreign {
+                    tracing::warn!("Refresh: {} does not pay the vault: left out", leg.txid);
+                    built.skipped.push(Skipped {
+                        outpoint: leg.outpoint,
+                        amount: leg.amount + leg.fee,
+                        reason: SkipReason::Other(t!("refresh-skip-not-built")),
+                    });
+                }
                 if built.legs.is_empty() {
                     // None of these coins can be refreshed right now.
                     self.left_out = built.skipped;
@@ -1773,6 +1829,19 @@ impl RefreshPanel {
                 // The page was left while the device was at work: its copy
                 // is kept for the pass, and nothing more is asked of it.
                 let on_page = self.phase == Phase::Sign;
+                // Talia: a device that hands a transaction back with no new
+                // signature of its key did not sign it (decided 2026-12-01),
+                // as the signing window reads it.
+                let result = result.and_then(|psbt| {
+                    let asked = self.legs.get(index).map(|leg| &leg.psbt);
+                    if asked.is_some_and(|asked| {
+                        crate::talia_krux::new_signers(asked, &psbt).contains(&fingerprint)
+                    }) {
+                        Ok(psbt)
+                    } else {
+                        Err(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
+                    }
+                });
                 let Some(step) = self.sign.as_mut() else {
                     return Task::none();
                 };
@@ -1936,7 +2005,10 @@ impl RefreshPanel {
                         .filter(|(_, r)| !done.contains(&r.id))
                         .map(|(i, _)| i)
                         .collect();
-                    self.legs = kept.iter().map(|i| self.legs[*i].clone()).collect();
+                    self.legs = kept
+                        .iter()
+                        .filter_map(|i| self.legs.get(*i).cloned())
+                        .collect();
                     self.requested.requests = kept
                         .iter()
                         .map(|i| self.requested.requests[*i].clone())

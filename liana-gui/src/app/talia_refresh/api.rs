@@ -206,12 +206,15 @@ pub async fn complete(client: &Client, id: &str) {
 }
 
 /// Withdraw a request. A 404 means the server has none: nothing is left to
-/// withdraw there.
+/// withdraw there. Talia: a 409 means we co-signed it already and keep it;
+/// the app lets go of its own record then (decided 2026-12-01: the page
+/// brought the same request back for ever). A refresh pays the vault
+/// itself, so nothing can be lost by letting it go.
 pub async fn cancel(client: &Client, id: &str) -> Result<(), AccountError> {
     let r = client
         .authed(Request::post(cancel_path(id), json!({})))
         .await?;
-    if !r.ok() && r.status != 404 {
+    if !r.ok() && r.status != 404 && r.status != 409 {
         return Err(AccountError::Status(r.status));
     }
     Ok(())

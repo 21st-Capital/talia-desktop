@@ -57,6 +57,9 @@ pub enum Mode {
     Refusing,
     /// The transaction shows, and the client never answers.
     Hanging,
+    /// The device answers with the transaction as it came, no signature
+    /// added (a device asked under another vault's name).
+    SignsNothing,
 }
 
 #[derive(Debug, Default)]
@@ -334,6 +337,26 @@ pub fn add_signature(psbt: &mut Psbt, fingerprint: Fingerprint) {
         for key in keys {
             input.partial_sigs.insert(PublicKey::new(key), signature);
         }
+        // A taproot input: a script signature for each leaf of the key.
+        let tap: Vec<_> = input
+            .tap_key_origins
+            .iter()
+            .filter(|(_, (_, (fp, _)))| *fp == fingerprint)
+            .flat_map(|(key, (leaves, _))| leaves.iter().map(move |leaf| (*key, *leaf)))
+            .collect();
+        for at in tap {
+            let secp = secp256k1::Secp256k1::new();
+            let keypair = secp256k1::Keypair::from_seckey_slice(&secp, &[7u8; 32]).unwrap();
+            let signature = secp
+                .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest([3u8; 32]), &keypair);
+            input.tap_script_sigs.insert(
+                at,
+                liana::miniscript::bitcoin::taproot::Signature {
+                    signature,
+                    sighash_type: liana::miniscript::bitcoin::TapSighashType::Default,
+                },
+            );
+        }
     }
 }
 
@@ -443,6 +466,7 @@ impl HWI for FakeDevice {
             Mode::Hanging => {
                 iced::futures::future::pending::<()>().await;
             }
+            Mode::SignsNothing => return Ok(()),
             Mode::Normal | Mode::WrongChain => {}
         }
         add_signature(psbt, self.bench.fingerprint);

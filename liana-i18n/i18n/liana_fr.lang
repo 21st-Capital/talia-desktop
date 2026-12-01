@@ -3597,6 +3597,10 @@ refresh-cosign-session => "Refresh session" => NONE
 
 refresh-cosign-title => "Request 21st Capital co-signature" => NONE
 
+refresh-cosigned-other
+=> "21st Capital's answer does not match this transaction."
+=> NONE;;
+
 refresh-device-gone
 => "The signing device is no longer connected. Connect it and press its key again: the transactions already approved are kept."
 => NONE;;

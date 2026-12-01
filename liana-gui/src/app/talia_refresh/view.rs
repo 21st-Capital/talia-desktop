@@ -868,7 +868,12 @@ fn sending<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
             )),
             rows,
         ],
-        vec![forward(label, (!busy).then_some(Action::SendAll))],
+        vec![
+            forward(label, (!busy).then_some(Action::SendAll)),
+            (!busy)
+                .then(|| beside(t!("btn-back"), Some(Action::Back)))
+                .flatten(),
+        ],
     )
 }
 

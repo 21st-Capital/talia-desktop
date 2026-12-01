@@ -183,6 +183,19 @@ pub fn is_one_coin_refresh(psbt: &Psbt, outpoint: &OutPoint) -> bool {
     tx.input.len() == 1 && tx.input[0].previous_output == *outpoint && tx.output.len() == 1
 }
 
+/// Talia: the one output pays this vault's own address (decided
+/// 2026-12-01). The vault's descriptor derives the address the output's
+/// keys name, and the output must be exactly it: a refresh built by a
+/// server (Liana Connect) that pays anyone else is never signed.
+pub fn pays_the_vault(descriptor: &LianaDescriptor, psbt: &Psbt) -> bool {
+    let secp = liana::miniscript::bitcoin::secp256k1::Secp256k1::verification_only();
+    psbt.unsigned_tx.output.len() == 1
+        && descriptor
+            .change_indexes(psbt, &secp)
+            .iter()
+            .any(|change| change.index() == 0)
+}
+
 /// The iPhone's `feeLooksAbsurd`: a fee out of all proportion goes out only
 /// on the client's word.
 pub fn fee_looks_absurd(fee: Amount, input: Amount) -> bool {
