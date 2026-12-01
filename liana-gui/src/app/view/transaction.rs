@@ -691,6 +691,30 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
         .into()
     };
     let by_file = |key: &signers::Signer| signers.by_file(key, waiting, *kept);
+    // Talia: a key of the client's whose device signs by file (an SD
+    // card, a device Talia does not drive) always has a way to sign
+    // (decided 2026-12-01): two quiet links under the keys while one of the
+    // client's keys still has to sign, unless a row already shows the pair.
+    let own_to_sign = waiting
+        && signers
+            .keys
+            .iter()
+            .any(|key| key.owner == signers::Owner::Client && !key.signed);
+    let pair_shown = signers.keys.iter().any(&by_file);
+    let file_links: Option<Element<'a, Message>> = (own_to_sign && !pair_shown).then(|| {
+        row![
+            liana_ui::component::button::btn_text_link(
+                t!("tx-export-file"),
+                (enabled && *saved).then_some(Message::ExportPsbt),
+            ),
+            liana_ui::component::button::btn_text_link(
+                t!("tx-import-file"),
+                enabled.then_some(Message::ImportPsbt),
+            ),
+        ]
+        .spacing(HSpacing::L)
+        .into()
+    });
     let rows = signers::key_rows(&signers, key_aliases, None, requests, Some(*kept));
     let rows = signers
         .keys
@@ -698,6 +722,7 @@ fn signing_section<'a>(detail: &TxDetail<'a>) -> Option<Element<'a, Message>> {
         .zip(rows)
         .flat_map(|(key, row)| [Some(row), by_file(key).then(files)])
         .flatten()
+        .chain(file_links)
         .collect();
     let list = keys::list(title, line, rows);
     let layers = talia_layers
