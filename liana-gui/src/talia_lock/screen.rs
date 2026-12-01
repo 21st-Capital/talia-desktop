@@ -103,8 +103,10 @@ pub fn view<'a>(lock: Lock<'a>) -> Element<'a, Message> {
 
     let control: Element<'a, Message> = match lock.way {
         Way::TouchId { asking } => touch_id(asking),
-        Way::Password { value, checking } => password(value, checking, lock.problem, lock.forgot),
-        Way::Closed => closed(lock.problem),
+        Way::Password { value, checking } => {
+            password(value, checking, lock.problem, lock.forgot, lock.first_open)
+        }
+        Way::Closed => closed(lock.problem, lock.first_open),
     };
 
     let middle = column![head, control]
@@ -180,15 +182,19 @@ pub(crate) fn secret_field<'a, M: Clone + 'a>(
     }
 }
 
-/// No way in: why, and the vault list.
-fn closed<'a>(problem: Option<Problem>) -> Element<'a, Message> {
+/// No way in: why, and the vault list. Talia: on the first open the bar's
+/// "Your vaults" is the way back, so it is not said twice (decided
+/// 2026-12-02).
+fn closed<'a>(problem: Option<Problem>, first_open: bool) -> Element<'a, Message> {
     column![
         problem.map(|p| {
             new::caption(problem_text(p))
                 .style(theme::text::secondary)
                 .align_x(iced::alignment::Horizontal::Center)
         }),
-        button::btn_text_link(t!("launcher-your-vaults"), Some(Message::BackToVaults)),
+        (!first_open).then(|| {
+            button::btn_text_link(t!("launcher-your-vaults"), Some(Message::BackToVaults))
+        }),
     ]
     .spacing(VSpacing::SM)
     .align_x(Alignment::Center)
@@ -219,6 +225,7 @@ fn password<'a>(
     checking: bool,
     problem: Option<Problem>,
     forgot: bool,
+    first_open: bool,
 ) -> Element<'a, Message> {
     let waiting = matches!(problem, Some(Problem::Wait(_)));
     let open = !waiting && !checking;
@@ -247,7 +254,9 @@ fn password<'a>(
             new::caption(t!("lock-forgot-line"))
                 .style(theme::text::secondary)
                 .align_x(iced::alignment::Horizontal::Center),
-            button::btn_text_link(t!("launcher-your-vaults"), Some(Message::BackToVaults)),
+            (!first_open).then(|| {
+                button::btn_text_link(t!("launcher-your-vaults"), Some(Message::BackToVaults))
+            }),
         ]
         .spacing(VSpacing::SM)
         .align_x(Alignment::Center)
