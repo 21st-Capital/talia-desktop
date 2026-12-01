@@ -9,7 +9,7 @@ use liana_ui::{
         button::btn_see_more,
         empty::empty_state,
         ledger,
-        panels::home::{self, payment, SyncProgress, WalletOrigin},
+        panels::home::{self, payment, OpeningLayer, SyncProgress, WalletOrigin},
         text::new,
     },
     spacing::VSpacing,
@@ -38,6 +38,8 @@ pub fn home_view<'a>(
     remaining_sequence: &Option<u32>,
     fiat_converter: Option<FiatAmountConverter>,
     expiring_coins: &[bitcoin::OutPoint],
+    // Talia: the later layer the notice names (decided 2026-12-01).
+    opening_layer: OpeningLayer,
     events: &'a [Payment],
     is_last_page: bool,
     processing: bool,
@@ -68,18 +70,26 @@ pub fn home_view<'a>(
             }),
         );
 
-    fn recovery_warning<'a>(expiring_coins: &[bitcoin::OutPoint]) -> Element<'a, Message> {
+    fn recovery_warning<'a>(
+        layer: OpeningLayer,
+        expiring_coins: &[bitcoin::OutPoint],
+    ) -> Element<'a, Message> {
         home::recovery_warning(
+            layer,
             expiring_coins.len(),
             Message::Menu(Menu::RefreshCoins(expiring_coins.to_owned())),
         )
     }
 
     let expire_warning = if expiring_coins.is_empty() {
-        remaining_sequence
-            .map(|sequence| home::recovery_hint(coins::expire_message_units(sequence).join(", ")))
+        remaining_sequence.map(|sequence| {
+            home::recovery_hint(
+                opening_layer,
+                coins::expire_message_units(sequence).join(", "),
+            )
+        })
     } else {
-        Some(recovery_warning(expiring_coins))
+        Some(recovery_warning(opening_layer, expiring_coins))
     };
 
     let rescan_warn = rescan_warning.map(|origin| {

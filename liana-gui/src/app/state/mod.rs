@@ -259,6 +259,10 @@ impl State for Home {
                     &self.remaining_sequence,
                     converter,
                     &self.expiring_coins,
+                    crate::app::talia_rescue::opening_layer(
+                        &self.wallet.main_descriptor.policy(),
+                        crate::app::talia_rescue::rescue_keys().as_deref(),
+                    ),
                     &self.payments.list,
                     self.payments.is_last_page,
                     self.processing,

@@ -132,6 +132,28 @@ pub fn rescue_timelocks(policy: &LianaPolicy, rescue: &[Fingerprint]) -> Vec<u16
         .collect()
 }
 
+/// Talia: the later layer that opens first, the one Home's notices are
+/// about, named as Settings > Vault names the layers (decided 2026-12-01):
+/// the Rescue Key, the only other later layer, or the first of several.
+/// While our keys are not known, no layer is the Rescue Key's.
+pub fn opening_layer(
+    policy: &LianaPolicy,
+    rescue: Option<&[Fingerprint]>,
+) -> liana_ui::component::panels::home::OpeningLayer {
+    use liana_ui::component::panels::home::OpeningLayer;
+    let is_rescue = |path: &liana::descriptors::PathInfo| {
+        rescue.is_some_and(|rescue| is_rescue_layer(path.thresh_origins().1.into_keys(), rescue))
+    };
+    let layers = policy.recovery_paths();
+    if layers.values().next().is_some_and(is_rescue) {
+        OpeningLayer::RescueKey
+    } else if layers.values().filter(|path| !is_rescue(path)).count() > 1 {
+        OpeningLayer::First
+    } else {
+        OpeningLayer::Only
+    }
+}
+
 /// The word for a transaction that spends through a later layer (decided
 /// 2026-11-30): "Rescue" only when the layer is the Rescue Key's, "Later
 /// layer" for any other (an heir's, a backup's), which is used from Send and
@@ -532,6 +554,67 @@ mod tests {
             RecoveryNotice::NoRescueKey
         );
         assert_eq!(recovery_notice([heir], None), RecoveryNotice::Unknown);
+    }
+
+    /// Home names the later layer that opens first as Settings > Vault
+    /// names it: the Rescue Key, the only other layer, or the first of
+    /// several (made-up test keys).
+    #[test]
+    fn home_names_the_layer_that_opens_first() {
+        use liana::descriptors::PathInfo;
+        use liana::miniscript::{
+            bitcoin::{
+                bip32::{DerivationPath, Xpriv, Xpub},
+                secp256k1,
+            },
+            descriptor::DescriptorPublicKey,
+        };
+        use liana_ui::component::panels::home::OpeningLayer;
+        use std::collections::BTreeMap;
+        let key = |seed: u8| {
+            let secp = secp256k1::Secp256k1::new();
+            let master = Xpriv::new_master(Network::Testnet, &[seed; 32]).unwrap();
+            let fp = master.fingerprint(&secp);
+            let path = DerivationPath::from_str("m/48'/1'/0'/2'").unwrap();
+            let xpub = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
+            let s = format!("[{fp}/48'/1'/0'/2']{xpub}/<0;1>/*");
+            (DescriptorPublicKey::from_str(&s).unwrap(), fp)
+        };
+        let (own, heir, other, rescue) = (key(1), key(2), key(3), key(4));
+        let opening = |later: Vec<(u16, &(DescriptorPublicKey, Fingerprint))>,
+                       ours: Option<&[Fingerprint]>| {
+            let later: BTreeMap<u16, PathInfo> = later
+                .into_iter()
+                .map(|(timelock, k)| (timelock, PathInfo::Single(k.0.clone())))
+                .collect();
+            let policy = LianaPolicy::new(PathInfo::Single(own.0.clone()), later).unwrap();
+            opening_layer(&policy, ours)
+        };
+        let ours = [rescue.1];
+        // Only the Rescue Key: Home names it, once our keys are known.
+        assert_eq!(
+            opening(vec![(65_535, &rescue)], Some(&ours)),
+            OpeningLayer::RescueKey
+        );
+        assert_eq!(opening(vec![(65_535, &rescue)], None), OpeningLayer::Only);
+        // An heir, then the Rescue Key: the heir's layer, the only other one.
+        assert_eq!(
+            opening(vec![(35_000, &heir), (65_535, &rescue)], Some(&ours)),
+            OpeningLayer::Only
+        );
+        // Two layers besides the Rescue Key: the first of them.
+        assert_eq!(
+            opening(
+                vec![(26_000, &other), (35_000, &heir), (65_535, &rescue)],
+                Some(&ours)
+            ),
+            OpeningLayer::First
+        );
+        // Our keys not known: the Rescue Key's layer counts as one more.
+        assert_eq!(
+            opening(vec![(35_000, &heir), (65_535, &rescue)], None),
+            OpeningLayer::First
+        );
     }
 
     /// A transaction through a later layer is a "Rescue" only on the Rescue

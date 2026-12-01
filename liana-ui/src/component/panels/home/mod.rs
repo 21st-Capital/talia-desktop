@@ -135,22 +135,56 @@ pub fn syncing<'a, M: Clone + 'a>(progress: SyncProgress) -> Element<'a, M> {
         .into()
 }
 
-/// The gold notice saying how long until the first recovery path opens.
-pub fn recovery_hint<'a, M: Clone + 'a>(time_left: String) -> Element<'a, M> {
+/// Talia: the later layer Home's notices are about, the first to open,
+/// named as Settings > Vault names the layers (decided 2026-12-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpeningLayer {
+    /// The vault's only later layer besides the Rescue Key's.
+    Only,
+    /// The first of several: "Later layer 1".
+    First,
+    /// 21st Capital's Rescue Key.
+    RescueKey,
+}
+
+impl OpeningLayer {
+    fn name(self) -> String {
+        match self {
+            Self::Only => t!("home-layer-only"),
+            Self::First => t!("policy-later-layer-number", number = 1),
+            Self::RescueKey => t!("home-layer-rescue"),
+        }
+    }
+}
+
+/// The gold notice saying how long until the first later layer opens.
+pub fn recovery_hint<'a, M: Clone + 'a>(layer: OpeningLayer, time_left: String) -> Element<'a, M> {
     notice::banner(
         notice::clock(),
-        t!("home-recovery-left", units = time_left),
+        t!(
+            "home-recovery-left",
+            layer = layer.name(),
+            units = time_left
+        ),
         None,
         None,
     )
 }
 
-/// The gold notice that a recovery path is or will soon be open, with a
-/// button to reset the timelock for the affected coins.
-pub fn recovery_warning<'a, M: Clone + 'static>(coin_count: usize, reset: M) -> Element<'a, M> {
+/// The gold notice that the first later layer is or will soon be open, with
+/// a button to reset the timelock for the affected coins.
+pub fn recovery_warning<'a, M: Clone + 'static>(
+    layer: OpeningLayer,
+    coin_count: usize,
+    reset: M,
+) -> Element<'a, M> {
     notice::banner(
         notice::warning(),
-        t!("home-recovery-warning", count = coin_count),
+        t!(
+            "home-recovery-warning",
+            layer = layer.name(),
+            count = coin_count
+        ),
         Some(btn_reset_timelock(Some(reset), true).into()),
         None,
     )

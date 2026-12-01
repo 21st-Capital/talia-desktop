@@ -801,7 +801,7 @@ btn-add-key => "Add a key" => "Schlüssel hinzufügen"
 
 btn-add-payment => "Add payment" => "Zahlung hinzufügen"
 
-btn-add-recovery-option => "Add recovery path" => "Wiederherstellungspfad hinzufügen"
+btn-add-recovery-option => "Add later layer" => "Spätere Ebene hinzufügen"
 
 btn-add-recovery-path => "Add recovery path" => "Wiederherstellungspfad hinzufügen"
 
@@ -1418,16 +1418,14 @@ coins-empty
 => "Noch keine Coins. Empfangen Sie welche, um zu beginnen.";;
 
 coins-first-recovery-in-blocks
-=> "A recovery path opens in about {$units}"
-=> "Noch etwa {$units}, bis sich ein Wiederherstellungspfad öffnet";;
+=> "A later layer opens in about {$units}"
+=> "Noch etwa {$units}, bis sich eine spätere Ebene öffnet";;
 
 coins-not-in-block => "Waiting for confirmation" => "Wartet auf Bestätigung"
 
 coins-outpoint => "Coin ID" => "Coin-ID"
 
-coins-recovery-active
-=> "A recovery path is open"
-=> "Ein Wiederherstellungspfad ist offen";;
+coins-recovery-active => "A later layer is open" => "Eine spätere Ebene ist offen"
 
 coins-spend-block-height => "Spent in block" => "Ausgegeben in Block"
 
@@ -2129,17 +2127,21 @@ home-checking-transactions
 => "Checking for new transactions"
 => "Neue Transaktionen werden gesucht";;
 
+home-layer-only => "The later layer" => "Die spätere Ebene"
+
+home-layer-rescue => "The Rescue Key" => "Der Rescue-Schlüssel"
+
 home-no-transactions
 => "No transactions yet. Receive some coins to start."
 => "Noch keine Transaktionen. Empfangen Sie Coins, um zu beginnen.";;
 
 home-recovery-left
-=> "A recovery path opens in about {$units}. Nothing to do now."
-=> "Ein Wiederherstellungspfad öffnet sich in etwa: {$units}. Jetzt ist nichts zu tun.";;
+=> "{$layer} opens in about {$units}. Nothing to do now."
+=> "{$layer} öffnet sich in etwa: {$units}. Jetzt ist nichts zu tun.";;
 
 home-recovery-warning
-=> "{ $count ->\n    [one] A recovery path is open, or opens soon, for 1 coin.\n   *[other] A recovery path is open, or opens soon, for {$count} coins.\n}"
-=> "{ $count ->\n    [one] Wiederherstellungspfad offen oder bald offen, für 1 Coin.\n   *[other] Wiederherstellungspfad offen oder bald offen, für {$count} Coins.\n}";;
+=> "{ $count ->\n    [one] {$layer} is open, or opens soon, for 1 coin.\n   *[other] {$layer} is open, or opens soon, for {$count} coins.\n}"
+=> "{ $count ->\n    [one] {$layer} ist offen oder öffnet sich bald, für 1 Coin.\n   *[other] {$layer} ist offen oder öffnet sich bald, für {$count} Coins.\n}";;
 
 home-rescan-warning-backup
 => "This vault was restored from a backup. To see its past transactions, you may need to rescan the blockchain."
@@ -2406,12 +2408,12 @@ installer-create-random-key
 => "Oder einen neuen zufälligen Schlüssel erzeugen:";;
 
 installer-custom-template-description-1
-=> "For this setup you choose your primary path and your recovery paths. For safety, we suggest a separate signing device for each key."
-=> "Für dieses Setup legen Sie Ihren Hauptpfad und Ihre Wiederherstellungspfade fest. Zur Sicherheit empfehlen wir für jeden Schlüssel ein eigenes Signiergerät.";;
+=> "For this setup you choose your primary path and your later layers. For safety, we suggest a separate signing device for each key."
+=> "Für dieses Setup legen Sie Ihren Hauptpfad und Ihre späteren Ebenen fest. Zur Sicherheit empfehlen wir für jeden Schlüssel ein eigenes Signiergerät.";;
 
 installer-custom-template-description-2
-=> "The keys of your primary path can always spend. The keys of a recovery path can spend only coins that have not moved for a set time. That allows a safe recovery."
-=> "Die Schlüssel des Hauptpfads können jederzeit ausgeben. Die Schlüssel eines Wiederherstellungspfads können nur Coins ausgeben, die eine festgelegte Zeit nicht bewegt wurden. Das ermöglicht eine sichere Wiederherstellung.";;
+=> "The keys of your primary path can always spend. The keys of a later layer can spend only coins that have not moved for a set time. That allows a safe recovery."
+=> "Die Schlüssel des Hauptpfads können jederzeit ausgeben. Die Schlüssel einer späteren Ebene können nur Coins ausgeben, die eine festgelegte Zeit nicht bewegt wurden. Das ermöglicht eine sichere Wiederherstellung.";;
 
 installer-descriptor-build-failed
 => "Talia could not build this vault."
@@ -2670,8 +2672,8 @@ installer-paste-descriptor-description
 => "Erstellt einen neuen Vault aus dem eingefügten Descriptor";;
 
 installer-path-duplicate-sequence
-=> "No two recovery paths may become available at the very same date."
-=> "Zwei Wiederherstellungspfade dürfen nicht zum genau gleichen Zeitpunkt verfügbar werden.";;
+=> "No two later layers may become available at the very same date."
+=> "Zwei spätere Ebenen dürfen nicht zum genau gleichen Zeitpunkt verfügbar werden.";;
 
 installer-path-key-source-disallowed
 => "Path contains a key that is disallowed for this kind of path."
@@ -2703,9 +2705,7 @@ installer-read-cookie-file-failed
 => "The cookie file could not be read: {$error}"
 => "Cookie-Datei konnte nicht gelesen werden: {$error}";;
 
-installer-recovery-option
-=> "Recovery path #{$number}"
-=> "Wiederherstellungspfad Nr. {$number}";;
+installer-recovery-option => "Later layer {$number}" => "Spätere Ebene {$number}"
 
 installer-register-descriptor-failed
 => "The vault could not be registered"
@@ -3096,8 +3096,8 @@ installer-talia-your-key-number => "Your key {$number}" => "Ihr Schlüssel {$num
 installer-template-custom-primary => "Primary keys" => "Hauptschlüssel"
 
 installer-template-custom-recovery
-=> "Recovery keys"
-=> "Wiederherstellungsschlüssel";;
+=> "Later layer keys"
+=> "Schlüssel der späteren Ebene";;
 
 installer-template-event-receipt => "Coins received" => "Coins empfangen"
 
@@ -3113,9 +3113,7 @@ installer-template-policy-primary
 => "Primary spending path"
 => "Hauptpfad zum Ausgeben";;
 
-installer-template-policy-recovery
-=> "Recovery spending path"
-=> "Wiederherstellungspfad zum Ausgeben";;
+installer-template-policy-recovery => "Later layer" => "Spätere Ebene"
 
 installer-the-descriptor => "The descriptor" => "Der Descriptor"
 
@@ -3620,12 +3618,12 @@ pill-deprecated-tooltip
 pill-draft => "Draft" => "Entwurf"
 
 pill-first-recovery-in
-=> "A recovery path opens in {$units}"
-=> "Noch {$units}, bis sich ein Wiederherstellungspfad öffnet";;
+=> "A later layer opens in {$units}"
+=> "Noch {$units}, bis sich eine spätere Ebene öffnet";;
 
 pill-first-recovery-today
-=> "A recovery path opens today"
-=> "Ein Wiederherstellungspfad öffnet sich heute";;
+=> "A later layer opens today"
+=> "Eine spätere Ebene öffnet sich heute";;
 
 pill-key-cosigner => "Cosigner" => "Co-Signer"
 
@@ -3658,8 +3656,8 @@ pill-payjoin-tooltip
 => "Diese Transaktion gibt auch Coins aus, die nicht aus diesem Vault stammen";;
 
 pill-recovery-available-tooltip
-=> "A recovery path is already open"
-=> "Ein Wiederherstellungspfad ist bereits offen";;
+=> "A later layer is already open"
+=> "Eine spätere Ebene ist bereits offen";;
 
 pill-recovery-tooltip
 => "This transaction is using a recovery path"

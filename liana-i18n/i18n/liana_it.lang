@@ -639,7 +639,7 @@ btn-add-key => "Add a key" => "Aggiungi una chiave"
 
 btn-add-payment => "Add payment" => "Aggiungi pagamento"
 
-btn-add-recovery-option => "Add recovery path" => "Aggiungi percorso"
+btn-add-recovery-option => "Add later layer" => NONE # "Aggiungi percorso"
 
 btn-add-recovery-path => "Add recovery path" => "Aggiungi percorso"
 
@@ -1329,13 +1329,13 @@ coins-block-height => "Block" => NONE # "Altezza blocco:"
 
 coins-empty => "No coins yet. Receive some to start." => NONE
 
-coins-first-recovery-in-blocks => "A recovery path opens in about {$units}" => NONE # "Il primo percorso di recupero sarà disponibile tra {$blocks} blocchi"
+coins-first-recovery-in-blocks => "A later layer opens in about {$units}" => NONE # "Il primo percorso di recupero sarà disponibile tra {$blocks} blocchi"
 
 coins-not-in-block => "Waiting for confirmation" => NONE # "Non in un blocco"
 
 coins-outpoint => "Coin ID" => NONE # "Outpoint:"
 
-coins-recovery-active => "A recovery path is open" => NONE # "Il percorso di recupero è attivo"
+coins-recovery-active => "A later layer is open" => NONE # "Il percorso di recupero è attivo"
 
 coins-spend-block-height => "Spent in block" => NONE # "Altezza blocco di spesa:"
 
@@ -1943,14 +1943,16 @@ home-checking-transactions
 => "Checking for new transactions"
 => "Controllo nuove transazioni";;
 
+home-layer-only => "The later layer" => NONE
+
+home-layer-rescue => "The Rescue Key" => NONE
+
 home-no-transactions => "No transactions yet. Receive some coins to start." => NONE
 
-home-recovery-left
-=> "A recovery path opens in about {$units}. Nothing to do now."
-=> NONE;; # "≈ {$units} rimanenti prima che il primo percorso di recupero diventi disponibile."
+home-recovery-left => "{$layer} opens in about {$units}. Nothing to do now." => NONE # "≈ {$units} rimanenti prima che il primo percorso di recupero diventi disponibile."
 
 home-recovery-warning
-=> "{ $count ->\n    [one] A recovery path is open, or opens soon, for 1 coin.\n   *[other] A recovery path is open, or opens soon, for {$count} coins.\n}"
+=> "{ $count ->\n    [one] {$layer} is open, or opens soon, for 1 coin.\n   *[other] {$layer} is open, or opens soon, for {$count} coins.\n}"
 => NONE;; # "Il percorso di recupero è o sarà presto disponibile per {$count} moneta/e."
 
 home-rescan-warning-backup
@@ -2180,11 +2182,11 @@ installer-create-random-key
 => "Oppure crea una nuova chiave casuale:";;
 
 installer-custom-template-description-1
-=> "For this setup you choose your primary path and your recovery paths. For safety, we suggest a separate signing device for each key."
+=> "For this setup you choose your primary path and your later layers. For safety, we suggest a separate signing device for each key."
 => NONE;; # "Per questa configurazione dovrai definire i percorsi di spesa primario e di recupero. Per motivi di sicurezza, suggeriamo di usare un dispositivo di firma separato per ogni chiave che vi appartiene."
 
 installer-custom-template-description-2
-=> "The keys of your primary path can always spend. The keys of a recovery path can spend only coins that have not moved for a set time. That allows a safe recovery."
+=> "The keys of your primary path can always spend. The keys of a later layer can spend only coins that have not moved for a set time. That allows a safe recovery."
 => NONE;; # "Le chiavi appartenenti al percorso primario possono sempre spendere. Quelli dei percorsi di recupero potranno spendere solo dopo un tempo definito di inattività del portafoglio, consentendo un recupero sicuro e policy di spesa avanzate."
 
 installer-descriptor-build-failed => "Talia could not build this vault." => NONE
@@ -2402,8 +2404,8 @@ installer-paste-descriptor-description
 => NONE;; # "Crea un nuovo portafoglio dal descriptor incollato"
 
 installer-path-duplicate-sequence
-=> "No two recovery paths may become available at the very same date."
-=> "Due percorsi di recupero non possono diventare disponibili nella stessa identica data.";;
+=> "No two later layers may become available at the very same date."
+=> NONE;; # "Due percorsi di recupero non possono diventare disponibili nella stessa identica data."
 
 installer-path-key-source-disallowed
 => "Path contains a key that is disallowed for this kind of path."
@@ -2431,7 +2433,7 @@ installer-read-cookie-file-failed
 => "The cookie file could not be read: {$error}"
 => NONE;; # "Impossibile leggere il file cookie: {$error}"
 
-installer-recovery-option => "Recovery path #{$number}" => NONE # "Percorso di recupero n. {$number}:"
+installer-recovery-option => "Later layer {$number}" => NONE # "Percorso di recupero n. {$number}:"
 
 installer-register-descriptor-failed => "The vault could not be registered" => NONE # "Registrazione descriptor non riuscita"
 
@@ -2781,7 +2783,7 @@ installer-talia-your-key-number => "Your key {$number}" => NONE
 
 installer-template-custom-primary => "Primary keys" => "Chiavi primarie"
 
-installer-template-custom-recovery => "Recovery keys" => "Chiavi di recupero"
+installer-template-custom-recovery => "Later layer keys" => NONE # "Chiavi di recupero"
 
 installer-template-event-receipt => "Coins received" => NONE # "Ricezione dei fondi"
 
@@ -2795,9 +2797,7 @@ installer-template-policy-primary
 => "Primary spending path"
 => "Percorso di spesa primario";;
 
-installer-template-policy-recovery
-=> "Recovery spending path"
-=> "Percorso di spesa di recupero";;
+installer-template-policy-recovery => "Later layer" => NONE # "Percorso di spesa di recupero"
 
 installer-the-descriptor => "The descriptor" => "Il descriptor"
 
@@ -3247,9 +3247,9 @@ pill-deprecated-tooltip => "This transaction can no longer confirm." => NONE # "
 
 pill-draft => "Draft" => "Bozza"
 
-pill-first-recovery-in => "A recovery path opens in {$units}" => NONE # "Primo percorso di recupero disponibile tra {$units}"
+pill-first-recovery-in => "A later layer opens in {$units}" => NONE # "Primo percorso di recupero disponibile tra {$units}"
 
-pill-first-recovery-today => "A recovery path opens today" => NONE # "Primo percorso di recupero disponibile oggi"
+pill-first-recovery-today => "A later layer opens today" => NONE # "Primo percorso di recupero disponibile oggi"
 
 pill-key-cosigner => "Cosigner" => "Cosigner"
 
@@ -3283,7 +3283,7 @@ pill-payjoin-tooltip
 => "This transaction also spends coins that are not from this vault"
 => NONE;; # "Questa transazione spende anche monete che non sono di questo portafoglio"
 
-pill-recovery-available-tooltip => "A recovery path is already open" => NONE # "Percorsi di recupero già disponibili"
+pill-recovery-available-tooltip => "A later layer is already open" => NONE # "Percorsi di recupero già disponibili"
 
 pill-recovery-tooltip
 => "This transaction is using a recovery path"
