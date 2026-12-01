@@ -925,6 +925,20 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                 Err(e) => warn!("Error while listing jade devices: {}", e),
             }
 
+            // Talia: the device simulators' test bench (decided 2026-12-01).
+            #[cfg(feature = "device-sim")]
+            if let Some(bench) = sim::DEVICES.get() {
+                let (new, kept) = bench(sim::Poll {
+                    network: state.network,
+                    wallet: state.wallet.clone(),
+                    aliases: state.keys_aliases.clone(),
+                    connected: state.connected_supported_hws.clone(),
+                })
+                .await;
+                hws.extend(new);
+                still.extend(kept);
+            }
+
             match ledger::LedgerSimulator::try_connect().await {
                 Ok(device) => {
                     let id = "ledger-simulator".to_string();
@@ -1368,10 +1382,23 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
     }
 }
 
-async fn handle_jade_device(
+/// Talia: how a Jade is reached (decided 2026-12-01): on its cable, kept
+/// to be unlocked while it is locked; the device simulators' test bench
+/// reaches its Jade by its own link.
+pub trait JadeLink: jade::Transport + Sync + Send + Sized + 'static {
+    fn locked(jade: Jade<Self>) -> Option<LockedDevice>;
+}
+
+impl JadeLink for jade::SerialTransport {
+    fn locked(jade: Jade<Self>) -> Option<LockedDevice> {
+        Some(LockedDevice::Jade(jade))
+    }
+}
+
+async fn handle_jade_device<T: JadeLink>(
     id: String,
     network: Network,
-    device: Jade<async_hwi::jade::SerialTransport>,
+    device: Jade<T>,
     wallet: Option<&Wallet>,
     keys_aliases: Option<&HashMap<Fingerprint, String>>,
 ) -> Result<HardwareWallet, HWIError> {
@@ -1398,7 +1425,7 @@ async fn handle_jade_device(
                 id,
                 kind: DeviceKind::Jade,
                 pairing_code: None,
-                device: Arc::new(Mutex::new(Some(LockedDevice::Jade(device)))),
+                device: Arc::new(Mutex::new(T::locked(device))),
             }),
             jade::api::JadeState::Ready => {
                 let kind = device.device_kind();
@@ -1456,6 +1483,40 @@ async fn handle_jade_device(
                 }
             }
         }
+    }
+}
+
+/// Talia: the device simulators' test bench only, never in a release
+/// (decided 2026-12-01). The bench adds its devices to the app's own device
+/// poll, and reads its Jade with the app's own code.
+#[cfg(feature = "device-sim")]
+pub mod sim {
+    use super::*;
+
+    /// What the poll knows when it asks the bench.
+    pub struct Poll {
+        pub network: Network,
+        pub wallet: Option<Arc<Wallet>>,
+        pub aliases: HashMap<Fingerprint, String>,
+        /// The ids of the devices the poll already holds.
+        pub connected: Vec<String>,
+    }
+
+    /// The bench's devices new to the poll, and the ids still there.
+    pub type Answer = (Vec<HardwareWallet>, Vec<String>);
+    pub type Bench =
+        Box<dyn Fn(Poll) -> iced::futures::future::BoxFuture<'static, Answer> + Send + Sync>;
+    pub static DEVICES: std::sync::OnceLock<Bench> = std::sync::OnceLock::new();
+
+    /// A Jade on the bench's link, read as the poll reads one on its cable.
+    pub async fn jade<T: JadeLink>(
+        id: String,
+        network: Network,
+        device: Jade<T>,
+        wallet: Option<&Wallet>,
+        aliases: Option<&HashMap<Fingerprint, String>>,
+    ) -> Result<HardwareWallet, HWIError> {
+        handle_jade_device(id, network, device, wallet, aliases).await
     }
 }
 

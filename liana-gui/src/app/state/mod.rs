@@ -11,10 +11,10 @@ pub mod settings;
 mod spend;
 mod transactions;
 
-/// Talia: the sign window and the address window, for the Coldcard
-/// simulator's test bench only (decided 2026-12-01). It drives them as the
-/// app does, with their own device poll.
-#[cfg(feature = "coldcard-sim")]
+/// Talia: the sign window and the address window, for the device
+/// simulators' test benches only (decided 2026-12-01). They drive them as
+/// the app does, with their own device poll.
+#[cfg(feature = "device-sim")]
 pub mod sim {
     pub use super::psbt::{Modal, SignModal};
     pub use super::receive::VerifyAddressModal;
