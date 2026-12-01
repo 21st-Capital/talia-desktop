@@ -245,6 +245,9 @@ pub enum SettingsMessage {
     AppearanceEdited(liana_ui::theme::Appearance),
     /// Talia Desktop: the wallet backup as a QR code for Talia on the iPhone.
     TaliaBackupQr(crate::app::view::settings::talia_backup_qr::TaliaBackupQrMessage),
+    /// Talia: Settings > Lock, the vault's lock (decided 2026-12-01).
+    LockSection,
+    Lock(crate::talia_lock::settings::Message),
 }
 
 impl From<SettingsMessage> for Message {

@@ -65,9 +65,12 @@ where
         )
     }
 
-    pub fn new_with_tab(s: tab::State<I, S, M>) -> Self {
+    /// Talia: the whole tab moves, its vault's lock with it (decided
+    /// 2026-12-01).
+    pub fn new_with_tab(mut tab: tab::Tab<I, S, M>) -> Self {
+        tab.id = 1;
         Self {
-            tabs: vec![tab::Tab::new(1, s)],
+            tabs: vec![tab],
             focused_tab: 0,
             tabs_created: 1,
             _phantom: PhantomData,
@@ -76,6 +79,9 @@ where
 
     fn add_tab(&mut self, cfg: &Config) -> Task<Message<M>> {
         let (state, task) = tab::State::<I, S, M>::new(cfg.liana_directory.clone(), cfg.network);
+        if let Some(front) = self.tabs.get_mut(self.focused_tab) {
+            front.lock_hidden();
+        }
         self.tabs_created += 1;
         let id = self.tabs_created;
         self.tabs.push(tab::Tab::new(id, state));
@@ -114,6 +120,17 @@ where
         }
     }
 
+    /// Talia: Talia's window or the Mac changed; only the tab in front may
+    /// ask for Touch ID (decided 2026-12-01).
+    pub fn on_lock_event(&mut self, event: crate::talia_lock::Event) -> Task<Message<M>> {
+        let focused = self.focused_tab;
+        Task::batch(self.tabs.iter_mut().enumerate().map(|(i, t)| {
+            let id = t.id;
+            t.on_lock_event(event, i == focused)
+                .map(move |msg| Message::Tab(id, msg))
+        }))
+    }
+
     pub fn on_tick(&mut self) -> Task<Message<M>> {
         Task::batch(self.tabs.iter_mut().map(|t| {
             let id = t.id;
@@ -143,8 +160,14 @@ where
                 .map(|t| t.update(msg).map(move |msg| Message::Tab(id, msg)))
                 .unwrap_or(Task::none()),
             Message::View(ViewMessage::FocusTab(i)) => {
-                if i < self.tabs.len() {
+                if i < self.tabs.len() && i != self.focused_tab {
+                    if let Some(behind) = self.tabs.get_mut(self.focused_tab) {
+                        behind.lock_hidden();
+                    }
                     self.focused_tab = i;
+                    let tab = &mut self.tabs[i];
+                    let id = tab.id;
+                    return tab.lock_shown().map(move |msg| Message::Tab(id, msg));
                 }
                 Task::none()
             }

@@ -2599,6 +2599,68 @@ loader-sync-progress-2
 loader-sync-progress-3
 => "Bitcoin Core is synchronising the blockchain. This may take a few minutes, depending on the last time it was done, your internet connection, and your computer performance.";;
 
+lock-after-at-once => "At once"
+
+lock-after-minutes => "{$minutes} min"
+
+lock-again-after => "Lock again after"
+
+lock-change-password => "Change password"
+
+lock-continue => "Continue"
+
+lock-could-not-check => "Could not check the password"
+
+lock-current-password => "Current password"
+
+lock-forgot-line
+=> "Remove the vault from this Mac, then add it again from its backup file. The coins are never touched.";;
+
+lock-forgot-password => "Forgot password?"
+
+lock-locked => "Locked"
+
+lock-not-now => "Not now"
+
+lock-not-saved => "Could not save the lock"
+
+lock-off => "Off"
+
+lock-offer-title => "Lock this vault?"
+
+lock-password => "Password"
+
+lock-password-again => "Same password again"
+
+lock-password-too-short => "At least 8 characters"
+
+lock-passwords-differ => "The passwords are not the same"
+
+lock-reason-change => "change the lock of the vault “{$name}”"
+
+lock-reason-open => "open the vault “{$name}”"
+
+lock-reason-turn-on => "use Touch ID for the vault “{$name}”"
+
+lock-set-password => "Set a password"
+
+lock-setting => "Lock"
+
+lock-setting-tooltip
+=> "Keeps others out of this vault in Talia on this Mac. It does not encrypt the vault's files.";;
+
+lock-touch-id => "Touch ID"
+
+lock-try-again-minutes => "Try again in {$minutes} min"
+
+lock-try-again-seconds => "Try again in {$seconds} s"
+
+lock-unlock => "Unlock"
+
+lock-unlock-touch-id => "Unlock with Touch ID"
+
+lock-wrong-password => "Wrong password"
+
 menu-addresses => "Addresses"
 
 menu-coins-utxos => "Coins"
@@ -3367,6 +3429,8 @@ settings-section-backend => "Connection"
 settings-section-general => "General"
 
 settings-section-import-export => "Import/export"
+
+settings-section-lock => "Lock"
 
 settings-section-node => "Node"
 

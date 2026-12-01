@@ -53,9 +53,13 @@ pub fn list(cache: &Cache, is_remote_backend: bool) -> Element<'_, Message> {
 
     let backend = if !is_remote_backend { node } else { backend };
 
+    // Talia: the vault's lock, under General (decided 2026-12-01).
+    let lock = crate::talia_lock::settings::section_row();
+
     #[rustfmt::skip]
     let entries = vec![
         general,
+        lock,
         backend,
         wallet,
         import_export,

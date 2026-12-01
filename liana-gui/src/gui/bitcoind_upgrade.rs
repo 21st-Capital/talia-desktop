@@ -358,6 +358,7 @@ mod tests {
             encrypted_backup_privacy_mode: false,
             device_names: Vec::new(),
             key_links: Vec::new(),
+            lock: None,
         }
     }
 

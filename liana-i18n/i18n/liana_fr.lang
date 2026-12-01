@@ -3143,6 +3143,70 @@ loader-sync-progress-3
 => "Bitcoin Core is synchronising the blockchain. This may take a few minutes, depending on the last time it was done, your internet connection, and your computer performance."
 => "Bitcoin Core synchronise la blockchain. Cela peut prendre quelques minutes, selon la date de la dernière synchronisation, votre connexion internet et les performances de votre ordinateur.";;
 
+lock-after-at-once => "At once" => NONE
+
+lock-after-minutes => "{$minutes} min" => NONE
+
+lock-again-after => "Lock again after" => NONE
+
+lock-change-password => "Change password" => NONE
+
+lock-continue => "Continue" => NONE
+
+lock-could-not-check => "Could not check the password" => NONE
+
+lock-current-password => "Current password" => NONE
+
+lock-forgot-line
+=> "Remove the vault from this Mac, then add it again from its backup file. The coins are never touched."
+=> NONE;;
+
+lock-forgot-password => "Forgot password?" => NONE
+
+lock-locked => "Locked" => NONE
+
+lock-not-now => "Not now" => NONE
+
+lock-not-saved => "Could not save the lock" => NONE
+
+lock-off => "Off" => NONE
+
+lock-offer-title => "Lock this vault?" => NONE
+
+lock-password => "Password" => NONE
+
+lock-password-again => "Same password again" => NONE
+
+lock-password-too-short => "At least 8 characters" => NONE
+
+lock-passwords-differ => "The passwords are not the same" => NONE
+
+lock-reason-change => "change the lock of the vault “{$name}”" => NONE
+
+lock-reason-open => "open the vault “{$name}”" => NONE
+
+lock-reason-turn-on => "use Touch ID for the vault “{$name}”" => NONE
+
+lock-set-password => "Set a password" => NONE
+
+lock-setting => "Lock" => NONE
+
+lock-setting-tooltip
+=> "Keeps others out of this vault in Talia on this Mac. It does not encrypt the vault's files."
+=> NONE;;
+
+lock-touch-id => "Touch ID" => NONE
+
+lock-try-again-minutes => "Try again in {$minutes} min" => NONE
+
+lock-try-again-seconds => "Try again in {$seconds} s" => NONE
+
+lock-unlock => "Unlock" => NONE
+
+lock-unlock-touch-id => "Unlock with Touch ID" => NONE
+
+lock-wrong-password => "Wrong password" => NONE
+
 menu-addresses => "Addresses" => NONE
 
 menu-coins-utxos => "Coins" => NONE # "Pièces/UTXO"
@@ -4056,6 +4120,8 @@ settings-section-backend => "Connection" => NONE # "Backend"
 settings-section-general => "General" => "Général"
 
 settings-section-import-export => "Import/export" => "Import/export"
+
+settings-section-lock => "Lock" => NONE
 
 settings-section-node => "Node" => "Nœud"
 
