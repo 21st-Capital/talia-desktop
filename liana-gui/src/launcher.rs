@@ -526,6 +526,21 @@ struct DeleteWalletModal {
     // `None` means we were not able to determine whether wallet uses internal bitcoind.
     internal_bitcoind: Option<bool>,
     backend_type: BackendType,
+    /// Talia: the choice to delete the vault on Liana Connect too. Not for a
+    /// locked vault: the list signs in with the kept sign-in, which would
+    /// get round the lock; removing the vault from this Mac stays, the way
+    /// out of a forgotten password (decided 2026-12-01).
+    server_delete: bool,
+}
+
+/// Talia: whether a vault is locked, by the list's copy or the file's; one
+/// whose lock cannot be read counts as locked (decided 2026-12-01).
+fn vault_is_locked(network_directory: &NetworkDirectory, wallet: &WalletSettings) -> bool {
+    let listed = wallet.lock.as_ref().is_some_and(|lock| lock.locks());
+    let in_file = crate::talia_lock::store::read_in(network_directory, &wallet.wallet_id())
+        .map(|lock| lock.locks())
+        .unwrap_or(true);
+    listed || in_file
 }
 
 impl DeleteWalletModal {
@@ -546,8 +561,16 @@ impl DeleteWalletModal {
             internal_bitcoind,
             user_role: None,
             backend_type,
+            server_delete: false,
         };
-        if let Some(auth) = &modal.wallet_settings.remote_backend_auth {
+        modal.server_delete = modal.wallet_settings.remote_backend_auth.is_some()
+            && !vault_is_locked(&modal.network_directory, &modal.wallet_settings);
+        if let Some(auth) = modal
+            .wallet_settings
+            .remote_backend_auth
+            .as_ref()
+            .filter(|_| modal.server_delete)
+        {
             match Handle::current().block_on(check_membership(
                 modal.network,
                 &modal.network_directory,
@@ -576,7 +599,7 @@ impl DeleteWalletModal {
                     self.network,
                     &self.network_directory,
                     &self.wallet_settings,
-                    self.delete_liana_connect,
+                    self.delete_liana_connect && self.server_delete,
                     self.backend_type,
                 )) {
                     self.warning = Some(e);
@@ -590,7 +613,7 @@ impl DeleteWalletModal {
             Message::View(ViewMessage::DeleteWallet(DeleteWalletMessage::DeleteLianaConnect(
                 delete,
             ))) => {
-                self.delete_liana_connect = delete;
+                self.delete_liana_connect = delete && self.server_delete;
             }
             _ => {}
         }
@@ -622,22 +645,29 @@ impl DeleteWalletModal {
             Some(false) => None,
             None => Some(t!("launcher-delete-node-not-affected")),
         };
-        let liana_connect_delete = self.wallet_settings.remote_backend_auth.as_ref().map(|a| {
-            checkbox(self.delete_liana_connect)
-                .label(match self.user_role {
-                    Some(UserRole::Owner) | None => {
-                        t!("launcher-delete-connect-all-members")
-                    }
-                    Some(UserRole::Member) => {
-                        t!("launcher-delete-connect-disassociate", email = a.email)
-                    }
-                })
-                .on_toggle_maybe(if !self.deleted {
-                    Some(|v| ViewMessage::DeleteWallet(DeleteWalletMessage::DeleteLianaConnect(v)))
-                } else {
-                    None
-                })
-        });
+        let liana_connect_delete = self
+            .wallet_settings
+            .remote_backend_auth
+            .as_ref()
+            .filter(|_| self.server_delete)
+            .map(|a| {
+                checkbox(self.delete_liana_connect)
+                    .label(match self.user_role {
+                        Some(UserRole::Owner) | None => {
+                            t!("launcher-delete-connect-all-members")
+                        }
+                        Some(UserRole::Member) => {
+                            t!("launcher-delete-connect-disassociate", email = a.email)
+                        }
+                    })
+                    .on_toggle_maybe(if !self.deleted {
+                        Some(|v| {
+                            ViewMessage::DeleteWallet(DeleteWalletMessage::DeleteLianaConnect(v))
+                        })
+                    } else {
+                        None
+                    })
+            });
         let warning = self
             .warning
             .as_ref()
@@ -799,6 +829,49 @@ mod tests {
         s.chars()
             .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
             .collect()
+    }
+
+    /// Talia: a locked Liana Connect vault is removed from this Mac only;
+    /// the list neither signs in nor offers to delete it on the server
+    /// (decided 2026-12-01).
+    #[test]
+    fn a_locked_vault_is_never_deleted_on_the_server_from_the_list() {
+        use crate::talia_lock::store::tests::{quick_password, temp_vault};
+        let vault = temp_vault("delete", Some(quick_password("correct horse")));
+        let network_dir = vault.network_dir();
+        let mut wallet = settings::Settings::from_file(&network_dir)
+            .unwrap()
+            .wallets
+            .remove(0);
+        wallet.remote_backend_auth = Some(AuthConfig::new(
+            "user".into(),
+            "a@example.com".into(),
+            "wallet".into(),
+        ));
+        assert!(vault_is_locked(&network_dir, &wallet));
+        // The list's copy may be older than the file: the file's lock counts.
+        let mut listed_off = wallet.clone();
+        listed_off.lock = None;
+        assert!(vault_is_locked(&network_dir, &listed_off));
+        let mut modal = DeleteWalletModal::new(
+            vault.network,
+            network_dir.clone(),
+            listed_off,
+            Some(false),
+            BackendType::LianaConnect,
+        );
+        assert!(!modal.server_delete);
+        assert!(modal.user_role.is_none() && modal.warning.is_none());
+        let _ = modal.update(Message::View(ViewMessage::DeleteWallet(
+            DeleteWalletMessage::DeleteLianaConnect(true),
+        )));
+        assert!(!modal.delete_liana_connect);
+        // A lock that cannot be read counts as a lock.
+        std::fs::write(network_dir.path().join(settings::SETTINGS_FILE_NAME), b"{").unwrap();
+        let mut off = wallet.clone();
+        off.lock = None;
+        assert!(vault_is_locked(&network_dir, &off));
+        let _ = std::fs::remove_dir_all(vault.datadir.path());
     }
 
     #[test]

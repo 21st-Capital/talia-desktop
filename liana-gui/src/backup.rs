@@ -155,7 +155,7 @@ impl Backup {
             WalletSettings::from_file(&network_dir, |settings| wallet.id() == settings.wallet_id())
                 .map_err(|_| Error::SettingsFromFile)?
         {
-            if let Ok(settings) = serde_json::to_value(&settings) {
+            if let Some(settings) = settings_for_backup(&settings) {
                 proprietary.insert(SETTINGS_KEY.to_string(), settings);
             }
             wallet_alias = settings.alias;
@@ -271,13 +271,27 @@ impl Backup {
     pub fn settings(&self) -> Result<Option<Settings>, Error> {
         let account = self.account()?;
         if let Some(settings) = account.proprietary.get(SETTINGS_KEY) {
-            let settings: Settings =
+            let mut settings: Settings =
                 serde_json::from_value(settings.clone()).map_err(|_| Error::Json)?;
+            // Talia: a lock never comes back from a backup (decided
+            // 2026-12-01).
+            for wallet in &mut settings.wallets {
+                wallet.lock = None;
+            }
             Ok(Some(settings))
         } else {
             Ok(None)
         }
     }
+}
+
+/// Talia: the vault's settings as a backup carries them, without its lock
+/// (decided 2026-12-01). The lock is this Mac's: a backup holds no password
+/// verifier, and a vault added again from its backup starts unlocked.
+fn settings_for_backup(settings: &WalletSettings) -> Option<serde_json::Value> {
+    let mut settings = settings.clone();
+    settings.lock = None;
+    serde_json::to_value(&settings).ok()
 }
 
 async fn get_transactions(
@@ -494,5 +508,65 @@ mod test {
         // But it's the only mandatory field, w/ accounts array
         let minimal = r#"{"network":"signet","accounts":[]}"#;
         let _parsed: Backup = serde_json::from_str(minimal).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+
+    fn locked_wallet() -> WalletSettings {
+        let mut wallet: WalletSettings = serde_json::from_value(serde_json::json!({
+            "name": "Liana-abc",
+            "alias": "Family Vault",
+            "descriptor_checksum": "abcdefgh",
+            "pinned_at": 1,
+            "remote_backend_auth": null,
+            "start_internal_bitcoind": null,
+        }))
+        .unwrap();
+        let mut lock = crate::talia_lock::VaultLock::default();
+        lock.set_password("correct horse");
+        wallet.lock = Some(lock);
+        wallet
+    }
+
+    /// Talia: Settings > Export never carries the lock's verifier (decided
+    /// 2026-12-01).
+    #[test]
+    fn a_backup_carries_no_lock() {
+        let wallet = locked_wallet();
+        let hash = wallet.lock.as_ref().unwrap().hash.clone().unwrap();
+        let salt = wallet.lock.as_ref().unwrap().salt.clone().unwrap();
+        let value = settings_for_backup(&wallet).unwrap();
+        assert!(value.get("lock").is_none());
+        let text = value.to_string();
+        assert!(!text.contains(&hash) && !text.contains(&salt));
+        // The rest of the vault's settings are there.
+        assert_eq!(value["alias"], "Family Vault");
+    }
+
+    /// Talia: a backup written with a lock in it (by hand, or by another
+    /// version) brings no lock back (decided 2026-12-01).
+    #[test]
+    fn a_lock_in_a_backup_is_not_restored() {
+        let wallet = locked_wallet();
+        let mut account = Account::new("desc".to_string());
+        account.proprietary.insert(
+            SETTINGS_KEY.to_string(),
+            serde_json::json!({ "wallets": [serde_json::to_value(&wallet).unwrap()] }),
+        );
+        let backup = Backup {
+            name: None,
+            alias: None,
+            accounts: vec![account],
+            network: Network::Bitcoin,
+            date: None,
+            proprietary: Default::default(),
+            version: default_version(),
+            descriptor_only: false,
+        };
+        let settings = backup.settings().unwrap().unwrap();
+        assert!(settings.wallets[0].lock.is_none());
     }
 }

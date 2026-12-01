@@ -140,6 +140,12 @@ impl SettingsUI<Message> for LianaSettingsUI {
                 );
                 Task::none()
             }
+            Message::View(view::Message::Settings(view::SettingsMessage::LockSection)) => {
+                self.setting = Some(
+                    crate::talia_lock::settings::LockSettingsState::new(cache, &self.wallet).into(),
+                );
+                Task::none()
+            }
             Message::View(view::Message::Settings(view::SettingsMessage::AboutSection)) => {
                 self.setting = Some(AboutSettingsState::default().into());
                 let wallet = self.wallet.clone();

@@ -352,6 +352,7 @@ where
         .await
         .map_err(|e| SettingsError::WritingFile(format!("Failed to truncate file: {e}")))?;
 
+    crate::talia_lock::keep_private(&path).await;
     Ok(())
 }
 
@@ -382,13 +383,18 @@ async fn replace_whole(
     current: &tokio::fs::File,
     content: &[u8],
 ) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
     let tmp = path.with_extension("json.tmp");
-    let permissions = current.metadata().await?.permissions();
+    // Talia: the file holds the vaults' lock verifiers, so it is its
+    // owner's only, whatever it was before (decided 2026-12-01).
+    let mut permissions = current.metadata().await?.permissions();
+    permissions.set_mode(permissions.mode() & 0o600);
     let write = async {
         let mut out = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
+            .mode(0o600)
             .open(&tmp)
             .await?;
         out.set_permissions(permissions).await?;
@@ -472,6 +478,12 @@ pub struct LianaWalletSettings {
     /// the file while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub key_links: Vec<KeyLink>,
+    /// Talia: the vault's lock, Touch ID or a password (decided 2026-12-01).
+    /// Kept with the vault, so removing the vault from this Mac removes its
+    /// lock. Left out of the file while there is none; a file without it
+    /// reads as Off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock: Option<crate::talia_lock::VaultLock>,
 }
 
 /// Talia: how one key's device signs (decided 2026-12-01), by the ids of
@@ -1410,6 +1422,40 @@ mod test {
         let raw = serde_json::to_string(&settings).unwrap();
         let settings: LianaWalletSettings = serde_json::from_str(&raw).unwrap();
         assert!(settings.encrypted_backup_privacy_mode);
+    }
+
+    /// Talia: a settings file from before the lock reads as Off, and is
+    /// written back without it (decided 2026-12-01).
+    #[test]
+    fn an_old_settings_file_reads_as_unlocked() {
+        let raw = r#"{
+            "name": "w1",
+            "alias": "Family Vault",
+            "descriptor_checksum": "kvsc70ze",
+            "pinned_at": 1,
+            "remote_backend_auth": null,
+            "start_internal_bitcoind": null
+        }"#;
+        let settings: LianaWalletSettings = serde_json::from_str(raw).unwrap();
+        assert!(settings.lock.is_none());
+        let lock = crate::talia_lock::VaultLock::of(settings.lock.as_ref());
+        assert_eq!(lock.kind, crate::talia_lock::LockKind::Off);
+        assert!(!lock.locks());
+        assert_eq!(lock.lock_after, crate::talia_lock::LockAfter::OneMinute);
+        let written = serde_json::to_value(&settings).unwrap();
+        assert!(written.get("lock").is_none());
+        // A lock that is set comes back as it was.
+        let mut settings = settings;
+        settings.lock = Some(crate::talia_lock::VaultLock {
+            kind: crate::talia_lock::LockKind::TouchId,
+            lock_after: crate::talia_lock::LockAfter::FiveMinutes,
+            ..Default::default()
+        });
+        let raw = serde_json::to_string(&settings).unwrap();
+        assert!(raw.contains(r#""lock":{"kind":"touch_id""#));
+        assert!(raw.contains(r#""lock_after":300"#));
+        let read: LianaWalletSettings = serde_json::from_str(&raw).unwrap();
+        assert_eq!(read.lock, settings.lock);
     }
 }
 

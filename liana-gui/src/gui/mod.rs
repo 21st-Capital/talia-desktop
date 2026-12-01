@@ -72,6 +72,8 @@ where
     /// None until the window is up.
     next_update_check: Option<Instant>,
     update_check_running: bool,
+    /// Talia: notices the Mac slept between two ticks (decided 2026-12-01).
+    sleep_watch: crate::talia_lock::system::SleepWatch,
     #[cfg(feature = "debugger")]
     debug_view: Option<(usize, usize)>,
     #[cfg(feature = "debugger")]
@@ -128,6 +130,9 @@ where
     /// Talia: the computer's appearance, at start and when it changes
     /// (decided 2026-12-01).
     SystemTheme(iced::theme::Mode),
+    /// Talia: Talia's window gained or lost the focus, or the Mac slept or
+    /// locked its screen: the vaults' locks hear it (decided 2026-12-01).
+    Lock(crate::talia_lock::Event),
 }
 
 #[derive(Debug)]
@@ -206,6 +211,9 @@ where
         // Talia: pages, steps and dialogs arrive softly in the running app,
         // unless the computer asks for less motion (decided 2026-12-01).
         liana_ui::motion::set_enabled(!crate::window::reduce_motion());
+        // Talia: the Mac's sleep and screen lock, heard from now on (decided
+        // 2026-12-01).
+        crate::talia_lock::system::watch();
 
         #[cfg(feature = "debugger")]
         let debug_stacks: &'static [&'static debug::DebugStack] = {
@@ -231,6 +239,9 @@ where
                 // Talia: set once the window is up (decided 2026-12-01).
                 next_update_check: None,
                 update_check_running: false,
+                sleep_watch: crate::talia_lock::system::SleepWatch::new(
+                    crate::talia_lock::Now::current(),
+                ),
                 #[cfg(feature = "debugger")]
                 debug_view: None,
                 #[cfg(feature = "debugger")]
@@ -243,6 +254,14 @@ where
         )
     }
 
+    /// Talia: every tab's lock hears what changed (decided 2026-12-01).
+    fn lock_event(&mut self, event: crate::talia_lock::Event) -> Task<Message<M>> {
+        Task::batch(self.panes.iter_mut().map(|(&id, pane)| {
+            pane.on_lock_event(event)
+                .map(move |msg| Message::Pane(id, msg))
+        }))
+    }
+
     /// Talia: the first look for a new version waits for the window, so the
     /// person sees the app first (decided 2026-12-01).
     fn window_is_up(&mut self) {
@@ -253,6 +272,7 @@ where
 
     pub fn update(&mut self, message: Message<M>) -> Task<Message<M>> {
         match message {
+            Message::Lock(event) => self.lock_event(event),
             // Talia: only while the person follows the computer: under Light
             // or Dark the window is held to that look, and its events then
             // report the window, not the computer (decided 2026-12-01).
@@ -485,7 +505,7 @@ where
                         let result = self.panes.split(
                             pane_grid::Axis::Vertical,
                             pane_id,
-                            pane::Pane::new_with_tab(tab.state),
+                            pane::Pane::new_with_tab(tab),
                         );
 
                         if let Some((pane, _)) = result {
@@ -535,6 +555,7 @@ where
                                         l.wallet_settings.wallet_id() == *wallet_id
                                     }
                                     tab::State::Upgrade(u) => u.wallet.wallet_id() == *wallet_id,
+                                    tab::State::Locked(p) => p.wallet_id() == *wallet_id,
                                     _ => false,
                                 } {
                                     Some(i)
@@ -700,6 +721,15 @@ where
                 // app runs (decided 2026-12-01).
                 liana_ui::motion::set_enabled(!crate::window::reduce_motion());
                 let mut tasks = vec![];
+
+                // Talia: a Mac that slept locks its vaults, even if its
+                // notice was missed (decided 2026-12-01).
+                if self.sleep_watch.slept(crate::talia_lock::Now::current()) {
+                    tasks.push(self.lock_event(crate::talia_lock::Event::MacLocked));
+                }
+                // Talia: a window left in the background is covered once
+                // its time is up (decided 2026-12-01).
+                tasks.push(self.lock_event(crate::talia_lock::Event::Tick));
 
                 if update_notice::check_due(
                     update_notice::is_enabled(),
@@ -875,6 +905,14 @@ where
                 (iced::Event::Window(iced::window::Event::Resized(size)), _) => {
                     Some(Message::WindowSize(*size))
                 }
+                // Talia: the vaults' locks count the time away from the
+                // window (decided 2026-12-01).
+                (iced::Event::Window(iced::window::Event::Focused), _) => {
+                    Some(Message::Lock(crate::talia_lock::Event::WindowFocused))
+                }
+                (iced::Event::Window(iced::window::Event::Unfocused), _) => {
+                    Some(Message::Lock(crate::talia_lock::Event::WindowUnfocused))
+                }
                 _ => None,
             }),
         ];
@@ -899,6 +937,8 @@ where
         Subscription::batch([
             events,
             iced::system::theme_changes().map(Message::SystemTheme),
+            // Talia: the Mac's sleep and screen lock (decided 2026-12-01).
+            crate::talia_lock::system::subscription().map(Message::Lock),
         ])
     }
 

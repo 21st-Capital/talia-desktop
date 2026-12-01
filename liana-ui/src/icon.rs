@@ -424,3 +424,21 @@ pub fn circle_cross_icon() -> Text<'static> {
 pub fn scale_icon<'a>() -> Text<'a> {
     talia_icon('\u{EBC2}')
 }
+
+/// Talia: Tabler's "fingerprint" outline (MIT), the set the icon font is cut
+/// from, drawn from its SVG until the font has the glyph (decided
+/// 2026-12-01). The lock screen's Touch ID button.
+const FINGERPRINT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18.9 7a8 8 0 0 1 1.1 5v1a6 6 0 0 0 .8 3"/><path d="M8 11a4 4 0 0 1 8 0v1a10 10 0 0 0 2 6"/><path d="M12 11v2a14 14 0 0 0 2.5 8"/><path d="M8 15a18 18 0 0 0 1.8 6"/><path d="M4.9 19a22 22 0 0 1 -.9 -7v-1a8 8 0 0 1 12 -6.950"/></svg>"##;
+
+/// Talia: the fingerprint at `size`, in the colour of the white button's own
+/// label, the button it stands on (decided 2026-12-01).
+pub fn fingerprint_icon<'a>(size: f32) -> Svg<'a> {
+    Svg::new(iced::widget::svg::Handle::from_memory(
+        FINGERPRINT.as_bytes(),
+    ))
+    .width(size)
+    .height(size)
+    .style(|theme: &crate::theme::Theme, _| iced::widget::svg::Style {
+        color: Some(theme.colors.buttons.primary.active.text),
+    })
+}

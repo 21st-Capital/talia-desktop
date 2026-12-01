@@ -87,6 +87,13 @@ bip138 = { workspace = true }
 # features the daemon already builds through bdk_electrum: no new crate.
 electrum-client = { version = "0.24", default-features = false, features = ["proxy", "use-rustls-ring"] }
 
+# Talia: each vault's lock (decided 2026-12-01). The password's verifier is
+# PBKDF2 from ring (already in the build through rustls), its salt from
+# rand (through async-hwi) and the typed password is wiped by zeroize.
+ring = "0.17.8"
+rand = "0.8.5"
+zeroize = "1.8.1"
+
 [target.'cfg(windows)'.dependencies]
 zip = { workspace = true, default-features = false, features = ["bzip2", "deflate"] }
 # Talia Desktop: the 21st Capital sign-in kept in the Credential Manager

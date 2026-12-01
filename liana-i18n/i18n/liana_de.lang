@@ -3519,6 +3519,104 @@ loader-sync-progress-3
 => "Bitcoin Core is synchronising the blockchain. This may take a few minutes, depending on the last time it was done, your internet connection, and your computer performance."
 => "Bitcoin Core synchronisiert die Blockchain. Das kann einige Minuten dauern, je nachdem, wann es zuletzt geschah, wie schnell Ihre Internetverbindung und wie leistungsfähig Ihr Computer ist.";;
 
+lock-after-at-once => "At once" => "Sofort"
+
+lock-after-minutes => "{$minutes} min" => "{$minutes} Min."
+
+lock-again-after => "Lock again after" => "Erneut sperren nach"
+
+lock-cannot-change
+=> "The lock cannot be changed now."
+=> "Die Sperre kann jetzt nicht geändert werden.";;
+
+lock-change-password => "Change password" => "Passwort ändern"
+
+lock-continue => "Continue" => "Weiter"
+
+lock-could-not-check
+=> "Could not check the password"
+=> "Das Passwort konnte nicht geprüft werden";;
+
+lock-current-password => "Current password" => "Aktuelles Passwort"
+
+lock-forgot-line
+=> "Remove the vault from this Mac, then add it again from its backup file. The coins are never touched."
+=> "Entfernen Sie den Vault von diesem Mac und fügen Sie ihn mit seiner Backup-Datei wieder hinzu. Die Coins werden nie berührt.";;
+
+lock-forgot-password => "Forgot password?" => "Passwort vergessen?"
+
+lock-locked => "Locked" => "Gesperrt"
+
+lock-newer
+=> "This lock needs a newer version of Talia."
+=> "Diese Sperre braucht eine neuere Version von Talia.";;
+
+lock-no-touch-id
+=> "Touch ID is not available on this Mac now."
+=> "Touch ID ist auf diesem Mac gerade nicht verfügbar.";;
+
+lock-not-now => "Not now" => "Jetzt nicht"
+
+lock-not-saved
+=> "Could not save the lock"
+=> "Die Sperre konnte nicht gespeichert werden";;
+
+lock-not-turned-on
+=> "The lock was not turned on."
+=> "Die Sperre wurde nicht eingeschaltet.";;
+
+lock-off => "Off" => "Aus"
+
+lock-offer-title => "Lock this vault?" => "Diesen Vault sperren?"
+
+lock-password => "Password" => "Passwort"
+
+lock-password-again => "Same password again" => "Dasselbe Passwort nochmals"
+
+lock-password-too-short => "At least 8 characters" => "Mindestens 8 Zeichen"
+
+lock-passwords-differ
+=> "The passwords are not the same"
+=> "Die Passwörter sind nicht gleich";;
+
+lock-reason-change
+=> "change the lock of the vault “{$name}”"
+=> "die Sperre des Vaults „{$name}“ ändern";;
+
+lock-reason-open => "open the vault “{$name}”" => "den Vault „{$name}“ öffnen"
+
+lock-reason-turn-on
+=> "use Touch ID for the vault “{$name}”"
+=> "Touch ID für den Vault „{$name}“ verwenden";;
+
+lock-set-password => "Set a password" => "Passwort festlegen"
+
+lock-setting => "Lock" => "Sperre"
+
+lock-setting-tooltip
+=> "Keeps others out of this vault in Talia on this Mac. It does not encrypt the vault's files."
+=> "Hält andere in Talia auf diesem Mac von diesem Vault fern. Die Dateien des Vaults werden nicht verschlüsselt.";;
+
+lock-touch-id => "Touch ID" => "Touch ID"
+
+lock-try-again-minutes
+=> "Try again in {$minutes} min"
+=> "Erneut versuchen in {$minutes} Min.";;
+
+lock-try-again-seconds
+=> "Try again in {$seconds} s"
+=> "Erneut versuchen in {$seconds} s";;
+
+lock-unlock => "Unlock" => "Entsperren"
+
+lock-unlock-touch-id => "Unlock with Touch ID" => "Mit Touch ID entsperren"
+
+lock-unreadable
+=> "This vault's settings cannot be read."
+=> "Die Einstellungen dieses Vaults können nicht gelesen werden.";;
+
+lock-wrong-password => "Wrong password" => "Falsches Passwort"
+
 menu-addresses => "Addresses" => "Adressen"
 
 menu-coins-utxos => "Coins" => "Coins"
@@ -4594,6 +4692,8 @@ settings-section-backend => "Connection" => "Verbindung"
 settings-section-general => "General" => "Allgemein"
 
 settings-section-import-export => "Import/export" => "Import/Export"
+
+settings-section-lock => "Lock" => "Sperre"
 
 settings-section-node => "Node" => "Node"
 

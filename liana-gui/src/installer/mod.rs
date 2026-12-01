@@ -656,6 +656,7 @@ pub(crate) fn local_wallet_settings(ctx: &Context, wallet_id: &WalletId) -> Wall
         // 2026-12-01), as Settings keeps them when a device registers it.
         device_names: ctx.device_names.clone(),
         key_links: Vec::new(),
+        lock: None,
     }
 }
 
@@ -910,6 +911,7 @@ pub async fn create_remote_wallet(
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
         device_names: Vec::new(),
         key_links: Vec::new(),
+        lock: None,
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
@@ -995,6 +997,7 @@ pub async fn import_remote_wallet(
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
         device_names: Vec::new(),
         key_links: Vec::new(),
+        lock: None,
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());

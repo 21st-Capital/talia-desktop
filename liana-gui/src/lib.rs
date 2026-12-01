@@ -22,6 +22,8 @@ pub mod signer;
 pub mod talia_camera;
 pub mod talia_coldcard;
 pub mod talia_krux;
+/// Talia: a lock on each vault, Touch ID or a password (decided 2026-12-01).
+pub mod talia_lock;
 pub mod talia_servers;
 pub mod update_notice;
 pub mod utils;

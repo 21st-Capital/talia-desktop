@@ -65,6 +65,8 @@ pub enum Tile {
     Layer,
     /// Talia: a timelocked layer still waiting.
     LayerLocked,
+    /// Talia: a vault's lock, in its Settings (decided 2026-12-01).
+    Lock,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -279,6 +281,7 @@ tile_specs! {
     (Rescue, parachute_icon, Neutral, DEFAULT),
     (Layer, clock_icon, Neutral, DEFAULT),
     (LayerLocked, lock_icon, Muted, DEFAULT),
+    (Lock, lock_icon, Accent, DEFAULT),
 }
 
 fn tile_tone(theme: &theme::Theme, tone: TileStyle) -> theme::palette::Tile {
