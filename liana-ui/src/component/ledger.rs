@@ -3,8 +3,9 @@
 //! A round mark (green arrow down for coins arriving, red arrow up for coins
 //! leaving), "Received" or "Sent" as the headline with the note under it, and
 //! the amount at the right: green with a plus when received, with a minus
-//! when sent. Rows are flat on the page and grouped under date lines. A row
-//! never reads "(No label)": without a note the headline stands alone.
+//! when sent. Rows are grouped under date lines, each day one card with its
+//! rows parted by hairlines (option A, picked 2026-12-01). A row never reads
+//! "(No label)": without a note the headline stands alone.
 //!
 //! Home, Transactions and Drafts all draw this row, so a change here changes
 //! all three. A page builds its rows like this:
@@ -28,7 +29,11 @@ use std::fmt::Display;
 
 use bitcoin::Amount;
 use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
-use iced::{alignment::Horizontal, widget::column, Alignment, Length};
+use iced::{
+    alignment::Horizontal,
+    widget::{column, Space},
+    Alignment, Length,
+};
 use liana::{label::Label, transaction::PaymentKind};
 use liana_i18n::t;
 
@@ -47,7 +52,10 @@ use crate::{
 /// The mark's diameter.
 pub const MARK_SIZE: u32 = 44;
 const ARROW_SIZE: u32 = 20;
-const ROW_PADDING: [u16; 2] = [10 /* Top/Bottom */, 8 /* Left/Right */];
+/// A row's room above and below, and at its left and right inside a day's
+/// card.
+const ROW_PADDING: [u16; 2] = [10 /* Top/Bottom */, ROW_INSET /* Left/Right */];
+const ROW_INSET: u16 = 14;
 
 /// Which way the coins went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,13 +78,33 @@ impl From<PaymentKind> for Direction {
     }
 }
 
-/// The round mark of a row.
+/// The round mark of a row, drawn on the page.
 pub fn mark<'a, M: 'a>(direction: Direction) -> Container<'a, M> {
     let (glyph, style): (_, fn(&theme::Theme) -> _) = match direction {
         Direction::In => (icon::arrow_down(), theme::badge::tx_in),
         Direction::Out => (icon::send_icon(), theme::badge::tx_out),
         Direction::Refresh => (icon::reload_icon(), theme::badge::tx_out),
     };
+    mark_with(glyph, style)
+}
+
+/// Talia: the round mark of a row inside a card (decided 2026-12-01): its
+/// own tints, so the green and the red circle show on the card's ground in
+/// Light and Dark; the page's tints melt into a dark card. Every history row
+/// now sits in a card: a day's on Home and Transactions, its own on Drafts.
+pub fn mark_on_card<'a, M: 'a>(direction: Direction) -> Container<'a, M> {
+    let (glyph, style): (_, fn(&theme::Theme) -> _) = match direction {
+        Direction::In => (icon::arrow_down(), theme::badge::tx_in_on_card),
+        Direction::Out => (icon::send_icon(), theme::badge::tx_out_on_card),
+        Direction::Refresh => (icon::reload_icon(), theme::badge::tx_out_on_card),
+    };
+    mark_with(glyph, style)
+}
+
+fn mark_with<'a, M: 'a>(
+    glyph: crate::widget::Text<'a>,
+    style: fn(&theme::Theme) -> iced::widget::container::Style,
+) -> Container<'a, M> {
     Container::new(glyph.size(ARROW_SIZE))
         .center_x(MARK_SIZE)
         .center_y(MARK_SIZE)
@@ -197,7 +225,15 @@ impl Entry {
     }
 }
 
-/// One history row. `on_press` opens the transaction.
+/// Room between a day's card and its rows, so a row's highlight sits inside
+/// the card's corner.
+const DAY_CARD_PADDING: u16 = 6;
+/// Where a hairline starts inside a day's card: under the headline, past the
+/// mark.
+const HAIRLINE_INSET: f32 = ROW_INSET as f32 + MARK_SIZE as f32 + HSpacing::L.pixels() as f32;
+
+/// One history row, for a day's card (see [`grouped`]). `on_press` opens the
+/// transaction.
 pub fn row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element<'a, M> {
     Button::new(row_content(entry).padding(ROW_PADDING))
         .padding(0)
@@ -265,7 +301,7 @@ fn row_content<'a, M: 'a>(entry: Entry) -> iced::widget::Row<'a, M, theme::Theme
     let fiat = fiat.map(|fiat| new::caption(fiat).style(theme::text::secondary));
     let right = column![amount, fiat].spacing(2).align_x(Horizontal::Right);
 
-    iced::widget::row![mark(direction), left, right]
+    iced::widget::row![mark_on_card(direction), left, right]
         .spacing(HSpacing::L)
         .align_y(Alignment::Center)
         .width(Length::Fill)
@@ -343,25 +379,42 @@ pub fn day_label(day: Day) -> String {
 /// The quiet line over a group of rows.
 pub fn day_header<'a, M: 'a>(day: Day) -> Element<'a, M> {
     Container::new(new::caption(day_label(day)).style(theme::text::muted))
-        .padding([0, ROW_PADDING[1]])
+        .padding([0, ROW_INSET])
         .into()
 }
 
-/// The groups of [`group_by_day`] drawn as a list: a date line, then its rows.
+/// The groups of [`group_by_day`] drawn as a list: a date line, then the
+/// day's rows in one card, parted by hairlines.
 pub fn grouped<'a, T, M: 'a>(
     groups: Vec<(Day, Vec<T>)>,
     row: impl Fn(T) -> Element<'a, M>,
-) -> Column<'a, M> {
+) -> Element<'a, M> {
+    let hairline = || {
+        iced::widget::row![
+            Space::new().width(HAIRLINE_INSET),
+            Container::new(Space::new().width(Length::Fill).height(1))
+                .width(Length::Fill)
+                .style(theme::card::hairline),
+            Space::new().width(f32::from(ROW_INSET)),
+        ]
+    };
     groups
         .into_iter()
-        .fold(Column::new().spacing(VSpacing::L), |list, (day, items)| {
-            let rows = items
-                .into_iter()
-                .fold(Column::new().spacing(VSpacing::XS), |rows, item| {
-                    rows.push(row(item))
-                });
-            list.push(column![day_header(day), rows].spacing(VSpacing::S))
+        .fold(Column::new().spacing(VSpacing::XL), |list, (day, items)| {
+            let mut rows = Column::new();
+            for (i, item) in items.into_iter().enumerate() {
+                if i > 0 {
+                    rows = rows.push(hairline());
+                }
+                rows = rows.push(row(item));
+            }
+            let card = Container::new(rows)
+                .padding(DAY_CARD_PADDING)
+                .width(Length::Fill)
+                .style(theme::card::simple);
+            list.push(column![day_header(day), card].spacing(VSpacing::S))
         })
+        .into()
 }
 
 #[cfg(test)]

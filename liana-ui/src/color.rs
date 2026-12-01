@@ -47,6 +47,11 @@ color!(GLASS_EDGE, 0xF4F1E8, 0.18);
 // renderer blends a see-through fill far stronger than the phone does.
 color!(TX_IN_TINT, 0x0B3D2E);
 color!(TX_OUT_TINT, 0x3A1F1F);
+// Talia: the same marks on a card (decided 2026-12-01): green at about a
+// quarter and red at about a fifth over the card's own ground, so the
+// circle shows on the card as the page's does on the page.
+color!(TX_IN_TINT_CARD, 0x16573F);
+color!(TX_OUT_TINT_CARD, 0x52342F);
 color!(NOTICE_FILL, 0x232C17);
 color!(NOTICE_EDGE, 0xCB9B1B);
 color!(DIALOG_PANEL, 0x0A2A23);

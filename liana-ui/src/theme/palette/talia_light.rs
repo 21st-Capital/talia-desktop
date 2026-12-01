@@ -47,6 +47,9 @@ color!(CARD_EDGE, 0xE0E2DE);
 color!(CARD_HOVER, 0xF7F8F5);
 color!(CARD_PRESSED, 0xF0F2EE);
 color!(CARD_HOVER_EDGE, 0xC3CAC6);
+// A history row under the pointer inside its white day card, and pressed.
+color!(ROW_HOVER, 0xF1F3EF);
+color!(ROW_PRESSED, 0xE7EAE5);
 // Ink at 6% over the paper: a raised part, a section, a quiet button.
 color!(RAISED, 0xE8E9E4);
 color!(RAISED_HOVER, 0xDDE0DA);
@@ -81,6 +84,9 @@ color!(TIMELINE_RAIL_LOCKED, 0xA9B2AE);
 // The history's round marks: green at 14% and red at 12% over the paper.
 color!(TX_IN_TINT, 0xD6E8DC);
 color!(TX_OUT_TINT, 0xF1DFDA);
+// The same marks on a white card: green at 18% and red at 16% over white.
+color!(TX_IN_TINT_CARD, 0xD3EAE0);
+color!(TX_OUT_TINT_CARD, 0xF7DEDE);
 // The gold notice: gold at 10% over the paper.
 color!(NOTICE_FILL, 0xF6EDD8);
 // The glow at the top of a page: the green at 7% over the paper.
@@ -512,8 +518,12 @@ impl Palette {
                 hero: HERO,
                 surface: Color { a: 0.05, ..HERO },
                 surface_raised: Color { a: 0.09, ..HERO },
+                row_hover: ROW_HOVER,
+                row_pressed: ROW_PRESSED,
                 tx_in_tint: TX_IN_TINT,
                 tx_out_tint: TX_OUT_TINT,
+                tx_in_tint_card: TX_IN_TINT_CARD,
+                tx_out_tint_card: TX_OUT_TINT_CARD,
                 notice_fill: NOTICE_FILL,
                 notice_edge: GOLD_EDGE,
                 dialog: PAPER,
