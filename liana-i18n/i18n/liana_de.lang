@@ -4229,7 +4229,7 @@ replace-device-line
 
 replace-device-title
 => "This key is on a {$device}"
-=> "Dieser Schlüssel ist auf einem {$device}";;
+=> "Dieser Schlüssel ist auf dem Signiergerät {$device}";;
 
 settings-alias => "Name" => "Name"
 
