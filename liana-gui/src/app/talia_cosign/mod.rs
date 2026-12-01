@@ -105,6 +105,60 @@ fn cached() -> Option<Vec<Fingerprint>> {
     COSIGNERS.read().ok().and_then(|c| c.clone())
 }
 
+/// Talia: our keys as last fetched, kept on this computer, so a draft's page
+/// knows them from its first frame (decided 2026-12-01). Until the fetch
+/// answered, our co-signer read as the client's own key, with its "Sign",
+/// for a moment. Public fingerprints only. The list is still fetched once
+/// in each run, and the file follows it.
+const KEPT_FILE: &str = "talia-21c-keys.json";
+static KEPT_PATH: RwLock<Option<std::path::PathBuf>> = RwLock::new(None);
+/// Whether this run has fetched the list (the kept one may be old).
+static FETCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[derive(serde::Serialize, Deserialize)]
+struct Kept {
+    cosigners: Vec<String>,
+    #[serde(default)]
+    rescue: Option<Vec<String>>,
+}
+
+/// Reads the kept list into this run, unless the run already has one.
+pub fn load_kept(datadir: &crate::dir::LianaDirectory) {
+    let path = datadir.path().join(KEPT_FILE);
+    if let Ok(mut kept) = KEPT_PATH.write() {
+        *kept = Some(path.clone());
+    }
+    if cached().is_some() {
+        return;
+    }
+    let Some(kept) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Kept>(&text).ok())
+    else {
+        return;
+    };
+    remember_in_run(
+        parse_fingerprints(&kept.cosigners),
+        kept.rescue.as_deref().map(parse_fingerprints),
+    );
+}
+
+fn keep(cosigners: &[Fingerprint], rescue: Option<&[Fingerprint]>) {
+    let Some(path) = KEPT_PATH.read().ok().and_then(|p| p.clone()) else {
+        return;
+    };
+    let words = |fps: &[Fingerprint]| fps.iter().map(|fp| fp.to_string()).collect();
+    let kept = Kept {
+        cosigners: words(cosigners),
+        rescue: rescue.map(words),
+    };
+    if let Ok(text) = serde_json::to_string(&kept) {
+        if let Err(e) = std::fs::write(&path, text) {
+            tracing::warn!("21st Capital key list not kept: {e}");
+        }
+    }
+}
+
 fn endpoints() -> Result<Endpoints, CosignError> {
     Endpoints::from_env().map_err(|e| match e {
         HandoffError::BadSetting(name) => CosignError::BadSetting(name),
@@ -207,10 +261,10 @@ pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
     } else {
         None
     };
-    remember(
-        fingerprints.clone(),
-        rescue_keys_of(rescue, known, &fingerprints),
-    );
+    let rescue = rescue_keys_of(rescue, known, &fingerprints);
+    keep(&fingerprints, rescue.as_deref());
+    remember(fingerprints.clone(), rescue);
+    FETCHED.store(true, std::sync::atomic::Ordering::Relaxed);
     Some(fingerprints)
 }
 
@@ -218,6 +272,10 @@ pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
 /// are known. The fetch above ends here; an offscreen render of the screens
 /// uses it with made-up keys.
 pub fn remember(cosigners: Vec<Fingerprint>, rescue: Option<Vec<Fingerprint>>) {
+    remember_in_run(cosigners, rescue);
+}
+
+fn remember_in_run(cosigners: Vec<Fingerprint>, rescue: Option<Vec<Fingerprint>>) {
     if let Some(rescue) = rescue {
         if let Ok(mut cache) = RESCUE_KEYS.write() {
             *cache = Some(rescue);
@@ -238,7 +296,9 @@ fn fetch_once() -> impl iced::futures::Stream<Item = Event> {
 /// Fetches the fingerprint list while a PSBT screen is open and the list is
 /// not known yet. A failed fetch is tried again the next time a PSBT opens.
 pub fn subscription() -> Subscription<Message> {
-    if cached().is_some() {
+    // A list kept from an earlier run shows at once, and is fetched again
+    // once in this one.
+    if FETCHED.load(std::sync::atomic::Ordering::Relaxed) {
         return Subscription::none();
     }
     Subscription::run(fetch_once).map(Message::TaliaCosign)
