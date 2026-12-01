@@ -807,6 +807,12 @@ pub struct SignModal {
     /// again by itself (decided 2026-11-30).
     registering: Option<Fingerprint>,
     asked_to_register: HashSet<Fingerprint>,
+    /// Talia: a Coldcard that was just sent the vault, and when: it is asked
+    /// to sign again until the client has confirmed the vault on it
+    /// (decided 2026-12-01).
+    confirming: Option<(Fingerprint, std::time::Instant)>,
+    /// The state last written to the log.
+    logged: String,
     datadir: LianaDirectory,
     network: Network,
     /// The key whose device just signed or refused, while its last word
@@ -844,6 +850,8 @@ impl SignModal {
             elsewhere: crate::app::settings::key_devices_everywhere(&datadir_path),
             registering: None,
             asked_to_register: HashSet::new(),
+            confirming: None,
+            logged: String::new(),
             datadir: datadir_path,
             network,
             ended: None,
@@ -901,7 +909,74 @@ impl SignModal {
             krux: self.krux.as_ref(),
             facts: &self.facts,
             ended: self.ended,
-            registering: self.registering,
+            // A Coldcard waiting for the client to confirm the vault shows
+            // its registration step.
+            registering: self.registering.or(self.confirming.map(|(fp, _)| fp)),
+        }
+    }
+
+    /// Talia: what decides whether a device is asked, in the log each time
+    /// it changes (decided 2026-12-01): devices plugged in, the key asked
+    /// about and the device it is guided to, what is under way.
+    fn log_state(&mut self) {
+        let state =
+            format!(
+            "devices {:?}, key asked about {:?} guided to {:?}, signing {:?}, registering {:?}, \
+             confirming {:?}, ended {:?}, signed {:?}, questions open {}",
+            self.hws
+                .list
+                .iter()
+                .map(|hw| (
+                    hw.kind().to_string(),
+                    hw.fingerprint().map(|fp| fp.to_string()),
+                    hw.is_supported()
+                ))
+                .collect::<Vec<_>>(),
+            self.guide.map(|fp| fp.to_string()),
+            self.guide
+                .and_then(|fp| self.devices().guided(fp))
+                .map(|model| model.name()),
+            self.signing.iter().map(|fp| fp.to_string()).collect::<Vec<_>>(),
+            self.registering.map(|fp| fp.to_string()),
+            self.confirming.map(|(fp, _)| fp.to_string()),
+            self.ended.map(|(fp, ok)| (fp.to_string(), ok)),
+            self.signed.iter().map(|fp| fp.to_string()).collect::<Vec<_>>(),
+            self.replace.is_some() || self.rename.is_some(),
+        );
+        if state != self.logged {
+            tracing::info!("Signing: {state}");
+            self.logged = state;
+        }
+    }
+
+    /// Talia: whether this answer is a Coldcard that does not hold the vault
+    /// yet only because the client has not confirmed it on the device
+    /// (decided 2026-12-01).
+    fn still_confirming(&mut self, fingerprint: Fingerprint, error: &Error) -> bool {
+        let Some((fp, since)) = self.confirming else {
+            return false;
+        };
+        let waiting = fp == fingerprint
+            && since.elapsed() < crate::hw::CONFIRM_WAIT
+            && matches!(error, Error::HardwareWallet(e) if crate::hw::holds_no_vault(e));
+        if !waiting && fp == fingerprint {
+            self.confirming = None;
+        }
+        waiting
+    }
+
+    /// Talia: the device of the key asked about, plugged in and ready, is
+    /// asked at once (decided 2026-12-01): a click on the key does not wait
+    /// for the device list to change.
+    fn start_now(
+        &mut self,
+        tx: &mut SpendTx,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+    ) -> Task<Message> {
+        match (self.started(), self.unregistered()) {
+            (Some(i), _) => self.sign_with(i, tx),
+            (None, Some(i)) => self.register_first(i, daemon),
+            (None, None) => Task::none(),
         }
     }
 
@@ -922,11 +997,15 @@ impl SignModal {
         let Some(HardwareWallet::Supported {
             fingerprint,
             device,
+            kind,
             ..
         }) = self.hws.list.get(i)
         else {
             return Task::none();
         };
+        // Talia: each step of a signature in the log, without the
+        // transaction (decided 2026-12-01).
+        tracing::info!("Signing: {kind} {fingerprint} is asked to sign");
         self.guide = None;
         self.ended = None;
         self.signing.insert(*fingerprint);
@@ -989,6 +1068,7 @@ impl SignModal {
             return Task::none();
         };
         let fingerprint = *fingerprint;
+        tracing::info!("Signing: {fingerprint} is asked to register the vault first");
         self.registering = Some(fingerprint);
         self.asked_to_register.insert(fingerprint);
         self.error = None;
@@ -1235,8 +1315,21 @@ impl Modal for SignModal {
             }
             Message::RegisteredFirst(fingerprint, res) => {
                 self.registering = None;
+                match &res {
+                    Ok(_) => tracing::info!("Signing: {fingerprint} was sent the vault"),
+                    Err(e) => tracing::info!("Signing: {fingerprint} did not register: {e}"),
+                }
                 match res {
                     Ok(wallet) => {
+                        // A Coldcard holds the vault only once the client
+                        // confirms it there: until then it is asked again.
+                        let confirms_later = self.hws.list.iter().any(|hw| {
+                            matches!(hw, HardwareWallet::Supported { fingerprint: f, kind, .. }
+                                if *f == fingerprint && crate::hw::confirms_later(kind))
+                        });
+                        if confirms_later {
+                            self.confirming = Some((fingerprint, std::time::Instant::now()));
+                        }
                         // The devices are read again with the vault they now
                         // hold (a Ledger's token): the device answers as
                         // registered, and signs by itself.
@@ -1268,6 +1361,8 @@ impl Modal for SignModal {
                         self.error = None;
                         self.guide = Some(fingerprint);
                         self.picking = Default::default();
+                        self.krux = self.krux_for(tx);
+                        return self.start_now(tx, &daemon);
                     }
                     view::DeviceMessage::Back => self.guide = None,
                     view::DeviceMessage::Rename(_)
@@ -1357,6 +1452,10 @@ impl Modal for SignModal {
                 );
             }
             Message::Signed(fingerprint, res) => {
+                match &res {
+                    Ok(_) => tracing::info!("Signing: {fingerprint} signed"),
+                    Err(e) => tracing::info!("Signing: {fingerprint} answered {e}"),
+                }
                 self.signing.remove(&fingerprint);
                 // A device's last word shows a moment: signed, or refused.
                 let hot = self.wallet.signer.as_ref().map(|s| s.fingerprint()) == Some(fingerprint);
@@ -1374,6 +1473,16 @@ impl Modal for SignModal {
                 };
                 match res {
                     Err(e) => {
+                        if self.still_confirming(fingerprint, &e) {
+                            tracing::info!(
+                                "Signing: {fingerprint} has not confirmed the vault yet, asked again"
+                            );
+                            self.guide = Some(fingerprint);
+                            return Task::perform(
+                                tokio::time::sleep(crate::hw::CONFIRM_RETRY),
+                                move |_| Message::AskDeviceAgain(fingerprint),
+                            );
+                        }
                         if let Some(i) = self.register_on_refusal(fingerprint, &e) {
                             self.guide = Some(fingerprint);
                             return self.register_first(i, &daemon);
@@ -1386,6 +1495,7 @@ impl Modal for SignModal {
                     }
                     Ok(psbt) => {
                         self.error = None;
+                        self.confirming = None;
                         self.signed.insert(fingerprint);
                         let daemon = daemon.clone();
                         merge_signatures(&mut tx.psbt, &psbt);
@@ -1430,8 +1540,19 @@ impl Modal for SignModal {
                 Err(e) => self.error = Some(e),
             },
 
+            Message::AskDeviceAgain(fingerprint) => {
+                let waiting = matches!(self.confirming, Some((fp, _)) if fp == fingerprint);
+                if waiting && self.guide == Some(fingerprint) && self.signing.is_empty() {
+                    if let Some(i) = self.hws.list.iter().position(|hw| {
+                        matches!(hw, HardwareWallet::Supported { fingerprint: f, .. } if *f == fingerprint)
+                    }) {
+                        return self.sign_with(i, tx);
+                    }
+                }
+            }
             Message::HardwareWallets(msg) => match self.hws.update(msg) {
                 Ok(cmd) => {
+                    self.log_state();
                     // A device found plugged in corrects what is kept
                     // for its key.
                     let found = self

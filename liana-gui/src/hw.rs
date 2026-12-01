@@ -927,9 +927,15 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                         continue;
                     }
                     if let Some(sn) = device_info.serial_number() {
-                        if let Ok((cc, _)) =
-                            coldcard::api::Coldcard::open(AsRefWrap { inner: api }, sn, None)
-                        {
+                        let opened =
+                            coldcard::api::Coldcard::open(AsRefWrap { inner: api }, sn, None);
+                        // Talia: a Coldcard that cannot be opened (another
+                        // handle still holds it) says so in the log (decided
+                        // 2026-12-01).
+                        if let Err(e) = &opened {
+                            tracing::info!("Coldcard could not be opened: {e}");
+                        }
+                        if let Ok((cc, _)) = opened {
                             // Talia: the fingerprint first, then the name
                             // this Coldcard holds the vault under (decided
                             // 2026-12-01): its own, where it was kept.
@@ -1378,6 +1384,19 @@ pub fn error_message(error: &HWIError) -> String {
         }
         _ => crate::t!("hw-error-other"),
     }
+}
+
+/// Talia: a Coldcard answers the vault it is sent at once, before the client
+/// has confirmed it on the device (decided 2026-12-01). Until then it says it
+/// does not hold the vault, so the signature or address asked right after is
+/// asked again every `CONFIRM_RETRY`, for at most `CONFIRM_WAIT`.
+pub const CONFIRM_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
+pub const CONFIRM_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Whether a device of this kind answers the vault it is sent before the
+/// client confirms it.
+pub fn confirms_later(kind: &DeviceKind) -> bool {
+    matches!(kind, DeviceKind::Coldcard)
 }
 
 /// Talia: the device says it does not hold this vault (decided 2026-12-01).

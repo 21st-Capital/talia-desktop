@@ -473,6 +473,10 @@ pub struct VerifyAddressModal {
     /// the vault.
     registering: Option<Fingerprint>,
     asked_to_register: HashSet<Fingerprint>,
+    /// Talia: a Coldcard that was just sent the vault, and when: it is asked
+    /// for the address again until the client has confirmed the vault on it
+    /// (decided 2026-12-01).
+    confirming: Option<(Fingerprint, std::time::Instant)>,
     wallet: Arc<Wallet>,
     data_dir: LianaDirectory,
     network: Network,
@@ -505,6 +509,7 @@ impl VerifyAddressModal {
             started: false,
             registering: None,
             asked_to_register: HashSet::new(),
+            confirming: None,
             wallet,
             data_dir,
             network,
@@ -655,7 +660,7 @@ impl VerifyAddressModal {
             &self.facts,
             &self.krux,
             self.pick.step(),
-            self.registering,
+            self.registering.or(self.confirming.map(|(fp, _)| fp)),
         )
     }
 
@@ -717,10 +722,18 @@ impl VerifyAddressModal {
             }
             // The vault is on the device now: the devices are read again
             // with it (a Ledger's token), and the address is asked for.
-            Message::RegisteredFirst(_, res) => {
+            Message::RegisteredFirst(fingerprint, res) => {
                 self.registering = None;
                 match res {
                     Ok(wallet) => {
+                        // A Coldcard holds the vault only once the client
+                        // confirms it there: until then it is asked again.
+                        if self.hws.list.iter().any(|hw| {
+                            matches!(hw, HardwareWallet::Supported { fingerprint: f, kind, .. }
+                                if *f == fingerprint && crate::hw::confirms_later(kind))
+                        }) {
+                            self.confirming = Some((fingerprint, std::time::Instant::now()));
+                        }
                         self.wallet = wallet.clone();
                         self.pick.set_wallet(wallet.clone());
                         self.hws = HardwareWallets::new(self.data_dir.clone(), self.network)
@@ -741,7 +754,24 @@ impl VerifyAddressModal {
             }
             Message::Verified(fg, res) => {
                 self.chosen_hws.remove(&fg);
+                if res.is_ok() {
+                    self.confirming = None;
+                }
                 if let Err(e) = res {
+                    if let Some((fp, since)) = self.confirming {
+                        let waiting = fp == fg
+                            && since.elapsed() < crate::hw::CONFIRM_WAIT
+                            && matches!(&e, Error::HardwareWallet(hw) if crate::hw::holds_no_vault(hw));
+                        if waiting {
+                            return Task::perform(
+                                tokio::time::sleep(crate::hw::CONFIRM_RETRY),
+                                move |_| Message::AskDeviceAgain(fg),
+                            );
+                        }
+                        if fp == fg {
+                            self.confirming = None;
+                        }
+                    }
                     // Talia: a device that says it does not hold the vault
                     // (a Coldcard tells only now) registers it, once, and
                     // shows the address right after (decided 2026-12-01).
@@ -750,6 +780,17 @@ impl VerifyAddressModal {
                         return self.register_first(i, &daemon);
                     }
                     self.warning = Some(e);
+                }
+                Task::none()
+            }
+            Message::AskDeviceAgain(fingerprint) => {
+                let waiting = matches!(self.confirming, Some((fp, _)) if fp == fingerprint);
+                if waiting && self.chosen_hws.is_empty() {
+                    if let Some(i) = self.hws.list.iter().position(|hw| {
+                        matches!(hw, HardwareWallet::Supported { fingerprint: f, .. } if *f == fingerprint)
+                    }) {
+                        return self.verify(i);
+                    }
                 }
                 Task::none()
             }
