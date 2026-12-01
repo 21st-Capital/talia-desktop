@@ -93,6 +93,10 @@ impl From<RecoverMnemonic> for Box<dyn Step> {
 }
 
 impl Step for RecoverMnemonic {
+    // Talia: no seed words are asked for on mainnet (decided 2026-12-01).
+    fn skip(&self, ctx: &Context) -> bool {
+        !crate::signer::hot_keys_allowed(ctx.bitcoin_config.network)
+    }
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         match message {
             Message::MnemonicWord(index, value) => {
@@ -185,5 +189,28 @@ impl Step for RecoverMnemonic {
             self.recover,
             self.error.as_ref(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{dir::LianaDirectory, installer::context::RemoteBackend};
+
+    fn context(network: Network) -> Context {
+        Context::new(
+            network,
+            LianaDirectory::new(std::env::temp_dir().join("talia-seed-words-test")),
+            RemoteBackend::None,
+        )
+    }
+
+    /// Talia: an import asks for seed words on the test network only
+    /// (decided 2026-12-01).
+    #[test]
+    fn seed_words_asked_on_the_test_network_only() {
+        let step = RecoverMnemonic::default();
+        assert!(step.skip(&context(Network::Bitcoin)));
+        assert!(!step.skip(&context(Network::Testnet4)));
     }
 }

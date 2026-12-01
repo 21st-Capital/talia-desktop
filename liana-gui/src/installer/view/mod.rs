@@ -563,7 +563,7 @@ pub fn share_xpubs<'a>(
     email: Option<&'a str>,
     hws: Vec<Element<'a, Message>>,
     no_device: Element<'a, Message>,
-    signer: Element<'a, Message>,
+    signer: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let info = Column::new()
         .push(Space::with_height(5))
@@ -589,10 +589,16 @@ pub fn share_xpubs<'a>(
             } else {
                 Column::with_children(hws).spacing(10).into()
             },
-            Container::new(new::b5_bold(t!("installer-create-random-key"))).width(Length::Fill),
-            signer,
-            Space::with_height(10),
         ]
+        .push_maybe(signer.map(|signer| {
+            column![
+                Container::new(new::b5_bold(t!("installer-create-random-key")))
+                    .width(Length::Fill),
+                signer,
+                Space::with_height(10),
+            ]
+            .spacing(10)
+        }))
         .spacing(10)
         .width(Length::Fill),
         Some(Message::Previous),

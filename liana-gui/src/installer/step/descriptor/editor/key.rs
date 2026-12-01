@@ -582,6 +582,9 @@ impl SelectKeySource {
         Task::none()
     }
     fn on_select_generate_hot_key(&mut self) -> Task<Message> {
+        if !crate::signer::hot_keys_allowed(self.network) {
+            return Task::none();
+        }
         self.focus = Focus::GenerateHotKey;
         let _ = self.on_next();
         self.processing = true;
@@ -1307,9 +1310,12 @@ impl SelectKeySource {
         );
 
         let hot_signer_fg = self.hot_signer.lock().expect("poisoned").fingerprint();
+        // Talia: a key kept on this computer is offered on the test network
+        // only (decided 2026-12-01).
         let hot_signer = (!self.keys.contains_key(&hot_signer_fg)
             && safety_net_token.is_none()
-            && !self.actual_path.manual_only)
+            && !self.actual_path.manual_only
+            && crate::signer::hot_keys_allowed(self.network))
             .then(|| {
                 modal::generate_hot_key_entry(Some(|| {
                     Self::route(SelectKeySourceMessage::SelectGenerateHotKey)

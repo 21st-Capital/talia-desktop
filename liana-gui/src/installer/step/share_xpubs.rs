@@ -139,7 +139,8 @@ impl Step for ShareXpubs {
                     return modal.update(msg);
                 }
             }
-            Message::UseHotSigner => {
+            // Talia: on the test network only (decided 2026-12-01).
+            Message::UseHotSigner if crate::signer::hot_keys_allowed(self.network) => {
                 self.xpubs_signer.select(self.network);
             }
             Message::Device(answer) => self.picked.update(answer),
@@ -267,7 +268,9 @@ impl Step for ShareXpubs {
                 Message::Device,
                 None,
             ),
-            self.xpubs_signer.view(),
+            // Talia: a key made on this computer, on the test network only
+            // (decided 2026-12-01).
+            crate::signer::hot_keys_allowed(network).then(|| self.xpubs_signer.view()),
         );
 
         if let Some(modal) = &self.modal {
