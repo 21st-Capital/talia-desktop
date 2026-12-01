@@ -103,8 +103,8 @@ impl WalletSettingsState {
     }
 
     /// The labels' fields, the client's keys first and 21st Capital's last
-    /// (decided 2026-12-01). A key of ours without a label shows the name
-    /// the app gives it.
+    /// (decided 2026-12-01). A key of ours always shows the name the app
+    /// gives it, even one labelled before our keys were known here.
     fn keys_aliases(
         wallet: &Wallet,
         holders: &HashMap<Fingerprint, view::settings::wallet::KeyHolder>,
@@ -135,8 +135,10 @@ impl WalletSettingsState {
         let ours =
             |fg: &Fingerprint| holders.get(fg) == Some(&view::settings::wallet::KeyHolder::Ours);
         for (fg, name) in keys_aliases.iter_mut() {
-            if ours(fg) && name.value.trim().is_empty() {
-                name.value = fixed_name(wallet, *fg, data_dir).unwrap_or_default();
+            if ours(fg) {
+                if let Some(fixed) = fixed_name(wallet, *fg, data_dir) {
+                    name.value = fixed;
+                }
             }
         }
         keys_aliases.sort_by(|(fg1, _), (fg2, _)| (ours(fg1), fg1).cmp(&(ours(fg2), fg2)));
