@@ -585,7 +585,7 @@ btn-add-key => "Add a key"
 
 btn-add-payment => "Add payment"
 
-btn-add-recovery-option => "Add recovery path"
+btn-add-recovery-option => "Add later layer"
 
 btn-add-recovery-path => "Add recovery path"
 
@@ -1126,13 +1126,13 @@ coins-block-height => "Block"
 
 coins-empty => "No coins yet. Receive some to start."
 
-coins-first-recovery-in-blocks => "A recovery path opens in about {$units}"
+coins-first-recovery-in-blocks => "A later layer opens in about {$units}"
 
 coins-not-in-block => "Waiting for confirmation"
 
 coins-outpoint => "Coin ID"
 
-coins-recovery-active => "A recovery path is open"
+coins-recovery-active => "A later layer is open"
 
 coins-spend-block-height => "Spent in block"
 
@@ -1633,12 +1633,16 @@ fiat-source-wizardsardine
 
 home-checking-transactions => "Checking for new transactions"
 
+home-layer-only => "The later layer"
+
+home-layer-rescue => "The Rescue Key"
+
 home-no-transactions => "No transactions yet. Receive some coins to start."
 
-home-recovery-left => "A recovery path opens in about {$units}. Nothing to do now."
+home-recovery-left => "{$layer} opens in about {$units}. Nothing to do now."
 
 home-recovery-warning
-=> "{ $count ->\n    [one] A recovery path is open, or opens soon, for 1 coin.\n   *[other] A recovery path is open, or opens soon, for {$count} coins.\n}";;
+=> "{ $count ->\n    [one] {$layer} is open, or opens soon, for 1 coin.\n   *[other] {$layer} is open, or opens soon, for {$count} coins.\n}";;
 
 home-rescan-warning-backup
 => "This vault was restored from a backup. To see its past transactions, you may need to rescan the blockchain.";;
@@ -1809,10 +1813,10 @@ installer-create-datadir-path-failed
 installer-create-random-key => "Or create a new random key:"
 
 installer-custom-template-description-1
-=> "For this setup you choose your primary path and your recovery paths. For safety, we suggest a separate signing device for each key.";;
+=> "For this setup you choose your primary path and your later layers. For safety, we suggest a separate signing device for each key.";;
 
 installer-custom-template-description-2
-=> "The keys of your primary path can always spend. The keys of a recovery path can spend only coins that have not moved for a set time. That allows a safe recovery.";;
+=> "The keys of your primary path can always spend. The keys of a later layer can spend only coins that have not moved for a set time. That allows a safe recovery.";;
 
 installer-descriptor-generating
 => "Building and checking your vault. This can take a few seconds.";;
@@ -1986,7 +1990,7 @@ installer-paste-descriptor-description
 => "Creates a new vault from the pasted descriptor";;
 
 installer-path-duplicate-sequence
-=> "No two recovery paths may become available at the very same date.";;
+=> "No two later layers may become available at the very same date.";;
 
 installer-path-key-source-disallowed
 => "Path contains a key that is disallowed for this kind of path.";;
@@ -2007,7 +2011,7 @@ installer-public-server-none-answered
 
 installer-read-cookie-file-failed => "The cookie file could not be read: {$error}"
 
-installer-recovery-option => "Recovery path #{$number}"
+installer-recovery-option => "Later layer {$number}"
 
 installer-register-descriptor-failed => "The vault could not be registered"
 
@@ -2293,7 +2297,7 @@ installer-talia-your-key-number => "Your key {$number}"
 
 installer-template-custom-primary => "Primary keys"
 
-installer-template-custom-recovery => "Recovery keys"
+installer-template-custom-recovery => "Later layer keys"
 
 installer-template-event-receipt => "Coins received"
 
@@ -2304,7 +2308,7 @@ installer-template-footnote
 
 installer-template-policy-primary => "Primary spending path"
 
-installer-template-policy-recovery => "Recovery spending path"
+installer-template-policy-recovery => "Later layer"
 
 installer-the-descriptor => "The descriptor"
 
@@ -2674,9 +2678,9 @@ pill-deprecated-tooltip => "This transaction can no longer confirm."
 
 pill-draft => "Draft"
 
-pill-first-recovery-in => "A recovery path opens in {$units}"
+pill-first-recovery-in => "A later layer opens in {$units}"
 
-pill-first-recovery-today => "A recovery path opens today"
+pill-first-recovery-today => "A later layer opens today"
 
 pill-key-cosigner => "Cosigner"
 
@@ -2701,7 +2705,7 @@ pill-payjoin => "Payjoin"
 pill-payjoin-tooltip
 => "This transaction also spends coins that are not from this vault";;
 
-pill-recovery-available-tooltip => "A recovery path is already open"
+pill-recovery-available-tooltip => "A later layer is already open"
 
 pill-recovery-tooltip => "This transaction is using a recovery path"
 
