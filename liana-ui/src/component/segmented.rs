@@ -85,6 +85,20 @@ pub fn segmented<'a, K: PartialEq, L: Display, M: Clone + 'a>(
         .into()
 }
 
+/// Talia: a chosen choice that is a button of its own (a chip, a date
+/// picker's day): filled in the accent green like a chosen segment, so it
+/// stands out in Light and Dark alike (decided 2026-12-01).
+pub fn chosen(theme: &Theme, status: Status) -> Style {
+    let mut style = segment_style(theme, status, true);
+    style.border = Border {
+        radius: BUTTON_RADIUS.into(),
+        width: 1.0,
+        color: theme.colors.text.accent,
+        ..Default::default()
+    };
+    style
+}
+
 /// Talia: one of several choices that wrap onto lines, the iPhone app's
 /// chips over the statement's period (decided 2026-12-01). The chosen one is
 /// filled like a chosen segment, the others are outlined.
@@ -93,14 +107,7 @@ pub fn chip<'a, M: Clone + 'a>(label: impl Display, active: bool, on_press: M) -
         .padding(SEGMENT_PADDING)
         .style(move |theme: &Theme, status| {
             if active {
-                let mut style = segment_style(theme, status, true);
-                style.border = Border {
-                    radius: BUTTON_RADIUS.into(),
-                    width: 1.0,
-                    color: theme.colors.text.accent,
-                    ..Default::default()
-                };
-                style
+                chosen(theme, status)
             } else {
                 theme::button::tertiary(theme, status)
             }
