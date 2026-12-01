@@ -265,8 +265,9 @@ fn our_slot<'a>(
 ) -> Element<'a, message::DefineKey> {
     let slot = match key {
         Some(key) => KeySlot::filled(&key.name).trailing(Trailing::Fingerprint(fingerprint(key))),
-        None => KeySlot::filled(title)
-            .trailing(Trailing::Note(t!("installer-talia-added-at-creation"))),
+        None => {
+            KeySlot::filled(title).trailing(Trailing::Note(t!("installer-talia-added-at-creation")))
+        }
     }
     .on_press_maybe(Some(message::DefineKey::Edit));
     with_cross(slot.into(), removable)

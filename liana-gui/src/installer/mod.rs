@@ -5,7 +5,6 @@ mod message;
 pub(crate) mod step;
 pub(crate) mod talia_keys;
 mod view;
-pub use view::editor::ThresholdDesign;
 
 pub use context::{CompileInputs, Context, RemoteBackend};
 

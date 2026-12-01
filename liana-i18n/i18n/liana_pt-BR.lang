@@ -2779,10 +2779,6 @@ installer-the-descriptor => "The descriptor" => "O descritor"
 
 installer-the-descriptor-label => "The descriptor" => NONE # "O descritor:"
 
-installer-threshold-choice-all => "All {$total} keys" => NONE
-
-installer-threshold-choice-any => "Any {$threshold} of {$total} keys" => NONE
-
 installer-threshold-cosigner-min
 => "21st Capital's co-signer never signs alone, so this path needs at least 2 signatures."
 => NONE;;
@@ -2804,8 +2800,6 @@ installer-threshold-of => "{$threshold} of {$total}" => NONE
 installer-threshold-of-keys
 => "{ $total ->\n    [one] of 1 key\n   *[other] of {$total} keys\n}"
 => NONE;;
-
-installer-threshold-question => "How many keys must sign?" => NONE
 
 installer-threshold-title => "Signatures needed" => NONE
 

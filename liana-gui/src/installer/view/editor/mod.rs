@@ -14,7 +14,6 @@ use liana_ui::component::{
 };
 use std::borrow::Cow;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicU8, Ordering};
 
 use liana_ui::{
     component::{
@@ -318,55 +317,6 @@ pub fn edit_sequence_modal<'a>(sequence: &form::Value<String>) -> Element<'a, Me
     .into()
 }
 
-/// The three designs of "how many keys must sign" on a path of Build your
-/// own, kept side by side until one is picked (decided 2026-12-01).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ThresholdDesign {
-    /// A: a window with the phone's stepper, "2 of 3" between − and +.
-    Stepper,
-    /// B: a window with one row per answer; a click picks and closes.
-    Choices,
-    /// C: no window, the numbers sit on the path's card.
-    Inline,
-}
-
-impl ThresholdDesign {
-    /// The design the app draws. The pick merges by changing this line.
-    pub const DEFAULT: Self = Self::Stepper;
-
-    /// The design in use: `TALIA_THRESHOLD_DESIGN=a|b|c` when set, to try the
-    /// three in the running app, else the default.
-    pub fn current() -> Self {
-        match CURRENT_DESIGN.load(Ordering::Relaxed) {
-            1 => Self::Stepper,
-            2 => Self::Choices,
-            3 => Self::Inline,
-            _ => {
-                let design = match std::env::var("TALIA_THRESHOLD_DESIGN").as_deref() {
-                    Ok("a") | Ok("A") => Self::Stepper,
-                    Ok("b") | Ok("B") => Self::Choices,
-                    Ok("c") | Ok("C") => Self::Inline,
-                    _ => Self::DEFAULT,
-                };
-                design.set();
-                design
-            }
-        }
-    }
-
-    /// Draws this design from now on.
-    pub fn set(self) {
-        let n = match self {
-            Self::Stepper => 1,
-            Self::Choices => 2,
-            Self::Inline => 3,
-        };
-        CURRENT_DESIGN.store(n, Ordering::Relaxed);
-    }
-}
-
-static CURRENT_DESIGN: AtomicU8 = AtomicU8::new(0);
-
 fn threshold_modal_message(msg: message::ThresholdSequenceModal) -> Message {
     Message::DefineDescriptor(message::DefineDescriptor::ThresholdSequenceModal(msg))
 }
@@ -408,19 +358,15 @@ fn threshold_keys<'a, M: 'a>(threshold: usize, total: usize, size: u32) -> Eleme
         .into()
 }
 
-/// The window behind a path's "2 out of 3 keys" pill: how many of the path's
-/// keys must sign. `threshold` is (signatures, keys); `min` is the fewest the
-/// path may ask for.
+/// The window of how many of a path's keys must sign. `threshold` is
+/// (signatures, keys); `min` is the fewest the path may ask for. The path's
+/// card asks it itself (`inline_threshold`, decided 2026-12-01); the window
+/// stays for a path that opens it.
 pub fn edit_threshold_modal<'a>(threshold: (usize, usize), min: usize) -> Element<'a, Message> {
-    match ThresholdDesign::current() {
-        ThresholdDesign::Choices => edit_threshold_choices(threshold, min),
-        ThresholdDesign::Stepper | ThresholdDesign::Inline => {
-            edit_threshold_stepper(threshold, min)
-        }
-    }
+    edit_threshold_stepper(threshold, min)
 }
 
-/// Design A: the phone's "SIGNATURES NEEDED" stepper. The number between a
+/// The phone's "SIGNATURES NEEDED" stepper. The number between a
 /// round − and +, the path's keys under it with the signing ones lit, and
 /// one sentence saying what the number means.
 pub fn edit_threshold_stepper<'a>(
@@ -474,86 +420,13 @@ pub fn edit_threshold_stepper<'a>(
     )
 }
 
-/// The most answers design B lists before its rows scroll.
-const CHOICES_SHOWN: usize = 6;
-
-/// Design B: the question with every answer as a row, each with the radio
-/// mark and its keys lit. The path's own answer is chosen; a click picks
-/// another and closes the window, so there is no Apply.
-pub fn edit_threshold_choices<'a>(
-    (threshold, total): (usize, usize),
-    min: usize,
-) -> Element<'a, Message> {
-    let rows = (1..=total).fold(
-        Column::new().spacing(key_slot::CARD_SPACING),
-        |col, answer| {
-            let title = if answer == total {
-                t!("installer-threshold-choice-all", total = total)
-            } else {
-                t!(
-                    "installer-threshold-choice-any",
-                    threshold = answer,
-                    total = total
-                )
-            };
-            let allowed = answer >= min;
-            let on = answer == threshold;
-            let content = row![new::caption_semi(title).style(if allowed {
-                theme::text::hero
-            } else {
-                theme::text::muted
-            })]
-            .push_maybe((!allowed).then(|| cosigner_min_info(min)).flatten())
-            .push(Space::with_width(Length::Fill))
-            .push_maybe(
-                (allowed && total <= CHOICES_SHOWN).then(|| threshold_keys(answer, total, 16)),
-            )
-            .push_maybe(allowed.then(|| key_slot::radio_mark(on)))
-            .spacing(HSpacing::ML)
-            .align_y(Alignment::Center)
-            .width(Length::Fill);
-            col.push(
-                Button::new(content)
-                    .padding([13, 16])
-                    .width(Length::Fill)
-                    .style(if !allowed {
-                        theme::button::key_slot_inactive
-                    } else if on {
-                        theme::button::key_slot_chosen
-                    } else {
-                        theme::button::key_slot_filled
-                    })
-                    .on_press_maybe(allowed.then(|| {
-                        threshold_modal_message(message::ThresholdSequenceModal::ThresholdChosen(
-                            answer,
-                        ))
-                    })),
-            )
-        },
-    );
-    let rows: Element<'a, Message> = if total > CHOICES_SHOWN {
-        Container::new(liana_ui::component::scrollable::vertical_thin(rows))
-            .max_height(360)
-            .into()
-    } else {
-        rows.into()
-    };
-    modal::modal_view(
-        Some(t!("installer-threshold-question")),
-        None,
-        Some(Message::Close),
-        modal::ModalWidth::M,
-        rows,
-    )
-}
-
-/// The most keys design C draws a number for; past it the card carries the
+/// The most keys the card draws a number for; past it the card carries the
 /// stepper instead.
 const INLINE_NUMBERS: usize = 6;
 
-/// Design C: no window. The path's card asks "Signatures needed" under its
-/// own keys and answers with one round number per key, the chosen one in
-/// green. A click sets it.
+/// Talia: no window (decided 2026-12-01). The path's card asks "Signatures
+/// needed" under its own keys and answers with one round number per key,
+/// the chosen one in green. A click sets it.
 pub fn inline_threshold<'a>(
     (threshold, total): (usize, usize),
     min: usize,
@@ -611,5 +484,5 @@ pub fn inline_threshold<'a>(
     .into()
 }
 
-/// The side of a number of design C.
+/// The side of a number on the card.
 const INLINE_NUMBER: f32 = 30.0;

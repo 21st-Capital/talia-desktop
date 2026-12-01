@@ -2307,10 +2307,6 @@ installer-the-descriptor => "The descriptor"
 
 installer-the-descriptor-label => "The descriptor"
 
-installer-threshold-choice-all => "All {$total} keys"
-
-installer-threshold-choice-any => "Any {$threshold} of {$total} keys"
-
 installer-threshold-cosigner-min
 => "21st Capital's co-signer never signs alone, so this path needs at least 2 signatures.";;
 
@@ -2326,8 +2322,6 @@ installer-threshold-of => "{$threshold} of {$total}"
 
 installer-threshold-of-keys
 => "{ $total ->\n    [one] of 1 key\n   *[other] of {$total} keys\n}";;
-
-installer-threshold-question => "How many keys must sign?"
 
 installer-threshold-title => "Signatures needed"
 
