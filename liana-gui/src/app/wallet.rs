@@ -72,6 +72,9 @@ pub struct Wallet {
     pub key_devices: HashMap<Fingerprint, liana_ui::component::device::Model>,
     pub provider_keys: HashMap<Fingerprint, settings::ProviderKey>,
     pub hardware_wallets: Vec<HardwareWalletConfig>,
+    /// Talia: the name each signing device holds the vault under, where it
+    /// was kept (decided 2026-12-01). See `name_on`.
+    pub device_names: Vec<settings::DeviceName>,
     pub signer: Option<Arc<Signer>>,
     pub fiat_price_setting: Option<fiat::PriceSetting>,
     pub encrypted_backup_privacy_mode: bool,
@@ -95,6 +98,7 @@ impl Wallet {
             key_devices: HashMap::new(),
             provider_keys: HashMap::new(),
             hardware_wallets: Vec::new(),
+            device_names: Vec::new(),
             signer: None,
             fiat_price_setting: None,
             encrypted_backup_privacy_mode: false,
@@ -146,6 +150,39 @@ impl Wallet {
     pub fn with_hardware_wallets(mut self, hardware_wallets: Vec<HardwareWalletConfig>) -> Self {
         self.hardware_wallets = hardware_wallets;
         self
+    }
+
+    pub fn with_device_names(mut self, device_names: Vec<settings::DeviceName>) -> Self {
+        self.device_names = device_names;
+        self
+    }
+
+    /// Talia: the name a signing device registers this vault under from now
+    /// on (decided 2026-12-01): the name the client chose, as Talia for
+    /// iPhone writes it, or the vault's saved name when it has none. A vault
+    /// made before keeps "Liana-<checksum>" as its saved name, which the
+    /// devices that already hold it know it by; a device that registers it
+    /// now holds the client's name.
+    pub fn registration_name(&self) -> String {
+        device_name(
+            self.alias
+                .as_deref()
+                .filter(|alias| !alias.trim().is_empty())
+                .unwrap_or(&self.name),
+        )
+    }
+
+    /// Talia: the name to talk to this device with about the vault (decided
+    /// 2026-12-01): the name it registered the vault under when Talia kept
+    /// it, else the vault's saved name, the one Liana and older Talia
+    /// registered every device with. A Ledger's token and a Coldcard or
+    /// Jade that already holds the vault keep working.
+    pub fn name_on(&self, kind: &str, fingerprint: Fingerprint) -> String {
+        self.device_names
+            .iter()
+            .find(|kept| kept.kind == kind && kept.fingerprint == fingerprint)
+            .map(|kept| kept.name.clone())
+            .unwrap_or_else(|| self.name.clone())
     }
 
     pub fn with_signer(mut self, signer: Signer) -> Self {
@@ -215,6 +252,7 @@ impl Wallet {
                 .with_name(wallet_settings.name)
                 .with_pinned_at(wallet_settings.pinned_at)
                 .with_hardware_wallets(wallet_settings.hardware_wallets)
+                .with_device_names(wallet_settings.device_names)
                 // Talia: money on unless switched off (decided 2026-11-30).
                 .with_fiat_price_setting(Some(fiat::PriceSetting::in_use(
                     wallet_settings.fiat_price,
@@ -416,5 +454,80 @@ mod device_name_tests {
         assert_eq!(device_name(""), "Talia vault");
         assert_eq!(device_name("€"), "Talia vault");
         assert_eq!(device_name("X"), "Talia vault");
+    }
+}
+
+#[cfg(test)]
+mod name_on_tests {
+    use super::*;
+    use crate::app::settings::DeviceName;
+    use std::str::FromStr;
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    /// A vault set up before Talia named its devices' vaults: saved as
+    /// "Liana-<checksum>", named "Testvault 1510" by the client.
+    fn legacy() -> Wallet {
+        Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_name("Liana-vtyjf875".into())
+            .with_alias(Some("Testvault 1510".into()))
+    }
+
+    /// Talia: a device is talked to with the name it holds the vault
+    /// under, kept when it registered it, else the vault's saved name
+    /// (decided 2026-12-01).
+    #[test]
+    fn a_device_is_talked_to_with_the_name_it_holds() {
+        let ledger = Fingerprint::from_str("ffd63c8d").unwrap();
+        let coldcard = Fingerprint::from_str("de6eb005").unwrap();
+        let stranger = Fingerprint::from_str("aabbccdd").unwrap();
+        let wallet = legacy()
+            .with_hardware_wallets(vec![HardwareWalletConfig {
+                kind: "ledger".into(),
+                fingerprint: ledger,
+                token: "00".repeat(32),
+            }])
+            .with_device_names(vec![DeviceName {
+                kind: "coldcard".into(),
+                fingerprint: coldcard,
+                name: "Testvault 1510".into(),
+            }]);
+        // The kept name wins.
+        assert_eq!(wallet.name_on("coldcard", coldcard), "Testvault 1510");
+        // A Ledger registered by Liana, its token without a kept name: the
+        // name the token holds, the vault's saved one.
+        assert_eq!(wallet.name_on("ledger", ledger), "Liana-vtyjf875");
+        // Another kind of device with the same key: not this one's name.
+        assert_eq!(wallet.name_on("jade", coldcard), "Liana-vtyjf875");
+        // Unknown: the saved name, which a device that already holds the
+        // vault knows it by.
+        assert_eq!(wallet.name_on("coldcard", stranger), "Liana-vtyjf875");
+    }
+
+    /// Talia: a new registration carries the name the client chose, an
+    /// old vault's too (decided 2026-12-01).
+    #[test]
+    fn a_new_registration_takes_the_clients_name() {
+        assert_eq!(legacy().registration_name(), "Testvault 1510");
+        assert_eq!(
+            legacy()
+                .with_alias(Some("Müller Tresor für die Kinder".into()))
+                .registration_name(),
+            "Muller Tresor fu"
+        );
+        // No name chosen, or only spaces: the saved one.
+        assert_eq!(
+            legacy().with_alias(None).registration_name(),
+            "Liana-vtyjf875"
+        );
+        assert_eq!(
+            legacy().with_alias(Some("  ".into())).registration_name(),
+            "Liana-vtyjf875"
+        );
+        // A vault Talia set up: its saved name is already the client's.
+        let new = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_name(device_name("Family Vault"))
+            .with_alias(Some("Family Vault".into()));
+        assert_eq!(new.registration_name(), new.name);
     }
 }

@@ -754,6 +754,7 @@ mod tests {
             start_internal_bitcoind: None,
             fiat_price: None,
             encrypted_backup_privacy_mode: false,
+            device_names: Vec::new(),
         };
         let data_dir = liana_dir
             .network_directory(bitcoin::Network::Regtest)

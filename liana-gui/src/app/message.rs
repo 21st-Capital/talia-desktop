@@ -62,7 +62,7 @@ pub enum Message {
     View(view::Message),
     LoadDaemonConfig(Box<DaemonConfig>),
     DaemonConfigLoaded(Result<(), Error>),
-    LoadWallet(Wallet),
+    LoadWallet(Box<Wallet>),
     Info(Result<GetInfoResult, Error>),
     ReceiveAddress(Result<(Address, ChildNumber), Error>),
     /// Revealed addresses. The second element contains the start index used for the request.

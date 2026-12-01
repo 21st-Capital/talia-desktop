@@ -545,6 +545,9 @@ impl RegisterWalletModal {
                             self.registered.insert(hw.fingerprint);
                         }
                         self.pick.set_wallet(wallet.clone());
+                        // The devices are read again with the name they
+                        // now hold the vault under.
+                        self.hws.set_wallet(wallet.clone());
                         self.wallet = wallet;
                     }
                     Err(e) => {
@@ -561,6 +564,17 @@ impl RegisterWalletModal {
     }
 }
 
+/// Registers the vault on a signing device.
+///
+/// Talia: a device registers the vault under the name the client chose
+/// (`Wallet::registration_name`), and the name each device holds it under
+/// is kept, whatever the device (decided 2026-12-01), so the device is
+/// talked to with it afterwards (`Wallet::name_on`). A Coldcard or a Jade
+/// that already holds the vault under the name it is talked to with keeps
+/// it: registering it again under another name would leave it twice on the
+/// device, or be refused there while the new name was kept. A vault on
+/// Liana's remote backend keeps its one name: the backend shares a Ledger's
+/// token across computers and has no place for a device's own name.
 pub async fn register_wallet(
     data_dir: LianaDirectory,
     network: Network,
@@ -569,61 +583,83 @@ pub async fn register_wallet(
     wallet: Arc<Wallet>,
     daemon: Arc<dyn Daemon + Sync + Send>,
 ) -> Result<Arc<Wallet>, Error> {
-    let hmac = hw
-        .register_wallet(&wallet.name, &wallet.main_descriptor.to_string())
-        .await
-        .map_err(Error::from)?;
+    let remote = daemon.backend() == DaemonBackend::RemoteBackend;
+    let device_kind = hw.device_kind();
+    let kind = device_kind.to_string();
+    let descriptor = wallet.main_descriptor.to_string();
+    let new_name = if remote {
+        wallet.name.clone()
+    } else {
+        wallet.registration_name()
+    };
+    let held = wallet.name_on(&kind, fingerprint);
+    let holds_it = matches!(
+        device_kind,
+        async_hwi::DeviceKind::Coldcard | async_hwi::DeviceKind::Jade
+    ) && held != new_name
+        && hw
+            .is_wallet_registered(&held, &descriptor)
+            .await
+            .unwrap_or(false);
+    let (name, hmac) = if holds_it {
+        (held, None)
+    } else {
+        let hmac = hw
+            .register_wallet(&new_name, &descriptor)
+            .await
+            .map_err(Error::from)?;
+        (new_name, hmac)
+    };
 
-    if let Some(hmac) = hmac {
-        let kind = hw.device_kind().to_string();
-        let hw_cfg = HardwareWalletConfig {
-            kind: kind.clone(),
-            token: hex::encode(hmac),
-            fingerprint,
-        };
-
-        if daemon.backend() != DaemonBackend::RemoteBackend {
-            let network_dir = data_dir.network_directory(network);
-            let wallet_id = wallet.id();
-            update_settings_file(&network_dir, |mut settings: LianaSettings| {
-                if let Some(wallet_setting) = settings
-                    .wallets
-                    .iter_mut()
-                    .find(|w| w.wallet_id() == wallet_id)
-                {
-                    if let Some(hw_config) = wallet_setting
-                        .hardware_wallets
-                        .iter_mut()
-                        .find(|cfg| cfg.kind == kind && cfg.fingerprint == fingerprint)
-                    {
-                        *hw_config = hw_cfg.clone();
-                    } else {
-                        wallet_setting.hardware_wallets.push(hw_cfg.clone())
-                    }
-                }
-
-                settings
-            })
-            .await?;
+    let hw_cfg = hmac.map(|hmac| HardwareWalletConfig {
+        kind: kind.clone(),
+        token: hex::encode(hmac),
+        fingerprint,
+    });
+    let keep_token = |hardware_wallets: &mut Vec<HardwareWalletConfig>| {
+        if let Some(hw_cfg) = &hw_cfg {
+            if let Some(hw_config) = hardware_wallets
+                .iter_mut()
+                .find(|cfg| cfg.kind == kind && cfg.fingerprint == fingerprint)
+            {
+                *hw_config = hw_cfg.clone();
+            } else {
+                hardware_wallets.push(hw_cfg.clone())
+            }
         }
+    };
 
-        let mut wallet = wallet.as_ref().clone();
-        if let Some(hw_config) = wallet
-            .hardware_wallets
-            .iter_mut()
-            .find(|cfg| cfg.kind == kind && cfg.fingerprint == fingerprint)
-        {
-            *hw_config = hw_cfg.clone();
-        } else {
-            wallet.hardware_wallets.push(hw_cfg)
-        }
+    if !remote {
+        let network_dir = data_dir.network_directory(network);
+        let wallet_id = wallet.id();
+        update_settings_file(&network_dir, |mut settings: LianaSettings| {
+            if let Some(wallet_setting) = settings
+                .wallets
+                .iter_mut()
+                .find(|w| w.wallet_id() == wallet_id)
+            {
+                keep_token(&mut wallet_setting.hardware_wallets);
+                settings::DeviceName::record(
+                    &mut wallet_setting.device_names,
+                    &kind,
+                    fingerprint,
+                    &name,
+                );
+            }
+            settings
+        })
+        .await?;
+    }
+
+    let mut wallet = wallet.as_ref().clone();
+    keep_token(&mut wallet.hardware_wallets);
+    settings::DeviceName::record(&mut wallet.device_names, &kind, fingerprint, &name);
+    if hw_cfg.is_some() {
         daemon
             .update_wallet_metadata(None, &wallet.keys_aliases, &wallet.hardware_wallets)
             .await?;
-        return Ok(Arc::new(wallet));
     }
-
-    Ok(wallet)
+    Ok(Arc::new(wallet))
 }
 
 pub async fn save_privacy_mode(
@@ -829,5 +865,153 @@ mod key_device_tests {
         assert_eq!(found(&known, Model::Krux).len(), 1);
         // A key that is not this vault's is never kept.
         assert!(devices_to_remember(&keys, &known, [(fp("cccccccc"), Model::Jade)]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod registration_name_tests {
+    use super::*;
+    use crate::{daemon::client::Lianad, utils::mock::Daemon as MockDaemon};
+    use async_hwi::{AddressScript, DeviceKind, Version, HWI};
+    use liana::miniscript::bitcoin::{
+        bip32::{DerivationPath, Xpub},
+        Psbt,
+    };
+    use std::{str::FromStr, sync::Mutex};
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    /// A Coldcard that holds the vaults named in `holds`, and writes down
+    /// the names it is asked to register.
+    #[derive(Debug)]
+    struct Coldcard {
+        holds: Vec<String>,
+        registered: Mutex<Vec<String>>,
+    }
+
+    #[async_trait::async_trait]
+    impl HWI for Coldcard {
+        fn device_kind(&self) -> DeviceKind {
+            DeviceKind::Coldcard
+        }
+        async fn get_version(&self) -> Result<Version, async_hwi::Error> {
+            unimplemented!()
+        }
+        async fn get_master_fingerprint(&self) -> Result<Fingerprint, async_hwi::Error> {
+            unimplemented!()
+        }
+        async fn get_extended_pubkey(
+            &self,
+            _path: &DerivationPath,
+        ) -> Result<Xpub, async_hwi::Error> {
+            unimplemented!()
+        }
+        async fn register_wallet(
+            &self,
+            name: &str,
+            _policy: &str,
+        ) -> Result<Option<[u8; 32]>, async_hwi::Error> {
+            self.registered.lock().unwrap().push(name.to_string());
+            Ok(None)
+        }
+        async fn is_wallet_registered(
+            &self,
+            name: &str,
+            _policy: &str,
+        ) -> Result<bool, async_hwi::Error> {
+            Ok(self.holds.iter().any(|held| held == name))
+        }
+        async fn display_address(&self, _script: &AddressScript) -> Result<(), async_hwi::Error> {
+            unimplemented!()
+        }
+        async fn sign_tx(&self, _tx: &mut Psbt) -> Result<(), async_hwi::Error> {
+            unimplemented!()
+        }
+    }
+
+    /// Talia: a device registers an old vault under the name the client
+    /// chose, and that name is kept for it; a Coldcard that already holds
+    /// the vault under its old name keeps it (decided 2026-12-01).
+    #[tokio::test]
+    async fn a_device_registers_the_vault_under_the_clients_name() {
+        let root = std::env::temp_dir().join(format!("talia-register-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let network_dir = datadir.network_directory(Network::Signet);
+        std::fs::create_dir_all(network_dir.path()).unwrap();
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_name("Liana-vtyjf875".into())
+            .with_alias(Some("Testvault 1510".into()));
+        std::fs::write(
+            network_dir.path().join(settings::SETTINGS_FILE_NAME),
+            serde_json::json!({ "wallets": [{
+                "name": "Liana-vtyjf875",
+                "alias": "Testvault 1510",
+                "descriptor_checksum": wallet.descriptor_checksum,
+                "pinned_at": null,
+                "keys": [],
+                "hardware_wallets": [],
+                "remote_backend_auth": null,
+                "start_internal_bitcoind": null,
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        let wallet = Arc::new(wallet);
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let saved = |wallet: &Wallet| {
+            settings::WalletSettings::from_file(&network_dir, |w| {
+                w.descriptor_checksum == wallet.descriptor_checksum
+            })
+            .unwrap()
+            .unwrap()
+        };
+
+        // A Coldcard without the vault: registered under the client's name,
+        // kept for it, and talked to with it from then on.
+        let new = Coldcard {
+            holds: Vec::new(),
+            registered: Mutex::new(Vec::new()),
+        };
+        let new = Arc::new(new);
+        let fingerprint = Fingerprint::from_str("de6eb005").unwrap();
+        let updated = register_wallet(
+            datadir.clone(),
+            Network::Signet,
+            new.clone(),
+            fingerprint,
+            wallet.clone(),
+            daemon.clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(*new.registered.lock().unwrap(), ["Testvault 1510"]);
+        assert_eq!(updated.name_on("coldcard", fingerprint), "Testvault 1510");
+        assert_eq!(updated.name, "Liana-vtyjf875");
+        assert_eq!(saved(&updated).device_names, updated.device_names);
+
+        // A Coldcard that holds it under the old name: not registered
+        // again, and talked to with the name it holds.
+        let old = Arc::new(Coldcard {
+            holds: vec!["Liana-vtyjf875".into()],
+            registered: Mutex::new(Vec::new()),
+        });
+        let other = Fingerprint::from_str("ffd63c8d").unwrap();
+        let updated = register_wallet(
+            datadir.clone(),
+            Network::Signet,
+            old.clone(),
+            other,
+            updated,
+            daemon,
+        )
+        .await
+        .unwrap();
+        assert!(old.registered.lock().unwrap().is_empty());
+        assert_eq!(updated.name_on("coldcard", other), "Liana-vtyjf875");
+        assert_eq!(updated.name_on("coldcard", fingerprint), "Testvault 1510");
+        assert_eq!(saved(&updated).device_names.len(), 2);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
