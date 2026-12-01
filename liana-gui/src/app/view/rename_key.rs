@@ -34,20 +34,23 @@ pub fn replace_device_dialog<'a>(
     old: liana_ui::component::device::Model,
     new: liana_ui::component::device::Model,
 ) -> Element<'a> {
+    // Without the isolation marks Fluent sets around a name, which keep
+    // a line from wrapping before it.
+    let plain = crate::app::talia_account::plain;
     dialog::dialog(
-        t!("replace-device-title", device = new.name()),
-        Some(t!(
+        plain(t!("replace-device-title", device = new.name())),
+        Some(plain(t!(
             "replace-device-line",
             old = old.name(),
             new = new.name()
-        )),
+        ))),
         vec![
             dialog::primary(
                 t!("btn-replace"),
                 Some(Message::Device(DeviceMessage::ReplaceDevice)),
             ),
             dialog::neutral(
-                t!("replace-device-keep", device = old.name()),
+                plain(t!("replace-device-keep", device = old.name())),
                 Some(Message::Device(DeviceMessage::KeepDevice)),
             ),
         ],
