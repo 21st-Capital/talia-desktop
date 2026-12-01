@@ -53,6 +53,8 @@ pub enum Way<'a> {
         value: &'a str,
         checking: bool,
     },
+    /// No way in here: the line says why, and the vault list is offered.
+    Closed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +63,12 @@ pub enum Problem {
     /// Too many wrong passwords: this long before the next.
     Wait(Duration),
     CouldNotCheck,
+    /// The vault's settings could not be read.
+    Unreadable,
+    /// A lock a later version of Talia set.
+    Newer,
+    /// macOS cannot ask for Touch ID or the Mac's password now.
+    NoTouchId,
 }
 
 /// The column under the vault's name.
@@ -96,6 +104,7 @@ pub fn view<'a>(lock: Lock<'a>) -> Element<'a, Message> {
     let control: Element<'a, Message> = match lock.way {
         Way::TouchId { asking } => touch_id(asking),
         Way::Password { value, checking } => password(value, checking, lock.problem, lock.forgot),
+        Way::Closed => closed(lock.problem),
     };
 
     let middle = column![head, control]
@@ -171,10 +180,29 @@ pub(crate) fn secret_field<'a, M: Clone + 'a>(
     }
 }
 
+/// No way in: why, and the vault list.
+fn closed<'a>(problem: Option<Problem>) -> Element<'a, Message> {
+    column![
+        problem.map(|p| {
+            new::caption(problem_text(p))
+                .style(theme::text::secondary)
+                .align_x(iced::alignment::Horizontal::Center)
+        }),
+        button::btn_text_link(t!("launcher-your-vaults"), Some(Message::BackToVaults)),
+    ]
+    .spacing(VSpacing::SM)
+    .align_x(Alignment::Center)
+    .width(WIDTH)
+    .into()
+}
+
 pub(crate) fn problem_text(problem: Problem) -> String {
     match problem {
         Problem::Wrong => t!("lock-wrong-password"),
         Problem::CouldNotCheck => t!("lock-could-not-check"),
+        Problem::Unreadable => t!("lock-unreadable"),
+        Problem::Newer => t!("lock-newer"),
+        Problem::NoTouchId => t!("lock-no-touch-id"),
         Problem::Wait(left) => {
             let seconds = left.as_secs() + u64::from(left.subsec_nanos() > 0);
             if seconds < 60 {
@@ -319,14 +347,21 @@ pub fn offer(offer: &Offer) -> Option<Element<'_, Message>> {
                 t!("lock-not-now"),
                 Some(Message::Offer(OfferMessage::NotNow)),
             ));
-            Some(dialog::dialog(
+            // Talia: a way that did not turn the lock on says so, and the
+            // choice stays (decided 2026-12-01).
+            let failed = offer.failed.then(|| {
+                new::caption(t!("lock-not-turned-on"))
+                    .style(theme::text::error)
+                    .into()
+            });
+            Some(dialog::dialog_with_body(
                 t!("lock-offer-title"),
-                None::<String>,
+                failed,
                 actions,
             ))
         }
-        // macOS asks on its own.
-        OfferStep::AskingMac => None,
+        // macOS asks on its own; the lock is then saved.
+        OfferStep::AskingMac | OfferStep::Saving => None,
         OfferStep::NewPassword(form) => Some(new_password_dialog(form, |m| {
             Message::Offer(OfferMessage::Form(m))
         })),
@@ -355,5 +390,9 @@ mod tests {
             "Try again in 15 min"
         );
         assert_eq!(plain(problem_text(Problem::Wrong)), "Wrong password");
+        assert_eq!(
+            plain(problem_text(Problem::NoTouchId)),
+            "Touch ID is not available on this Mac now."
+        );
     }
 }

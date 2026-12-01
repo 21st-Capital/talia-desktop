@@ -5,15 +5,13 @@
 //! the Mac's own login password as the system's fallback, as the iPhone
 //! app's Face ID falls back to the phone's passcode. Touch ID's own failures
 //! and lock-outs are handled by macOS. Turning Touch ID on proves the sensor
-//! itself (`DeviceOwnerAuthenticationWithBiometrics`): the Mac's password is
-//! no proof of Touch ID.
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc,
-    },
+//! itself (`DeviceOwnerAuthenticationWithBiometrics`, with no "Use
+//! Password…" button): the Mac's password is no proof of Touch ID.
+use std::{future::Future, pin::Pin, sync::Arc};
+
+use super::{
+    record::{PromptEnd, Prompts},
+    system::Now,
 };
 
 /// What macOS is asked for.
@@ -25,37 +23,92 @@ pub enum Policy {
     TouchIdOnly,
 }
 
-pub type Answer = Pin<Box<dyn Future<Output = bool> + Send>>;
+/// What macOS answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacAnswer {
+    Passed,
+    /// Turned down, cancelled or failed.
+    Refused,
+    /// This Mac cannot ask now: no Touch ID, or no password to fall back on.
+    Unavailable,
+}
+
+pub type Answer = Pin<Box<dyn Future<Output = MacAnswer> + Send>>;
 
 pub trait Biometrics: Send + Sync {
     /// Whether this Mac can use Touch ID now.
     fn available(&self) -> bool;
-    /// Asks macOS; `true` when the person passed. `reason` completes
-    /// macOS's own sentence: "Talia Desktop is trying to <reason>."
+    /// Asks macOS. `reason` completes macOS's own sentence: "Talia Desktop
+    /// is trying to <reason>."
     fn ask(&self, reason: String, policy: Policy) -> Answer;
 }
 
-/// Prompts of Talia's own on screen. While one is, Talia's window losing
-/// focus to it is not the person leaving.
-static PROMPTS_OPEN: AtomicUsize = AtomicUsize::new(0);
-
-pub fn prompt_open() -> bool {
-    PROMPTS_OPEN.load(Ordering::SeqCst) > 0
+/// Talia's own prompts on screen, and how the last one ended. While one is
+/// up, Talia's window losing the focus to it is not the person leaving
+/// (`record::away_is_up`). Process-wide in the app; per test thread in
+/// tests, so tests running side by side do not see each other's prompts.
+#[derive(Debug, Default)]
+struct PromptLog {
+    open: usize,
+    last_end: Option<PromptEnd>,
 }
 
-/// Counts a prompt for as long as it is held.
-pub struct PromptHeld(());
+#[cfg(not(test))]
+fn with_log<T>(f: impl FnOnce(&mut PromptLog) -> T) -> T {
+    use std::sync::{Mutex, OnceLock};
+    static LOG: OnceLock<Mutex<PromptLog>> = OnceLock::new();
+    let mut log = LOG
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    f(&mut log)
+}
+
+#[cfg(test)]
+fn with_log<T>(f: impl FnOnce(&mut PromptLog) -> T) -> T {
+    thread_local! {
+        static LOG: std::cell::RefCell<PromptLog> = Default::default();
+    }
+    LOG.with(|log| f(&mut log.borrow_mut()))
+}
+
+/// Talia's own prompts now.
+pub fn prompts() -> Prompts {
+    with_log(|log| Prompts {
+        open: log.open > 0,
+        last_end: log.last_end,
+    })
+}
+
+/// A prompt of Talia's own, counted for as long as it is held.
+pub struct PromptHeld {
+    passed: bool,
+}
 
 impl PromptHeld {
     pub fn start() -> Self {
-        PROMPTS_OPEN.fetch_add(1, Ordering::SeqCst);
-        Self(())
+        with_log(|log| log.open += 1);
+        Self { passed: false }
+    }
+
+    /// The person passed it.
+    pub fn passed(&mut self) {
+        self.passed = true;
     }
 }
 
 impl Drop for PromptHeld {
     fn drop(&mut self) {
-        PROMPTS_OPEN.fetch_sub(1, Ordering::SeqCst);
+        let now = Now::current();
+        let passed = self.passed;
+        with_log(|log| {
+            log.open = log.open.saturating_sub(1);
+            log.last_end = Some(PromptEnd {
+                wall_ms: now.wall_ms,
+                steady: now.steady,
+                passed,
+            });
+        });
     }
 }
 
@@ -71,7 +124,7 @@ pub fn system() -> Arc<dyn Biometrics> {
     }
 }
 
-/// A computer without Touch ID: never available, never passes.
+/// A computer without Touch ID: never available.
 #[cfg(not(target_os = "macos"))]
 struct NoTouchId;
 
@@ -82,7 +135,7 @@ impl Biometrics for NoTouchId {
     }
 
     fn ask(&self, _reason: String, _policy: Policy) -> Answer {
-        Box::pin(async { false })
+        Box::pin(async { MacAnswer::Unavailable })
     }
 }
 
@@ -99,7 +152,7 @@ mod mac {
     use objc2_foundation::NSString;
     use tokio::sync::oneshot;
 
-    use super::{Answer, Biometrics, Policy, PromptHeld};
+    use super::{Answer, Biometrics, MacAnswer, Policy, PromptHeld};
 
     #[link(name = "LocalAuthentication", kind = "framework")]
     extern "C" {}
@@ -139,11 +192,22 @@ mod mac {
         }
     }
 
-    /// Starts the prompt; the answer comes on the channel.
+    /// Starts the prompt; the answer comes on the channel. `None` when this
+    /// Mac cannot ask now.
     fn start(policy: isize, reason: &str) -> Option<(Context, oneshot::Receiver<bool>)> {
         let context = context()?;
         if !can_evaluate(&context, policy) {
             return None;
+        }
+        if policy == POLICY_TOUCH_ID {
+            // Talia: proving Touch ID offers no "Use Password…": the Mac's
+            // password is no proof of the sensor (decided 2026-12-01).
+            let empty = NSString::from_str("");
+            // SAFETY: `localizedFallbackTitle` is an NSString property;
+            // empty hides the button.
+            unsafe {
+                let _: () = msg_send![&*context.0, setLocalizedFallbackTitle: &*empty];
+            }
         }
         let (sender, answer) = oneshot::channel();
         let sender = Mutex::new(Some(sender));
@@ -177,14 +241,21 @@ mod mac {
                 Policy::TouchIdOnly => POLICY_TOUCH_ID,
             };
             Box::pin(async move {
-                let held = PromptHeld::start();
+                let mut held = PromptHeld::start();
                 let Some((context, answer)) = start(policy, &reason) else {
-                    return false;
+                    return MacAnswer::Unavailable;
                 };
                 let passed = answer.await.unwrap_or(false);
                 drop(context);
+                if passed {
+                    held.passed();
+                }
                 drop(held);
-                passed
+                if passed {
+                    MacAnswer::Passed
+                } else {
+                    MacAnswer::Refused
+                }
             })
         }
     }
@@ -203,8 +274,12 @@ impl Biometrics for Fake {
     }
 
     fn ask(&self, _reason: String, _policy: Policy) -> Answer {
-        let passed = self.available;
-        Box::pin(async move { passed })
+        let answer = if self.available {
+            MacAnswer::Passed
+        } else {
+            MacAnswer::Unavailable
+        };
+        Box::pin(async move { answer })
     }
 }
 
@@ -217,6 +292,21 @@ mod tests {
     #[test]
     fn asking_about_touch_id_shows_nothing() {
         let _ = system().available();
-        assert!(!prompt_open());
+        assert!(!prompts().open);
+    }
+
+    #[test]
+    fn a_prompt_is_counted_while_held_and_its_end_kept() {
+        assert!(!prompts().open);
+        let mut held = PromptHeld::start();
+        assert!(prompts().open);
+        held.passed();
+        drop(held);
+        let prompts = prompts();
+        assert!(!prompts.open);
+        assert!(prompts.last_end.unwrap().passed);
+        let refused = PromptHeld::start();
+        drop(refused);
+        assert!(!super::prompts().last_end.unwrap().passed);
     }
 }

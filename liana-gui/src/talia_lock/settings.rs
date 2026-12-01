@@ -4,7 +4,9 @@
 //! 15 minutes. As on the iPhone, weakening a lock asks the current one
 //! first: turning it off, changing it, a new password, or a longer time
 //! before it locks again. Tightening never asks. Turning Touch ID on proves
-//! the sensor itself; a password is typed twice.
+//! the sensor itself; a password is typed twice. What to ask is decided on
+//! the lock as the settings file holds it at that moment: another tab may
+//! have changed it, and one that cannot be read is not changed.
 use std::{sync::Arc, time::Instant};
 
 use iced::{Length, Task};
@@ -24,12 +26,12 @@ use liana_ui::{
 };
 
 use super::{
-    biometrics::{self, Biometrics, Policy},
+    biometrics::{self, Biometrics, MacAnswer, Policy},
     gate::{FormMessage, FormStep, NewPassword},
-    reason_change, reason_turn_on,
+    next_tag, reason_change, reason_turn_on,
     record::{delay_after, LockAfter, LockKind},
     screen::{self, secret_field, Problem},
-    store::{Change, Check, LockError, Vault},
+    store::{self, Change, Check, LockError, PasswordAnswer, Vault},
     vault_name, Effect, Now, Secret, VaultLock,
 };
 use crate::{
@@ -53,10 +55,10 @@ pub enum Message {
     CurrentEdited(Secret),
     CurrentSubmit,
     Cancel,
-    Checked(Result<Check, LockError>),
-    MacAnswered(bool),
+    Checked(u64, Result<PasswordAnswer, LockError>),
+    MacAnswered(u64, MacAnswer),
     Form(FormMessage),
-    Saved(Result<VaultLock, LockError>),
+    Saved(u64, Result<VaultLock, LockError>),
 }
 
 /// What the person asked for.
@@ -93,6 +95,15 @@ enum Step {
     Saving,
 }
 
+/// Why the last change did not happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SettingsProblem {
+    NotSaved,
+    /// The lock could not be read, or is a kind this version does not know.
+    CannotChange,
+    NoTouchId,
+}
+
 pub struct LockSettings {
     vault: Vault,
     lock: VaultLock,
@@ -100,7 +111,10 @@ pub struct LockSettings {
     touch_id: bool,
     goal: Option<Goal>,
     step: Step,
-    not_saved: bool,
+    /// The number of the step under way: an answer to an earlier one is
+    /// dropped.
+    tag: u64,
+    problem: Option<SettingsProblem>,
 }
 
 fn current_field() -> liana_ui::widget::text_input::Id {
@@ -115,7 +129,8 @@ impl LockSettings {
             touch_id,
             goal: None,
             step: Step::Idle,
-            not_saved: false,
+            tag: next_tag(),
+            problem: None,
         }
     }
 
@@ -127,20 +142,39 @@ impl LockSettings {
             wallet.id(),
             vault_name(wallet.alias.as_deref(), cache.network),
         );
-        let lock = super::store::read(&vault).unwrap_or_else(|e| {
-            tracing::warn!("Reading the vault's lock: {e}");
-            VaultLock::default()
-        });
-        Self::new(vault, lock, biometrics.available())
+        let mut settings = Self::new(vault, VaultLock::default(), biometrics.available());
+        settings.fresh();
+        settings
     }
 
     pub fn lock(&self) -> &VaultLock {
         &self.lock
     }
 
+    /// Reads the lock again; `false` when it cannot be changed now.
+    fn fresh(&mut self) -> bool {
+        match store::read(&self.vault) {
+            Ok(lock) if lock.kind != LockKind::Unknown => {
+                self.lock = lock;
+                true
+            }
+            Ok(lock) => {
+                self.lock = lock;
+                self.problem = Some(SettingsProblem::CannotChange);
+                false
+            }
+            Err(e) => {
+                tracing::warn!("Reading the vault's lock: {e}");
+                self.problem = Some(SettingsProblem::CannotChange);
+                false
+            }
+        }
+    }
+
     fn idle(&mut self) {
         self.step = Step::Idle;
         self.goal = None;
+        self.tag = next_tag();
     }
 
     fn save(&mut self, change: Change) -> Vec<Effect<Message>> {
@@ -149,6 +183,7 @@ impl LockSettings {
         }
         vec![Effect::Save {
             change,
+            tag: self.tag,
             reply: Message::Saved,
         }]
     }
@@ -156,6 +191,7 @@ impl LockSettings {
     /// Asks the current lock before `goal`; a vault without one goes on.
     fn ask_current(&mut self, goal: Goal) -> Vec<Effect<Message>> {
         self.goal = Some(goal);
+        self.tag = next_tag();
         match self.lock.kind {
             LockKind::Off => self.proceed(),
             LockKind::TouchId => {
@@ -163,12 +199,18 @@ impl LockSettings {
                 vec![Effect::AskMac {
                     reason: reason_change(&self.vault.name),
                     policy: Policy::TouchIdOrMacPassword,
+                    tag: self.tag,
                     reply: Message::MacAnswered,
                 }]
             }
-            LockKind::Password | LockKind::Unknown => {
+            LockKind::Password => {
                 self.step = Step::Current(Current::default());
                 vec![Effect::Focus(current_field())]
+            }
+            LockKind::Unknown => {
+                self.problem = Some(SettingsProblem::CannotChange);
+                self.idle();
+                Vec::new()
             }
         }
     }
@@ -182,6 +224,7 @@ impl LockSettings {
                 vec![Effect::AskMac {
                     reason: reason_turn_on(&self.vault.name),
                     policy: Policy::TouchIdOnly,
+                    tag: self.tag,
                     reply: Message::MacAnswered,
                 }]
             }
@@ -209,32 +252,42 @@ impl LockSettings {
         let idle = matches!(self.step, Step::Idle);
         match message {
             Message::Pick(kind) => {
-                if !idle || kind == self.lock.kind || kind == LockKind::Unknown {
+                if !idle || kind == LockKind::Unknown {
+                    return Vec::new();
+                }
+                self.problem = None;
+                if !self.fresh() || kind == self.lock.kind {
                     return Vec::new();
                 }
                 if kind == LockKind::TouchId && !self.touch_id {
                     return Vec::new();
                 }
-                self.not_saved = false;
                 self.ask_current(Goal::Kind(kind))
             }
             Message::PickAfter(after) => {
-                if !idle || after == self.lock.lock_after {
+                if !idle {
                     return Vec::new();
                 }
-                self.not_saved = false;
+                self.problem = None;
+                if !self.fresh() || after == self.lock.lock_after {
+                    return Vec::new();
+                }
                 if self.lock.locks() && after > self.lock.lock_after {
                     self.ask_current(Goal::After(after))
                 } else {
                     self.goal = Some(Goal::After(after));
+                    self.tag = next_tag();
                     self.save(Change::LockAfter(after))
                 }
             }
             Message::ChangePassword => {
-                if !idle || self.lock.kind != LockKind::Password {
+                if !idle {
                     return Vec::new();
                 }
-                self.not_saved = false;
+                self.problem = None;
+                if !self.fresh() || self.lock.kind != LockKind::Password {
+                    return Vec::new();
+                }
                 self.ask_current(Goal::ChangePassword)
             }
             Message::CurrentEdited(password) => {
@@ -256,56 +309,85 @@ impl LockSettings {
                     Step::Current(current) => self.wait_left(current, now),
                     _ => return Vec::new(),
                 };
+                let tag = self.tag;
                 if let Step::Current(current) = &mut self.step {
                     if !current.checking && !current.password.is_empty() && wait.is_zero() {
                         current.checking = true;
                         return vec![Effect::CheckPassword {
                             password: current.password.clone(),
+                            tag,
                             reply: Message::Checked,
                         }];
                     }
                 }
                 Vec::new()
             }
-            Message::Checked(result) => {
+            Message::Checked(tag, result) => {
+                if tag != self.tag {
+                    return Vec::new();
+                }
                 let Step::Current(current) = &mut self.step else {
                     return Vec::new();
                 };
+                if !current.checking {
+                    return Vec::new();
+                }
                 current.checking = false;
                 current.password = Secret::default();
-                match result {
-                    Ok(Check::Right) => {
+                let check = match result {
+                    Ok(answer) if answer.wallet_id == self.vault.wallet_id => answer.check,
+                    Ok(_) => return Vec::new(),
+                    Err(e) => {
+                        tracing::error!("Checking the vault's password: {e}");
+                        current.unreadable = true;
+                        return Vec::new();
+                    }
+                };
+                match check {
+                    Check::Right => {
                         self.lock.after_right_try();
                         self.proceed()
                     }
-                    Ok(Check::Wrong(lock)) => {
+                    Check::Wrong(lock) => {
                         let wait = delay_after(lock.wrong_tries);
                         current.steady_wait = (!wait.is_zero()).then(|| now.steady + wait);
                         current.wrong = true;
                         self.lock = lock;
                         vec![Effect::Focus(current_field())]
                     }
-                    Ok(Check::Waiting(lock)) => {
+                    Check::Waiting(lock) => {
                         current.wrong = true;
                         self.lock = lock;
                         Vec::new()
                     }
-                    Err(e) => {
-                        tracing::error!("Checking the vault's password: {e}");
-                        current.unreadable = true;
+                    // Changed elsewhere meanwhile: start again from it.
+                    Check::NotAPassword(lock) => {
+                        self.lock = lock;
+                        self.problem = Some(SettingsProblem::CannotChange);
+                        self.idle();
                         Vec::new()
                     }
                 }
             }
-            Message::MacAnswered(passed) => match (&self.step, passed) {
-                (Step::Mac(MacFor::Current), true) => self.proceed(),
-                (Step::Mac(MacFor::Prove), true) => self.save(Change::TouchId),
-                (Step::Mac(_), false) => {
-                    self.idle();
-                    Vec::new()
+            Message::MacAnswered(tag, answer) => {
+                if tag != self.tag {
+                    return Vec::new();
                 }
-                _ => Vec::new(),
-            },
+                match (&self.step, answer) {
+                    (Step::Mac(MacFor::Current), MacAnswer::Passed) => self.proceed(),
+                    (Step::Mac(MacFor::Prove), MacAnswer::Passed) => self.save(Change::TouchId),
+                    (Step::Mac(_), MacAnswer::Unavailable) => {
+                        self.problem = Some(SettingsProblem::NoTouchId);
+                        self.idle();
+                        Vec::new()
+                    }
+                    (Step::Mac(_), MacAnswer::Refused) => {
+                        self.idle();
+                        Vec::new()
+                    }
+                    _ => Vec::new(),
+                }
+            }
             Message::Form(message) => {
                 let Step::NewPassword(form) = &mut self.step else {
                     return Vec::new();
@@ -325,12 +407,15 @@ impl LockSettings {
                 }
                 Vec::new()
             }
-            Message::Saved(result) => {
+            Message::Saved(tag, result) => {
+                if tag != self.tag {
+                    return Vec::new();
+                }
                 match result {
                     Ok(lock) => self.lock = lock,
                     Err(e) => {
                         tracing::error!("Saving the vault's lock: {e}");
-                        self.not_saved = true;
+                        self.problem = Some(SettingsProblem::NotSaved);
                     }
                 }
                 self.idle();
@@ -345,8 +430,7 @@ impl LockSettings {
             options.push((LockKind::TouchId, t!("lock-touch-id")));
         }
         options.push((LockKind::Password, t!("lock-password")));
-        let active = self.lock.kind.way_in();
-        segmented::segmented(&options, &active, |kind| Message::Pick(*kind))
+        segmented::segmented(&options, &self.lock.kind, |kind| Message::Pick(*kind))
     }
 
     fn after_choice(&self) -> Element<'_, Message> {
@@ -378,9 +462,14 @@ impl LockSettings {
         let change_password = (self.lock.kind == LockKind::Password).then(|| {
             button::btn_text_link(t!("lock-change-password"), Some(Message::ChangePassword))
         });
-        let not_saved = self
-            .not_saved
-            .then(|| new::caption(t!("lock-not-saved")).style(theme::text::error));
+        let problem = self.problem.map(|problem| {
+            new::caption(match problem {
+                SettingsProblem::NotSaved => t!("lock-not-saved"),
+                SettingsProblem::CannotChange => t!("lock-cannot-change"),
+                SettingsProblem::NoTouchId => t!("lock-no-touch-id"),
+            })
+            .style(theme::text::error)
+        });
         let lock = card::simple(
             Column::new()
                 .push(setting_row(
@@ -389,7 +478,7 @@ impl LockSettings {
                     self.kind_choice(),
                 ))
                 .push(change_password)
-                .push(not_saved)
+                .push(problem)
                 .spacing(VSpacing::S),
         )
         .width(Length::Fill);
@@ -531,19 +620,19 @@ pub fn section_row<'a>() -> Element<'a, view::Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::talia_lock::store::tests::quick_password;
-    use crate::{app::settings::WalletId, dir::LianaDirectory};
-    use liana::miniscript::bitcoin::Network;
+    use crate::talia_lock::{
+        gate::tests::tag_of,
+        store::tests::{quick_password, temp_vault},
+    };
 
-    /// Nothing is written: the work is only asked for.
+    /// Settings > Lock on a vault kept on disk with `lock`.
     fn settings(lock: VaultLock, touch_id: bool) -> LockSettings {
-        let vault = Vault::new(
-            LianaDirectory::new(std::env::temp_dir().join("talia-lock-settings-unused")),
-            Network::Testnet4,
-            WalletId::new("abcdefgh".into(), Some(1)),
-            "Family Vault".into(),
-        );
+        let vault = temp_vault("settings", Some(lock.clone()));
         LockSettings::new(vault, lock, touch_id)
+    }
+
+    fn cleanup(s: &LockSettings) {
+        let _ = std::fs::remove_dir_all(s.vault.datadir.path());
     }
 
     fn saves(effects: &[Effect<Message>]) -> Option<&Change> {
@@ -559,6 +648,25 @@ mod tests {
             .any(|e| matches!(e, Effect::AskMac { policy, .. } if *policy == wanted))
     }
 
+    fn answer(s: &LockSettings, check: Check) -> Result<PasswordAnswer, LockError> {
+        Ok(PasswordAnswer {
+            wallet_id: s.vault.wallet_id.clone(),
+            check,
+        })
+    }
+
+    fn write_lock(s: &LockSettings, lock: Option<VaultLock>) {
+        let path = s
+            .vault
+            .network_dir()
+            .path()
+            .join(crate::app::settings::SETTINGS_FILE_NAME);
+        let mut file: crate::app::settings::LianaSettings =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        file.wallets[0].lock = lock;
+        std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+    }
+
     #[test]
     fn turning_a_password_off_asks_it_first() {
         let now = Now::current();
@@ -571,16 +679,19 @@ mod tests {
         assert!(matches!(check.as_slice(), [Effect::CheckPassword { .. }]));
         let mut counted = quick_password("correct horse");
         counted.after_wrong_try(now.wall_ms);
-        let wrong = s.update(Message::Checked(Ok(Check::Wrong(counted))), now);
+        let wrong = answer(&s, Check::Wrong(counted));
+        let wrong = s.update(Message::Checked(tag_of(&check), wrong), now);
         assert!(saves(&wrong).is_none());
         // Right this time: only now is it switched off.
         s.update(
             Message::CurrentEdited(Secret::new("correct horse".into())),
             now,
         );
-        s.update(Message::CurrentSubmit, now);
-        let right = s.update(Message::Checked(Ok(Check::Right)), now);
+        let check = s.update(Message::CurrentSubmit, now);
+        let right = answer(&s, Check::Right);
+        let right = s.update(Message::Checked(tag_of(&check), right), now);
         assert_eq!(saves(&right), Some(&Change::Off));
+        cleanup(&s);
     }
 
     #[test]
@@ -595,19 +706,37 @@ mod tests {
         assert!(asks_mac(&effects, Policy::TouchIdOrMacPassword));
         assert!(saves(&effects).is_none());
         // Turned down: nothing changes.
-        assert!(s.update(Message::MacAnswered(false), now).is_empty());
+        assert!(s
+            .update(
+                Message::MacAnswered(tag_of(&effects), MacAnswer::Refused),
+                now
+            )
+            .is_empty());
         assert_eq!(s.lock().kind, LockKind::TouchId);
-        // Passed: switched off.
-        s.update(Message::Pick(LockKind::Off), now);
+        // Passed: switched off. An answer to the earlier, turned-down
+        // request changes nothing.
+        let effects = s.update(Message::Pick(LockKind::Off), now);
+        let late = s.update(
+            Message::MacAnswered(tag_of(&effects) - 1, MacAnswer::Passed),
+            now,
+        );
+        assert!(saves(&late).is_none());
         assert_eq!(
-            saves(&s.update(Message::MacAnswered(true), now)),
+            saves(&s.update(
+                Message::MacAnswered(tag_of(&effects), MacAnswer::Passed),
+                now
+            )),
             Some(&Change::Off)
         );
+        cleanup(&s);
 
         // To a password: Touch ID first, then the new password twice.
         let mut s = settings(touch, true);
-        s.update(Message::Pick(LockKind::Password), now);
-        s.update(Message::MacAnswered(true), now);
+        let effects = s.update(Message::Pick(LockKind::Password), now);
+        s.update(
+            Message::MacAnswered(tag_of(&effects), MacAnswer::Passed),
+            now,
+        );
         assert!(s.dialog(now).is_some());
         s.update(
             Message::Form(FormMessage::First(Secret::new("correct horse".into()))),
@@ -621,6 +750,7 @@ mod tests {
             saves(&s.update(Message::Form(FormMessage::Save), now)),
             Some(Change::Password(_))
         ));
+        cleanup(&s);
     }
 
     #[test]
@@ -630,16 +760,22 @@ mod tests {
         let effects = s.update(Message::Pick(LockKind::TouchId), now);
         assert!(asks_mac(&effects, Policy::TouchIdOnly));
         assert_eq!(
-            saves(&s.update(Message::MacAnswered(true), now)),
+            saves(&s.update(
+                Message::MacAnswered(tag_of(&effects), MacAnswer::Passed),
+                now
+            )),
             Some(&Change::TouchId)
         );
+        cleanup(&s);
         // A password: straight to the new password.
         let mut s = settings(VaultLock::default(), true);
         s.update(Message::Pick(LockKind::Password), now);
         assert!(matches!(s.step, Step::NewPassword(_)));
+        cleanup(&s);
         // No Touch ID on this Mac: not offered.
         let mut s = settings(VaultLock::default(), false);
         assert!(s.update(Message::Pick(LockKind::TouchId), now).is_empty());
+        cleanup(&s);
     }
 
     #[test]
@@ -650,6 +786,7 @@ mod tests {
         assert!(matches!(s.step, Step::Current(_)));
         s.update(Message::Cancel, now);
         assert!(matches!(s.step, Step::Idle));
+        cleanup(&s);
     }
 
     #[test]
@@ -666,11 +803,36 @@ mod tests {
             saves(&s.update(Message::PickAfter(LockAfter::AtOnce), now)),
             Some(&Change::LockAfter(LockAfter::AtOnce))
         );
+        cleanup(&s);
         // Without a lock nothing is asked.
         let mut s = settings(VaultLock::default(), true);
         assert_eq!(
             saves(&s.update(Message::PickAfter(LockAfter::FifteenMinutes), now)),
             Some(&Change::LockAfter(LockAfter::FifteenMinutes))
         );
+        cleanup(&s);
+    }
+
+    #[test]
+    fn what_to_ask_is_decided_on_the_lock_as_it_is_now() {
+        let now = Now::current();
+        // The page was opened when the vault had no lock; another tab has
+        // set a password since. Touch ID now asks that password first.
+        let mut s = settings(VaultLock::default(), true);
+        write_lock(&s, Some(quick_password("correct horse")));
+        let effects = s.update(Message::Pick(LockKind::TouchId), now);
+        assert!(!asks_mac(&effects, Policy::TouchIdOnly));
+        assert!(matches!(s.step, Step::Current(_)));
+        s.update(Message::Cancel, now);
+        // A lock that cannot be read is not changed.
+        let path = s
+            .vault
+            .network_dir()
+            .path()
+            .join(crate::app::settings::SETTINGS_FILE_NAME);
+        std::fs::write(&path, b"{ not json").unwrap();
+        assert!(s.update(Message::Pick(LockKind::Off), now).is_empty());
+        assert_eq!(s.problem, Some(SettingsProblem::CannotChange));
+        cleanup(&s);
     }
 }

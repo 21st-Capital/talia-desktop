@@ -69,6 +69,7 @@ where
     /// 2026-12-01).
     pub fn new_with_tab(mut tab: tab::Tab<I, S, M>) -> Self {
         tab.id = 1;
+        tab.lock_moved();
         Self {
             tabs: vec![tab],
             focused_tab: 0,
@@ -113,6 +114,8 @@ where
             self.tabs_created += 1;
             let id = self.tabs_created;
             tab.id = id;
+            // Talia: answers to the old id are lost (decided 2026-12-01).
+            tab.lock_moved();
             self.tabs.push(tab);
         }
         if self.focused_tab + focused_tab + 1 < self.tabs.len() {

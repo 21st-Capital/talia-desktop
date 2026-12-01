@@ -70,11 +70,19 @@ impl std::fmt::Display for LockError {
 
 /// The vault's lock as the settings file holds it now.
 pub fn read(vault: &Vault) -> Result<VaultLock, LockError> {
-    let settings = LianaSettings::from_file(&vault.network_dir())?;
+    read_in(&vault.network_dir(), &vault.wallet_id)
+}
+
+/// The lock of the vault `wallet_id` in `network_dir`'s settings file.
+pub fn read_in(
+    network_dir: &NetworkDirectory,
+    wallet_id: &WalletId,
+) -> Result<VaultLock, LockError> {
+    let settings = LianaSettings::from_file(network_dir)?;
     settings
         .wallets
         .iter()
-        .find(|w| w.wallet_id() == vault.wallet_id)
+        .find(|w| w.wallet_id() == *wallet_id)
         .map(|w| VaultLock::of(w.lock.as_ref()))
         .ok_or(LockError::VaultGone)
 }
@@ -110,6 +118,17 @@ pub enum Check {
     Wrong(VaultLock),
     /// Not looked at: the wait from earlier wrong tries is not over.
     Waiting(VaultLock),
+    /// Not looked at: the vault is no longer locked by a password (changed
+    /// in another tab). The record as it is now.
+    NotAPassword(VaultLock),
+}
+
+/// A password check's answer, with the vault it was made for: an answer
+/// arriving late is never taken for another vault's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasswordAnswer {
+    pub wallet_id: WalletId,
+    pub check: Check,
 }
 
 /// Checks a password: counts the try, then compares, then clears the count
@@ -118,18 +137,26 @@ pub async fn check_password(
     vault: Vault,
     password: Secret,
     now_ms: i64,
-) -> Result<Check, LockError> {
-    let mut waiting = None;
+) -> Result<PasswordAnswer, LockError> {
+    let wallet_id = vault.wallet_id.clone();
+    let check = check(vault, password, now_ms).await?;
+    Ok(PasswordAnswer { wallet_id, check })
+}
+
+async fn check(vault: Vault, password: Secret, now_ms: i64) -> Result<Check, LockError> {
+    let mut not_counted = None;
     let counted = change(&vault, |lock| {
-        if lock.wait_left(now_ms).is_zero() {
+        if lock.kind != LockKind::Password {
+            not_counted = Some(Check::NotAPassword(lock.clone()));
+        } else if lock.wait_left(now_ms).is_zero() {
             lock.after_wrong_try(now_ms);
         } else {
-            waiting = Some(lock.clone());
+            not_counted = Some(Check::Waiting(lock.clone()));
         }
     })
     .await?;
-    if let Some(lock) = waiting {
-        return Ok(Check::Waiting(lock));
+    if let Some(check) = not_counted {
+        return Ok(check);
     }
     let record = counted.clone();
     let right = tokio::task::spawn_blocking(move || record.password_matches(password.as_str()))
@@ -158,15 +185,17 @@ pub async fn save(vault: Vault, change_to: Change) -> Result<VaultLock, LockErro
     match change_to {
         Change::Off => {
             change(&vault, |lock| {
-                lock.kind = LockKind::Off;
+                lock.set_kind(LockKind::Off);
                 lock.clear_password();
             })
             .await
         }
+        // A vault given a lock is never offered one again.
         Change::TouchId => {
             change(&vault, |lock| {
-                lock.kind = LockKind::TouchId;
+                lock.set_kind(LockKind::TouchId);
                 lock.clear_password();
+                lock.offered = true;
             })
             .await
         }
@@ -179,11 +208,12 @@ pub async fn save(vault: Vault, change_to: Change) -> Result<VaultLock, LockErro
             .await
             .map_err(|e| LockError::File(e.to_string()))?;
             change(&vault, move |lock| {
-                lock.kind = fresh.kind;
+                lock.set_kind(fresh.kind);
                 lock.salt = fresh.salt;
                 lock.hash = fresh.hash;
                 lock.iterations = fresh.iterations;
                 lock.after_right_try();
+                lock.offered = true;
             })
             .await
         }
@@ -271,14 +301,16 @@ pub(crate) mod tests {
         let vault = temp_vault("survive", Some(quick_password("correct horse")));
         let t = 1_700_000_000_000;
         for n in 1..=4 {
-            let check = check_password(vault.clone(), Secret::new("guess".into()), t)
+            let answer = check_password(vault.clone(), Secret::new("guess".into()), t)
                 .await
                 .unwrap();
-            assert!(matches!(check, Check::Wrong(ref l) if l.wrong_tries == n));
+            assert_eq!(answer.wallet_id, vault.wallet_id);
+            assert!(matches!(answer.check, Check::Wrong(ref l) if l.wrong_tries == n));
         }
         let fifth = check_password(vault.clone(), Secret::new("guess".into()), t)
             .await
-            .unwrap();
+            .unwrap()
+            .check;
         let Check::Wrong(lock) = fifth else {
             panic!("{:?}", fifth)
         };
@@ -298,7 +330,8 @@ pub(crate) mod tests {
             t + 1_000,
         )
         .await
-        .unwrap();
+        .unwrap()
+        .check;
         assert!(matches!(early, Check::Waiting(ref l) if l.wrong_tries == 5));
         assert_eq!(read(&vault).unwrap().wrong_tries, 5);
         // After the wait the right password opens, and the count is cleared.
@@ -308,7 +341,8 @@ pub(crate) mod tests {
             t + 30_000,
         )
         .await
-        .unwrap();
+        .unwrap()
+        .check;
         assert_eq!(right, Check::Right);
         let cleared = read(&vault).unwrap();
         assert_eq!((cleared.wrong_tries, cleared.wait_until), (0, 0));
@@ -356,6 +390,29 @@ pub(crate) mod tests {
             let mode = std::fs::metadata(path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+        cleanup(&vault);
+    }
+
+    #[tokio::test]
+    async fn a_lock_no_longer_a_password_counts_nothing() {
+        let touch = VaultLock {
+            kind: LockKind::TouchId,
+            ..VaultLock::default()
+        };
+        let vault = temp_vault("not-password", Some(touch));
+        let answer = check_password(vault.clone(), Secret::new("guess".into()), 1_000)
+            .await
+            .unwrap();
+        assert!(matches!(answer.check, Check::NotAPassword(ref l) if l.kind == LockKind::TouchId));
+        assert_eq!(read(&vault).unwrap().wrong_tries, 0);
+        cleanup(&vault);
+    }
+
+    #[tokio::test]
+    async fn a_lock_switched_on_ends_the_offer() {
+        let vault = temp_vault("offer-ends", None);
+        assert!(!read(&vault).unwrap().offered);
+        assert!(save(vault.clone(), Change::TouchId).await.unwrap().offered);
         cleanup(&vault);
     }
 

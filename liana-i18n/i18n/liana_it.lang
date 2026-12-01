@@ -3161,6 +3161,8 @@ lock-after-minutes => "{$minutes} min" => NONE
 
 lock-again-after => "Lock again after" => NONE
 
+lock-cannot-change => "The lock cannot be changed now." => NONE
+
 lock-change-password => "Change password" => NONE
 
 lock-continue => "Continue" => NONE
@@ -3177,9 +3179,15 @@ lock-forgot-password => "Forgot password?" => NONE
 
 lock-locked => "Locked" => NONE
 
+lock-newer => "This lock needs a newer version of Talia." => NONE
+
+lock-no-touch-id => "Touch ID is not available on this Mac now." => NONE
+
 lock-not-now => "Not now" => NONE
 
 lock-not-saved => "Could not save the lock" => NONE
+
+lock-not-turned-on => "The lock was not turned on." => NONE
 
 lock-off => "Off" => NONE
 
@@ -3216,6 +3224,8 @@ lock-try-again-seconds => "Try again in {$seconds} s" => NONE
 lock-unlock => "Unlock" => NONE
 
 lock-unlock-touch-id => "Unlock with Touch ID" => NONE
+
+lock-unreadable => "This vault's settings cannot be read." => NONE
 
 lock-wrong-password => "Wrong password" => NONE
 

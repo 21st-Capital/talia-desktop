@@ -37,8 +37,7 @@ pub const FREE_TRIES: u32 = 4;
 static ALGORITHM: pbkdf2::Algorithm = pbkdf2::PBKDF2_HMAC_SHA256;
 
 /// How a vault is locked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LockKind {
     #[default]
     Off,
@@ -46,10 +45,9 @@ pub enum LockKind {
     TouchId,
     /// A password set for this vault.
     Password,
-    /// A kind a later version wrote. Read as locked by a password, so the
-    /// vault never opens without a lock it was given: nothing typed opens
-    /// it, and "Forgot password?" leads back to the vault list.
-    #[serde(other)]
+    /// A kind a later version wrote. It stays locked, with no way in here:
+    /// the lock screen offers the vault list only, and the record is
+    /// written back as it was read.
     Unknown,
 }
 
@@ -59,11 +57,21 @@ impl LockKind {
         self != LockKind::Off
     }
 
-    /// The way in the lock screen offers.
-    pub fn way_in(self) -> LockKind {
+    fn from_text(text: &str) -> Self {
+        match text {
+            "off" => LockKind::Off,
+            "touch_id" => LockKind::TouchId,
+            "password" => LockKind::Password,
+            _ => LockKind::Unknown,
+        }
+    }
+
+    fn text(self) -> &'static str {
         match self {
-            LockKind::Unknown => LockKind::Password,
-            kind => kind,
+            LockKind::Off => "off",
+            LockKind::TouchId => "touch_id",
+            LockKind::Password => "password",
+            LockKind::Unknown => "unknown",
         }
     }
 }
@@ -122,43 +130,113 @@ impl<'de> Deserialize<'de> for LockAfter {
     }
 }
 
-/// The lock of one vault, as kept in its settings.
+/// The lock of one vault, as kept in its settings. Written as `Stored`:
+/// a kind and fields a later version added are kept and written back as
+/// they were, so an older Talia never drops or weakens a newer lock.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Stored", into = "Stored")]
 pub struct VaultLock {
-    #[serde(default)]
     pub kind: LockKind,
+    /// The kind as a later version wrote it, for an `Unknown` kind.
+    pub(crate) kind_text: Option<String>,
     /// The password's salt, hex.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub salt: Option<String>,
     /// The password's PBKDF2 hash, hex.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iterations: Option<u32>,
     /// Wrong passwords in a row.
-    #[serde(default)]
     pub wrong_tries: u32,
     /// Unix milliseconds before which no password is checked; 0 for none.
-    #[serde(default)]
+    /// Talia: by the wall clock, so the wait survives quitting; a clock set
+    /// forward ends a stored wait early. Within a session the steady clock
+    /// still holds it (`Gate::wait_left`) (decided 2026-12-01).
     pub wait_until: i64,
-    #[serde(default)]
     pub lock_after: LockAfter,
     /// The lock was offered once after the vault was set up.
-    #[serde(default)]
     pub offered: bool,
+    /// Fields a later version added.
+    pub(crate) extra: serde_json::Map<String, serde_json::Value>,
 }
 
-/// Never prints the salt or the hash: settings are logged in places.
+/// The record as `settings.json` holds it.
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    #[serde(default = "off_text")]
+    kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    salt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    iterations: Option<u32>,
+    #[serde(default)]
+    wrong_tries: u32,
+    #[serde(default)]
+    wait_until: i64,
+    #[serde(default)]
+    lock_after: LockAfter,
+    #[serde(default)]
+    offered: bool,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+fn off_text() -> String {
+    LockKind::Off.text().to_string()
+}
+
+impl From<Stored> for VaultLock {
+    fn from(stored: Stored) -> Self {
+        let kind = LockKind::from_text(&stored.kind);
+        Self {
+            kind,
+            kind_text: (kind == LockKind::Unknown).then_some(stored.kind),
+            salt: stored.salt,
+            hash: stored.hash,
+            iterations: stored.iterations,
+            wrong_tries: stored.wrong_tries,
+            wait_until: stored.wait_until,
+            lock_after: stored.lock_after,
+            offered: stored.offered,
+            extra: stored.extra,
+        }
+    }
+}
+
+impl From<VaultLock> for Stored {
+    fn from(lock: VaultLock) -> Self {
+        let kind = match (lock.kind, lock.kind_text) {
+            (LockKind::Unknown, Some(text)) => text,
+            (kind, _) => kind.text().to_string(),
+        };
+        Self {
+            kind,
+            salt: lock.salt,
+            hash: lock.hash,
+            iterations: lock.iterations,
+            wrong_tries: lock.wrong_tries,
+            wait_until: lock.wait_until,
+            lock_after: lock.lock_after,
+            offered: lock.offered,
+            extra: lock.extra,
+        }
+    }
+}
+
+/// Never prints the salt, the hash, or what a later version added:
+/// settings are logged in places.
 impl fmt::Debug for VaultLock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("VaultLock")
             .field("kind", &self.kind)
+            .field("kind_text", &self.kind_text)
             .field("password_set", &self.hash.is_some())
             .field("iterations", &self.iterations)
             .field("wrong_tries", &self.wrong_tries)
             .field("wait_until", &self.wait_until)
             .field("lock_after", &self.lock_after)
             .field("offered", &self.offered)
+            .field("other_fields", &self.extra.len())
             .finish()
     }
 }
@@ -223,6 +301,12 @@ impl VaultLock {
         self.kind.locks()
     }
 
+    /// Sets the kind, as this version writes it.
+    pub fn set_kind(&mut self, kind: LockKind) {
+        self.kind = kind;
+        self.kind_text = None;
+    }
+
     /// Sets a new password: a fresh salt, the hash, the iterations, and the
     /// count of wrong tries cleared.
     pub fn set_password(&mut self, password: &str) {
@@ -241,7 +325,7 @@ impl VaultLock {
             prepared(password).as_bytes(),
             &mut hash[..],
         );
-        self.kind = LockKind::Password;
+        self.set_kind(LockKind::Password);
         self.salt = Some(hex::encode(salt));
         self.hash = Some(hex::encode(&hash[..]));
         self.iterations = Some(iterations);
@@ -259,9 +343,12 @@ impl VaultLock {
     }
 
     /// Whether `password` is this record's password, in constant time, with
-    /// the record's own count of iterations. A record without a whole
-    /// verifier matches nothing.
+    /// the record's own count of iterations. Only a password lock has one; a
+    /// record of another kind, or without a whole verifier, matches nothing.
     pub fn password_matches(&self, password: &str) -> bool {
+        if self.kind != LockKind::Password {
+            return false;
+        }
         let (Some(salt), Some(hash), Some(iterations)) = (
             self.salt.as_deref().and_then(|s| hex::decode(s).ok()),
             self.hash.as_deref().and_then(|h| hex::decode(h).ok()),
@@ -344,6 +431,92 @@ pub fn should_relock(
     let after_ms = after.seconds() as i64 * 1000;
     let steady_ms = now.1.saturating_duration_since(left_steady).as_millis() as i64;
     away_ms >= after_ms || steady_ms >= after_ms
+}
+
+/// A prompt of Talia's own (Touch ID) that ended.
+#[derive(Debug, Clone, Copy)]
+pub struct PromptEnd {
+    pub wall_ms: i64,
+    pub steady: std::time::Instant,
+    /// The person passed it.
+    pub passed: bool,
+}
+
+/// Talia's own prompts: whether one is on screen, and how the last one
+/// ended.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Prompts {
+    pub open: bool,
+    pub last_end: Option<PromptEnd>,
+}
+
+/// When the person left Talia's window.
+#[derive(Debug, Clone, Copy)]
+pub struct Left {
+    pub wall_ms: i64,
+    pub steady: std::time::Instant,
+    /// The window went to one of Talia's own prompts.
+    pub in_prompt: bool,
+    /// Left as a prompt passed: coming straight back is not time away.
+    pub grace: bool,
+}
+
+/// Time inside Talia's own prompt counts as time away beyond the chosen
+/// time, and never before this: a Touch ID prompt is the person at Talia.
+pub const PROMPT_FLOOR: Duration = Duration::from_secs(60);
+/// Coming back this soon after a prompt passed is not leaving.
+pub const RETURN_GRACE: Duration = Duration::from_secs(3);
+
+/// The time since `from`, or `None` when the wall clock went backwards.
+/// The steady clock keeps a clock set back from shortening it.
+fn elapsed(from: (i64, std::time::Instant), now: (i64, std::time::Instant)) -> Option<Duration> {
+    let wall_ms = now.0.saturating_sub(from.0);
+    if wall_ms < 0 {
+        return None;
+    }
+    Some(Duration::from_millis(wall_ms as u64).max(now.1.saturating_duration_since(from.1)))
+}
+
+/// Is the time away up? Talia: as `should_relock`, with Talia's own
+/// prompts in the count (decided 2026-12-01):
+/// - the window went to one of them and it is still up: time away beyond
+///   the chosen time, and at least `PROMPT_FLOOR`;
+/// - it passed: the time away runs from its end, and coming straight back
+///   is not leaving;
+/// - it was turned down or failed: the whole time since the window was
+///   left counts beyond `PROMPT_FLOOR`, and the time since it ended as
+///   usual.
+pub fn away_is_up(
+    left: Option<Left>,
+    prompts: Prompts,
+    now: (i64, std::time::Instant),
+    after: LockAfter,
+) -> bool {
+    let Some(left) = left else {
+        return false;
+    };
+    let after = Duration::from_secs(after.seconds());
+    let since = |at: (i64, std::time::Instant), at_least: Duration| match elapsed(at, now) {
+        None => true,
+        Some(away) => away >= after.max(at_least),
+    };
+    let left_at = (left.wall_ms, left.steady);
+    if !left.in_prompt {
+        let at_least = if left.grace {
+            RETURN_GRACE
+        } else {
+            Duration::ZERO
+        };
+        return since(left_at, at_least);
+    }
+    let end = prompts
+        .last_end
+        .filter(|end| end.steady >= left.steady && !prompts.open);
+    match end {
+        None => since(left_at, PROMPT_FLOOR),
+        Some(end) if end.passed => since((end.wall_ms, end.steady), RETURN_GRACE),
+        Some(end) => since(left_at, PROMPT_FLOOR) || since((end.wall_ms, end.steady), RETURN_GRACE),
+    }
 }
 
 /// Unix milliseconds now, by the wall clock.
@@ -518,12 +691,150 @@ mod tests {
     }
 
     #[test]
-    fn a_kind_from_a_later_version_stays_locked() {
-        let read: VaultLock = serde_json::from_str(r#"{"kind":"passkey"}"#).unwrap();
+    fn a_lock_from_a_later_version_is_kept_as_it_was() {
+        let raw = r#"{"kind":"passkey","salt":"00","hash":"11","iterations":1,"lock_after":300,"credential":{"id":"abc"},"rounds_v2":7}"#;
+        let read: VaultLock = serde_json::from_str(raw).unwrap();
         assert_eq!(read.kind, LockKind::Unknown);
         assert!(read.locks());
-        assert_eq!(read.kind.way_in(), LockKind::Password);
+        // Nothing typed opens a kind this version does not know.
         assert!(!read.password_matches(""));
+        // Written back as it was read: the kind and the added fields.
+        let written: serde_json::Value = serde_json::to_value(&read).unwrap();
+        assert_eq!(written["kind"], "passkey");
+        assert_eq!(written["credential"]["id"], "abc");
+        assert_eq!(written["rounds_v2"], 7);
+        assert_eq!(written["lock_after"], 300);
+        // Printing it shows none of what was added.
+        assert!(!format!("{read:?}").contains("abc"));
+        // Switched to a kind this version knows, it is written as such.
+        let mut changed = read;
+        changed.set_kind(LockKind::Off);
+        assert_eq!(serde_json::to_value(&changed).unwrap()["kind"], "off");
+    }
+
+    #[test]
+    fn only_a_password_lock_takes_a_password() {
+        let mut lock = with_password("correct horse");
+        assert!(lock.password_matches("correct horse"));
+        // A verifier left behind under another kind opens nothing.
+        lock.kind = LockKind::TouchId;
+        assert!(!lock.password_matches("correct horse"));
+        lock.kind = LockKind::Off;
+        assert!(!lock.password_matches("correct horse"));
+    }
+
+    fn left_at(steady: Instant, in_prompt: bool, grace: bool) -> Left {
+        Left {
+            wall_ms: 0,
+            steady,
+            in_prompt,
+            grace,
+        }
+    }
+
+    fn at(start: Instant, seconds: u64) -> (i64, Instant) {
+        (seconds as i64 * 1000, start + Duration::from_secs(seconds))
+    }
+
+    #[test]
+    fn a_prompt_of_talias_own_is_not_leaving_until_it_is_too_long() {
+        let t = Instant::now();
+        let left = Some(left_at(t, true, false));
+        let open = Prompts {
+            open: true,
+            last_end: None,
+        };
+        // Up for a few seconds: not away, even at once.
+        assert!(!away_is_up(left, open, at(t, 5), LockAfter::AtOnce));
+        // Up beyond the chosen time (and a minute at least): away.
+        assert!(away_is_up(left, open, at(t, 60), LockAfter::AtOnce));
+        assert!(!away_is_up(
+            left,
+            open,
+            at(t, 899),
+            LockAfter::FifteenMinutes
+        ));
+        assert!(away_is_up(
+            left,
+            open,
+            at(t, 900),
+            LockAfter::FifteenMinutes
+        ));
+        // Up for an hour, then turned down: away on coming back.
+        let refused = Prompts {
+            open: false,
+            last_end: Some(PromptEnd {
+                wall_ms: 3_600_000,
+                steady: t + Duration::from_secs(3600),
+                passed: false,
+            }),
+        };
+        assert!(away_is_up(left, refused, at(t, 3601), LockAfter::OneMinute));
+    }
+
+    #[test]
+    fn after_a_prompt_the_time_away_runs_from_its_end() {
+        let t = Instant::now();
+        let left = Some(left_at(t, true, false));
+        let passed = Prompts {
+            open: false,
+            last_end: Some(PromptEnd {
+                wall_ms: 10_000,
+                steady: t + Duration::from_secs(10),
+                passed: true,
+            }),
+        };
+        // Straight back after it passed: not away, even at once.
+        assert!(!away_is_up(left, passed, at(t, 11), LockAfter::AtOnce));
+        // Gone elsewhere after it: away from its end.
+        assert!(away_is_up(left, passed, at(t, 14), LockAfter::AtOnce));
+        assert!(!away_is_up(left, passed, at(t, 69), LockAfter::OneMinute));
+        assert!(away_is_up(left, passed, at(t, 70), LockAfter::OneMinute));
+        // A prompt that ended before the window was left says nothing.
+        let earlier = Some(left_at(t + Duration::from_secs(20), true, false));
+        assert!(!away_is_up(
+            earlier.map(|l| Left {
+                wall_ms: 20_000,
+                ..l
+            }),
+            passed,
+            at(t, 30),
+            LockAfter::AtOnce
+        ));
+    }
+
+    #[test]
+    fn coming_straight_back_after_an_unlock_is_not_leaving() {
+        let t = Instant::now();
+        let left = Some(left_at(t, false, true));
+        assert!(!away_is_up(
+            left,
+            Prompts::default(),
+            at(t, 1),
+            LockAfter::AtOnce
+        ));
+        assert!(away_is_up(
+            left,
+            Prompts::default(),
+            at(t, 3),
+            LockAfter::AtOnce
+        ));
+        // Without the grace, at once is at once.
+        let plain = Some(left_at(t, false, false));
+        assert!(away_is_up(
+            plain,
+            Prompts::default(),
+            at(t, 0),
+            LockAfter::AtOnce
+        ));
+        // A clock that went backwards is time up, prompt or not.
+        let back = (-5_000, t + Duration::from_secs(1));
+        assert!(away_is_up(
+            Some(left_at(t, true, false)),
+            Prompts::default(),
+            back,
+            LockAfter::FifteenMinutes
+        ));
     }
 
     #[test]

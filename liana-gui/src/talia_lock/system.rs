@@ -3,18 +3,22 @@
 //!
 //! - Talia's window gaining and losing focus: iced's window events
 //!   `Focused` and `Unfocused`, read by the GUI's own event subscription.
-//! - The Mac going to sleep or its screen locking: Cocoa notifications,
-//!   observed once when Talia starts, from the main thread:
-//!   - `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked`, on
-//!     `NSDistributedNotificationCenter`;
+//! - The Mac going to sleep or its screen locking: notifications observed
+//!   once when Talia starts, from the main thread:
+//!   - `com.apple.screenIsLocked`, `com.apple.screenIsUnlocked` and
+//!     `com.apple.screensaver.didstart`, on the distributed center, through
+//!     CoreFoundation with `CFNotificationSuspensionBehaviorDeliverImmediately`:
+//!     AppKit holds distributed notifications back while an app is not the
+//!     active one, and these must reach Talia when it is in the background
+//!     too;
 //!   - `NSWorkspaceWillSleepNotification`,
 //!     `NSWorkspaceScreensDidSleepNotification` and
 //!     `NSWorkspaceSessionDidResignActiveNotification` (another user
 //!     switched in), and `NSWorkspaceSessionDidBecomeActiveNotification`, on
 //!     `NSWorkspace`'s own notification center.
 //!
-//!   Each observer's block only sends the event on a broadcast channel; an
-//!   iced subscription hands it to the GUI at once.
+//!   Each observer only sends the event on a broadcast channel; an iced
+//!   subscription hands it to the GUI at once.
 //! - Belt and braces for sleep: the one-second tick compares the wall clock
 //!   with the Mac's steady clock, which stands still while the Mac sleeps.
 //!   A gap means the Mac slept, whether or not a notification came.
@@ -32,6 +36,9 @@ pub enum Event {
     MacLocked,
     /// The Mac's screen was unlocked again.
     MacUnlocked,
+    /// A second went by: a window left in the background is covered once
+    /// its time is up.
+    Tick,
 }
 
 fn channel() -> &'static broadcast::Sender<Event> {
@@ -83,11 +90,15 @@ pub fn watch() {
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use std::{ffi::CStr, ptr};
+    use std::{
+        ffi::{c_void, CStr},
+        ptr,
+    };
 
     use block2::RcBlock;
     use objc2::{
         msg_send,
+        rc::Retained,
         runtime::{AnyClass, AnyObject},
     };
     use objc2_foundation::NSString;
@@ -98,15 +109,72 @@ mod mac {
         CStr::from_bytes_with_nul(name).ok().and_then(AnyClass::get)
     }
 
+    type CfRef = *const c_void;
+    type CfCallback = extern "C" fn(CfRef, *mut c_void, CfRef, CfRef, CfRef);
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFNotificationCenterGetDistributedCenter() -> CfRef;
+        fn CFNotificationCenterAddObserver(
+            center: CfRef,
+            observer: CfRef,
+            callback: CfCallback,
+            name: CfRef,
+            object: CfRef,
+            suspension_behavior: isize,
+        );
+    }
+
+    /// `CFNotificationSuspensionBehaviorDeliverImmediately`.
+    const DELIVER_IMMEDIATELY: isize = 4;
+
+    /// The observer the distributed center knows Talia by.
+    static OBSERVER: u8 = 0;
+
+    pub(super) extern "C" fn screen_locked(_: CfRef, _: *mut c_void, _: CfRef, _: CfRef, _: CfRef) {
+        post(Event::MacLocked);
+    }
+
+    pub(super) extern "C" fn screen_unlocked(
+        _: CfRef,
+        _: *mut c_void,
+        _: CfRef,
+        _: CfRef,
+        _: CfRef,
+    ) {
+        post(Event::MacUnlocked);
+    }
+
+    /// Observes `name` on the distributed center, delivered at once even
+    /// while Talia is not the active app.
+    ///
+    /// # Safety
+    /// CoreFoundation's distributed center, from the main thread.
+    unsafe fn add_distributed(name: &str, callback: CfCallback) {
+        let center = CFNotificationCenterGetDistributedCenter();
+        if center.is_null() {
+            return;
+        }
+        // An NSString is a CFString; it is kept for as long as Talia runs.
+        let name = NSString::from_str(name);
+        CFNotificationCenterAddObserver(
+            center,
+            &OBSERVER as *const u8 as CfRef,
+            callback,
+            Retained::as_ptr(&name) as CfRef,
+            ptr::null(),
+            DELIVER_IMMEDIATELY,
+        );
+        std::mem::forget(name);
+    }
+
     pub fn observe() {
-        // SAFETY: class methods returning the shared centers, which live for
-        // as long as the process.
+        // SAFETY: CoreFoundation's distributed center and AppKit's shared
+        // workspace, which live for as long as the process.
         unsafe {
-            if let Some(class) = class(b"NSDistributedNotificationCenter\0") {
-                let center: *mut AnyObject = msg_send![class, defaultCenter];
-                add(center, "com.apple.screenIsLocked", Event::MacLocked);
-                add(center, "com.apple.screenIsUnlocked", Event::MacUnlocked);
-            }
+            add_distributed("com.apple.screenIsLocked", screen_locked);
+            add_distributed("com.apple.screensaver.didstart", screen_locked);
+            add_distributed("com.apple.screenIsUnlocked", screen_unlocked);
             if let Some(class) = class(b"NSWorkspace\0") {
                 let workspace: *mut AnyObject = msg_send![class, sharedWorkspace];
                 if !workspace.is_null() {
@@ -248,32 +316,55 @@ mod tests {
         assert!(!watch.slept(back));
     }
 
+    /// Reads the stream until `wanted` comes, for two seconds at most.
+    async fn sees(wanted: Event, post_it: impl FnOnce()) -> bool {
+        use iced::futures::StreamExt;
+        // One at a time: each test sees only what it posted.
+        static SERIAL: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+        let _serial = SERIAL.get_or_init(Default::default).lock().await;
+        let mut stream = Box::pin(events());
+        // Let the stream subscribe before the event is posted.
+        let _ = tokio::time::timeout(Duration::from_millis(50), stream.next()).await;
+        post_it();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while let Ok(Some(event)) = tokio::time::timeout_at(deadline, stream.next()).await {
+            if event == wanted {
+                return true;
+            }
+        }
+        false
+    }
+
     /// The Cocoa observer, end to end: a workspace notification posted in
     /// this process (none goes to the rest of the Mac) reaches the stream.
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn a_screen_sleep_notice_reaches_the_lock() {
-        use iced::futures::StreamExt;
-        let mut stream = Box::pin(events());
-        let _ = tokio::time::timeout(Duration::from_millis(50), stream.next()).await;
-        watch();
-        mac::post_in_workspace("NSWorkspaceScreensDidSleepNotification");
-        let got = tokio::time::timeout(Duration::from_secs(2), stream.next())
+        assert!(
+            sees(Event::MacLocked, || {
+                watch();
+                mac::post_in_workspace("NSWorkspaceScreensDidSleepNotification");
+            })
             .await
-            .unwrap();
-        assert_eq!(got, Some(Event::MacLocked));
+        );
+    }
+
+    /// What the distributed center calls when the screen locks or unlocks
+    /// reaches the stream.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn the_screen_lock_callbacks_reach_the_lock() {
+        let null = std::ptr::null();
+        assert!(
+            sees(Event::MacUnlocked, || {
+                mac::screen_unlocked(null, std::ptr::null_mut(), null, null, null)
+            })
+            .await
+        );
     }
 
     #[tokio::test]
     async fn the_macs_events_reach_the_subscription_stream() {
-        use iced::futures::StreamExt;
-        let mut stream = Box::pin(events());
-        // Let the stream subscribe before the event is posted.
-        let _ = tokio::time::timeout(Duration::from_millis(50), stream.next()).await;
-        post(Event::MacLocked);
-        let got = tokio::time::timeout(Duration::from_secs(2), stream.next())
-            .await
-            .unwrap();
-        assert_eq!(got, Some(Event::MacLocked));
+        assert!(sees(Event::MacLocked, || post(Event::MacLocked)).await);
     }
 }

@@ -727,6 +727,9 @@ where
                 if self.sleep_watch.slept(crate::talia_lock::Now::current()) {
                     tasks.push(self.lock_event(crate::talia_lock::Event::MacLocked));
                 }
+                // Talia: a window left in the background is covered once
+                // its time is up (decided 2026-12-01).
+                tasks.push(self.lock_event(crate::talia_lock::Event::Tick));
 
                 if update_notice::check_due(
                     update_notice::is_enabled(),

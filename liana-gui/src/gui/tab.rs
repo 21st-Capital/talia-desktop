@@ -243,6 +243,14 @@ where
         self.apply_lock(effects)
     }
 
+    /// Talia: the tab moved to another pane or place and took a new id:
+    /// what its lock was waiting for is dropped, so it can be tried again.
+    pub fn lock_moved(&mut self) {
+        if let Some(gate) = self.lock.as_mut() {
+            gate.moved();
+        }
+    }
+
     /// Talia: the tab went behind another of its pane.
     pub fn lock_hidden(&mut self) {
         if let Some(gate) = self.lock.as_mut() {
@@ -297,10 +305,24 @@ where
             settings.wallet_id(),
             talia_lock::vault_name(settings.alias.as_deref(), network),
         );
-        // The lock as the file holds it now: the list may be older.
-        let lock = talia_lock::store::read(&vault)
-            .unwrap_or_else(|_| VaultLock::of(settings.lock.as_ref()));
-        let (gate, effects) = Gate::opening(vault, lock, Now::current());
+        // Talia: the lock as the file holds it now, as the list may be
+        // older; if either locks, it locks. A file that cannot be read opens
+        // nothing (decided 2026-12-01).
+        let listed = VaultLock::of(settings.lock.as_ref());
+        let (gate, effects) = match talia_lock::store::read(&vault) {
+            Ok(file) => {
+                let lock = if file.locks() || !listed.locks() {
+                    file
+                } else {
+                    listed
+                };
+                Gate::opening(vault, lock, Now::current())
+            }
+            Err(e) => {
+                error!("Reading the vault's lock before opening it: {}", e);
+                (Gate::unreadable(vault), Vec::new())
+            }
+        };
         let locked = gate.first_open();
         self.lock = Some(gate);
         if locked {
@@ -1116,9 +1138,10 @@ mod lock_tests {
         installer::{LianaInstaller, Message as InstallerMessage},
         services::connect::client::BackendType,
         talia_lock::{
+            biometrics::MacAnswer,
             store::{
                 tests::{quick_password, temp_vault},
-                Check,
+                Check, PasswordAnswer,
             },
             Event, LockKind, Secret,
         },
@@ -1159,6 +1182,30 @@ mod lock_tests {
         let _ = tab.update(Message::Lock(message));
     }
 
+    /// The number the tab's lock answers carry now.
+    fn generation(tab: &TestTab) -> u64 {
+        tab.lock.as_ref().unwrap().generation()
+    }
+
+    /// Types a password and presses Unlock; returns the number its answer
+    /// will carry.
+    fn unlock_with(tab: &mut TestTab, password: &str) -> u64 {
+        lock_message(
+            tab,
+            talia_lock::Message::PasswordEdited(Secret::new(password.into())),
+        );
+        let tag = generation(tab);
+        lock_message(tab, talia_lock::Message::Unlock);
+        tag
+    }
+
+    fn answer(vault: &Vault, check: Check) -> Result<PasswordAnswer, talia_lock::store::LockError> {
+        Ok(PasswordAnswer {
+            wallet_id: vault.wallet_id.clone(),
+            check,
+        })
+    }
+
     fn cleanup(vault: &Vault) {
         let _ = std::fs::remove_dir_all(vault.datadir.path());
     }
@@ -1176,34 +1223,77 @@ mod lock_tests {
         let _ = tab.view();
 
         // A wrong password: still nothing.
-        lock_message(
-            &mut tab,
-            talia_lock::Message::PasswordEdited(Secret::new("guess".into())),
-        );
-        lock_message(&mut tab, talia_lock::Message::Unlock);
+        let tag = unlock_with(&mut tab, "guess");
         let mut counted = quick_password("correct horse");
         counted.after_wrong_try(talia_lock::record::now_ms());
         lock_message(
             &mut tab,
-            talia_lock::Message::Checked(Ok(Check::Wrong(counted))),
+            talia_lock::Message::Checked(tag, answer(&vault, Check::Wrong(counted))),
         );
         assert!(matches!(tab.state, State::Locked(_)));
         // The window coming and going, the Mac locking: still nothing.
         let _ = tab.on_lock_event(Event::WindowUnfocused, true);
         let _ = tab.on_lock_event(Event::MacLocked, true);
         let _ = tab.on_lock_event(Event::WindowFocused, true);
+        let _ = tab.on_lock_event(Event::Tick, true);
         assert!(matches!(tab.state, State::Locked(_)));
 
         // The right password: only now does the vault start loading.
+        let tag = unlock_with(&mut tab, "correct horse");
         lock_message(
             &mut tab,
-            talia_lock::Message::PasswordEdited(Secret::new("correct horse".into())),
+            talia_lock::Message::Checked(tag, answer(&vault, Check::Right)),
         );
-        lock_message(&mut tab, talia_lock::Message::Unlock);
-        lock_message(&mut tab, talia_lock::Message::Checked(Ok(Check::Right)));
         assert!(matches!(tab.state, State::Loader(_)));
         assert!(!tab.lock.as_ref().unwrap().covered());
         cleanup(&vault);
+    }
+
+    /// The race found in review: a password checked for one vault, its
+    /// answer arriving after the tab went back to the list and opened
+    /// another locked vault, opens nothing.
+    #[test]
+    fn a_late_answer_for_one_vault_never_opens_another() {
+        let (mut tab, family, settings) = on_the_list(Some(quick_password("correct horse")));
+        open(&mut tab, &family, settings);
+        let family_tag = unlock_with(&mut tab, "correct horse");
+        // "Your vaults" while it is checked, then another locked vault.
+        lock_message(&mut tab, talia_lock::Message::BackToVaults);
+        assert!(matches!(tab.state, State::Launcher(_)));
+        // Savings, the other vault of the same list, locked too.
+        let path = family
+            .network_dir()
+            .path()
+            .join(crate::app::settings::SETTINGS_FILE_NAME);
+        let mut file: LianaSettings =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        file.wallets[1].lock = Some(quick_password("other secret"));
+        std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+        let savings_settings = file.wallets[1].clone();
+        let savings = Vault::new(
+            family.datadir.clone(),
+            family.network,
+            savings_settings.wallet_id(),
+            "Savings".into(),
+        );
+        assert_ne!(savings.wallet_id, family.wallet_id);
+        open(&mut tab, &savings, savings_settings);
+        assert!(matches!(tab.state, State::Locked(_)));
+        // Family's right answer lands: Savings stays locked.
+        lock_message(
+            &mut tab,
+            talia_lock::Message::Checked(family_tag, answer(&family, Check::Right)),
+        );
+        assert!(matches!(tab.state, State::Locked(_)));
+        // Even carrying Savings' own number, an answer for Family is not
+        // Savings'.
+        let tag = unlock_with(&mut tab, "correct horse");
+        lock_message(
+            &mut tab,
+            talia_lock::Message::Checked(tag, answer(&family, Check::Right)),
+        );
+        assert!(matches!(tab.state, State::Locked(_)));
+        cleanup(&family);
     }
 
     #[test]
@@ -1215,10 +1305,17 @@ mod lock_tests {
         let (mut tab, vault, settings) = on_the_list(Some(touch));
         open(&mut tab, &vault, settings);
         assert!(matches!(tab.state, State::Locked(_)));
-        lock_message(&mut tab, talia_lock::Message::MacAnswered(false));
+        let tag = generation(&tab);
+        lock_message(
+            &mut tab,
+            talia_lock::Message::MacAnswered(tag, MacAnswer::Refused),
+        );
         assert!(matches!(tab.state, State::Locked(_)));
         lock_message(&mut tab, talia_lock::Message::TouchId);
-        lock_message(&mut tab, talia_lock::Message::MacAnswered(true));
+        lock_message(
+            &mut tab,
+            talia_lock::Message::MacAnswered(tag, MacAnswer::Passed),
+        );
         assert!(matches!(tab.state, State::Loader(_)));
         cleanup(&vault);
     }
@@ -1230,6 +1327,43 @@ mod lock_tests {
         settings.lock = None;
         open(&mut tab, &vault, settings);
         assert!(matches!(tab.state, State::Locked(_)));
+        cleanup(&vault);
+    }
+
+    #[test]
+    fn the_lock_in_the_list_counts_too() {
+        // The file says Off (switched off elsewhere after the list was
+        // read): it still asks, and then finds it off.
+        let (mut tab, vault, mut settings) = on_the_list(None);
+        settings.lock = Some(quick_password("correct horse"));
+        open(&mut tab, &vault, settings);
+        assert!(matches!(tab.state, State::Locked(_)));
+        unlock_with(&mut tab, "anything");
+        assert!(matches!(tab.state, State::Loader(_)));
+        cleanup(&vault);
+    }
+
+    #[test]
+    fn a_vault_whose_settings_cannot_be_read_does_not_open() {
+        let (mut tab, vault, settings) = on_the_list(None);
+        let path = vault
+            .network_dir()
+            .path()
+            .join(crate::app::settings::SETTINGS_FILE_NAME);
+        std::fs::write(&path, b"{ not json").unwrap();
+        open(&mut tab, &vault, settings);
+        assert!(matches!(tab.state, State::Locked(_)));
+        assert_eq!(
+            tab.lock.as_ref().unwrap().closed(),
+            Some(talia_lock::gate::Closed::Unreadable)
+        );
+        // Nothing opens it; the vault list is the way out.
+        unlock_with(&mut tab, "anything");
+        lock_message(&mut tab, talia_lock::Message::TouchId);
+        assert!(matches!(tab.state, State::Locked(_)));
+        let _ = tab.view();
+        lock_message(&mut tab, talia_lock::Message::BackToVaults);
+        assert!(matches!(tab.state, State::Launcher(_)));
         cleanup(&vault);
     }
 
@@ -1248,12 +1382,11 @@ mod lock_tests {
         lock.lock_after = talia_lock::LockAfter::AtOnce;
         let (mut tab, vault, settings) = on_the_list(Some(lock));
         open(&mut tab, &vault, settings);
+        let tag = unlock_with(&mut tab, "correct horse");
         lock_message(
             &mut tab,
-            talia_lock::Message::PasswordEdited(Secret::new("correct horse".into())),
+            talia_lock::Message::Checked(tag, answer(&vault, Check::Right)),
         );
-        lock_message(&mut tab, talia_lock::Message::Unlock);
-        lock_message(&mut tab, talia_lock::Message::Checked(Ok(Check::Right)));
         let loader = |tab: &TestTab| match &tab.state {
             State::Loader(l) => l.as_ref() as *const Loader,
             _ => std::ptr::null(),
@@ -1265,7 +1398,8 @@ mod lock_tests {
         let _ = tab.on_lock_event(Event::MacLocked, true);
         assert!(tab.lock.as_ref().unwrap().covered());
         assert!(!tab.lock.as_ref().unwrap().first_open());
-        // The same vault, untouched, underneath; what it was doing goes on.
+        // The same vault, untouched, underneath; a message for it still
+        // reaches it.
         assert_eq!(loader(&tab), under);
         let _ = tab.view();
         let _ = tab.update(Message::Load(Box::new(loader::Message::View(
@@ -1274,12 +1408,11 @@ mod lock_tests {
         assert_eq!(loader(&tab), under);
 
         // Unlocked: the very same vault.
+        let tag = unlock_with(&mut tab, "correct horse");
         lock_message(
             &mut tab,
-            talia_lock::Message::PasswordEdited(Secret::new("correct horse".into())),
+            talia_lock::Message::Checked(tag, answer(&vault, Check::Right)),
         );
-        lock_message(&mut tab, talia_lock::Message::Unlock);
-        lock_message(&mut tab, talia_lock::Message::Checked(Ok(Check::Right)));
         assert!(!tab.lock.as_ref().unwrap().covered());
         assert_eq!(loader(&tab), under);
 
@@ -1288,6 +1421,29 @@ mod lock_tests {
         let _ = tab.on_lock_event(Event::WindowFocused, true);
         assert!(tab.lock.as_ref().unwrap().covered());
         assert_eq!(loader(&tab), under);
+        cleanup(&vault);
+    }
+
+    #[test]
+    fn a_tab_moved_while_its_lock_waits_is_not_stuck() {
+        let touch = VaultLock {
+            kind: LockKind::TouchId,
+            ..VaultLock::default()
+        };
+        let (mut tab, vault, settings) = on_the_list(Some(touch));
+        open(&mut tab, &vault, settings);
+        let asked = generation(&tab);
+        // Split or dragged: the tab takes a new id and the prompt's answer
+        // is lost.
+        tab.lock_moved();
+        lock_message(&mut tab, talia_lock::Message::TouchId);
+        let again = generation(&tab);
+        assert_ne!(asked, again);
+        lock_message(
+            &mut tab,
+            talia_lock::Message::MacAnswered(again, MacAnswer::Passed),
+        );
+        assert!(matches!(tab.state, State::Loader(_)));
         cleanup(&vault);
     }
 

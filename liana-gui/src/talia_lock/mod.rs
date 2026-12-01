@@ -35,8 +35,8 @@ pub use record::{LockAfter, LockKind, Secret, VaultLock};
 pub use store::{keep_private, Vault};
 pub use system::{Event, Now};
 
-use biometrics::{Biometrics, Policy};
-use store::{Change, Check, LockError};
+use biometrics::{Biometrics, MacAnswer, Policy};
+use store::{Change, LockError, PasswordAnswer};
 
 use crate::t;
 
@@ -63,25 +63,36 @@ pub fn new_password_field() -> liana_ui::widget::text_input::Id {
     liana_ui::widget::text_input::Id::new("talia-lock-new-password")
 }
 
-/// Work the lock asks for, answered by a message of type `M`. Kept as data
-/// so the rules are tested without macOS or the disk.
+/// A new number for a lock's replies: every answer carries the number of
+/// the request it answers, and one that no longer matches is dropped.
+pub fn next_tag() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::SeqCst)
+}
+
+/// Work the lock asks for, answered by a message of type `M` carrying
+/// `tag`. Kept as data so the rules are tested without macOS or the disk.
 #[derive(Debug)]
 pub enum Effect<M> {
     /// Ask macOS: Touch ID, or Touch ID or the Mac's password.
     AskMac {
         reason: String,
         policy: Policy,
-        reply: fn(bool) -> M,
+        tag: u64,
+        reply: fn(u64, MacAnswer) -> M,
     },
     /// Count the try, then check the password.
     CheckPassword {
         password: Secret,
-        reply: fn(Result<Check, LockError>) -> M,
+        tag: u64,
+        reply: fn(u64, Result<PasswordAnswer, LockError>) -> M,
     },
     /// Write a change to the vault's lock.
     Save {
         change: Change,
-        reply: fn(Result<VaultLock, LockError>) -> M,
+        tag: u64,
+        reply: fn(u64, Result<VaultLock, LockError>) -> M,
     },
     /// Put the cursor in a field.
     Focus(liana_ui::widget::text_input::Id),
@@ -102,13 +113,24 @@ pub fn run<M: Send + 'static>(
         Effect::AskMac {
             reason,
             policy,
+            tag,
             reply,
-        } => Task::perform(biometrics.ask(reason, policy), reply),
-        Effect::CheckPassword { password, reply } => Task::perform(
+        } => Task::perform(biometrics.ask(reason, policy), move |answer| {
+            reply(tag, answer)
+        }),
+        Effect::CheckPassword {
+            password,
+            tag,
+            reply,
+        } => Task::perform(
             store::check_password(vault.clone(), password, record::now_ms()),
-            reply,
+            move |answer| reply(tag, answer),
         ),
-        Effect::Save { change, reply } => Task::perform(store::save(vault.clone(), change), reply),
+        Effect::Save { change, tag, reply } => {
+            Task::perform(store::save(vault.clone(), change), move |saved| {
+                reply(tag, saved)
+            })
+        }
         Effect::Focus(id) => liana_ui::widget::text_input::focus(id),
         Effect::Opened | Effect::BackToVaults => Task::none(),
     }

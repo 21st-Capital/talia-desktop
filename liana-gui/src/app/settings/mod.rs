@@ -383,13 +383,18 @@ async fn replace_whole(
     current: &tokio::fs::File,
     content: &[u8],
 ) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
     let tmp = path.with_extension("json.tmp");
-    let permissions = current.metadata().await?.permissions();
+    // Talia: the file holds the vaults' lock verifiers, so it is its
+    // owner's only, whatever it was before (decided 2026-12-01).
+    let mut permissions = current.metadata().await?.permissions();
+    permissions.set_mode(permissions.mode() & 0o600);
     let write = async {
         let mut out = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
+            .mode(0o600)
             .open(&tmp)
             .await?;
         out.set_permissions(permissions).await?;

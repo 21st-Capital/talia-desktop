@@ -3525,6 +3525,10 @@ lock-after-minutes => "{$minutes} min" => "{$minutes} Min."
 
 lock-again-after => "Lock again after" => "Erneut sperren nach"
 
+lock-cannot-change
+=> "The lock cannot be changed now."
+=> "Die Sperre kann jetzt nicht geändert werden.";;
+
 lock-change-password => "Change password" => "Passwort ändern"
 
 lock-continue => "Continue" => "Weiter"
@@ -3543,11 +3547,23 @@ lock-forgot-password => "Forgot password?" => "Passwort vergessen?"
 
 lock-locked => "Locked" => "Gesperrt"
 
+lock-newer
+=> "This lock needs a newer version of Talia."
+=> "Diese Sperre braucht eine neuere Version von Talia.";;
+
+lock-no-touch-id
+=> "Touch ID is not available on this Mac now."
+=> "Touch ID ist auf diesem Mac gerade nicht verfügbar.";;
+
 lock-not-now => "Not now" => "Jetzt nicht"
 
 lock-not-saved
 => "Could not save the lock"
 => "Die Sperre konnte nicht gespeichert werden";;
+
+lock-not-turned-on
+=> "The lock was not turned on."
+=> "Die Sperre wurde nicht eingeschaltet.";;
 
 lock-off => "Off" => "Aus"
 
@@ -3594,6 +3610,10 @@ lock-try-again-seconds
 lock-unlock => "Unlock" => "Entsperren"
 
 lock-unlock-touch-id => "Unlock with Touch ID" => "Mit Touch ID entsperren"
+
+lock-unreadable
+=> "This vault's settings cannot be read."
+=> "Die Einstellungen dieses Vaults können nicht gelesen werden.";;
 
 lock-wrong-password => "Wrong password" => "Falsches Passwort"
 
