@@ -1902,6 +1902,13 @@ mod key_holder_tests {
             serde_json::json!({ "cosigners": ["ffd63c8d"] }).to_string(),
         )
         .unwrap();
+        // A key the vault knows as the client's stays theirs, whatever the
+        // list says (decided 2026-12-01); one it does not know is ours.
+        assert_eq!(
+            holders(&kept)[&a],
+            KeyHolder::Device(Some(Model::LedgerFlex))
+        );
+        let kept = wallet.clone();
         assert_eq!(holders(&kept)[&a], KeyHolder::Ours);
         assert_eq!(holders(&kept)[&b], KeyHolder::Device(None));
         let config = Arc::new(Config {
