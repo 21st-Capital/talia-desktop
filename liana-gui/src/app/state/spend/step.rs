@@ -1665,6 +1665,9 @@ pub struct SelectRecoveryPath {
     recovery_paths: Vec<RecoveryPath>,
     selected_path: Option<usize>,
     warning: Option<Error>,
+    /// Talia: 21st Capital's keys are being fetched again (decided
+    /// 2026-12-01).
+    fetching: bool,
 }
 
 impl SelectRecoveryPath {
@@ -1674,6 +1677,7 @@ impl SelectRecoveryPath {
             wallet,
             selected_path: None,
             warning: None,
+            fetching: false,
         }
     }
 
@@ -1750,6 +1754,7 @@ impl Step for SelectRecoveryPath {
             self.selected_path,
             self.warning.as_ref(),
             notice,
+            self.fetching,
         )
     }
 
@@ -1776,6 +1781,21 @@ impl Step for SelectRecoveryPath {
                 } else {
                     self.selected_path = Some(index);
                 }
+            }
+            // Talia: "Try again" when 21st Capital could not be reached: its
+            // keys are fetched again, once at a time (decided 2026-12-01).
+            Message::View(view::Message::TaliaRescue(
+                crate::app::talia_rescue::Action::TryAgain,
+            )) => {
+                if !self.fetching {
+                    self.fetching = true;
+                    return Task::perform(crate::app::talia_cosign::fetch_cosigners(), |_| {
+                        Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners)
+                    });
+                }
+            }
+            Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners) => {
+                self.fetching = false;
             }
             _ => {}
         };
@@ -2510,5 +2530,37 @@ mod tests {
         step.send_max_to_recipient = None;
         step.apply(&mut draft);
         assert_eq!(draft.send_all_to, None);
+    }
+
+    /// Talia: "Try again" on the Rescue page asks 21st Capital for its keys
+    /// again, once at a time, until their answer (decided 2026-12-01). The
+    /// fetch is never run here.
+    #[test]
+    fn try_again_fetches_our_keys_once_at_a_time() {
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut step = SelectRecoveryPath::new(wallet, &[], 0);
+        let cache = Cache::default();
+        let try_again = || {
+            Message::View(view::Message::TaliaRescue(
+                crate::app::talia_rescue::Action::TryAgain,
+            ))
+        };
+        let task = step.update(daemon.clone(), &cache, try_again());
+        assert!(step.fetching);
+        assert!(iced_runtime::task::into_stream(task).is_some());
+        // Pressed again while the first is on its way: nothing more.
+        let task = step.update(daemon.clone(), &cache, try_again());
+        assert!(iced_runtime::task::into_stream(task).is_none());
+        // The answer, whatever it was: the button is back.
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners),
+        );
+        assert!(!step.fetching);
+        let task = step.update(daemon, &cache, try_again());
+        assert!(iced_runtime::task::into_stream(task).is_some());
     }
 }

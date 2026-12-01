@@ -496,3 +496,30 @@ async fn a_layer_rebuild_of_an_unsaved_payment_saves_once() {
     assert_eq!(state(&step).autosave.status, Some(Status::Saved));
     finish(&daemon).await;
 }
+
+/// Talia: a co-sign request that reached 21st Capital marks its draft, so
+/// its page says so when the client comes back (decided 2026-12-01). An
+/// answer the draft did not ask for marks nothing.
+#[tokio::test]
+async fn a_cosign_request_sent_marks_its_draft() {
+    use crate::app::talia_cosign::{requested::was_requested, CosignModal, Event};
+    let daemon = daemon(vec![]);
+    let cache = Cache::default();
+    let mut tx = SpendTx::new(
+        None,
+        psbt(4242),
+        vec![coin()],
+        &wallet().main_descriptor,
+        &secp256k1::Secp256k1::verification_only(),
+        Network::Testnet,
+    );
+    tx.status = SpendStatus::Unsigned;
+    let mut opened = psbt::PsbtState::new(wallet(), tx, true);
+    let sent = || Message::TaliaCosign(Event::Sent(Ok("https://example.test/#token".into())));
+    let _ = opened.update(daemon.clone(), &cache, sent());
+    assert!(!was_requested(&txid(&psbt(4242))));
+    opened.modal = Some(psbt::PsbtModal::TaliaCosign(CosignModal::Sending));
+    let _ = opened.update(daemon.clone(), &cache, sent());
+    assert!(was_requested(&txid(&psbt(4242))));
+    finish(&daemon).await;
+}

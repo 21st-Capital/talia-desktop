@@ -56,6 +56,9 @@ pub enum Action {
     Ask,
     OpenAgain,
     Close,
+    /// Talia: the Rescue page asks 21st Capital for its keys again, after
+    /// they could not be fetched (decided 2026-12-01).
+    TryAgain,
 }
 
 #[derive(Debug, Clone)]

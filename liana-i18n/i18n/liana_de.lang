@@ -3217,6 +3217,10 @@ keys-ours-request-online
 => "21st Capital · request online"
 => "21st Capital · Anfrage online";;
 
+keys-ours-requested
+=> "Requested · the signed file comes by email"
+=> "Angefragt · die signierte Datei kommt per E-Mail";;
+
 keys-ours-rescue-online
 => "21st Capital · rescue request online"
 => "21st Capital · Rescue-Anfrage online";;
@@ -3986,8 +3990,8 @@ recovery-talia-info
 => "Bitten Sie 21st Capital um eine Rescue dieses Vaults mit dem Rescue-Schlüssel.";;
 
 recovery-talia-keys-unknown
-=> "21st Capital could not be reached. Check your connection and open Rescue again."
-=> "21st Capital ist nicht erreichbar. Prüfen Sie Ihre Verbindung und öffnen Sie Rescue erneut.";;
+=> "21st Capital could not be reached. Check your connection and try again."
+=> "21st Capital ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.";;
 
 recovery-talia-no-rescue-key
 => "This vault has no 21st Capital Rescue Key."
@@ -4110,6 +4114,10 @@ refresh-keep => "Keep it" => "Behalten"
 refresh-key-already-signed
 => "This key has already signed this refresh. Connect the other key of this vault."
 => "Dieser Schlüssel hat diese Auffrischung bereits signiert. Verbinden Sie den anderen Schlüssel dieses Vaults.";;
+
+refresh-krux-in-drafts
+=> "Sign each transaction in Drafts with your Krux, then come back here."
+=> "Signieren Sie jede Transaktion in den Entwürfen mit Ihrem Krux und kommen Sie dann hierher zurück.";;
 
 refresh-log-in-to-check => "Please log in" => "Bitte melden Sie sich an"
 

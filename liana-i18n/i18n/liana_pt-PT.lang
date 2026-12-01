@@ -2875,6 +2875,8 @@ keys-ours-name => "21st Capital" => NONE
 
 keys-ours-request-online => "21st Capital · request online" => NONE
 
+keys-ours-requested => "Requested · the signed file comes by email" => NONE
+
 keys-ours-rescue-online => "21st Capital · rescue request online" => NONE
 
 keys-ours-sign-first => "21st Capital · sign your own key first" => NONE
@@ -3554,7 +3556,7 @@ recovery-talia-info
 => NONE;;
 
 recovery-talia-keys-unknown
-=> "21st Capital could not be reached. Check your connection and open Rescue again."
+=> "21st Capital could not be reached. Check your connection and try again."
 => NONE;;
 
 recovery-talia-no-rescue-key => "This vault has no 21st Capital Rescue Key." => NONE
@@ -3659,6 +3661,10 @@ refresh-keep => "Keep it" => NONE
 
 refresh-key-already-signed
 => "This key has already signed this refresh. Connect the other key of this vault."
+=> NONE;;
+
+refresh-krux-in-drafts
+=> "Sign each transaction in Drafts with your Krux, then come back here."
 => NONE;;
 
 refresh-log-in-to-check => "Please log in" => NONE

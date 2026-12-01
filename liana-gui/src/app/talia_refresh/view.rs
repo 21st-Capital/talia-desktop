@@ -448,30 +448,38 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
     let ours = talia_cosign::our_keys_for(&panel.wallet);
     let policy = panel.wallet.main_descriptor.policy();
     let signers = Signers::new(policy.primary_path(), &signed, ours.as_ref());
+    let devices = Devices {
+        connected: &step.hws.list,
+        registered: &panel.wallet.hardware_wallets,
+        hot_signer: panel.wallet.signer.as_ref().map(|s| s.fingerprint()),
+        signing: &step.signing,
+        guide: step.guide,
+        picked: &step.picked,
+        known: &panel.wallet.key_devices,
+        elsewhere: &panel.elsewhere,
+        picking: step.picking,
+        // A device that signs by QR signs each refresh in Drafts.
+        krux: None,
+        facts: &step.facts,
+        // The pass goes on to the next transaction by itself.
+        ended: None,
+        registering: step.registering,
+        // Talia: the pass signs by cable alone (decided 2026-12-01).
+        links: None,
+        qr_stage: None,
+    };
+    // Talia: the key asked about is on a Krux: the window says where it
+    // signs (decided 2026-12-01). What it signs in Drafts counts here when
+    // the page is opened again.
+    let in_drafts = step
+        .guide
+        .and_then(|fp| devices.guided(fp))
+        .is_some_and(|model| model.by_qr());
     let window = app_view::psbt::sign_action(
         step.error.as_ref(),
         &signers,
         &panel.wallet.keys_aliases,
-        Devices {
-            connected: &step.hws.list,
-            registered: &panel.wallet.hardware_wallets,
-            hot_signer: panel.wallet.signer.as_ref().map(|s| s.fingerprint()),
-            signing: &step.signing,
-            guide: step.guide,
-            picked: &step.picked,
-            known: &panel.wallet.key_devices,
-            elsewhere: &panel.elsewhere,
-            picking: step.picking,
-            // A device that signs by QR signs each refresh in Drafts.
-            krux: None,
-            facts: &step.facts,
-            // The pass goes on to the next transaction by itself.
-            ended: None,
-            registering: step.registering,
-            // Talia: the pass signs by cable alone (decided 2026-12-01).
-            links: None,
-            qr_stage: None,
-        },
+        devices,
         Requests::default(),
     );
     let signing = !step.signing.is_empty();
@@ -491,6 +499,9 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
         Column::new()
             .spacing(VSpacing::XS)
             .push(new::h3_semi(counter).style(theme::text::hero))
+            .push_maybe(in_drafts.then(|| {
+                new::small_caption(t!("refresh-krux-in-drafts")).style(theme::text::secondary)
+            }))
             .push(new::small_caption(t!("refresh-device-warning")).style(theme::text::warning)),
     )
     .padding(CARD_PADDING)

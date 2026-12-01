@@ -156,6 +156,9 @@ pub struct Requests {
     /// Talia: the draft's page gives each of the client's keys its own Sign
     /// (decided 2026-11-30), in place of one Sign under the list.
     pub sign: bool,
+    /// Talia: 21st Capital was asked to co-sign this draft already
+    /// (app/talia_cosign/requested, decided 2026-12-01).
+    pub cosign_requested: bool,
 }
 
 /// Talia: the devices a vault keeps for its keys (decided 2026-11-30):
@@ -320,8 +323,14 @@ fn our_row(
                 .then_some(Message::TaliaRescue(talia_rescue::Action::Ask)),
         ),
         _ if !client_signed => (t!("keys-ours-sign-first"), None),
+        // Talia: a request sent says so, and the row still opens it again
+        // (decided 2026-12-01).
         _ => (
-            t!("keys-ours-request-online"),
+            if requests.cosign_requested {
+                t!("keys-ours-requested")
+            } else {
+                t!("keys-ours-request-online")
+            },
             requests
                 .cosign
                 .then_some(Message::TaliaCosign(talia_cosign::Action::Ask)),
@@ -948,7 +957,7 @@ mod tests {
         let both = Requests {
             cosign: true,
             rescue: true,
-            sign: false,
+            ..Default::default()
         };
         let row = |signers: &Signers, requests, enabled| {
             let signer = signers.keys.last().unwrap();
@@ -979,6 +988,44 @@ mod tests {
 
         let done = Signers::new(&path(), &signed(&["aaaaaaaa", "c0c0c0c0"]), Some(&ours));
         assert!(row(&done, both, true).contains("Signed"));
+    }
+
+    /// Talia: a co-sign request sent is said on our row, which still opens
+    /// it again (decided 2026-12-01).
+    #[test]
+    fn our_row_says_a_request_was_sent() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        let ours = ours();
+        let aliases = HashMap::new();
+        let signers = Signers::new(&path(), &signed(&["aaaaaaaa"]), Some(&ours));
+        let signer = signers.keys.last().unwrap();
+        let requested = Requests {
+            cosign: true,
+            cosign_requested: true,
+            ..Default::default()
+        };
+        let line = format!(
+            "{:?}",
+            our_row(signer, &aliases, signers.client_signed(), requested, true)
+        );
+        assert!(
+            line.contains("Requested · the signed file comes by email"),
+            "{}",
+            line
+        );
+        assert!(line.contains("Ready(TaliaCosign(Ask))"), "{}", line);
+        // Once our signature is in, it is signed, whatever was asked.
+        let done = Signers::new(&path(), &signed(&["aaaaaaaa", "c0c0c0c0"]), Some(&ours));
+        let signer = done.keys.last().unwrap();
+        let line = format!(
+            "{:?}",
+            our_row(signer, &aliases, done.client_signed(), requested, true)
+        );
+        assert!(
+            line.contains("Signed") && !line.contains("Requested"),
+            "{}",
+            line
+        );
     }
 
     /// The draft's page (decided 2026-11-30): each of the client's keys
