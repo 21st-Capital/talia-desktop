@@ -533,8 +533,6 @@ address-book-not-saved => "The address book could not be saved"
 
 address-book-private => "Private Address"
 
-address-book-recent => "Recent contacts"
-
 address-book-remove => "Remove"
 
 address-book-remove-title => "Remove {$name}?"

@@ -230,7 +230,6 @@ pub fn create_spend_tx<'a>(
         }
     });
 
-    let first_empty = recipients.iter().position(|r| r.address.value.is_empty());
     let recipient_views = recipients.iter().enumerate().map(|(i, recipient)| {
         let title = if recipients.len() > 1 {
             t!("spend-payment-n", n = i + 1)
@@ -246,9 +245,7 @@ pub fn create_spend_tx<'a>(
                 title,
                 extras.vault_name.clone(),
                 extras.use_all_amount,
-                extras
-                    .book
-                    .on_recipient(&recipient.address, first_empty == Some(i)),
+                extras.book.on_recipient(&recipient.address),
             )
             .map(Message::CreateSpend)
     });
@@ -468,8 +465,14 @@ pub fn create_spend_tx<'a>(
     ]);
     let verify = single.map(|r| spend::verify_address(&r.address.value));
 
+    // Talia: a rescue is not signed here, only asked for: its step is "Next"
+    // (decided 2026-12-01).
     let forward = button::btn_forward(
-        t!("spend-sign-transaction"),
+        if is_recovery {
+            t!("btn-next")
+        } else {
+            t!("spend-sign-transaction")
+        },
         next_enabled.then_some(Message::CreateSpend(CreateSpendMessage::Generate)),
     );
     let previous = (!is_first_step).then_some(button::btn_previous(Some(Message::Previous)));
@@ -610,14 +613,9 @@ pub fn recipient_view<'a>(
     let on_max = (!is_recovery).then_some(CreateSpendMessage::SendMaxToRecipient(index));
     let on_delete =
         (can_delete && !is_recovery).then_some(CreateSpendMessage::DeleteRecipient(index));
-    // Talia: the saved addresses, "Save address", or the saved name (decided
-    // 2026-11-30).
-    let under_address = super::address_book::under_address(
-        index,
-        &address.value,
-        book,
-        CreateSpendMessage::AddressBook,
-    );
+    // Talia: "Save address", or the saved name (decided 2026-11-30).
+    let under_address =
+        super::address_book::under_address(&address.value, book, CreateSpendMessage::AddressBook);
 
     spend::recipient_card(
         title,

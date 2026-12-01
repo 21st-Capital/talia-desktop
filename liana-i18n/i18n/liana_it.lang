@@ -577,8 +577,6 @@ address-book-not-saved => "The address book could not be saved" => NONE
 
 address-book-private => "Private Address" => NONE
 
-address-book-recent => "Recent contacts" => NONE
-
 address-book-remove => "Remove" => NONE
 
 address-book-remove-title => "Remove {$name}?" => NONE

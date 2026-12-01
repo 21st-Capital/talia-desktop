@@ -96,8 +96,8 @@ pub fn eyebrow<'a>(label: impl Display) -> iced::widget::Text<'a, theme::Theme> 
         .style(theme::text::secondary)
 }
 
-/// What sits under a recipient's address and note: the saved addresses to
-/// pick from, "Save address", or the name the address is saved under.
+/// What sits under a recipient's address and note: "Save address", or the
+/// name the address is saved under.
 pub type UnderAddress<'a, M> = Option<Element<'a, M>>;
 
 /// Talia: one payment as Talia for iPhone asks for it (decided 2026-11-30):
@@ -354,7 +354,7 @@ pub fn payments<'a, M: 'a>(cards: Vec<Element<'a, M>>) -> Element<'a, M> {
 /// number, so the gaps down the form are equal.
 pub const FORM_GAP: VSpacing = VSpacing::L;
 /// Talia: between small capitals and what they head: Priority, Verify
-/// address, Recent contacts (decided 2026-11-30).
+/// address (decided 2026-11-30).
 pub const EYEBROW_GAP: f32 = 10.0;
 /// Inside a payment's container: the Confirm card's sides, a little more
 /// above and below for the title.
