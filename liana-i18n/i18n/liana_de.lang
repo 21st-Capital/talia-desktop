@@ -3753,6 +3753,10 @@ psbt-broadcast-conflicts-some
 => "These transactions spend the same coins and will be dropped, with any that depend on them:"
 => "Diese Transaktionen geben dieselben Coins aus und werden verworfen, ebenso alle, die von ihnen abhängen:";;
 
+psbt-broadcast-fee-high
+=> "The network fee of {$fee} is unusually high for this payment."
+=> "Die Netzwerkgebühr von {$fee} ist für diese Zahlung ungewöhnlich hoch.";;
+
 psbt-broadcast-invalidates-one
 => "Sending this transaction undoes a waiting payment."
 => "Wenn Sie diese Transaktion senden, wird eine wartende Zahlung ungültig.";;

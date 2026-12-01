@@ -2786,6 +2786,9 @@ psbt-broadcast-conflicts-one
 psbt-broadcast-conflicts-some
 => "These transactions spend the same coins and will be dropped, with any that depend on them:";;
 
+psbt-broadcast-fee-high
+=> "The network fee of {$fee} is unusually high for this payment.";;
+
 psbt-broadcast-invalidates-one
 => "Sending this transaction undoes a waiting payment.";;
 

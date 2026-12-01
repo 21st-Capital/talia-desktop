@@ -604,8 +604,21 @@ impl PsbtState {
             }
             Message::BroadcastModal(res) => match res {
                 Ok(conflicting_txids) => {
+                    // Talia: a fee out of all proportion is named before Send
+                    // (decided 2026-12-01), as a refresh asks.
+                    let spent = self
+                        .tx
+                        .psbt
+                        .inputs
+                        .iter()
+                        .filter_map(|input| input.witness_utxo.as_ref().map(|utxo| utxo.value))
+                        .sum();
+                    let high_fee = self.tx.psbt.fee().ok().filter(|fee| {
+                        crate::app::talia_refresh::plan::fee_looks_absurd(*fee, spent)
+                    });
                     self.modal = Some(PsbtModal::Broadcast(BroadcastModal {
                         conflicting_txids,
+                        high_fee,
                         ..Default::default()
                     }));
                 }
@@ -675,6 +688,9 @@ pub struct BroadcastModal {
     error: Option<Error>,
     /// IDs of any directly conflicting transactions.
     conflicting_txids: HashSet<Txid>,
+    /// Talia: the network fee, when it is out of all proportion to what the
+    /// transaction spends (decided 2026-12-01).
+    high_fee: Option<liana::miniscript::bitcoin::Amount>,
 }
 
 impl Modal for BroadcastModal {
@@ -717,6 +733,7 @@ impl Modal for BroadcastModal {
                 &self.conflicting_txids,
                 self.error.as_ref(),
                 self.broadcast,
+                self.high_fee,
             ),
         )
         .on_blur(Some(view::Message::Spend(view::SpendTxMessage::Cancel)))

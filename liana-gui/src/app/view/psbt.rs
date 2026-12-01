@@ -82,6 +82,7 @@ pub fn broadcast_action<'a>(
     conflicting_txids: &HashSet<Txid>,
     warning: Option<&Error>,
     saved: bool,
+    high_fee: Option<liana::miniscript::bitcoin::Amount>,
 ) -> Element<'a, Message> {
     if saved {
         return dialog::dialog(
@@ -129,8 +130,24 @@ pub fn broadcast_action<'a>(
         .spacing(VSpacing::S)
     });
     let warning = warning.map(|w| warn(Some(w)));
-    let body = (conflicts.is_some() || warning.is_some())
-        .then(|| column![warning, conflicts].spacing(VSpacing::S).into());
+    // Talia: a network fee out of all proportion, named before Send
+    // (decided 2026-12-01).
+    let high_fee = high_fee.map(|fee| {
+        notice::banner(
+            notice::warning(),
+            t!(
+                "psbt-broadcast-fee-high",
+                fee = liana_ui::component::amount::sats_plain(&fee)
+            ),
+            None,
+            None,
+        )
+    });
+    let body = (conflicts.is_some() || warning.is_some() || high_fee.is_some()).then(|| {
+        column![warning, high_fee, conflicts]
+            .spacing(VSpacing::S)
+            .into()
+    });
 
     dialog::dialog_with_body(
         t!("psbt-broadcast-transaction"),
