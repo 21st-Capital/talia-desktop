@@ -83,7 +83,6 @@ pub fn descriptor_type<'a>(use_taproot: bool, editing: bool) -> Element<'a, Mess
 
 #[allow(clippy::too_many_arguments)]
 pub fn path(
-    color: theme::text::Tone,
     title: Option<String>,
     sequence: PathSequence,
     warning: Option<PathWarning>,
@@ -109,7 +108,6 @@ pub fn path(
                     None
                 } else {
                     Some(Row::new().push(defined_threshold(
-                        color,
                         fixed,
                         (threshold, keys_len),
                         min_threshold,
@@ -121,7 +119,6 @@ pub fn path(
                         .spacing(10)
                         .align_y(Alignment::Center)
                         .push(defined_threshold(
-                            color,
                             fixed,
                             (threshold, keys_len),
                             min_threshold,
@@ -430,9 +427,13 @@ const INLINE_NUMBERS: usize = 6;
 pub fn inline_threshold<'a>(
     (threshold, total): (usize, usize),
     min: usize,
+    editable: bool,
 ) -> Element<'a, message::DefinePath> {
-    let pick =
-        |to: usize, allowed: bool| allowed.then_some(message::DefinePath::ThresholdEdited(to));
+    // A path whose number cannot change (one key, or the Rescue Key's)
+    // shows it the same way, with nothing to press.
+    let pick = |to: usize, allowed: bool| {
+        (editable && allowed).then_some(message::DefinePath::ThresholdEdited(to))
+    };
     let control: Element<'a, message::DefinePath> = if total <= INLINE_NUMBERS {
         (1..=total)
             .fold(Row::new().spacing(HSpacing::S), |row, answer| {

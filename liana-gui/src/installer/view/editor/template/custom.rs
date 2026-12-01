@@ -85,7 +85,6 @@ pub fn custom_template<'a>(
     let descriptor_type = descriptor_type(use_taproot, editing_descriptor_type);
 
     let primary = path(
-        theme::text::accent,
         Some(t!("installer-primary-spending-option")),
         primary_path.sequence,
         primary_path.warning,
@@ -117,7 +116,6 @@ pub fn custom_template<'a>(
         |col, (i, (p_idx, p))| {
             col.push(
                 path(
-                    theme::text::gold,
                     Some(t!("installer-recovery-option", number = i + 1)),
                     p.sequence,
                     p.warning,
@@ -170,7 +168,6 @@ pub fn custom_template<'a>(
 
     let safety_net = safety_net_path.map(|(sn_index, sn_path)| {
         path(
-            theme::text::primary,
             Some(t!("installer-safety-net")),
             sn_path.sequence,
             sn_path.warning,
