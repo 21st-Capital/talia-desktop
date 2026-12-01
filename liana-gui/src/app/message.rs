@@ -64,7 +64,8 @@ pub enum Message {
     DaemonConfigLoaded(Result<(), Error>),
     LoadWallet(Box<Wallet>),
     Info(Result<GetInfoResult, Error>),
-    ReceiveAddress(Result<(Address, ChildNumber), Error>),
+    /// A new address, its index, and whether its note was saved.
+    ReceiveAddress(Result<(Address, ChildNumber, bool), Error>),
     /// Revealed addresses. The second element contains the start index used for the request.
     /// Talia: every address the vault has given out, for the Addresses page
     /// (decided 2026-11-30).

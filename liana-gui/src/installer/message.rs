@@ -216,6 +216,19 @@ pub enum DefineDescriptor {
     AliasEdited(Fingerprint, String /* alias*/),
     Compiled(Result<Box<LianaDescriptor>, String>),
     Talia(TaliaMessage),
+    /// Talia: the client agreed to remove 21st Capital's fetched keys, for
+    /// this (decided 2026-12-01).
+    DropOurKeys(DropOurKeys),
+}
+
+/// Talia: what removes 21st Capital's fetched keys, once the client agreed
+/// (decided 2026-12-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropOurKeys {
+    /// "Clear all".
+    ClearAll,
+    /// "Change the vault shape".
+    ChangeShape,
 }
 
 /// The choices of the iPhone app's vault shapes, and "Get my 21st Capital keys".

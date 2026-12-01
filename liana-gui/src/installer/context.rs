@@ -71,6 +71,17 @@ pub enum DescriptorTemplate {
     Custom,
 }
 
+impl DescriptorTemplate {
+    /// Talia: whether this shape is offered on the network (decided
+    /// 2026-12-01). The single key vault always needs 21st Capital's Rescue
+    /// Key, issued on Bitcoin and Testnet4 only: elsewhere it could never
+    /// be finished.
+    pub fn offered_on(self, network: bitcoin::Network) -> bool {
+        self != Self::SingleWithRescue
+            || crate::installer::talia_keys::contract_network(network).is_some()
+    }
+}
+
 #[derive(Clone)]
 pub struct Context {
     pub bitcoin_config: BitcoinConfig,

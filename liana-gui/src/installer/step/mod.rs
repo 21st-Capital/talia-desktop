@@ -37,7 +37,11 @@ use crate::{
     app::settings::{ProviderKey, WalletSettings},
     backup::Backup,
     hw::HardwareWallets,
-    installer::{context::Context, message::Message, view},
+    installer::{
+        context::{Context, DescriptorTemplate},
+        message::Message,
+        view,
+    },
     node::bitcoind::Bitcoind,
     services::connect::client::BackendType,
 };
@@ -75,6 +79,15 @@ pub trait Step {
     fn waits_for_keys(&self) -> bool {
         false
     }
+    /// Talia: the template whose 21st Capital keys this step holds, fetched
+    /// from the website (decided 2026-12-01). Picking another template
+    /// drops them, and is asked first.
+    fn our_keys_template(&self) -> Option<DescriptorTemplate> {
+        None
+    }
+    /// Talia: told, before a template is picked, which template's 21st
+    /// Capital keys are held (decided 2026-12-01).
+    fn hold_our_keys_for(&mut self, _template: Option<DescriptorTemplate>) {}
 }
 
 pub struct Final {

@@ -134,6 +134,31 @@ impl ReceivePanel {
         self.hero_qr = address.and_then(|a| address_qr(&a).map(|qr| (a, qr)));
     }
 
+    /// Talia: an address paid while the page is open leaves the list, and
+    /// the page shows the next one still waiting for coins (decided
+    /// 2026-12-01): it kept offering it, to the next payer too.
+    fn drop_paid(&mut self, coins: &[crate::daemon::model::Coin]) {
+        let paid: HashSet<&Address> = coins.iter().map(|coin| &coin.address).collect();
+        let waiting: Vec<bool> = self
+            .prev_addresses
+            .list
+            .iter()
+            .map(|address| !paid.contains(address))
+            .collect();
+        if waiting.iter().all(|w| *w) {
+            return;
+        }
+        let mut list = waiting.iter();
+        self.prev_addresses
+            .list
+            .retain(|_| list.next().copied().unwrap_or(true));
+        let mut indexes = waiting.iter();
+        self.prev_addresses
+            .derivation_indexes
+            .retain(|_| indexes.next().copied().unwrap_or(true));
+        self.refresh_hero();
+    }
+
     fn update_labels(
         &mut self,
         daemon: Arc<dyn Daemon + Sync + Send>,
@@ -260,14 +285,16 @@ impl State for ReceivePanel {
                 // Reveal-and-label completed: the new address is recorded
                 // and becomes the one the page shows.
                 match res {
-                    Ok((address, index)) => {
-                        self.warning = None;
+                    Ok((address, index, saved)) => {
+                        self.warning = note_not_saved(saved);
                         if let Modal::NewAddress(m) = &mut self.modal {
                             if let Some(label) = m.revealed() {
                                 let key = LabelItem::Address(address.clone()).to_string();
                                 self.prev_addresses.list.insert(0, address);
                                 self.prev_addresses.derivation_indexes.insert(0, index);
-                                self.prev_addresses.labels.insert(key, label);
+                                if saved {
+                                    self.prev_addresses.labels.insert(key, label);
+                                }
                                 self.selected = None;
                                 self.refresh_hero();
                             }
@@ -313,6 +340,10 @@ impl State for ReceivePanel {
             },
             Message::View(view::Message::Close) => {
                 self.modal = Modal::None;
+                Task::none()
+            }
+            Message::UpdatePanelCache(_) => {
+                self.drop_paid(cache.coins());
                 Task::none()
             }
             Message::View(view::Message::Addresses(msg)) => {
@@ -1040,14 +1071,25 @@ pub(super) fn reveal_new_address(
             let res = daemon.get_new_address().await?;
             check_receive_address(&wallet, &res.address, res.derivation_index, network)?;
             let updates = HashMap::from([(LabelItem::Address(res.address.clone()), Some(label))]);
-            if let Err(e) = daemon.update_labels(&updates).await {
-                // FIXME: should we add a retry or error mechanism here?
-                tracing::warn!("failed to store label for {}: {e}", res.address);
-            }
-            Ok((res.address, res.derivation_index))
+            // Talia: a note that could not be saved is not shown as saved
+            // (decided 2026-12-01): the page says so.
+            let saved = match daemon.update_labels(&updates).await {
+                Ok(()) => true,
+                Err(e) => {
+                    tracing::warn!("failed to store label for {}: {e}", res.address);
+                    false
+                }
+            };
+            Ok((res.address, res.derivation_index, saved))
         },
         Message::ReceiveAddress,
     )
+}
+
+/// Talia: what the page says when a new address's note could not be
+/// saved (decided 2026-12-01).
+pub(super) fn note_not_saved(saved: bool) -> Option<Error> {
+    (!saved).then(|| Error::Message(crate::t!("receive-note-not-saved")))
 }
 
 pub(super) fn check_receive_address(
@@ -1176,6 +1218,140 @@ mod tests {
         assert!(matches!(&panel.modal, Modal::None));
         assert_eq!(panel.hero_position(), Some(0));
         assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&addr));
+    }
+
+    /// Talia: an address paid while Receive shows it leaves the page, and
+    /// the next address still waiting for coins takes its place (decided
+    /// 2026-12-01): it kept offering it, to the next payer too.
+    #[tokio::test]
+    async fn a_paid_address_gives_way_to_the_next() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let secp = secp256k1::Secp256k1::verification_only();
+        let derive = |i: u32| {
+            wallet
+                .main_descriptor
+                .receive_descriptor()
+                .derive(ChildNumber::from_normal_idx(i).unwrap(), &secp)
+                .address(Network::Bitcoin)
+        };
+        let entry = |index: u32| ListRevealedAddressesEntry {
+            index: ChildNumber::from_normal_idx(index).unwrap(),
+            address: derive(index),
+            label: None,
+            used_count: 0,
+        };
+        let coin = |address: &Address| -> Coin {
+            serde_json::from_value(json!({
+                "amount": 10_000,
+                "outpoint": format!("{:064x}:0", 0xc0ffee),
+                "address": address.to_string(),
+                "block_height": null,
+                "derivation_index": 3,
+                "is_immature": false,
+                "is_change": false,
+                "is_from_self": false,
+            }))
+            .unwrap()
+        };
+        let daemon = Daemon::new(vec![(
+            Some(
+                json!({"method": "listrevealedaddresses", "params": [false, true, 20, Option::<ChildNumber>::None]}),
+            ),
+            Ok(json!(ListRevealedAddressesResult {
+                addresses: vec![entry(3), entry(2)],
+                continue_from: None,
+            })),
+        )]);
+        let client = Arc::new(Lianad::new(daemon.run()));
+        let mut cache = Cache::default();
+        let sandbox: Sandbox<ReceivePanel> = Sandbox::new(ReceivePanel::new(
+            LianaDirectory::new(PathBuf::new()),
+            wallet.clone(),
+        ));
+        let sandbox = sandbox.load(client.clone(), &cache, wallet.clone()).await;
+        assert_eq!(
+            sandbox.state().hero_qr.as_ref().map(|(a, _)| a),
+            Some(&derive(3))
+        );
+        // A coin elsewhere changes nothing.
+        cache.daemon_cache.coins = vec![coin(&derive(7))];
+        let sandbox = sandbox
+            .update(client.clone(), &cache, Message::UpdatePanelCache(true))
+            .await;
+        assert_eq!(
+            sandbox.state().prev_addresses.list,
+            vec![derive(3), derive(2)]
+        );
+        // The shown address is paid.
+        cache.daemon_cache.coins = vec![coin(&derive(3))];
+        let sandbox = sandbox
+            .update(client, &cache, Message::UpdatePanelCache(false))
+            .await;
+        let panel = sandbox.state();
+        assert_eq!(panel.prev_addresses.list, vec![derive(2)]);
+        assert_eq!(
+            panel.prev_addresses.derivation_indexes,
+            vec![ChildNumber::from_normal_idx(2).unwrap()]
+        );
+        assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&derive(2)));
+    }
+
+    /// Talia: a new address's note that could not be saved is not shown
+    /// as saved, and the page says so (decided 2026-12-01).
+    #[tokio::test]
+    async fn a_note_that_was_not_saved_says_so() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let secp = secp256k1::Secp256k1::verification_only();
+        let index = ChildNumber::from_normal_idx(1).unwrap();
+        let addr = wallet
+            .main_descriptor
+            .receive_descriptor()
+            .derive(index, &secp)
+            .address(Network::Bitcoin);
+        let daemon = Daemon::new(vec![
+            (
+                Some(
+                    json!({"method": "listrevealedaddresses", "params": [false, true, 20, Option::<ChildNumber>::None]}),
+                ),
+                Ok(json!(ListRevealedAddressesResult {
+                    addresses: vec![],
+                    continue_from: None,
+                })),
+            ),
+            (
+                Some(json!({"method": "getnewaddress", "params": Option::<Request>::None})),
+                Ok(json!(GetAddressResult::new(addr.clone(), index))),
+            ),
+            // updatelabels fails.
+            (
+                None,
+                Err(crate::daemon::DaemonError::Unexpected("busy".to_string())),
+            ),
+        ]);
+        let client = Arc::new(Lianad::new(daemon.run()));
+        let cache = Cache::default();
+        let mut sandbox: Sandbox<ReceivePanel> = Sandbox::new(ReceivePanel::new(
+            LianaDirectory::new(PathBuf::new()),
+            wallet.clone(),
+        ));
+        sandbox = sandbox.load(client.clone(), &cache, wallet).await;
+        for message in [
+            viewMessage::NextReceiveAddress,
+            viewMessage::NewAddress(view::NewAddressMessage::LabelEdited("rent".to_string())),
+            viewMessage::NewAddress(view::NewAddressMessage::Confirm),
+        ] {
+            sandbox = sandbox
+                .update(client.clone(), &cache, Message::View(message))
+                .await;
+        }
+        let panel = sandbox.state();
+        // The address is there, its note is not.
+        assert_eq!(panel.prev_addresses.list, vec![addr.clone()]);
+        assert!(!panel.prev_addresses.labels.contains_key(&addr.to_string()));
+        assert!(matches!(
+            &panel.warning,
+            Some(Error::Message(m)) if *m == crate::t!("receive-note-not-saved")
+        ));
     }
 
     #[test]

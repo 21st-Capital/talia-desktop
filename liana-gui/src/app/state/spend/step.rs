@@ -1696,6 +1696,37 @@ impl SelectRecoveryPath {
                 .enumerate()
                 .find_map(|(i, path)| (path.sequence == seq).then_some(i))
         });
+        self.pick_the_only_one(crate::app::talia_rescue::rescue_keys().as_deref());
+    }
+
+    /// Talia: the Rescue Key's layers open for a coin, the ones the page
+    /// offers (decided 2026-11-29).
+    fn offered(&self, rescue: Option<&[Fingerprint]>) -> Vec<usize> {
+        let Some(rescue) = rescue else {
+            return Vec::new();
+        };
+        self.recovery_paths
+            .iter()
+            .enumerate()
+            .filter(|(_, path)| {
+                path.number_of_coins > 0
+                    && crate::app::talia_rescue::is_rescue_layer(
+                        path.origins.iter().map(|(fp, _)| *fp),
+                        rescue,
+                    )
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Talia: one layer offered is picked already (decided 2026-12-01):
+    /// Next waited for a tick on the only choice there was.
+    fn pick_the_only_one(&mut self, rescue: Option<&[Fingerprint]>) {
+        if self.selected_path.is_none() {
+            if let [only] = self.offered(rescue).as_slice() {
+                self.selected_path = Some(*only);
+            }
+        }
     }
 }
 
@@ -1796,6 +1827,7 @@ impl Step for SelectRecoveryPath {
             }
             Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners) => {
                 self.fetching = false;
+                self.pick_the_only_one(crate::app::talia_rescue::rescue_keys().as_deref());
             }
             _ => {}
         };
@@ -2530,6 +2562,40 @@ mod tests {
         step.send_max_to_recipient = None;
         step.apply(&mut draft);
         assert_eq!(draft.send_all_to, None);
+    }
+
+    /// Talia: the only Rescue Key layer open for a coin is picked already,
+    /// so Next is on at once (decided 2026-12-01). With two, or none open,
+    /// nothing is picked.
+    #[test]
+    fn the_only_open_rescue_layer_is_picked() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut step = SelectRecoveryPath::new(wallet, &[], 0);
+        let path = |sequence: u16, coins: usize, fp: &str| RecoveryPath {
+            threshold: 1,
+            sequence,
+            origins: vec![(Fingerprint::from_str(fp).unwrap(), HashSet::new())],
+            total_amount: Amount::from_sat(1000 * coins as u64),
+            number_of_coins: coins,
+        };
+        let rescue = [Fingerprint::from_str("aaaaaaaa").unwrap()];
+        // An heir's layer and the Rescue Key's, open: the Rescue Key's.
+        step.recovery_paths = vec![path(100, 1, "bbbbbbbb"), path(65_535, 2, "aaaaaaaa")];
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, Some(1));
+        // None open: nothing picked.
+        step.selected_path = None;
+        step.recovery_paths[1].number_of_coins = 0;
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, None);
+        // Two Rescue Key layers open: the client picks.
+        step.recovery_paths = vec![path(65_534, 1, "aaaaaaaa"), path(65_535, 1, "aaaaaaaa")];
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, None);
+        // Our Rescue Keys not known: nothing offered, nothing picked.
+        step.recovery_paths = vec![path(65_535, 1, "aaaaaaaa")];
+        step.pick_the_only_one(None);
+        assert_eq!(step.selected_path, None);
     }
 
     /// Talia: "Try again" on the Rescue page asks 21st Capital for its keys

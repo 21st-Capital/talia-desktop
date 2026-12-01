@@ -43,6 +43,13 @@ pub fn months_to_blocks(months: u8) -> u16 {
     (months as u32 * BLOCKS_PER_MONTH).min(MAX_OLDER_BLOCKS) as u16
 }
 
+/// Talia: whether a wait of these months is that many months of blocks, not
+/// cut to the BIP-68 maximum (decided 2026-12-01): 15 months is 65535
+/// blocks, about 14.9 months, and is written "about 15 months".
+pub fn months_exact(months: u8) -> bool {
+    u32::from(months_to_blocks(months)) == months as u32 * BLOCKS_PER_MONTH
+}
+
 /// A shape of the iPhone app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaliaTemplate {
@@ -527,6 +534,26 @@ mod tests {
         assert_eq!(months_to_blocks(14), 61_362);
         // 15 months would be 65_745 blocks: capped.
         assert_eq!(months_to_blocks(15), 65_535);
+    }
+
+    /// Talia: only the capped wait is "about" (decided 2026-12-01): 15
+    /// months is 65535 blocks, about 14.9 months.
+    #[test]
+    fn fifteen_months_is_about_fifteen_months() {
+        for months in 1..=14 {
+            assert!(months_exact(months), "{}", months);
+        }
+        assert!(!months_exact(RESCUE_MONTHS));
+        assert!(!months_exact(*HEIR_MONTHS.end()));
+        let shown = |months| crate::installer::view::editor::template::talia::months_label(months);
+        assert_eq!(shown(12), crate::t!("duration-months", count = 12));
+        assert_eq!(
+            shown(15),
+            crate::t!(
+                "policy-block-duration",
+                duration = crate::t!("duration-months", count = 15)
+            )
+        );
     }
 
     fn sequences(paths: &[Path]) -> Vec<u16> {

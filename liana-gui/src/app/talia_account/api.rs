@@ -563,6 +563,9 @@ pub struct EstateVault {
     pub can_submit: bool,
     /// The vault is for someone else, who files its plan themselves.
     pub held_by: Option<String>,
+    /// Talia: the vault's network, where the server names it (decided
+    /// 2026-12-01).
+    pub network: Option<liana::miniscript::bitcoin::Network>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -604,6 +607,10 @@ pub fn parse_estate_overview(body: &Value) -> EstateOverview {
                             .and_then(Value::as_str)
                             .filter(|s| !s.is_empty())
                             .map(str::to_string),
+                        network: v
+                            .get("network")
+                            .and_then(Value::as_str)
+                            .and_then(super::estate::overview_network),
                     })
                 })
                 .collect()
@@ -908,7 +915,8 @@ mod tests {
     fn the_estate_overview_is_read_and_sorted() {
         let body = json!({
             "vaults": [
-                {"account": 1002, "vault_number": 2, "is_active": true, "plan": null, "can_submit": true},
+                {"account": 1002, "vault_number": 2, "is_active": true, "plan": null, "can_submit": true,
+                 "network": "testnet4"},
                 {"account": 1001, "vault_number": 1, "is_active": true,
                  "plan": {"id": 44, "name": "Family", "locked": true}, "can_submit": false},
                 {"account": "x"}
@@ -927,6 +935,13 @@ mod tests {
             })
         );
         assert!(o.vaults[1].can_submit);
+        // Talia: a row's network, where the server names it (decided
+        // 2026-12-01).
+        assert_eq!(o.vaults[0].network, None);
+        assert_eq!(
+            o.vaults[1].network,
+            Some(liana::miniscript::bitcoin::Network::Testnet4)
+        );
         assert_eq!(o.all_vaults_plan.map(|p| p.id), Some(9));
         assert_eq!(parse_estate_overview(&json!({})), EstateOverview::default());
     }

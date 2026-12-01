@@ -240,19 +240,27 @@ where
     F: FnOnce(S) -> S,
 {
     let path = network_dir.path().join(SETTINGS_FILE_NAME);
-    let file_exists = tokio::fs::try_exists(&path).await.unwrap_or(false);
 
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)
-        .await
-        .map_err(|e| SettingsError::ReadingFile(format!("Opening file: {e}")))?
-        .lock_write()
-        .await
-        .map_err(|e| SettingsError::ReadingFile(format!("Locking file: {e:?}")))?;
+    // Talia: the lock is taken on the file the path names now (decided
+    // 2026-12-01). The file is replaced whole below, so a writer that
+    // waited on the one it replaced opens it again.
+    let (file_exists, mut file) = loop {
+        let file_exists = tokio::fs::try_exists(&path).await.unwrap_or(false);
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .await
+            .map_err(|e| SettingsError::ReadingFile(format!("Opening file: {e}")))?
+            .lock_write()
+            .await
+            .map_err(|e| SettingsError::ReadingFile(format!("Locking file: {e:?}")))?;
+        if still_at(file.inner(), &path).await {
+            break (file_exists, file);
+        }
+    };
 
     let settings: S = if file_exists {
         let mut file_content = Vec::new();
@@ -278,6 +286,19 @@ where
     let content = serde_json::to_vec_pretty(&settings)
         .map_err(|e| SettingsError::WritingFile(format!("Failed to serialize settings: {e}")))?;
 
+    // Talia: the file is replaced whole, never rewritten in place (decided
+    // 2026-12-01): a crash in the middle of a write left broken JSON, and
+    // every vault of the network gone from the launcher. The new content
+    // goes to a file beside it, with its permissions, reaches the disk,
+    // then takes its name. Elsewhere than on Unix (no file there can be
+    // renamed over while held open) and when that fails, it is written in
+    // place as before.
+    #[cfg(unix)]
+    match replace_whole(&path, file.inner(), &content).await {
+        Ok(()) => return Ok(()),
+        Err(e) => tracing::warn!("Settings file not replaced whole, written in place: {e}"),
+    }
+
     file.seek(SeekFrom::Start(0))
         .await
         .map_err(|e| SettingsError::WritingFile(format!("Failed to seek to start of file: {e}")))?;
@@ -293,6 +314,62 @@ where
         .map_err(|e| SettingsError::WritingFile(format!("Failed to truncate file: {e}")))?;
 
     Ok(())
+}
+
+/// Talia: whether an open file is still the one at `path` (decided
+/// 2026-12-01): not replaced, nor removed, since it was opened.
+async fn still_at(file: &tokio::fs::File, path: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (file.metadata().await, tokio::fs::metadata(path).await) {
+            (Ok(open), Ok(named)) => open.dev() == named.dev() && open.ino() == named.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (file, path);
+        true
+    }
+}
+
+/// Talia: `content` written to a file beside `path`, with the permissions of
+/// `current`, flushed to disk, then renamed over `path` (decided
+/// 2026-12-01). The file beside it is removed when anything fails.
+#[cfg(unix)]
+async fn replace_whole(
+    path: &std::path::Path,
+    current: &tokio::fs::File,
+    content: &[u8],
+) -> std::io::Result<()> {
+    let tmp = path.with_extension("json.tmp");
+    let permissions = current.metadata().await?.permissions();
+    let write = async {
+        let mut out = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)
+            .await?;
+        out.set_permissions(permissions).await?;
+        out.write_all(content).await?;
+        out.sync_all().await?;
+        drop(out);
+        tokio::fs::rename(&tmp, path).await?;
+        // The new name reaches the disk too.
+        if let Some(dir) = path.parent() {
+            if let Ok(dir) = std::fs::File::open(dir) {
+                let _ = dir.sync_all();
+            }
+        }
+        Ok(())
+    };
+    let res = write.await;
+    if res.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    res
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -1389,6 +1466,54 @@ mod key_device_tests {
         // A computer with no vaults knows nothing, and says so quietly.
         let empty = LianaDirectory::new(root.join("none"));
         assert!(key_devices_everywhere(&empty).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Talia: settings.json is replaced whole, its permissions kept, nothing
+    /// left beside it, and writers at once each find the others' changes
+    /// (decided 2026-12-01): it was rewritten in place, and a crash in the
+    /// middle left broken JSON.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_settings_file_is_replaced_whole() {
+        let root =
+            std::env::temp_dir().join(format!("talia-settings-whole-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let network = bitcoin::Network::Testnet4;
+        let empty: Vault = (&[], &[]);
+        write_vaults(&datadir, network, &[empty; 8]);
+        let dir = datadir.network_directory(network);
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let writers = (0..8).map(|i| {
+            let dir = datadir.network_directory(network);
+            tokio::spawn(async move {
+                update_settings_file::<LianaSettings, _>(&dir, move |mut settings| {
+                    settings.wallets[i].alias = Some(format!("vault {i} renamed"));
+                    settings
+                })
+                .await
+            })
+        });
+        for writer in writers.collect::<Vec<_>>() {
+            writer.await.unwrap().unwrap();
+        }
+        let settings: LianaSettings =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        for (i, wallet) in settings.wallets.iter().enumerate() {
+            assert_eq!(wallet.alias, Some(format!("vault {i} renamed")));
+        }
+        assert!(!path.with_extension("json.tmp").exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -58,7 +58,7 @@ account-delete-body
 => "This deletes your account, your plan and your Estate Plan. Your coins are not touched.";;
 
 account-delete-consent
-=> "I understand my account, plan and Estate Plan will be deleted, and that my coins are unaffected.";;
+=> "I understand my account, plan and Estate Plan are deleted, not my coins.";;
 
 account-delete-info
 => "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your coins: your vaults are on-chain, not in the account, and they stay in this app.";;
@@ -685,9 +685,9 @@ btn-ok => "OK"
 
 btn-overwrite => "Overwrite"
 
-btn-previous => "Previous"
+btn-previous => "Back"
 
-btn-previous-arrow => "< Previous"
+btn-previous-arrow => "< Back"
 
 btn-processing => "Processing..."
 
@@ -2044,7 +2044,7 @@ installer-rpc-user-password => "User and password"
 installer-safety-net => "Rescue"
 
 installer-safety-net-description
-=> "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for 15 months.";;
+=> "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for about 15 months.";;
 
 installer-safety-net-token-disallowed
 => "Safety Net codes are not allowed for this path";;
@@ -2106,7 +2106,7 @@ installer-talia-backup-help
 installer-talia-backup-no => "No, keep it 2 of 2 only"
 
 installer-talia-backup-order
-=> "This path opens after {$months} months of inactivity. Your heirs' keys always come after it, from {$floor} months at the earliest, and the 21st Capital Rescue Key stays at the very end, at {$rescue} months.";;
+=> "This path opens after {$months} months of inactivity. Your heirs' keys always come after it, from {$floor} months at the earliest, and the 21st Capital Rescue Key stays at the very end, at about {$rescue} months.";;
 
 installer-talia-backup-path => "Backup way in"
 
@@ -2130,18 +2130,27 @@ installer-talia-cosigner => "21st Capital co-signer"
 installer-talia-cosigner-alone
 => "21st Capital's co-signer never signs alone. Require at least 2 signatures here.";;
 
-installer-talia-event-heir => "After 8 to 15 months*"
+installer-talia-drop-keys-info
+=> "They were issued for this vault shape. You can get new ones afterwards.";;
 
-installer-talia-event-rescue => "After 15 months*"
+installer-talia-drop-keys-keep => "Keep them"
+
+installer-talia-drop-keys-remove => "Remove them"
+
+installer-talia-drop-keys-title => "Remove 21st Capital's keys?"
+
+installer-talia-event-heir => "After 8 to about 15 months*"
+
+installer-talia-event-rescue => "After about 15 months*"
 
 installer-talia-explain-2-2
 => "Both keys are needed to spend, so losing one would lock your coins. A way back gets them back: a backup way in after a few months, an heir's key or the 21st Capital Rescue Key. Every vault needs at least one.";;
 
 installer-talia-explain-multi
-=> "You can add heirs, each with their own key that works after 8 to 15 months, and the 21st Capital Rescue Key, which works after 15 months. Every vault needs at least one of them as a backup.";;
+=> "You can add heirs, each with their own key that works after 8 to about 15 months, and the 21st Capital Rescue Key, which works after about 15 months. Every vault needs at least one of them as a backup.";;
 
 installer-talia-explain-single
-=> "The Rescue Key works after 15 months. You can also add heirs, each with their own key that works after 8 to 15 months.";;
+=> "The Rescue Key works after about 15 months. You can also add heirs, each with their own key that works after 8 to about 15 months.";;
 
 installer-talia-footnote-multi
 => "*Counted for each coin from the day it last moved. Heirs and the Rescue Key are chosen in the next step.";;
@@ -2272,7 +2281,7 @@ installer-talia-rescue-key => "21st Capital Rescue Key"
 installer-talia-rescue-no => "No, skip the Rescue Key"
 
 installer-talia-rescue-opens
-=> "It works only for coins you have not moved for {$months} months.";;
+=> "It works only for coins you have not moved for about {$months} months.";;
 
 installer-talia-rescue-required => "Rescue Key required"
 
@@ -2290,7 +2299,7 @@ installer-talia-rescue-yes => "Yes, include the Rescue Key"
 installer-talia-single => "Single Signature with rescue"
 
 installer-talia-single-description
-=> "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for 15 months.";;
+=> "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for about 15 months.";;
 
 installer-talia-who-holds-second => "Who holds the second key?"
 
@@ -2926,6 +2935,8 @@ receive-fresh-address-hint => "A fresh address for each payer improves your priv
 receive-generating-address => "Generating address ..."
 
 receive-generating-address-title => "Generating address"
+
+receive-note-not-saved => "The note could not be saved."
 
 receive-other-addresses => "Other addresses still waiting for coins"
 
