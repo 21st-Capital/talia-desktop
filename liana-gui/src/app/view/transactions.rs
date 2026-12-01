@@ -15,9 +15,8 @@ use liana_ui::{
 };
 
 use crate::{
-    app::{menu::Menu, view::message::Message},
+    app::{menu::Menu, talia_statement, view::message::Message},
     daemon::model::HistoryTransaction,
-    export::ImportExportMessage,
 };
 
 pub fn transactions_view(
@@ -26,7 +25,9 @@ pub fn transactions_view(
     processing: bool,
     fiat_converter: Option<crate::app::view::FiatAmountConverter>,
 ) -> Element<'_, Message> {
-    let export = btn_export(Some(ImportExportMessage::Open.into()));
+    // Talia: Export opens the account statement, as on the iPhone (decided
+    // 2026-12-01).
+    let export = btn_export(Some(Message::TaliaStatement(talia_statement::Action::Open)));
     let header = row![
         new::d2(Menu::Transactions.title()),
         Space::fill_width(),

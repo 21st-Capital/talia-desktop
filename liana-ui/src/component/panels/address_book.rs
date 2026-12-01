@@ -1,7 +1,9 @@
 //! Talia: the address book as Talia for iPhone draws it (decided
-//! 2026-11-30): the saved addresses on Send, the book's own page with a
-//! "Private Address" and an "Exchange Address" section, and the pieces of
-//! the page an address is added or edited on.
+//! 2026-11-30): what Send shows under a recipient's address, the book's own
+//! page with a "Private Address" and an "Exchange Address" section, and the
+//! pieces of the page an address is added or edited on. Send lists no saved
+//! addresses of its own: the book opens from the address field's button
+//! (decided 2026-12-01).
 //!
 //! A saved address is shown by its name and by the two ends of its address
 //! in the mono face. A Private Address known to have spent coins carries the
@@ -17,19 +19,13 @@ use iced::{
 use liana_i18n::t;
 
 use crate::{
-    component::{
-        button,
-        panels::spend::{eyebrow, EYEBROW_GAP},
-        segmented,
-        text::new,
-    },
+    component::{button, segmented, text::new},
     icon,
     spacing::{HSpacing, VSpacing},
     theme,
     widget::{Button, Column, Container, Element, SpaceExt},
 };
 
-const ROW_PADDING: [u16; 2] = [12 /* Top/Bottom */, 20 /* Left/Right */];
 const CARD_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
 const MARK_SIZE: u32 = 16;
 
@@ -54,52 +50,6 @@ fn name_and_address<'a, M: 'a>(name: String, address: String, spent: bool) -> Co
     ]
     .spacing(3)
     .width(Length::Fill)
-}
-
-/// One saved address in Send's list.
-pub struct SavedRow<M> {
-    pub name: String,
-    /// The address by its two ends.
-    pub address: String,
-    pub spent: bool,
-    pub on_press: M,
-}
-
-/// Send's "Recent contacts": the eyebrow and one row per address, the few
-/// used last (decided 2026-11-30). A click on a row fills the address as a
-/// paste does. The whole book opens from the address field's own control.
-pub fn send_list<'a, M: Clone + 'a>(rows: Vec<SavedRow<M>>) -> Element<'a, M> {
-    let head = row![eyebrow(t!("address-book-recent"))].align_y(Alignment::Center);
-    let count = rows.len();
-    let mut list = Column::new();
-    for (i, saved) in rows.into_iter().enumerate() {
-        list = list.push(
-            Button::new(
-                row![
-                    name_and_address(saved.name, saved.address, saved.spent),
-                    icon::chevron_right()
-                        .size(MARK_SIZE)
-                        .style(theme::text::secondary),
-                ]
-                .align_y(Alignment::Center),
-            )
-            .padding(ROW_PADDING)
-            .width(Length::Fill)
-            .style(theme::button::bare)
-            .on_press(saved.on_press),
-        );
-        if i + 1 < count {
-            list = list.push(
-                Container::new(iced::widget::rule::horizontal(1).style(theme::rule::separator))
-                    .padding([0, ROW_PADDING[1]]),
-            );
-        }
-    }
-    let card = Container::new(list)
-        .padding([4, 0])
-        .width(Length::Fill)
-        .style(theme::card::simple);
-    column![head, card].spacing(EYEBROW_GAP).into()
 }
 
 /// Under an address that is saved: the name it is saved under, and the gold

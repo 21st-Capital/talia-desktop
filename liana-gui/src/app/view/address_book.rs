@@ -57,31 +57,17 @@ fn page<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     Container::new(content).width(Length::Fill).into()
 }
 
-/// What Send shows under a recipient's address: the saved addresses, "Save
-/// address", or the name the address is saved under.
+/// What Send shows under a recipient's address: "Save address", or the name
+/// the address is saved under. Talia: no list of saved addresses, it took
+/// room from Send; the book opens from the address field's button (decided
+/// 2026-12-01).
 pub fn under_address<'a, M: Clone + 'a>(
-    index: usize,
     address: &str,
     book: OnRecipient<'a>,
     wrap: impl Fn(Action) -> M,
 ) -> Option<Element<'a, M>> {
     match book {
         OnRecipient::Nothing => None,
-        // The whole book opens from the address field's own control
-        // (decided 2026-11-30).
-        OnRecipient::List([]) => None,
-        OnRecipient::List(entries) => {
-            let rows = entries
-                .iter()
-                .map(|entry| parts::SavedRow {
-                    name: entry.name.clone(),
-                    address: short_address(&entry.address),
-                    spent: shows_spent_mark(entry),
-                    on_press: wrap(Action::Pick(index, entry.address.clone())),
-                })
-                .collect();
-            Some(parts::send_list(rows))
-        }
         OnRecipient::Unsaved => Some(
             Container::new(parts::save_link(wrap(Action::SaveFromSend(
                 address.to_string(),

@@ -125,6 +125,25 @@ impl Signers {
     pub fn contains(&self, fingerprint: &Fingerprint) -> bool {
         self.keys.iter().any(|key| key.fingerprint == *fingerprint)
     }
+
+    /// Talia: whether this key's row has the file pair (Export, Import)
+    /// under it on the draft's page, while the draft waits for signatures
+    /// (decided 2026-11-30). Only the rows that sign by file: a Krux key
+    /// while it has to sign (its SD card); 21st Capital's co-signer from
+    /// the moment it is the next step, beside the request online, for the
+    /// client who sends us the draft by hand; and the Rescue Key beside its
+    /// rescue request online, so the client can send us the rescue and load
+    /// the signed one back (decided 2026-12-01).
+    pub fn by_file(&self, key: &Signer, waiting: bool, kept: KeptDevices<'_>) -> bool {
+        waiting
+            && !key.signed
+            && match key.owner {
+                Owner::Client => kept.recorded(key.fingerprint) == Some(Model::Krux),
+                Owner::Cosigner => self.client_signed(),
+                // As its row: the rescue request is offered at once.
+                Owner::Rescue => true,
+            }
+    }
 }
 
 /// Which of Talia's two requests the screen offers right now
@@ -674,6 +693,68 @@ mod tests {
         assert!(signers.progress().ours_next);
         // No key of the client's on this path, so nothing to sign first.
         assert!(signers.client_signed());
+    }
+
+    /// The file pair (Export, Import) under a row of the draft's page
+    /// (decided 2026-11-30): a Krux key while it has to sign, our co-signer
+    /// once it is next, and the Rescue Key beside its request (decided
+    /// 2026-12-01). Never once signed, nor once the draft waits no more.
+    #[test]
+    fn the_file_pair_is_under_the_rows_that_sign_by_file() {
+        let ours = ours();
+        let (known, registered) = (HashMap::from([(fp("bbbbbbbb"), Model::Krux)]), Vec::new());
+        let kept = KeptDevices {
+            known: &known,
+            registered: &registered,
+        };
+        let pairs = |signers: &Signers, waiting| -> Vec<(String, bool)> {
+            signers
+                .keys
+                .iter()
+                .map(|key| {
+                    (
+                        key.fingerprint.to_string(),
+                        signers.by_file(key, waiting, kept),
+                    )
+                })
+                .collect()
+        };
+        let row = |fp: &str, by_file| (fp.to_string(), by_file);
+
+        // Nothing signed: the Krux key only; the co-signer is not next yet.
+        let unsigned = Signers::new(&path(), &signed(&[]), Some(&ours));
+        assert_eq!(
+            pairs(&unsigned, true),
+            [
+                row("aaaaaaaa", false),
+                row("bbbbbbbb", true),
+                row("c0c0c0c0", false)
+            ]
+        );
+        // The Ledger signed: the Krux key still, and the co-signer is next.
+        let once = Signers::new(&path(), &signed(&["aaaaaaaa"]), Some(&ours));
+        assert_eq!(
+            pairs(&once, true),
+            [
+                row("aaaaaaaa", false),
+                row("bbbbbbbb", true),
+                row("c0c0c0c0", true)
+            ]
+        );
+        // The Krux key signed: not under it any more.
+        let krux = Signers::new(&path(), &signed(&["bbbbbbbb"]), Some(&ours));
+        assert_eq!(pairs(&krux, true)[1], row("bbbbbbbb", false));
+        // The draft waits no more (enough signatures, sent): no pair at all.
+        assert!(pairs(&once, false).iter().all(|(_, by_file)| !by_file));
+
+        // A rescue: the pair under the Rescue Key's row, beside its request,
+        // until the signed rescue is loaded back.
+        let layer = PathInfo::Single(key("d0d0d0d0"));
+        let rescue = Signers::new(&layer, &signed(&[]), Some(&ours));
+        assert_eq!(pairs(&rescue, true), [row("d0d0d0d0", true)]);
+        let rescued = Signers::new(&layer, &signed(&["d0d0d0d0"]), Some(&ours));
+        assert_eq!(pairs(&rescued, true), [row("d0d0d0d0", false)]);
+        assert_eq!(pairs(&rescue, false), [row("d0d0d0d0", false)]);
     }
 
     #[test]

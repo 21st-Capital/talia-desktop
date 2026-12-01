@@ -17,8 +17,10 @@ pub mod recovery;
 pub mod settings;
 pub mod signers;
 pub mod spend;
+pub mod statement;
 pub mod transaction;
 pub mod transactions;
+pub mod tx_advanced;
 
 pub use fiat::FiatAmountConverter;
 pub use message::*;

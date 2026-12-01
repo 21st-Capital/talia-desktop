@@ -53,6 +53,8 @@ pub enum Message {
     TaliaRefresh(crate::app::talia_refresh::Event),
     /// Talia: the camera on Send (app/talia_send_scan).
     TaliaSendScan(crate::app::talia_send_scan::Event),
+    /// Talia: the account statement (app/talia_statement).
+    TaliaStatement(crate::app::talia_statement::Event),
     UpdatePanelCache(/* is current panel */ bool),
     /// Talia: the node was tried again, with the managed node if it was started
     /// again (decided 2026-11-30).

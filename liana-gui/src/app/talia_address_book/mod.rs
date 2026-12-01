@@ -44,9 +44,6 @@ pub const FILE_NAME: &str = "talia-address-book.json";
 const VERSION: u32 = 1;
 /// The longest name, as on the iPhone.
 pub const MAX_NAME_LENGTH: usize = 14;
-/// The most saved addresses Send lists: "Recent contacts", the few used
-/// last (decided 2026-11-30; the iPhone lists 5).
-pub const SEND_LIST_LIMIT: usize = 3;
 
 /// `Private`: the category the spent-coins mark is for. `Exchange`: never
 /// marked.
@@ -189,14 +186,6 @@ fn by_recent_use(a: &Entry, b: &Entry) -> std::cmp::Ordering {
         .then(a.id.cmp(&b.id))
 }
 
-/// Send's list: at most `limit` entries the vault on `network` can pay.
-pub fn send_list_for(list: &[Entry], network: Network, limit: usize) -> Vec<Entry> {
-    let mut shown = entries_for_network(list, network);
-    shown.sort_by(by_recent_use);
-    shown.truncate(limit);
-    shown
-}
-
 /// One section of the Address book page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Section {
@@ -308,6 +297,38 @@ pub fn load(path: &Path) -> Result<Vec<Entry>, BookError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(_) => Err(BookError::Unreadable),
     }
+}
+
+/// Talia: the names the book gives addresses, by address, for a
+/// transaction's diagram (decided 2026-12-01). Read again only when the file
+/// changed since, so a page can ask on every frame; no book, or one that
+/// cannot be read, names nothing.
+pub fn names(datadir: &Path) -> std::sync::Arc<std::collections::HashMap<String, String>> {
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex},
+        time::SystemTime,
+    };
+    type Read = (PathBuf, Option<SystemTime>, Arc<HashMap<String, String>>);
+    static LAST: Mutex<Option<Read>> = Mutex::new(None);
+    let path = path_in(datadir);
+    let modified = std::fs::metadata(&path)
+        .and_then(|meta| meta.modified())
+        .ok();
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((read, at, names)) = last.as_ref() {
+        if *read == path && *at == modified {
+            return names.clone();
+        }
+    }
+    let names: HashMap<String, String> = load(&path)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| (entry.address, entry.name))
+        .collect();
+    let names = Arc::new(names);
+    *last = Some((path, modified, names.clone()));
+    names
 }
 
 fn write(path: &Path, list: &[Entry]) -> Result<(), BookError> {
@@ -423,7 +444,8 @@ pub fn remove_entry(path: &Path, id: &str) -> Result<bool, BookError> {
     })
 }
 
-/// A saved address was put on Send: it moves to the top of Send's list.
+/// A saved address was put on Send: it moves to the top of its section of
+/// the book's page.
 /// None when the address is not saved (nothing written then).
 pub fn mark_used(path: &Path, address: &str, now: u64) -> Result<Option<Entry>, BookError> {
     let Some(wanted) = normalise(address) else {
@@ -610,7 +632,7 @@ mod tests {
     }
 
     #[test]
-    fn send_lists_only_what_the_vaults_network_can_pay() {
+    fn the_book_lists_only_what_the_vaults_network_can_pay() {
         let main_a = made_up(Network::Bitcoin, 0);
         let main_b = made_up(Network::Bitcoin, 0x40);
         let test_a = made_up(Network::Testnet, 0);
@@ -623,21 +645,14 @@ mod tests {
         let names =
             |entries: Vec<Entry>| -> Vec<String> { entries.into_iter().map(|e| e.name).collect() };
         assert_eq!(
-            names(send_list_for(&list, Network::Bitcoin, SEND_LIST_LIMIT)),
+            names(entries_for_network(&list, Network::Bitcoin)),
             ["Exchange", "Mum"]
         );
         // One test address pays on every test network, and never on Bitcoin.
         for network in [Network::Testnet, Network::Testnet4, Network::Signet] {
-            assert_eq!(
-                names(send_list_for(&list, network, SEND_LIST_LIMIT)),
-                ["Test"]
-            );
+            assert_eq!(names(entries_for_network(&list, network)), ["Test"]);
         }
-        assert!(send_list_for(&list, Network::Regtest, SEND_LIST_LIMIT).is_empty());
-        assert_eq!(
-            names(send_list_for(&list, Network::Bitcoin, 1)),
-            ["Exchange"]
-        );
+        assert!(entries_for_network(&list, Network::Regtest).is_empty());
 
         // The page: Private Address first, then Exchange Address.
         let page = sections(&list, Network::Bitcoin);
@@ -661,18 +676,21 @@ mod tests {
         let test_a = made_up(Network::Testnet, 0);
         let (_dir, path) = book();
         save_address(&path, &main_a, "Mum", Category::Private, 1).unwrap();
-        save_address(&path, &main_b, "Exchange", Category::Exchange, 2).unwrap();
+        save_address(&path, &main_b, "Dad", Category::Private, 2).unwrap();
+        // The newest first until one is used.
+        let first = |path: &Path| {
+            sections(&load(path).unwrap(), Network::Bitcoin)[0].entries[0]
+                .name
+                .clone()
+        };
+        assert_eq!(first(&path), "Dad");
         assert_eq!(
             mark_used(&path, &main_a.to_uppercase(), 10)
                 .unwrap()
                 .map(|e| e.name),
             Some("Mum".to_string())
         );
-        let list = load(&path).unwrap();
-        assert_eq!(
-            send_list_for(&list, Network::Bitcoin, 5)[0].name,
-            "Mum".to_string()
-        );
+        assert_eq!(first(&path), "Mum");
         assert_eq!(mark_used(&path, &test_a, 11), Ok(None));
     }
 

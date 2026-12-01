@@ -1,0 +1,7 @@
+DATE,Time,TYPE,Amount (BTC),Amount (sats),Fee (BTC),Fee (sats),Balance (BTC),Balance (sats),Status,Transaction ID,Note
+2026-08-01,,Opening balance,,,,,0.00000000,0,,,
+2026-08-10,12:00,Received,+0.00100000,100000,0.00000200,200,0.00100000,100000,Confirmed,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+2026-08-25,,Refresh,-0.00000350,-350,0.00000350,350,0.00099650,99650,Confirmed,,"3 refresh transactions, fees combined"
+,,Received,+0.00005000,5000,,,0.00104650,104650,Pending,ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,
+,,Refresh,-0.00000150,-150,0.00000150,150,0.00104500,104500,Pending,,"1 refresh transaction, fees combined"
+2026-08-28,,Closing balance,,,,,0.00104500,104500,,,

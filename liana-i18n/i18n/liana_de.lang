@@ -733,8 +733,6 @@ address-book-not-saved
 
 address-book-private => "Private Address" => "Private Adresse"
 
-address-book-recent => "Recent contacts" => "Letzte Kontakte"
-
 address-book-remove => "Remove" => "Entfernen"
 
 address-book-remove-title => "Remove {$name}?" => "{$name} entfernen?"
@@ -1784,6 +1782,34 @@ devices-which-key
 devices-which-using
 => "Which device are you using?"
 => "Welches Gerät verwenden Sie?";;
+
+diagram-change-of
+=> "Change of {$amount} to {$address}"
+=> "Wechselgeld von {$amount} an {$address}";;
+
+diagram-consolidate
+=> "Consolidate {$amount} to {$address}"
+=> "Zusammenführen von {$amount} auf {$address}";;
+
+diagram-fee => "Fee" => "Gebühr"
+
+diagram-fee-of
+=> "Fee of {$amount} ({$percent}%)"
+=> "Gebühr von {$amount} ({$percent}%)";;
+
+diagram-high-fee => "High fee" => "Hohe Gebühr"
+
+diagram-more => "{$count} more…" => "{$count} weitere…"
+
+diagram-pay => "Pay {$amount} to {$address}" => "Zahlung von {$amount} an {$address}"
+
+diagram-pay-more => "Pay {$amount} to:" => "Zahlung von {$amount} an:"
+
+diagram-spending => "Spending {$amount}" => "Ausgabe von {$amount}"
+
+diagram-spending-from => "Spending {$amount} from:" => "Ausgabe von {$amount} aus:"
+
+diagram-transaction => "Transaction" => "Transaktion"
 
 download-stalled
 => "The download stopped. Check your internet connection."
@@ -3599,10 +3625,6 @@ psbt-broadcast-transaction => "Send this transaction?" => "Diese Transaktion sen
 
 psbt-change => "Change" => "Wechselgeld"
 
-psbt-coins-spent
-=> "{ $count ->\n    [one] 1 coin spent\n   *[other] {$count} coins spent\n}"
-=> "{ $count ->\n    [one] 1 Coin ausgegeben\n   *[other] {$count} Coins ausgegeben\n}";;
-
 psbt-delete-success => "Draft deleted" => "Entwurf gelöscht"
 
 psbt-delete-this => "Delete this draft?" => "Diesen Entwurf löschen?"
@@ -4517,6 +4539,106 @@ spend-warning-recovery-own-address
 => "This address is in this same vault. If you have lost the keys that can always spend, send the coins to another vault instead."
 => "Diese Adresse gehört zu demselben Vault. Wenn Sie die Schlüssel verloren haben, die immer ausgeben können, senden Sie die Coins stattdessen an einen anderen Vault.";;
 
+statement-count
+=> "{ $count ->\n    [one] {$count} transaction in this period.\n   *[other] {$count} transactions in this period.\n}"
+=> "{ $count ->\n    [one] {$count} Transaktion in diesem Zeitraum.\n   *[other] {$count} Transaktionen in diesem Zeitraum.\n}";;
+
+statement-count-none
+=> "No transactions in this period."
+=> "Keine Transaktionen in diesem Zeitraum.";;
+
+statement-csv => "CSV (spreadsheet)" => "CSV (Tabelle)"
+
+statement-date => "{$day}/{$month}/{$year}" => "{$day}.{$month}.{$year}"
+
+statement-date-placeholder => "DD/MM/YYYY" => "TT.MM.JJJJ"
+
+statement-end-date => "End date" => "Enddatum"
+
+statement-every-refresh => "Every refresh" => "Jede Auffrischung"
+
+statement-file-type => "File type" => "Dateityp"
+
+statement-generate => "Generate" => "Erstellen"
+
+statement-language => "Language" => "Sprache"
+
+statement-language-hint
+=> "The document, not the app."
+=> "Gilt für das Dokument, nicht für die App.";;
+
+statement-missing => "Missing history" => "Fehlender Verlauf"
+
+statement-missing-info
+=> "Every transaction added together should equal what the vault holds today. Here it does not, which means this computer has not stored the whole history yet.\n\nA sync or a rescan fetches it again. Until then a statement would show balances that do not match your vault, so Generate stays switched off."
+=> "Alle Transaktionen zusammengerechnet sollten ergeben, was der Vault heute hält. Hier ist das nicht so, dieser Computer hat also noch nicht den ganzen Verlauf gespeichert.\n\nEin Sync oder ein erneuter Scan holt ihn erneut. Bis dahin würde ein Kontoauszug Kontostände zeigen, die nicht zu Ihrem Vault passen, deshalb bleibt „Erstellen“ ausgeschaltet.";;
+
+statement-missing-line
+=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Node, then come back."
+=> "Ein Teil des Verlaufs dieses Vaults fehlt, die Kontostände wären also falsch. Lassen Sie den Vault fertig synchronisieren oder scannen Sie die Blockchain unter Einstellungen > Node erneut, und kommen Sie dann zurück.";;
+
+statement-not-saved
+=> "The statement could not be saved."
+=> "Der Kontoauszug konnte nicht gespeichert werden.";;
+
+statement-one-line-per-day => "One line per day" => "Eine Zeile pro Tag"
+
+statement-period => "Statement period" => "Zeitraum des Kontoauszugs"
+
+statement-period-info
+=> "The statement covers the days you pick, and opens with the balance the vault already held on the first day. Coins that arrived earlier are not lost: they are the opening balance.\n\nA period that ends today also includes transactions that have not confirmed yet."
+=> "Der Kontoauszug umfasst die gewählten Tage und beginnt mit dem Kontostand, den der Vault am ersten Tag schon hatte. Früher eingegangene Coins gehen nicht verloren: Sie bilden den Anfangsbestand.\n\nEin Zeitraum, der heute endet, enthält auch Transaktionen, die noch nicht bestätigt sind.";;
+
+statement-picker-day => "Day in {$month} {$year}" => "Tag im {$month} {$year}"
+
+statement-picker-month => "Month in {$year}" => "Monat im Jahr {$year}"
+
+statement-picker-year => "Year" => "Jahr"
+
+statement-preparing => "Preparing…" => "Wird vorbereitet …"
+
+statement-preset-all => "All time" => "Gesamter Zeitraum"
+
+statement-preset-last-month => "Last month" => "Letzter Monat"
+
+statement-preset-last-quarter => "Last quarter" => "Letztes Quartal"
+
+statement-preset-last-year => "Last year" => "Letztes Jahr"
+
+statement-preset-today => "Today" => "Heute"
+
+statement-preset-yesterday => "Yesterday" => "Gestern"
+
+statement-range-invalid
+=> "The start date is after the end date."
+=> "Das Startdatum liegt nach dem Enddatum.";;
+
+statement-reading
+=> "Reading this vault’s history…"
+=> "Der Verlauf dieses Vaults wird gelesen …";;
+
+statement-refresh-fees => "Refresh fees" => "Auffrischungsgebühren"
+
+statement-refresh-fees-info
+=> "A refresh moves coins to new addresses of the same vault. Only the network fee leaves the vault. Each coin’s clock starts again once its transaction confirms.\n\nA vault that refreshes often can produce dozens of these lines a day, so by default each day is shown as a single line with the fees added up. Choose the other option when your accountant wants every one."
+=> "Eine Auffrischung bewegt Coins an neue Adressen desselben Vaults. Nur die Netzwerkgebühr verlässt den Vault. Die Frist jedes Coins beginnt neu, sobald seine Transaktion bestätigt ist.\n\nEin Vault, der oft auffrischt, kann Dutzende solcher Zeilen am Tag erzeugen. Deshalb erscheint jeder Tag standardmässig als eine Zeile mit den addierten Gebühren. Wählen Sie die andere Option, wenn Ihre Buchhaltung jede einzeln braucht.";;
+
+statement-saved => "Statement saved" => "Kontoauszug gespeichert"
+
+statement-start-date => "Start date" => "Startdatum"
+
+statement-title => "Create a statement" => "Kontoauszug erstellen"
+
+statement-window => "{$start} to {$end}" => "{$start} bis {$end}"
+
+statement-window-all
+=> "Every transaction this vault has ever had."
+=> "Jede Transaktion, die dieser Vault je hatte.";;
+
+statement-window-from => "{$start} to today" => "{$start} bis heute"
+
+statement-window-until => "From the beginning to {$end}" => "Vom Beginn bis {$end}"
+
 tab-installer => "New vault" => "Neuer Vault"
 
 tab-launcher => "Vaults" => "Vaults"
@@ -4666,6 +4788,32 @@ transactions-rbf-invalidates-some
 => "Wenn Sie diese Transaktion ersetzen, werden spätere Zahlungen ungültig.";;
 
 transactions-rbf-keep => "Keep it" => "Behalten"
+
+tx-adv-bytes => "{$count} B" => "{$count} B"
+
+tx-adv-bytes-approx => "about {$count} B" => "etwa {$count} B"
+
+tx-adv-coins-created => "Coins created ({$count})" => "Erzeugte Coins ({$count})"
+
+tx-adv-coins-spent => "Coins spent ({$count})" => "Ausgegebene Coins ({$count})"
+
+tx-adv-copied => "Copied" => "Kopiert"
+
+tx-adv-fee-rate => "Fee rate" => "Gebührenrate"
+
+tx-adv-hex => "Tx Hex" => "Tx-Hex"
+
+tx-adv-rate => "{$rate} sat/vB" => "{$rate} sat/vB"
+
+tx-adv-rate-approx => "about {$rate} sat/vB" => "etwa {$rate} sat/vB"
+
+tx-adv-size => "Size" => "Grösse"
+
+tx-adv-vbytes => "{$count} vB" => "{$count} vB"
+
+tx-adv-vbytes-approx => "about {$count} vB" => "etwa {$count} vB"
+
+tx-adv-vsize => "Virtual size" => "Virtuelle Grösse"
 
 tx-advanced => "Advanced" => "Erweitert"
 

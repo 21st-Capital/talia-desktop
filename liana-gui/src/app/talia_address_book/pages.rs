@@ -1,8 +1,8 @@
 //! Talia Desktop: the address book on Send (decided 2026-11-30): what Send
-//! shows under a recipient's address, the book's own page ("See all") and
-//! the page an address is added or edited on. The pages open from Send and
-//! go back to it, as on the iPhone; the drawing is in
-//! app/view/address_book.rs, the storage in the parent module.
+//! shows under a recipient's address, the book's own page (opened from the
+//! address field's button) and the page an address is added or edited on.
+//! The pages open from Send and go back to it, as on the iPhone; the drawing
+//! is in app/view/address_book.rs, the storage in the parent module.
 //!
 //! The spent-coins check (`super::check`) runs for a Private Address when it
 //! is saved and when it is on a recipient of Send; its answer lands in the
@@ -23,9 +23,8 @@ pub const FORM_SCAN: usize = usize::MAX;
 /// What the address book's controls ask for.
 #[derive(Debug, Clone)]
 pub enum Action {
-    /// A saved address picked on Send for the recipient at this index.
-    Pick(usize, String),
-    /// "See all": the book's page, opened for this recipient.
+    /// The book's page, opened for this recipient from its address field's
+    /// button.
     SeeAll(usize),
     /// "Save address" under a recipient's address.
     SaveFromSend(String),
@@ -62,12 +61,11 @@ pub enum Outcome {
     Scan,
 }
 
-/// What Send shows under one recipient's address.
+/// What Send shows under one recipient's address. Talia: never a list of
+/// saved addresses (decided 2026-12-01): the book opens from the address
+/// field's button.
 pub enum OnRecipient<'a> {
     Nothing,
-    /// The saved addresses to pick from (maybe none: the book is still
-    /// offered).
-    List(&'a [Entry]),
     /// The address is not saved: "Save address".
     Unsaved,
     /// The address is saved under this name.
@@ -77,12 +75,10 @@ pub enum OnRecipient<'a> {
     },
 }
 
-/// The book as Send reads it: every entry the vault's network can pay, and
-/// the few Send lists.
+/// The book as Send reads it: every entry the vault's network can pay.
 #[derive(Debug, Clone, Default)]
 pub struct BookOnSend {
     payable: Vec<Entry>,
-    listed: Vec<Entry>,
     /// The book's file could not be read: Send offers nothing from it and
     /// nothing is saved over it.
     unreadable: bool,
@@ -92,7 +88,6 @@ impl BookOnSend {
     pub fn new(entries: &[Entry], network: Network) -> Self {
         Self {
             payable: super::entries_for_network(entries, network),
-            listed: super::send_list_for(entries, network, super::SEND_LIST_LIMIT),
             unreadable: false,
         }
     }
@@ -104,24 +99,8 @@ impl BookOnSend {
         }
     }
 
-    /// `first_empty`: the saved addresses are listed under one recipient
-    /// only, the first whose address is still to be filled.
-    pub fn on_recipient<'a>(
-        &'a self,
-        address: &form::Value<String>,
-        first_empty: bool,
-    ) -> OnRecipient<'a> {
-        if self.unreadable {
-            return OnRecipient::Nothing;
-        }
-        if address.value.is_empty() {
-            return if first_empty {
-                OnRecipient::List(&self.listed)
-            } else {
-                OnRecipient::Nothing
-            };
-        }
-        if !address.valid {
+    pub fn on_recipient<'a>(&'a self, address: &form::Value<String>) -> OnRecipient<'a> {
+        if self.unreadable || address.value.is_empty() || !address.valid {
             return OnRecipient::Nothing;
         }
         match super::find(&self.payable, &address.value) {
@@ -350,14 +329,9 @@ impl Book {
             return Outcome::Nothing;
         };
         match action {
-            Action::Pick(index, address) => {
+            Action::PickFromBook(address) => {
                 // Used last, listed first. A book that cannot be written
                 // still fills the address.
-                let _ = super::mark_used(&path, &address, super::now_ms());
-                self.read();
-                return Outcome::Fill(index, address);
-            }
-            Action::PickFromBook(address) => {
                 let _ = super::mark_used(&path, &address, super::now_ms());
                 self.read();
                 self.page = None;
@@ -580,7 +554,7 @@ mod tests {
     }
 
     #[test]
-    fn send_offers_the_list_the_save_link_or_the_saved_name() {
+    fn send_offers_the_save_link_or_the_saved_name() {
         let mum = made_up(Network::Bitcoin, 1);
         let exchange = made_up(Network::Bitcoin, 2);
         let test = made_up(Network::Testnet, 3);
@@ -592,19 +566,15 @@ mod tests {
         ];
         let book = BookOnSend::new(&entries, Network::Bitcoin);
 
-        // An empty address: the list, under the first empty recipient only,
-        // and only what Bitcoin can pay.
-        match book.on_recipient(&value("", true), true) {
-            OnRecipient::List(list) => assert_eq!(list.len(), 2),
-            _ => panic!("the list is offered"),
-        }
+        // An empty address: nothing, no list of saved addresses (decided
+        // 2026-12-01); the book opens from the address field's button.
         assert!(matches!(
-            book.on_recipient(&value("", true), false),
+            book.on_recipient(&value("", true)),
             OnRecipient::Nothing
         ));
         // A saved Private Address known to have spent coins says so.
         assert!(matches!(
-            book.on_recipient(&value(&mum.to_uppercase(), true), false),
+            book.on_recipient(&value(&mum.to_uppercase(), true)),
             OnRecipient::Saved {
                 name: "Mum",
                 spent: true
@@ -612,7 +582,7 @@ mod tests {
         ));
         // An Exchange Address never does.
         assert!(matches!(
-            book.on_recipient(&value(&exchange, true), false),
+            book.on_recipient(&value(&exchange, true)),
             OnRecipient::Saved {
                 name: "Exchange",
                 spent: false
@@ -620,16 +590,16 @@ mod tests {
         ));
         // Not saved: "Save address". Not valid: nothing.
         assert!(matches!(
-            book.on_recipient(&value(&other, true), false),
+            book.on_recipient(&value(&other, true)),
             OnRecipient::Unsaved
         ));
         assert!(matches!(
-            book.on_recipient(&value("hello", false), false),
+            book.on_recipient(&value("hello", false)),
             OnRecipient::Nothing
         ));
         // A book that cannot be read offers nothing.
         assert!(matches!(
-            BookOnSend::unreadable().on_recipient(&value("", true), true),
+            BookOnSend::unreadable().on_recipient(&value(&mum, true)),
             OnRecipient::Nothing
         ));
     }
@@ -699,13 +669,13 @@ mod tests {
 
         // Found spent: once the book is read again, Send shows the mark.
         assert!(matches!(
-            book.on_send().on_recipient(&value(&mum, true), false),
+            book.on_send().on_recipient(&value(&mum, true)),
             OnRecipient::Saved { spent: false, .. }
         ));
         super::super::mark_spent(book.path.as_ref().unwrap(), &mum, 5).unwrap();
         book.update(Action::Checked);
         assert!(matches!(
-            book.on_send().on_recipient(&value(&mum, true), false),
+            book.on_send().on_recipient(&value(&mum, true)),
             OnRecipient::Saved { spent: true, .. }
         ));
         let _ = std::fs::remove_dir_all(&dir);
