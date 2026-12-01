@@ -93,6 +93,23 @@ pub fn hairline(theme: &Theme) -> Style {
     }
 }
 
+/// Talia: the band behind every other row of the history list: the card's
+/// own colour at part strength, flat and without an edge, so it follows the
+/// card in a light theme too (decided 2026-12-01).
+pub fn band(theme: &Theme) -> Style {
+    Style {
+        background: Some(Background::Color(iced::Color {
+            a: 0.6,
+            ..theme.colors.cards.simple.background
+        })),
+        border: Border {
+            radius: BUTTON_RADIUS.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 pub fn button_simple(theme: &Theme) -> Style {
     card_with_shadow(&theme.colors.cards.simple, true)
 }

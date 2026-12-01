@@ -117,7 +117,6 @@ pub fn home_view<'a>(
                 )
             },
         )
-        .into()
     };
 
     let see_more =

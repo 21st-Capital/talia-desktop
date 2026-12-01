@@ -44,7 +44,6 @@ pub fn transactions_view(
             ledger::group_by_day(txs.iter().enumerate(), |(_, tx)| tx.datetime()),
             |(i, tx)| tx_list_entry(i, tx, fiat_converter.as_ref()),
         )
-        .into()
     };
 
     let see_more =
