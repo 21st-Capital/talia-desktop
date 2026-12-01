@@ -110,6 +110,20 @@ impl Purpose {
 const PINNED_MAINNET_COSIGNER: &[&str] = &["bb09d891"];
 const PINNED_MAINNET_RESCUE: &[&str] = &["fdcd357b"];
 
+/// Talia: every Bitcoin seed 21st Capital's keys have come from, the live
+/// ones and the older ones still in clients' vaults (decided 2026-12-01).
+/// A key of these is only ever added by "Get my 21st Capital keys", which
+/// checks it; one pasted, loaded from a file or scanned is refused.
+const OUR_MAINNET_SEEDS: &[&str] = &["bb09d891", "fdcd357b", "0c5bbb9a", "4c61a419"];
+
+/// Whether `fingerprint` is one of 21st Capital's Bitcoin seeds.
+pub fn is_our_mainnet_seed(fingerprint: &str) -> bool {
+    let fingerprint = fingerprint.to_lowercase();
+    OUR_MAINNET_SEEDS.contains(&fingerprint.as_str())
+        || PINNED_MAINNET_COSIGNER.contains(&fingerprint.as_str())
+        || PINNED_MAINNET_RESCUE.contains(&fingerprint.as_str())
+}
+
 /// One attestation pin: the P2PKH address the seed's device showed for its
 /// attestation key, per (network, purpose, seed).
 #[derive(Debug, Clone, PartialEq, Eq)]

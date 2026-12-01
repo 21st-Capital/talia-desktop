@@ -754,6 +754,10 @@ impl SelectKeySource {
                     self.form_xpub.valid = false;
                 }
 
+                if self.form_xpub.valid && self.ours_by_hand(fingerprint) {
+                    self.form_xpub.valid = false;
+                    self.form_xpub.warning = Some(crate::t!("installer-talia-ours-by-hand"));
+                }
                 if self.form_xpub.valid {
                     return self.xpub_valid(fingerprint, key);
                 }
@@ -775,6 +779,9 @@ impl SelectKeySource {
                 if self.keys.contains_key(&fingerprint) {
                     self.import_xpub_error = Some(crate::t!("installer-imported-key-already-used"));
                     self.focus = Focus::None;
+                } else if self.ours_by_hand(fingerprint) {
+                    self.import_xpub_error = Some(crate::t!("installer-talia-ours-by-hand"));
+                    self.focus = Focus::None;
                 } else {
                     return self.xpub_valid(fingerprint, key);
                 }
@@ -782,6 +789,18 @@ impl SelectKeySource {
         }
         Task::none()
     }
+    /// Talia: on Bitcoin, a key of 21st Capital's entered by hand (pasted,
+    /// loaded from a file or scanned) is refused (decided 2026-12-01): only
+    /// "Get my 21st Capital keys" adds one, and it checks each key's proof.
+    /// A key that merely names our seed could be anyone's.
+    fn ours_by_hand(&self, fingerprint: Fingerprint) -> bool {
+        self.network == Network::Bitcoin
+            && (our_fixed_name(&self.ours, fingerprint).is_some()
+                || crate::installer::talia_keys::proof::is_our_mainnet_seed(
+                    &fingerprint.to_string(),
+                ))
+    }
+
     fn xpub_valid(&mut self, fingerprint: Fingerprint, key: DescriptorXKey<Xpub>) -> Task<Message> {
         let fixed = our_fixed_name(&self.ours, fingerprint);
         let key = Key {
@@ -1194,6 +1213,10 @@ impl SelectKeySource {
             self.krux.refuse(crate::t!("installer-key-already-used"));
             return Task::none();
         }
+        if self.ours_by_hand(fingerprint) {
+            self.krux.refuse(crate::t!("installer-talia-ours-by-hand"));
+            return Task::none();
+        }
         self.krux.done();
         Task::batch([
             self.xpub_valid(fingerprint, key),
@@ -1316,11 +1339,11 @@ impl SelectKeySource {
             && safety_net_token.is_none()
             && !self.actual_path.manual_only
             && crate::signer::hot_keys_allowed(self.network))
-            .then(|| {
-                modal::generate_hot_key_entry(Some(|| {
-                    Self::route(SelectKeySourceMessage::SelectGenerateHotKey)
-                }))
-            });
+        .then(|| {
+            modal::generate_hot_key_entry(Some(|| {
+                Self::route(SelectKeySourceMessage::SelectGenerateHotKey)
+            }))
+        });
 
         let load_key = safety_net_token.is_none().then(|| {
             modal::import_xpub_entry(
@@ -2174,5 +2197,40 @@ mod auto_pick_tests {
             .already_used_keys()
             .iter()
             .any(|key| key.2.to_string() == "4a290600" && key.3));
+    }
+
+    /// Talia: on Bitcoin, a key that names one of 21st Capital's seeds is
+    /// refused when pasted, whoever's xpub it really is (decided
+    /// 2026-12-01): only "Get my 21st Capital keys" adds ours, checked.
+    #[tokio::test]
+    async fn a_pasted_key_naming_our_seed_is_refused_on_bitcoin() {
+        use liana::miniscript::bitcoin::{
+            bip32::{DerivationPath, Xpriv},
+            secp256k1::Secp256k1,
+            NetworkKind,
+        };
+        let secp = Secp256k1::new();
+        let master = Xpriv::new_master(NetworkKind::Main, &[66u8; 32]).unwrap();
+        let path = DerivationPath::from_str("m/48'/0'/1234'/2'").unwrap();
+        let xpub = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
+        // Named after our rescue seed, with this computer knowing no list
+        // of ours at all: the seeds built into the app are enough.
+        let pasted = format!("[fdcd357b/48'/0'/1234'/2']{xpub}");
+        let mut w = window(true);
+        w.network = Network::Bitcoin;
+        w.ours = None;
+        let sent = yields(w.on_update_xpub(pasted)).await;
+        assert!(sent.is_empty(), "{:?}", sent);
+        assert!(!w.form_xpub.valid);
+        assert_eq!(
+            w.form_xpub.warning.as_deref(),
+            Some(crate::t!("installer-talia-ours-by-hand").as_str())
+        );
+        // A key of the client's own goes in as before.
+        let own = format!("[aabbccdd/48'/0'/1234'/2']{xpub}");
+        let mut w = window(true);
+        w.network = Network::Bitcoin;
+        let sent = yields(w.on_update_xpub(own)).await;
+        assert!(w.form_xpub.valid, "{:?}", sent);
     }
 }

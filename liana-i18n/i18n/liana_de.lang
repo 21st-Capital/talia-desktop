@@ -3011,6 +3011,10 @@ installer-talia-our-key-help
 => "Sign in on our website and the key comes back to Talia Desktop."
 => "Melden Sie sich auf unserer Website an, dann kommt der Schlüssel zu Talia Desktop zurück.";;
 
+installer-talia-ours-by-hand
+=> "This is a 21st Capital key. Add it with Get my 21st Capital keys, which checks it."
+=> "Das ist ein Schlüssel von 21st Capital. Fügen Sie ihn mit „Meine 21st-Capital-Schlüssel holen“ hinzu, das ihn prüft.";;
+
 installer-talia-overview => "VAULT OVERVIEW" => "VAULT-ÜBERSICHT"
 
 installer-talia-overview-help

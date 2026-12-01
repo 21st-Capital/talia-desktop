@@ -2241,6 +2241,9 @@ installer-talia-multi-2-3-description
 installer-talia-our-key-help
 => "Sign in on our website and the key comes back to Talia Desktop.";;
 
+installer-talia-ours-by-hand
+=> "This is a 21st Capital key. Add it with Get my 21st Capital keys, which checks it.";;
+
 installer-talia-overview => "VAULT OVERVIEW"
 
 installer-talia-overview-help
