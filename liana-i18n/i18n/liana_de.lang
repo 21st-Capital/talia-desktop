@@ -2720,8 +2720,8 @@ installer-registered-descriptor-checkbox
 => "Ich habe den Vault auf meinen Signiergeräten registriert";;
 
 installer-remote-backend-description
-=> "Use our service to be ready to transact at once. Wizardsardine runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead."
-=> "Nutzen Sie unseren Dienst und sind Sie sofort bereit für Transaktionen. Wizardsardine betreibt die Infrastruktur, sodass sich mehrere Computer oder Beteiligte verbinden und synchron bleiben können.\n\nDas ist eine einfachere und sicherere Option für alle, die möchten, dass Wizardsardine ein Backup ihres Descriptors aufbewahrt. Sie behalten die Kontrolle über Ihre Schlüssel, und Wizardsardine hat keine Kontrolle über Ihre Coins, kann aber die Informationen Ihres Vaults sehen, verknüpft mit einer E-Mail-Adresse. Wer viel Wert auf Privatsphäre legt, sollte eine eigene Infrastruktur betreiben.";;
+=> "Use Wizardsardine's Liana Connect to be ready to transact at once. Wizardsardine, a company separate from 21st Capital, runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead."
+=> "Nutzen Sie Liana Connect von Wizardsardine und sind Sie sofort bereit für Transaktionen. Wizardsardine, ein von 21st Capital unabhängiges Unternehmen, betreibt die Infrastruktur, sodass sich mehrere Computer oder Beteiligte verbinden und synchron bleiben können.\n\nDas ist eine einfachere und sicherere Option für alle, die möchten, dass Wizardsardine ein Backup ihres Descriptors aufbewahrt. Sie behalten die Kontrolle über Ihre Schlüssel, und Wizardsardine hat keine Kontrolle über Ihre Coins, kann aber die Informationen Ihres Vaults sehen, verknüpft mit einer E-Mail-Adresse. Wer viel Wert auf Privatsphäre legt, sollte eine eigene Infrastruktur betreiben.";;
 
 installer-remote-bitcoin-node-warning
 => "Talia Desktop supports only a Bitcoin node on this computer. Enter an address of this computer, or ignore this if it already is one."
@@ -4616,6 +4616,10 @@ spend-dust-select-more-coins
 spend-equivalent-value => "Equivalent value" => "Gegenwert"
 
 spend-fee-level-rate => "{$rate} sat/vB" => "{$rate} sat/vB"
+
+spend-fee-no-figures
+=> "Live fee figures are not available right now. Enter a rate, or try again in a minute."
+=> "Aktuelle Gebühren sind gerade nicht verfügbar. Geben Sie einen Satz ein oder versuchen Sie es in einer Minute erneut.";;
 
 spend-fee-sats => "{$sats} sats" => "{$sats} sats"
 

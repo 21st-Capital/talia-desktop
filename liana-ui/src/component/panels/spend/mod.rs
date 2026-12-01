@@ -586,10 +586,22 @@ pub fn priority_card<'a, M: Clone + 'static>(
         )
         .padding(PRIORITY_ROW_PADDING)
     });
-    let card = Container::new(rows.push(custom_row).push_maybe(warning))
-        .padding([4, 0])
-        .width(Length::Fill)
-        .style(theme::card::simple);
+    // Talia: when there are no live figures, the client is told so (decided
+    // 2026-12-01): only the rate field showed, with nothing to say why.
+    let no_figures = no_choices.then(|| {
+        Container::new(new::small_caption(t!("spend-fee-no-figures")).style(theme::text::secondary))
+            .padding(PRIORITY_ROW_PADDING)
+    });
+    let card = Container::new(
+        Column::new()
+            .push_maybe(no_figures)
+            .push(rows)
+            .push(custom_row)
+            .push_maybe(warning),
+    )
+    .padding([4, 0])
+    .width(Length::Fill)
+    .style(theme::card::simple);
     // Talia: the fee's own name over its choices (decided 2026-11-30).
     column![eyebrow(t!("spend-network-fee")), card]
         .spacing(EYEBROW_GAP)

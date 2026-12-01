@@ -813,6 +813,7 @@ pub fn estate<'a>(page: &'a EstatePage) -> Element<'a, Message> {
         Load::Ready(overview) => overview,
     };
     let rows = estate_rows(overview, page.saving);
+    let rows_empty = rows.is_empty();
     let list: Element<'a, Message> = if rows.is_empty() {
         empty::empty_state(t!("account-estate-empty")).into()
     } else {
@@ -826,16 +827,21 @@ pub fn estate<'a>(page: &'a EstatePage) -> Element<'a, Message> {
             .iter()
             .any(|v| v.account == account as u64 && v.plan.is_some())
     });
+    // Talia: with no vault to write a plan for, nothing offers to set one
+    // up (decided 2026-12-01): the line above says to set the vault up first.
+    let nothing_to_plan = rows_empty && page.this_vault.is_none();
     let form = if filed_here {
-        button::btn_beside_forward(
+        Some(button::btn_beside_forward(
             t!("account-estate-change"),
             Some(estate_msg(EstateAction::Form(None))),
-        )
+        ))
+    } else if nothing_to_plan {
+        None
     } else {
-        button::btn_forward(
+        Some(button::btn_forward(
             t!("account-estate-set-up"),
             Some(estate_msg(EstateAction::Form(None))),
-        )
+        ))
     };
     column![
         eyebrow(t!("account-estate-plans")),

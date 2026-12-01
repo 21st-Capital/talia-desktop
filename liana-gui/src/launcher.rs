@@ -461,11 +461,14 @@ fn entry_wallet(
 /// Returns the list of displayed networks.
 ///
 /// `Testnet` is not displayed if no wallet already exists as `Testnet4` should be available.
+/// Talia: Signet and Regtest neither (decided 2026-12-01): Talia is Bitcoin
+/// and Testnet4, as on the iPhone, and 21st Capital's keys cannot be had
+/// there; a vault already kept on one stays reachable.
 fn displayed_networks(dir: &LianaDirectory) -> Vec<Network> {
     let mut networks = NETWORKS.to_vec();
 
     networks.retain(|&n| match n {
-        Network::Testnet => has_existing_wallet(dir, Network::Testnet),
+        Network::Testnet | Network::Signet | Network::Regtest => has_existing_wallet(dir, n),
         _ => true,
     });
 

@@ -2430,7 +2430,7 @@ installer-registered-descriptor-checkbox
 => NONE;; # "Eu registrei o descritor no(s) meu(s) dispositivo(s)"
 
 installer-remote-backend-description
-=> "Use our service to be ready to transact at once. Wizardsardine runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead."
+=> "Use Wizardsardine's Liana Connect to be ready to transact at once. Wizardsardine, a company separate from 21st Capital, runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead."
 => NONE;; # "Use o nosso serviço para ficar pronto para transacionar imediatamente. A Wizardsardine opera a infraestrutura, permitindo que vários computadores ou participantes se conectem e sincronizem.\n\nEsta é uma opção mais simples e segura para quem quer que a Wizardsardine mantenha um backup do seu descritor. Você continua no controle das suas chaves, e a Wizardsardine não tem nenhum controle sobre seus fundos, mas poderá ver as informações da sua carteira, associadas a um endereço de e-mail. Usuários focados em privacidade devem operar a própria infraestrutura."
 
 installer-remote-bitcoin-node-warning
@@ -4096,6 +4096,10 @@ spend-dust-select-more-coins
 spend-equivalent-value => "Equivalent value" => NONE
 
 spend-fee-level-rate => "{$rate} sat/vB" => "{$rate} sat/vB"
+
+spend-fee-no-figures
+=> "Live fee figures are not available right now. Enter a rate, or try again in a minute."
+=> NONE;;
 
 spend-fee-sats => "{$sats} sats" => NONE
 
