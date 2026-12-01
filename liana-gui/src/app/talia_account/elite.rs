@@ -481,12 +481,19 @@ pub fn meeting_offer(body: &Value, now: DateTime<Utc>) -> Option<MeetingOffer> {
             h.get("payer_id")?.as_u64()?;
             let vault_number = h.get("vault_number")?.as_u64()?;
             let m = h.get("setup_meeting").filter(|m| m.is_object())?;
+            // Talia: a meeting link opens only as an https page (decided
+            // 2026-12-01): anything else from the server is no link.
             let booking_url = m
                 .get("booking_url")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .trim()
                 .to_string();
+            let booking_url = if booking_url.starts_with("https://") {
+                booking_url
+            } else {
+                String::new()
+            };
             let booked_at = time(m.get("booked_at")).filter(|t| is_upcoming(*t, now));
             if booking_url.is_empty() && booked_at.is_none() {
                 return None;

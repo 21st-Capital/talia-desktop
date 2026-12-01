@@ -538,11 +538,20 @@ pub struct Endpoints {
 }
 
 impl Endpoints {
-    /// The real website and backend, or their overrides.
+    /// The real website and backend, or their overrides. Talia: a release
+    /// build talks to 21st Capital's own website and backend only; the
+    /// overrides are for development builds (decided 2026-12-01).
     pub fn from_env() -> Result<Self, HandoffError> {
+        let read = |name: &str| {
+            if cfg!(debug_assertions) {
+                std::env::var(name).ok()
+            } else {
+                None
+            }
+        };
         Ok(Self {
-            site: endpoint(SITE_ENV, std::env::var(SITE_ENV).ok(), DEFAULT_SITE)?,
-            api: endpoint(API_ENV, std::env::var(API_ENV).ok(), DEFAULT_API)?,
+            site: endpoint(SITE_ENV, read(SITE_ENV), DEFAULT_SITE)?,
+            api: endpoint(API_ENV, read(API_ENV), DEFAULT_API)?,
             wait: WAIT,
         })
     }

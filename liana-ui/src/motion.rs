@@ -161,7 +161,12 @@ fn pin_from_env(spec: &str) -> Option<(Held, f32)> {
 
 /// Whether a picture is being drawn: the clock is not running.
 pub fn pinned() -> bool {
+    // Talia: read only where the render rig asks for it (its `motion-pin`
+    // feature), never in the app (decided 2026-12-01).
     PIN_FROM_ENV.call_once(|| {
+        if !cfg!(feature = "motion-pin") {
+            return;
+        }
         if let Ok(spec) = std::env::var("TALIA_MOTION_PIN") {
             store_pin(pin_from_env(&spec));
         }
