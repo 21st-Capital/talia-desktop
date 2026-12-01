@@ -45,6 +45,12 @@ pub const BUSY: &str = "UnexpectedResponse(Busy)";
 pub const NOT_FOUND: &str = r#"Decoding(Protocol("Miniscript wallet not found"))"#;
 /// A Coldcard set to another network than the vault.
 pub const WRONG_CHAIN: &str = r#"Decoding(Protocol("wrong chain"))"#;
+/// A Ledger asked to sign with a registration it does not accept for the
+/// vault: the Bitcoin app's status 0xB008, as the device library words it.
+pub const SIGNATURE_FAIL: &str = "Device {\n    command: 4,\n    status: SignatureFail,\n}";
+/// The registration a bench Ledger gives a vault, and the only one it signs
+/// with.
+pub const LEDGER_TOKEN: [u8; 32] = [7u8; 32];
 
 /// How the bench device's client behaves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -398,7 +404,7 @@ impl HWI for FakeDevice {
                 // A Ledger answers once the client has approved, with the
                 // token it signs with from then on.
                 state.stored.push((name.to_string(), policy.to_string()));
-                Ok(Some([7u8; 32]))
+                Ok(Some(LEDGER_TOKEN))
             }
             _ => {
                 // A Jade or a BitBox answers once the client has approved,
@@ -450,9 +456,13 @@ impl HWI for FakeDevice {
                 }
             } else if self.bench.kind == DeviceKind::Ledger {
                 // As the device library: a Ledger is never asked without
-                // the vault's registration.
-                if self.token.is_none() {
-                    return Err(HWIError::UnimplementedMethod);
+                // the vault's registration, and refuses one it did not give.
+                match self.token {
+                    None => return Err(HWIError::UnimplementedMethod),
+                    Some(token) if token != LEDGER_TOKEN => {
+                        return Err(HWIError::Device(SIGNATURE_FAIL.to_string()))
+                    }
+                    Some(_) => {}
                 }
             } else if !state.stored.iter().any(|(held, policy)| {
                 *held == name || (self.bench.kind == DeviceKind::BitBox02 && !policy.is_empty())

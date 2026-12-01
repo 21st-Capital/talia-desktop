@@ -3416,6 +3416,36 @@ mod tests {
             let _ = std::fs::remove_dir_all(root);
         }
 
+        /// (h) A Ledger that refuses the registration Talia kept for the
+        /// vault (made for another name or form of it) registers it again,
+        /// once, then signs. It answered "could not finish" every time, and
+        /// the window never offered to register it again.
+        #[tokio::test(start_paused = true)]
+        async fn a_ledger_refusing_its_registration_registers_again_then_signs() {
+            let (wallet, datadir, root) = vault("h2", Model::LedgerNanoX, None, None);
+            let mut wallet = wallet.as_ref().clone();
+            wallet
+                .hardware_wallets
+                .push(crate::hw::HardwareWalletConfig {
+                    kind: "ledger".to_string(),
+                    token: hex::encode([9u8; 32]),
+                    fingerprint: fp(COLDCARD),
+                });
+            let ledger = Bench::ledger(COLDCARD);
+            let mut h = draft(Arc::new(wallet), datadir, vec![ledger.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(ledger.enrolled(), [CLIENT]);
+            assert_eq!(ledger.signed(), 1);
+            let _ = std::fs::remove_dir_all(root);
+        }
+
         /// (i) The poll lists the same device every 2 seconds while the
         /// transaction waits on it: it is never sent a second time.
         #[tokio::test(start_paused = true)]

@@ -1662,10 +1662,21 @@ impl Confirming {
 /// Talia: a device's answer to a signature says it does not hold this vault
 /// (decided 2026-12-01): a Coldcard's "Miniscript wallet not found", or a
 /// Ledger asked without the vault's registration, which the device library
-/// answers with "Unimplemented method".
+/// answers with "Unimplemented method", or with one it refuses.
 pub fn needs_the_vault(kind: &DeviceKind, error: &HWIError) -> bool {
     holds_no_vault(error)
-        || (matches!(kind, DeviceKind::Ledger) && matches!(error, HWIError::UnimplementedMethod))
+        || (matches!(kind, DeviceKind::Ledger)
+            && (matches!(error, HWIError::UnimplementedMethod) || refuses_registration(error)))
+}
+
+/// Talia: a Ledger refuses the registration Talia kept for the vault
+/// (decided 2026-12-01): it was made for another name or form of the vault.
+/// The Bitcoin app answers a registration that does not match the vault it
+/// is asked about with the status SignatureFail (0xB008), which the device
+/// library passes on in its own words: "Device { command: 4, status:
+/// SignatureFail }".
+fn refuses_registration(error: &HWIError) -> bool {
+    matches!(error, HWIError::Device(said) if said.contains("status: SignatureFail"))
 }
 
 /// Talia: the device says it does not hold this vault (decided 2026-12-01).
@@ -2169,6 +2180,30 @@ mod open_ask_tests {
         assert!(!holds_no_vault(&said("Transport(Hid)")));
         assert!(!holds_no_vault(&HWIError::UserRefused));
         assert!(!holds_no_vault(&HWIError::DeviceDisconnected));
+    }
+
+    /// Talia: a Ledger that refuses the registration Talia kept for the
+    /// vault is asked to register it again, as one without any (decided
+    /// 2026-12-01). It answered "could not finish" every time.
+    #[test]
+    fn a_ledger_refusing_its_registration_needs_the_vault() {
+        // As the device library words the Bitcoin app's status 0xB008.
+        let refused = HWIError::Device(crate::hw::fake::SIGNATURE_FAIL.to_string());
+        assert!(needs_the_vault(&DeviceKind::Ledger, &refused));
+        assert!(needs_the_vault(
+            &DeviceKind::Ledger,
+            &HWIError::UnimplementedMethod
+        ));
+        // Any other answer of a Ledger stands as it is.
+        let incorrect =
+            HWIError::Device("Device {\n    command: 4,\n    status: IncorrectData,\n}".into());
+        assert!(!needs_the_vault(&DeviceKind::Ledger, &incorrect));
+        assert!(!needs_the_vault(
+            &DeviceKind::Ledger,
+            &HWIError::UserRefused
+        ));
+        // No other device answers so.
+        assert!(!needs_the_vault(&DeviceKind::Jade, &refused));
     }
 
     /// Talia: a device is said not to sign a taproot vault only when that
