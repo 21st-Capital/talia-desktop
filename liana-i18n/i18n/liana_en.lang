@@ -2307,10 +2307,23 @@ installer-the-descriptor => "The descriptor"
 
 installer-the-descriptor-label => "The descriptor"
 
-installer-threshold => "Threshold"
+installer-threshold-cosigner-min
+=> "21st Capital's co-signer never signs alone, so this path needs at least 2 signatures.";;
 
 installer-threshold-keys
 => "{ $total ->\n    [one] {$threshold} out of 1 key\n   *[other] {$threshold} out of {$total} keys\n}";;
+
+installer-threshold-means-all => "All {$total} keys must sign to move the coins."
+
+installer-threshold-means-any
+=> "{ $threshold ->\n    [one] Any 1 of these {$total} keys can move the coins alone.\n   *[other] Any {$threshold} of these {$total} keys together can move the coins.\n}";;
+
+installer-threshold-of => "{$threshold} of {$total}"
+
+installer-threshold-of-keys
+=> "{ $total ->\n    [one] of 1 key\n   *[other] of {$total} keys\n}";;
+
+installer-threshold-title => "Signatures needed"
 
 installer-token-type-disallowed => "This kind of code is not allowed in this path"
 

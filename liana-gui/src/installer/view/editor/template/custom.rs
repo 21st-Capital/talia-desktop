@@ -18,7 +18,7 @@ use liana_ui::{
 };
 
 use crate::installer::{
-    descriptor::{Key, Path},
+    descriptor::{min_threshold, Key, Path},
     message::{self, Message, TaliaMessage},
     step::descriptor::editor::talia::KeysFlow,
     view::{
@@ -90,6 +90,7 @@ pub fn custom_template<'a>(
         primary_path.sequence,
         primary_path.warning,
         primary_path.threshold,
+        ours.min_threshold(0, primary_path),
         primary_path
             .keys
             .iter()
@@ -121,6 +122,7 @@ pub fn custom_template<'a>(
                     p.sequence,
                     p.warning,
                     p.threshold,
+                    ours.min_threshold(p_idx + 1, p),
                     p.keys
                         .iter()
                         .enumerate()
@@ -173,6 +175,7 @@ pub fn custom_template<'a>(
             sn_path.sequence,
             sn_path.warning,
             sn_path.threshold,
+            1,
             sn_path
                 .keys
                 .iter()
@@ -262,8 +265,9 @@ fn our_slot<'a>(
 ) -> Element<'a, message::DefineKey> {
     let slot = match key {
         Some(key) => KeySlot::filled(&key.name).trailing(Trailing::Fingerprint(fingerprint(key))),
-        None => KeySlot::filled(title)
-            .trailing(Trailing::Note(t!("installer-talia-added-at-creation"))),
+        None => {
+            KeySlot::filled(title).trailing(Trailing::Note(t!("installer-talia-added-at-creation")))
+        }
     }
     .on_press_maybe(Some(message::DefineKey::Edit));
     with_cross(slot.into(), removable)
@@ -317,6 +321,11 @@ impl Ours<'_> {
             .iter()
             .find(|(path, _)| *path == index)
             .map(|(_, slot)| *slot)
+    }
+
+    /// The fewest signatures the path at `index` may ask for.
+    fn min_threshold(&self, index: usize, path: &Path) -> usize {
+        min_threshold(self.cosigner_slot(index).is_some(), path.keys.len())
     }
 }
 

@@ -267,6 +267,8 @@ pub enum DefineKey {
 #[derive(Debug, Clone)]
 pub enum ThresholdSequenceModal {
     ThresholdEdited(usize),
+    /// An answer picked in one click: set and applied at once.
+    ThresholdChosen(usize),
     SequenceEdited(String),
     Confirm,
 }

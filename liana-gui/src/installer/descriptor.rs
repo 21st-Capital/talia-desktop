@@ -144,6 +144,14 @@ pub struct Key {
     pub account: Option<ChildNumber>,
 }
 
+/// The fewest signatures a path of `keys` keys may ask for. It is 1, or 2 on
+/// a path holding 21st Capital's co-signer, which never signs alone (decided
+/// 2026-11-15), and never more than the path has keys.
+pub fn min_threshold(holds_our_cosigner: bool, keys: usize) -> usize {
+    let min = if holds_our_cosigner { 2 } else { 1 };
+    min.min(keys.max(1))
+}
+
 pub struct Path {
     pub keys: Vec<Option<Key>>,
     pub threshold: usize,

@@ -3109,11 +3109,29 @@ installer-the-descriptor => "The descriptor" => "Der Descriptor"
 
 installer-the-descriptor-label => "The descriptor" => "Der Descriptor"
 
-installer-threshold => "Threshold" => "Schwelle"
+installer-threshold-cosigner-min
+=> "21st Capital's co-signer never signs alone, so this path needs at least 2 signatures."
+=> "Der 21st Capital Co-Signer signiert nie allein, daher braucht dieser Pfad mindestens 2 Signaturen.";;
 
 installer-threshold-keys
 => "{ $total ->\n    [one] {$threshold} out of 1 key\n   *[other] {$threshold} out of {$total} keys\n}"
 => "{ $total ->\n    [one] {$threshold} von 1 Schlüssel\n   *[other] {$threshold} von {$total} Schlüsseln\n}";;
+
+installer-threshold-means-all
+=> "All {$total} keys must sign to move the coins."
+=> "Alle {$total} Schlüssel müssen signieren, um die Coins zu bewegen.";;
+
+installer-threshold-means-any
+=> "{ $threshold ->\n    [one] Any 1 of these {$total} keys can move the coins alone.\n   *[other] Any {$threshold} of these {$total} keys together can move the coins.\n}"
+=> "{ $threshold ->\n    [one] Jeder dieser {$total} Schlüssel kann die Coins allein bewegen.\n   *[other] {$threshold} dieser {$total} Schlüssel können die Coins gemeinsam bewegen.\n}";;
+
+installer-threshold-of => "{$threshold} of {$total}" => "{$threshold} von {$total}"
+
+installer-threshold-of-keys
+=> "{ $total ->\n    [one] of 1 key\n   *[other] of {$total} keys\n}"
+=> "{ $total ->\n    [one] von 1 Schlüssel\n   *[other] von {$total} Schlüsseln\n}";;
+
+installer-threshold-title => "Signatures needed" => "Benötigte Signaturen"
 
 installer-token-type-disallowed
 => "This kind of code is not allowed in this path"

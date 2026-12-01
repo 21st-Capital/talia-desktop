@@ -141,6 +141,31 @@ pub fn key_slot_chosen(theme: &Theme, status: Status) -> Style {
     style
 }
 
+/// One number of a row of answers ("Signatures needed 1 2 3"): a round glass
+/// button.
+pub fn step_number(theme: &Theme, status: Status) -> Style {
+    let mut style = key_slot_filled(theme, status);
+    style.border.radius = 100.0.into();
+    style
+}
+
+/// A number the path cannot ask for: a grey dashed ring, as an option not
+/// taken is drawn.
+pub fn step_number_off(theme: &Theme, _status: Status) -> Style {
+    let mut style = key_slot_inactive(theme, Status::Disabled);
+    style.border.radius = 100.0.into();
+    style.border = style.border.dashes(Dash::new(3.0, 3.0));
+    style
+}
+
+/// The chosen number: framed in the selection green, its number in that green.
+pub fn step_number_on(theme: &Theme, _status: Status) -> Style {
+    let mut style = key_slot_chosen(theme, Status::Active);
+    style.border.radius = 100.0.into();
+    style.text_color = theme.colors.text.accent;
+    style
+}
+
 /// The phone's dash, as its graph draws one: 5 on, 4 off.
 const SLOT_DASH: (f32, f32) = (5.0, 4.0);
 

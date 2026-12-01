@@ -592,8 +592,7 @@ pub fn share_xpubs<'a>(
         ]
         .push_maybe(signer.map(|signer| {
             column![
-                Container::new(new::b5_bold(t!("installer-create-random-key")))
-                    .width(Length::Fill),
+                Container::new(new::b5_bold(t!("installer-create-random-key"))).width(Length::Fill),
                 signer,
                 Space::with_height(10),
             ]
@@ -1434,49 +1433,32 @@ pub fn defined_threshold<'a>(
     color: theme::text::Tone,
     fixed: bool,
     threshold: (usize, usize),
+    min: usize,
 ) -> Element<'a, message::DefinePath> {
-    if !fixed && threshold.1 > 1 {
-        Button::new(
-            Row::new()
-                .spacing(10)
-                .push((0..threshold.1).fold(Row::new(), |row, i| {
-                    if i < threshold.0 {
-                        row.push(icon::round_key_icon().style(color))
-                    } else {
-                        row.push(icon::round_key_icon())
-                    }
-                }))
-                .push(new::caption(t!(
-                    "installer-threshold-keys",
-                    threshold = threshold.0,
-                    total = threshold.1
-                )))
-                .push(icon::edit_icon()),
-        )
-        .padding(10)
-        .on_press(message::DefinePath::EditThreshold)
-        .style(theme::button::secondary)
-        .into()
-    } else {
-        card::simple(
-            Row::new()
-                .spacing(10)
-                .push((0..threshold.1).fold(Row::new(), |row, i| {
-                    if i < threshold.0 {
-                        row.push(icon::round_key_icon().style(color))
-                    } else {
-                        row.push(icon::round_key_icon())
-                    }
-                }))
-                .push(new::caption(t!(
-                    "installer-threshold-keys",
-                    threshold = threshold.0,
-                    total = threshold.1
-                ))),
-        )
-        .padding(10)
-        .into()
+    let editable = !fixed && threshold.1 > 1;
+    // Talia: how many keys must sign is answered on the card itself
+    // (decided 2026-12-01).
+    if editable {
+        return editor::inline_threshold(threshold, min);
     }
+    card::simple(
+        Row::new()
+            .spacing(10)
+            .push((0..threshold.1).fold(Row::new(), |row, i| {
+                if i < threshold.0 {
+                    row.push(icon::round_key_icon().style(color))
+                } else {
+                    row.push(icon::round_key_icon())
+                }
+            }))
+            .push(new::caption(t!(
+                "installer-threshold-keys",
+                threshold = threshold.0,
+                total = threshold.1
+            ))),
+    )
+    .padding(10)
+    .into()
 }
 
 pub fn defined_sequence<'a>(

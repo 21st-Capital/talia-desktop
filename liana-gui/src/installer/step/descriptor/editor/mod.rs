@@ -26,7 +26,7 @@ use crate::{
     hw::HardwareWallets,
     installer::{
         context::{CompileInputs, DescriptorTemplate},
-        descriptor::{Key, Path, PathKind, PathSequence, PathWarning},
+        descriptor::{min_threshold, Key, Path, PathKind, PathSequence, PathWarning},
         message::{self, Message},
         step::{Context, Step},
         view,
@@ -1099,6 +1099,10 @@ impl DefineDescriptor {
                             self.modal = Some(Box::new(EditThresholdModal::new(
                                 i,
                                 (path.threshold, path.keys.len()),
+                                min_threshold(
+                                    self.custom_cosigner_slot(i).is_some(),
+                                    path.keys.len(),
+                                ),
                             )));
                         }
                     }
@@ -1522,16 +1526,48 @@ impl DescriptorEditModal for EditSequenceModal {
 }
 
 pub struct EditThresholdModal {
+    /// Signatures asked for, out of the path's keys.
     threshold: (usize, usize),
+    /// The fewest the path may ask for (see `min_threshold`).
+    min: usize,
     path_index: usize,
 }
 
 impl EditThresholdModal {
-    pub fn new(path_index: usize, threshold: (usize, usize)) -> Self {
+    /// Opens on the path's own number, lifted to `min` when it is under it.
+    pub fn new(path_index: usize, threshold: (usize, usize), min: usize) -> Self {
+        let max = threshold.1.max(1);
+        let min = min.clamp(1, max);
         Self {
-            threshold,
+            threshold: (threshold.0.clamp(min, max), threshold.1),
+            min,
             path_index,
         }
+    }
+
+    /// Takes `threshold` when the path allows it.
+    fn set(&mut self, threshold: usize) -> bool {
+        let allowed = (self.min..=self.threshold.1).contains(&threshold);
+        if allowed {
+            self.threshold.0 = threshold;
+        }
+        allowed
+    }
+
+    /// Hands the number to the path, which closes the window.
+    fn confirm(&self) -> Task<Message> {
+        let path_index = self.path_index;
+        let threshold = self.threshold.0;
+        Task::perform(
+            async move { (path_index, threshold) },
+            |(path_index, threshold)| {
+                message::DefineDescriptor::Path(
+                    path_index,
+                    message::DefinePath::ThresholdEdited(threshold),
+                )
+            },
+        )
+        .map(Message::DefineDescriptor)
     }
 }
 
@@ -1546,24 +1582,14 @@ impl DescriptorEditModal for EditThresholdModal {
         {
             match msg {
                 message::ThresholdSequenceModal::ThresholdEdited(threshold) => {
-                    if threshold <= self.threshold.1 {
-                        self.threshold.0 = threshold;
+                    self.set(threshold);
+                }
+                message::ThresholdSequenceModal::ThresholdChosen(threshold) => {
+                    if self.set(threshold) {
+                        return self.confirm();
                     }
                 }
-                message::ThresholdSequenceModal::Confirm => {
-                    let path_index = self.path_index;
-                    let threshold = self.threshold.0;
-                    return Task::perform(
-                        async move { (path_index, threshold) },
-                        |(path_index, threshold)| {
-                            message::DefineDescriptor::Path(
-                                path_index,
-                                message::DefinePath::ThresholdEdited(threshold),
-                            )
-                        },
-                    )
-                    .map(Message::DefineDescriptor);
-                }
+                message::ThresholdSequenceModal::Confirm => return self.confirm(),
                 _ => {}
             }
         }
@@ -1571,7 +1597,7 @@ impl DescriptorEditModal for EditThresholdModal {
     }
 
     fn view(&self, _hws: &HardwareWallets) -> Element<'_, Message> {
-        view::editor::edit_threshold_modal(self.threshold)
+        view::editor::edit_threshold_modal(self.threshold, self.min)
     }
 }
 
@@ -1586,6 +1612,81 @@ mod tests {
     use crate::installer::step::descriptor::editor::key::{SelectKeySource, SelectedKey};
     use crate::{dir::LianaDirectory, installer::descriptor::KeySource};
     use liana::descriptors::LianaPolicy;
+
+    #[test]
+    fn threshold_rules() {
+        // 1 at the least, 2 on a path holding our co-signer, never more
+        // than the path has keys.
+        assert_eq!(min_threshold(false, 3), 1);
+        assert_eq!(min_threshold(true, 3), 2);
+        assert_eq!(min_threshold(true, 2), 2);
+        assert_eq!(min_threshold(true, 1), 1);
+        assert_eq!(min_threshold(false, 0), 1);
+
+        // The window takes 1 to the number of keys.
+        let mut modal = EditThresholdModal::new(0, (3, 3), 1);
+        assert!(!modal.set(0));
+        assert!(!modal.set(4));
+        assert_eq!(modal.threshold, (3, 3));
+        assert!(modal.set(1));
+        assert_eq!(modal.threshold, (1, 3));
+
+        // With our co-signer it stops at 2, and opens there when the path
+        // asked for 1.
+        let mut modal = EditThresholdModal::new(0, (1, 3), 2);
+        assert_eq!(modal.threshold, (2, 3));
+        assert!(!modal.set(1));
+        assert_eq!(modal.threshold, (2, 3));
+        assert!(modal.set(3));
+        assert_eq!(modal.threshold, (3, 3));
+    }
+
+    #[tokio::test]
+    async fn threshold_window_keeps_cosigner_rule() {
+        let mut hws = HardwareWallets::new(
+            LianaDirectory::new(PathBuf::from_str("/").unwrap()),
+            Network::Bitcoin,
+        );
+        let modal_msg =
+            |msg| Message::DefineDescriptor(message::DefineDescriptor::ThresholdSequenceModal(msg));
+        // What the window hands to the path, if anything.
+        async fn sent(task: Task<Message>) -> Option<usize> {
+            let mut stream = into_stream(task)?;
+            while let Some(action) = stream.next().await {
+                if let Action::Output(Message::DefineDescriptor(message::DefineDescriptor::Path(
+                    _,
+                    message::DefinePath::ThresholdEdited(t),
+                ))) = action
+                {
+                    return Some(t);
+                }
+            }
+            None
+        }
+        let mut modal = EditThresholdModal::new(0, (3, 3), 2);
+        // An answer the path cannot take is not handed over.
+        let task = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::ThresholdChosen(1)),
+        );
+        assert_eq!(sent(task).await, None);
+        // One it can take is set and handed over in one go.
+        let task = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::ThresholdChosen(2)),
+        );
+        assert_eq!(sent(task).await, Some(2));
+        // The stepper cannot go under 2 either, and Apply hands over its number.
+        let _ = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::ThresholdEdited(1)),
+        );
+        let task = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::Confirm),
+        );
+        assert_eq!(sent(task).await, Some(2));
+    }
 
     pub struct Sandbox<S: Step> {
         step: Arc<Mutex<S>>,
