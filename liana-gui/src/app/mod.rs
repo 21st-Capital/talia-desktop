@@ -17,6 +17,9 @@ pub mod talia_layers;
 pub mod talia_refresh;
 pub mod talia_rescue;
 pub mod talia_send_scan;
+/// Talia: the account statement, as Talia for iPhone makes it (decided
+/// 2026-12-01).
+pub mod talia_statement;
 pub mod view;
 pub mod wallet;
 
