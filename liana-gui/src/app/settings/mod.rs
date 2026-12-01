@@ -172,6 +172,45 @@ pub fn key_devices_everywhere(datadir: &LianaDirectory) -> HashMap<Fingerprint, 
     devices
 }
 
+/// Talia: the names this computer's other vaults keep for the device of
+/// this kind and fingerprint, every network's (decided 2026-12-01): the
+/// names it holds those vaults under. A Coldcard Q signing by QR codes
+/// cannot list its vaults, and refuses a second vault under a name it
+/// holds. The vault of `checksum` itself is left out.
+pub fn names_held_elsewhere(
+    datadir: &LianaDirectory,
+    kind: &str,
+    fingerprint: Fingerprint,
+    checksum: &str,
+) -> Vec<String> {
+    let mut names = Vec::new();
+    for network in [
+        bitcoin::Network::Bitcoin,
+        bitcoin::Network::Testnet4,
+        bitcoin::Network::Testnet,
+        bitcoin::Network::Signet,
+        bitcoin::Network::Regtest,
+    ] {
+        let Ok(settings) = LianaSettings::from_file(&datadir.network_directory(network)) else {
+            continue;
+        };
+        for wallet in settings
+            .wallets
+            .iter()
+            .filter(|wallet| wallet.descriptor_checksum != checksum)
+        {
+            names.extend(
+                wallet
+                    .device_names
+                    .iter()
+                    .filter(|kept| kept.kind == kind && kept.fingerprint == fingerprint)
+                    .map(|kept| kept.name.clone()),
+            );
+        }
+    }
+    names
+}
+
 impl LianaSettings {
     pub fn from_file(network_dir: &NetworkDirectory) -> Result<LianaSettings, SettingsError> {
         let mut path = network_dir.path().to_path_buf();

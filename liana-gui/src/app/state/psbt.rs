@@ -316,6 +316,7 @@ impl PsbtState {
         };
         if let Some(PsbtModal::Sign(modal)) = &mut self.modal {
             modal.requests = requests;
+            modal.facts.name = Some(modal.name_in_view());
         }
         task
     }
@@ -397,7 +398,10 @@ impl PsbtState {
                 // until the device has answered (decided 2026-11-30). It
                 // used to hide, leaving the device waiting unseen.
                 if let Some(PsbtModal::Sign(modal)) = &self.modal {
-                    if modal.on_the_device() || modal.saving() {
+                    // Talia: unless the device has not answered for minutes
+                    // (decided 2026-12-01): a device that froze left no way
+                    // out but quitting the app.
+                    if (modal.on_the_device() && !modal.silent()) || modal.saving() {
                         return Task::none();
                     }
                 }
@@ -666,18 +670,27 @@ impl PsbtState {
                 // Talia: a file of another transaction is refused here too
                 // (decided 2026-12-01): "Use this layer" may have replaced
                 // the transaction since the file was checked.
-                if !merge_signatures(&mut self.tx.psbt, &psbt) {
+                let mut merged = self.tx.psbt.clone();
+                if !merge_signatures(&mut merged, &psbt) {
                     self.warning =
                         Some(Error::Message(crate::t!("export-error-other-transaction")));
                     return Task::none();
                 }
-                self.tx.sigs = self
-                    .wallet
-                    .main_descriptor
-                    .partial_spend_info(&self.tx.psbt)
-                    .expect("already check in psbt import logic");
-                self.tx
-                    .refresh_status(&self.wallet.main_descriptor, cache.blockheight());
+                // Talia: the draft with the file's signatures is checked as
+                // a whole before it is taken (decided 2026-12-01); a file
+                // that broke it closed the app here.
+                match self.wallet.main_descriptor.partial_spend_info(&merged) {
+                    Ok(sigs) => {
+                        self.tx.psbt = merged;
+                        self.tx.sigs = sigs;
+                        self.tx
+                            .refresh_status(&self.wallet.main_descriptor, cache.blockheight());
+                    }
+                    Err(e) => {
+                        tracing::warn!("Talia: the imported signatures do not fit the draft: {e}");
+                        self.warning = Some(Error::Message(crate::t!("export-error-psbt")));
+                    }
+                }
             }
             _ => {
                 if let Some(modal) = self.modal.as_mut() {
@@ -896,6 +909,14 @@ pub struct SignModal {
     /// a save that fails keeps the window open with the reason, and the key
     /// can sign again.
     unsaved: std::collections::VecDeque<(Fingerprint, Psbt)>,
+    /// Talia: the name a Coldcard Q was shown the vault under by QR codes,
+    /// until a signature proves it holds it (decided 2026-12-01).
+    qr_saved: Option<(Fingerprint, String)>,
+    /// Talia: the ask of a device under way, and whether it has gone
+    /// unanswered so long that the window may be closed anyway (decided
+    /// 2026-12-01).
+    asks: u32,
+    silent: bool,
 }
 
 impl SignModal {
@@ -929,6 +950,9 @@ impl SignModal {
             links: wallet.key_links.clone(),
             qr_stage: None,
             unsaved: Default::default(),
+            qr_saved: None,
+            asks: 0,
+            silent: false,
             policy: wallet.main_descriptor.policy(),
             wallet,
             error: None,
@@ -995,6 +1019,87 @@ impl SignModal {
         }
     }
 
+    /// Talia: the name the device in view holds the vault under, for its
+    /// drawing (decided 2026-12-01): the name a Coldcard lists it under, or
+    /// the one kept for the device, and while it registers the vault the
+    /// name it is sent. The drawing showed the client's name for the vault
+    /// while the device showed "Liana-...".
+    pub fn name_in_view(&self) -> String {
+        let in_view = self
+            .signing
+            .iter()
+            .next()
+            .copied()
+            .or(self.registering)
+            .or(self.confirming.map(|confirming| confirming.fingerprint))
+            .or(self.ended.map(|(fp, _)| fp))
+            .or(self.guide);
+        let remote = self.wallet.remote_backend_auth.is_some();
+        let named = in_view.and_then(|fp| {
+            let registering = self.registering == Some(fp)
+                || self
+                    .confirming
+                    .is_some_and(|confirming| confirming.fingerprint == fp);
+            let kind = self.hws.list.iter().find_map(|hw| match hw {
+                HardwareWallet::Supported {
+                    fingerprint, kind, ..
+                } if *fingerprint == fp => Some(*kind),
+                _ => None,
+            });
+            match kind {
+                Some(kind) if registering => {
+                    Some(crate::app::state::settings::wallet::name_to_register(
+                        &self.wallet,
+                        &kind,
+                        remote,
+                        self.hws.coldcard_vaults(fp).as_deref(),
+                        self.hws.jade_names(fp).as_deref(),
+                    ))
+                }
+                Some(async_hwi::DeviceKind::Coldcard) => Some(crate::hw::coldcard_name(
+                    &self.wallet,
+                    fp,
+                    self.hws.coldcard_vaults(fp).as_deref(),
+                )),
+                Some(kind) => Some(self.wallet.name_on(&kind.to_string(), fp)),
+                None => self
+                    .qr_saved
+                    .as_ref()
+                    .filter(|(saved, _)| *saved == fp)
+                    .map(|(_, name)| name.clone())
+                    .or_else(|| {
+                        self.wallet
+                            .device_names
+                            .iter()
+                            .find(|kept| kept.fingerprint == fp)
+                            .map(|kept| kept.name.clone())
+                    }),
+            }
+        });
+        named.unwrap_or_else(|| self.wallet.registration_name())
+    }
+
+    /// Talia: a device is asked something: counted, and the window may be
+    /// closed anyway once it has not answered for `SILENT_AFTER` (decided
+    /// 2026-12-01).
+    fn asked(&mut self, fingerprint: Fingerprint) -> Task<Message> {
+        // Counted across windows: a window opened later never takes an
+        // earlier window's ask for its own.
+        static ASKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        self.asks = ASKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        self.silent = false;
+        let ask = self.asks;
+        Task::perform(tokio::time::sleep(SILENT_AFTER), move |_| {
+            Message::DeviceSilent(fingerprint, ask)
+        })
+    }
+
+    /// Talia: whether the window may be closed although a device holds the
+    /// transaction: it has not answered for minutes (decided 2026-12-01).
+    pub fn silent(&self) -> bool {
+        self.silent && self.on_the_device()
+    }
+
     /// Talia: whether the key's device is to be asked on its cable (decided
     /// 2026-12-01): not a Coldcard Q before the client chose its cable.
     fn by_cable(&self, fp: Fingerprint) -> bool {
@@ -1015,8 +1120,8 @@ impl SignModal {
             return;
         };
         if model.by_qr() {
-            self.krux = Some(crate::talia_krux::Krux::showing(
-                &crate::talia_krux::psbt_frames(&tx.psbt).unwrap_or_default(),
+            self.krux = Some(crate::talia_krux::Krux::transaction(
+                crate::talia_krux::psbt_frames(&tx.psbt),
             ));
         } else if model.asks_link() && self.links.get(&fp) == Some(&Link::Qr) {
             if self.holds_vault(fp) {
@@ -1030,21 +1135,88 @@ impl SignModal {
     /// Whether Talia saw this key's Coldcard hold the vault: it kept the
     /// name the Coldcard holds it under.
     fn holds_vault(&self, fp: Fingerprint) -> bool {
-        self.wallet
-            .device_names
-            .iter()
-            .any(|kept| kept.fingerprint == fp && kept.kind == "coldcard")
+        self.qr_saved
+            .as_ref()
+            .is_some_and(|(saved, _)| *saved == fp)
+            || self
+                .wallet
+                .device_names
+                .iter()
+                .any(|kept| kept.fingerprint == fp && kept.kind == "coldcard")
     }
 
     fn show_qr_sign(&mut self, tx: &SpendTx) {
         self.qr_stage = Some(view::signers::QrStage::Sign);
-        self.krux = Some(crate::talia_coldcard::showing(
-            &crate::talia_coldcard::psbt_frames(&tx.psbt).unwrap_or_default(),
+        self.krux = Some(crate::talia_coldcard::transaction(
+            crate::talia_coldcard::psbt_frames(&tx.psbt),
         ));
     }
 
+    /// Talia: the name a Coldcard Q is shown the vault under by QR codes
+    /// (decided 2026-12-01): one none of its vaults has, by its own list
+    /// when it was plugged in, else by the names this computer's other
+    /// vaults keep for it. A Q holding another vault under the same name
+    /// refused it, and the QR route went no further.
+    fn qr_vault_name(&self, fp: Fingerprint) -> String {
+        let remote = self.wallet.remote_backend_auth.is_some();
+        match self.hws.coldcard_vaults(fp) {
+            Some(stored) => crate::hw::coldcard_vault_name(&self.wallet, remote, &stored),
+            None => crate::app::wallet::unique_device_name(
+                "coldcard",
+                &self.wallet.registration_name_for(remote),
+                &crate::app::settings::names_held_elsewhere(
+                    &self.datadir,
+                    "coldcard",
+                    fp,
+                    &self.wallet.descriptor_checksum,
+                ),
+            ),
+        }
+    }
+
+    /// Talia: the name a Coldcard Q was shown the vault under is kept once
+    /// a signature by QR codes proves the Q holds it (decided 2026-12-01).
+    /// "I saved it" kept it whatever the Q did.
+    fn keep_qr_name(
+        &mut self,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+        fingerprint: Fingerprint,
+    ) -> Task<Message> {
+        let Some(name) = self
+            .qr_saved
+            .take_if(|(saved, _)| *saved == fingerprint)
+            .map(|(_, name)| name)
+        else {
+            return Task::none();
+        };
+        let mut wallet = self.wallet.as_ref().clone();
+        crate::app::settings::DeviceName::record(
+            &mut wallet.device_names,
+            "coldcard",
+            fingerprint,
+            &name,
+        );
+        let keep = Task::perform(
+            crate::app::state::settings::wallet::keep_device_name(
+                self.datadir.clone(),
+                self.network,
+                self.wallet.clone(),
+                "coldcard".to_string(),
+                fingerprint,
+                name,
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+            ),
+            Message::WalletUpdated,
+        );
+        self.wallet = Arc::new(wallet);
+        keep
+    }
+
     fn show_qr_vault(&mut self) {
-        let name = self.wallet.registration_name();
+        let Some(fp) = self.guide else {
+            return;
+        };
+        let name = self.qr_vault_name(fp);
         self.krux = Some(crate::talia_coldcard::showing(
             &crate::talia_coldcard::vault_frames(&name, &self.wallet.main_descriptor.to_string())
                 .unwrap_or_default(),
@@ -1155,10 +1327,11 @@ impl SignModal {
         self.signing.insert(*fingerprint);
         let psbt = tx.psbt.clone();
         let fingerprint = *fingerprint;
-        Task::perform(
+        let sign = Task::perform(
             sign_psbt(self.wallet.clone(), device.clone(), psbt),
             move |res| Message::Signed(fingerprint, res),
-        )
+        );
+        Task::batch([sign, self.asked(fingerprint)])
     }
 
     /// Talia: the device of the key asked about has started but does not
@@ -1257,7 +1430,7 @@ impl SignModal {
         self.registering = Some(fingerprint);
         self.asked_to_register.insert(fingerprint);
         self.error = None;
-        Task::perform(
+        let register = Task::perform(
             crate::app::state::settings::wallet::register_wallet(
                 self.datadir.clone(),
                 self.network,
@@ -1269,7 +1442,8 @@ impl SignModal {
                 self.hws.jade_names(fingerprint),
             ),
             move |res| Message::RegisteredFirst(fingerprint, res),
-        )
+        );
+        Task::batch([register, self.asked(fingerprint)])
     }
 
     /// The device of the key asked about has started: nothing is left to
@@ -1492,10 +1666,12 @@ impl Modal for SignModal {
                 self.krux = None;
                 self.qr_stage = None;
                 self.guide = None;
+                let kept = self.keep_qr_name(&daemon, fingerprint);
                 return Task::batch([
                     task,
                     Task::done(Message::Signed(fingerprint, Ok(merged))),
                     self.remember(&daemon, vec![(fingerprint, model)]),
+                    kept,
                 ]);
             }
             Message::View(view::Message::SelectHardwareWallet(i)) => {
@@ -1607,28 +1783,11 @@ impl Modal for SignModal {
                         else {
                             return Task::none();
                         };
-                        let mut wallet = self.wallet.as_ref().clone();
-                        crate::app::settings::DeviceName::record(
-                            &mut wallet.device_names,
-                            "coldcard",
-                            fingerprint,
-                            &name,
-                        );
-                        let keep = Task::perform(
-                            crate::app::state::settings::wallet::keep_device_name(
-                                self.datadir.clone(),
-                                self.network,
-                                self.wallet.clone(),
-                                "coldcard".to_string(),
-                                fingerprint,
-                                name,
-                                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
-                            ),
-                            Message::WalletUpdated,
-                        );
-                        self.wallet = Arc::new(wallet);
+                        // Talia: kept once its signature proves it
+                        // (`keep_qr_name`, decided 2026-12-01).
+                        self.qr_saved = Some((fingerprint, name));
                         self.show_qr_sign(tx);
-                        return keep;
+                        return Task::none();
                     }
                     view::DeviceMessage::Back => self.guide = None,
                     view::DeviceMessage::Rename(_)
@@ -1731,6 +1890,22 @@ impl Modal for SignModal {
                         Ok(psbt)
                     } else {
                         Err(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
+                    }
+                });
+                // Talia: the draft with the new signatures is what the vault
+                // saves, never the device's own copy, and only once it reads
+                // as one whole transaction (decided 2026-12-01). The device's
+                // copy carried whatever else it changed; a signature on some
+                // coins only was saved, and Drafts could no longer be listed.
+                let res = res.and_then(|psbt| {
+                    let mut merged = tx.psbt.clone();
+                    merge_signatures(&mut merged, &psbt);
+                    match self.wallet.main_descriptor.partial_spend_info(&merged) {
+                        Ok(_) => Ok(merged),
+                        Err(e) => {
+                            tracing::warn!("Signing: {fingerprint} signed only part of it: {e}");
+                            Err(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
+                        }
                     }
                 });
                 match &res {
@@ -1852,6 +2027,17 @@ impl Modal for SignModal {
                 }
             }
 
+            // Talia: the ask under way, still unanswered after minutes: the
+            // window may be closed anyway (decided 2026-12-01).
+            Message::DeviceSilent(fingerprint, ask) => {
+                if ask == self.asks
+                    && (self.signing.contains(&fingerprint)
+                        || self.registering == Some(fingerprint))
+                {
+                    tracing::warn!("Signing: {fingerprint} has not answered for minutes");
+                    self.silent = true;
+                }
+            }
             // Talia: the Coldcard confirming the vault is asked again
             // (decided 2026-12-01); while the new poll has not listed it yet,
             // later.
@@ -1917,9 +2103,10 @@ impl Modal for SignModal {
     fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
         let content = toast::Manager::new(
             content,
-            // The window itself shows the device's step while it is open.
+            // The window itself shows the device's step while it is open,
+            // and its error (decided 2026-12-01).
             view::psbt::sign_action_toasts(
-                self.error.as_ref(),
+                self.error.as_ref().filter(|_| !self.display_modal),
                 &self.hws.list,
                 if self.display_modal {
                     &self.no_toast
@@ -1952,12 +2139,13 @@ impl Modal for SignModal {
         if self.display_modal {
             modal::Modal::new(
                 content,
-                view::psbt::sign_action(
+                view::psbt::sign_window(
                     self.error.as_ref(),
                     &self.signers(),
                     &self.wallet.keys_aliases,
                     self.devices(),
                     self.requests,
+                    self.silent(),
                 ),
             )
             // Talia: no closing by a click beside it while the transaction
@@ -1982,6 +2170,10 @@ fn labels_to_save(tx: &SpendTx) -> HashMap<LabelItem, Option<String>> {
         .map(|(item, label)| (label_item_from_str(item), Some(label.clone())))
         .collect()
 }
+
+/// Talia: how long a device may hold the transaction unanswered before its
+/// window may be closed anyway (decided 2026-12-01).
+pub const SILENT_AFTER: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// Talia: the Coldcard confirming the vault, asked again in a moment
 /// (decided 2026-12-01).
@@ -2736,14 +2928,29 @@ mod tests {
             psbt
         }
 
+        type Answers = Vec<(
+            Option<serde_json::Value>,
+            Result<serde_json::Value, DaemonError>,
+        )>;
+
         /// The draft's page, unsigned and saved, its daemon answering
         /// `answers` in order.
         fn page(
             tag: &str,
-            answers: Vec<(
-                Option<serde_json::Value>,
-                Result<serde_json::Value, DaemonError>,
-            )>,
+            answers: Answers,
+        ) -> (
+            PsbtState,
+            Arc<dyn crate::daemon::Daemon + Sync + Send>,
+            Cache,
+        ) {
+            page_of(tag, unsigned(), answers)
+        }
+
+        /// The page of the draft `psbt`.
+        fn page_of(
+            tag: &str,
+            psbt: Psbt,
+            answers: Answers,
         ) -> (
             PsbtState,
             Arc<dyn crate::daemon::Daemon + Sync + Send>,
@@ -2751,7 +2958,7 @@ mod tests {
         ) {
             let desc = LianaDescriptor::from_str(DESC).unwrap();
             let secp = secp256k1::Secp256k1::verification_only();
-            let mut tx = SpendTx::new(None, unsigned(), Vec::new(), &desc, &secp, Network::Testnet);
+            let mut tx = SpendTx::new(None, psbt, Vec::new(), &desc, &secp, Network::Testnet);
             tx.status = SpendStatus::Unsigned;
             let root =
                 std::env::temp_dir().join(format!("talia-signatures-{tag}-{}", std::process::id()));
@@ -2772,6 +2979,217 @@ mod tests {
 
         fn rebuilt(psbt: Psbt) -> Message {
             Message::TaliaLayers(talia_layers::Event::Rebuilt(Ok(Box::new(psbt))))
+        }
+
+        /// The page's payment from two coins: a device's or a file's
+        /// signatures can then cover one coin and not the other.
+        fn two_coins() -> Psbt {
+            let mut psbt = unsigned();
+            let mut txin = psbt.unsigned_tx.input[0].clone();
+            txin.previous_output.vout += 1;
+            psbt.unsigned_tx.input.push(txin);
+            let input = psbt.inputs[0].clone();
+            psbt.inputs.push(input);
+            psbt
+        }
+
+        /// `psbt` signed by `key` on its first coin only.
+        fn first_coin_signed_by(psbt: Psbt, key: Fingerprint) -> Psbt {
+            let mut psbt = signed_by(psbt, key);
+            psbt.inputs[1].partial_sigs.clear();
+            psbt
+        }
+
+        /// `psbt` without its key paths, as a trimmed copy comes back.
+        fn without_key_paths(mut psbt: Psbt) -> Psbt {
+            for input in &mut psbt.inputs {
+                input.bip32_derivation.clear();
+            }
+            for output in &mut psbt.outputs {
+                output.bip32_derivation.clear();
+            }
+            psbt
+        }
+
+        fn getinfo() -> (
+            Option<serde_json::Value>,
+            Result<serde_json::Value, DaemonError>,
+        ) {
+            (
+                Some(json!({"method": "getinfo", "params": Option::<Request>::None})),
+                Ok(json!({
+                    "version": "",
+                    "network": "testnet",
+                    "block_height": 1000,
+                    "sync": 1.0,
+                    "descriptors": { "main": LianaDescriptor::from_str(DESC).unwrap() },
+                    "receive_index": 4,
+                    "change_index": 3,
+                    "timestamp": 1000,
+                })),
+            )
+        }
+
+        fn drafts(
+            psbts: &[&Psbt],
+        ) -> (
+            Option<serde_json::Value>,
+            Result<serde_json::Value, DaemonError>,
+        ) {
+            let spend_txs: Vec<_> = psbts
+                .iter()
+                .map(|psbt| json!({ "psbt": psbt.to_string() }))
+                .collect();
+            (
+                Some(json!({"method": "listspendtxs", "params": Option::<Request>::None})),
+                Ok(json!({ "spend_txs": spend_txs })),
+            )
+        }
+
+        fn saves(
+            psbt: &Psbt,
+        ) -> (
+            Option<serde_json::Value>,
+            Result<serde_json::Value, DaemonError>,
+        ) {
+            (
+                Some(json!({"method": "updatespend", "params": [psbt.to_string()]})),
+                Ok(json!({})),
+            )
+        }
+
+        /// Talia: the vault saves the draft with the device's signature,
+        /// never the device's own copy (decided 2026-12-01): the copy
+        /// carried whatever else the device changed, here its key paths
+        /// dropped.
+        #[tokio::test(start_paused = true)]
+        async fn the_vault_saves_the_draft_with_the_signature() {
+            let key = fp(KEY);
+            let merged = signed_by(unsigned(), key);
+            let (mut state, daemon, cache) = page("merged", vec![saves(&merged)]);
+            let _ = state.update(daemon.clone(), &cache, sign_with(key));
+            let copy = without_key_paths(merged.clone());
+            let task = state.update(daemon.clone(), &cache, Message::Signed(key, Ok(copy)));
+            for message in yields(task).await {
+                let _ = state.update(daemon.clone(), &cache, message);
+            }
+            assert_eq!(state.tx.psbt, merged);
+            assert!(state.tx.signers().contains(&key));
+        }
+
+        /// Talia: a device that signs some of the coins only did not sign
+        /// (decided 2026-12-01): nothing is saved, and the draft stays as it
+        /// was. Saved, it could no longer be listed in Drafts.
+        #[tokio::test]
+        async fn a_device_that_signs_some_coins_only_did_not_sign() {
+            let key = fp(KEY);
+            // No request is mocked: a save fails the test.
+            let (mut state, daemon, cache) = page_of("part", two_coins(), Vec::new());
+            let before = state.tx.psbt.clone();
+            let _ = state.update(daemon.clone(), &cache, sign_with(key));
+            let partial = first_coin_signed_by(two_coins(), key);
+            let task = state.update(daemon.clone(), &cache, Message::Signed(key, Ok(partial)));
+            assert!(yields(task).await.is_empty());
+            let Some(PsbtModal::Sign(modal)) = &state.modal else {
+                panic!("the window closed");
+            };
+            assert!(matches!(
+                modal.error,
+                Some(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
+            ));
+            assert!(!modal.saving());
+            assert_eq!(state.tx.psbt, before);
+        }
+
+        /// Talia: a file whose signatures break the draft is refused with a
+        /// reason, and the page stays as it was (decided 2026-12-01). The
+        /// app closed on it.
+        #[test]
+        fn a_file_that_breaks_the_draft_is_refused() {
+            let (mut state, daemon, cache) = page_of("file-part", two_coins(), Vec::new());
+            let before = state.tx.psbt.clone();
+            let file = first_coin_signed_by(two_coins(), fp(KEY));
+            let _ = state.update(
+                daemon,
+                &cache,
+                Message::Export(ImportExportMessage::Progress(Progress::Psbt(file))),
+            );
+            assert_eq!(state.tx.psbt, before);
+            assert!(matches!(
+                &state.warning,
+                Some(Error::Message(m)) if *m == crate::t!("export-error-psbt")
+            ));
+        }
+
+        /// Talia: an imported file is checked with the draft it joins,
+        /// before the vault saves them together (decided 2026-12-01). A file
+        /// with no key paths and a signature on one coin passed alone, and
+        /// the draft it made crashed the app each time Drafts was listed. A
+        /// file that signs every coin is saved with the draft's key paths.
+        #[tokio::test]
+        async fn an_imported_file_is_checked_with_the_draft_it_joins() {
+            let key = fp(KEY);
+            let saved = two_coins();
+            let txid = saved.unsigned_tx.compute_txid();
+            let desc = LianaDescriptor::from_str(DESC).unwrap();
+            let import = |file: Psbt, answers: Answers| async move {
+                let path = std::env::temp_dir().join(format!(
+                    "talia-import-{}-{}.psbt",
+                    file.inputs[1].partial_sigs.len(),
+                    std::process::id()
+                ));
+                std::fs::write(&path, file.to_string()).unwrap();
+                let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+                    Arc::new(Lianad::new(Daemon::new(answers).run()));
+                let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+                let res =
+                    crate::export::import_psbt(Some(daemon), &sender, path.clone(), Some(txid))
+                        .await;
+                let _ = std::fs::remove_file(path);
+                let mut sent = None;
+                while let Ok(progress) = receiver.try_recv() {
+                    if let Progress::Psbt(psbt) = progress {
+                        sent = Some(psbt);
+                    }
+                }
+                (res, sent)
+            };
+
+            let part = without_key_paths(first_coin_signed_by(two_coins(), key));
+            // Alone it reads as no signature at all.
+            assert!(desc.partial_spend_info(&part).is_ok());
+            // No save is mocked: a save fails the test.
+            let (res, sent) = import(part, vec![getinfo(), drafts(&[&saved])]).await;
+            assert!(matches!(res, Err(crate::export::Error::InsanePsbt)));
+            assert!(sent.is_none());
+
+            let whole = without_key_paths(signed_by(two_coins(), key));
+            let merged = signed_by(two_coins(), key);
+            let (res, sent) =
+                import(whole, vec![getinfo(), drafts(&[&saved]), saves(&merged)]).await;
+            assert!(res.is_ok(), "{:?}", res);
+            assert_eq!(sent, Some(merged));
+        }
+
+        /// Talia: a draft saved before its signatures were checked as a
+        /// whole is left out of Drafts, and the others listed (decided
+        /// 2026-12-01). Every listing crashed the app.
+        #[tokio::test]
+        async fn a_draft_that_cannot_be_read_is_left_out_of_drafts() {
+            let broken = first_coin_signed_by(two_coins(), fp(KEY));
+            let fine = Psbt::from_str(PSBT).unwrap();
+            let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> = Arc::new(Lianad::new(
+                Daemon::new(vec![
+                    getinfo(),
+                    drafts(&[&broken, &fine]),
+                    (None, Ok(json!({ "coins": [] }))),
+                    (None, Ok(json!({ "labels": {} }))),
+                ])
+                .run(),
+            ));
+            let listed = daemon.list_spend_transactions(None).await.unwrap();
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].psbt, fine);
         }
 
         fn sign_with(key: Fingerprint) -> Message {
@@ -3481,6 +3899,29 @@ mod tests {
             let _ = std::fs::remove_dir_all(root);
         }
 
+        /// Talia: a device that has not answered for minutes, frozen and
+        /// still listed, lets its window be closed anyway (decided
+        /// 2026-12-01): there was no way out but quitting the app.
+        #[tokio::test(start_paused = true)]
+        async fn a_device_silent_for_minutes_lets_the_window_close() {
+            let (wallet, datadir, root) = vault("silent", Model::ColdcardQ, Some(CLIENT), USB);
+            let coldcard = Bench::coldcard(COLDCARD).holding(CLIENT, &as_coldcard_writes_it());
+            coldcard.set_mode(Mode::Hanging);
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            let cancel = || Message::View(view::Message::Spend(view::SpendTxMessage::Cancel));
+            h.run_for(Duration::from_secs(60)).await;
+            assert!(!h.window.modal().unwrap().silent());
+            h.send(cancel());
+            assert!(!h.window.closed());
+            h.run_for(SILENT_AFTER).await;
+            assert!(h.window.modal().unwrap().silent(), "{}", h.report());
+            assert_eq!(coldcard.asked().len(), 1);
+            h.send(cancel());
+            assert!(h.window.closed());
+            let _ = std::fs::remove_dir_all(root);
+        }
+
         /// The settings file as the app reads it when it opens the vault.
         fn reloaded(datadir: &LianaDirectory, wallet: &Wallet) -> Arc<Wallet> {
             let network_dir = datadir.network_directory(Network::Testnet4);
@@ -3652,7 +4093,9 @@ mod tests {
                 h.window.modal().unwrap().qr_stage,
                 Some(view::signers::QrStage::Sign)
             );
-            assert_eq!(kept_names(&datadir, &wallet), [CLIENT]);
+            // Talia: the name is kept once a signature proves the Q holds
+            // the vault (decided 2026-12-01), not on "I saved it".
+            assert!(kept_names(&datadir, &wallet).is_empty());
             // "Show the vault to the Coldcard" brings it back.
             h.send(Message::View(view::Message::Device(
                 view::DeviceMessage::ShowVault,
@@ -3661,6 +4104,83 @@ mod tests {
                 h.window.modal().unwrap().qr_stage,
                 Some(view::signers::QrStage::Vault { .. })
             ));
+            h.send(Message::View(view::Message::Device(
+                view::DeviceMessage::VaultSaved,
+            )));
+            let signed = signed_on_the_q(&h);
+            camera_reads(&mut h, crate::talia_coldcard::psbt_frames(&signed).unwrap());
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d.signed_by(COLDCARD)
+                    && d.closed())
+                    .await,
+                "{}",
+                h.report()
+            );
+            assert_eq!(kept_names(&datadir, &wallet), [CLIENT]);
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// Talia: a Coldcard Q is shown the vault under a name none of its
+        /// vaults has (decided 2026-12-01): here another vault of this
+        /// computer is on the same Q under the client's name. The Q refused
+        /// a second vault under it, and the QR route went no further.
+        #[tokio::test(start_paused = true)]
+        async fn a_coldcard_q_by_qr_is_shown_the_vault_under_a_name_it_does_not_hold() {
+            let (wallet, datadir, root) = vault("q-unique", Model::ColdcardQ, None, Some(Link::Qr));
+            let file = datadir
+                .network_directory(Network::Testnet4)
+                .path()
+                .join(crate::app::settings::SETTINGS_FILE_NAME);
+            let mut settings: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            settings["wallets"].as_array_mut().unwrap().push(json!({
+                "name": "Liana-othervlt",
+                "alias": CLIENT,
+                "descriptor_checksum": "othervlt",
+                "pinned_at": null,
+                "keys": [],
+                "hardware_wallets": [],
+                "remote_backend_auth": null,
+                "start_internal_bitcoind": null,
+                "device_names": [{
+                    "kind": "coldcard",
+                    "fingerprint": COLDCARD,
+                    "name": CLIENT,
+                }],
+            }));
+            std::fs::write(&file, settings.to_string()).unwrap();
+            let mut h = draft(wallet, datadir, Vec::new());
+            sign(&mut h, COLDCARD);
+            h.run_for(Duration::from_secs(2)).await;
+            assert_eq!(
+                h.window.modal().unwrap().qr_stage,
+                Some(view::signers::QrStage::Vault {
+                    name: format!("{CLIENT} 2")
+                })
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        /// Talia: the device drawn shows the vault under the name the
+        /// Coldcard holds it (decided 2026-12-01), Liana's here, not the
+        /// client's name for it.
+        #[tokio::test(start_paused = true)]
+        async fn the_drawing_names_the_vault_as_the_coldcard_holds_it() {
+            let (wallet, datadir, root) = vault("drawn", Model::ColdcardQ, None, USB);
+            let coldcard = Bench::coldcard(COLDCARD).holding(SAVED, &as_coldcard_writes_it());
+            coldcard.set_mode(Mode::Hanging);
+            let mut h = draft(wallet, datadir, vec![coldcard.clone()]);
+            sign(&mut h, COLDCARD);
+            assert!(
+                h.run_until(Duration::from_secs(20), |d| d
+                    .modal()
+                    .is_some_and(|modal| modal.on_the_device()))
+                    .await,
+                "{}",
+                h.report()
+            );
+            let modal = h.window.modal().unwrap();
+            assert_eq!(modal.devices().facts.name.as_deref(), Some(SAVED));
             let _ = std::fs::remove_dir_all(root);
         }
 

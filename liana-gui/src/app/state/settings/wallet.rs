@@ -209,12 +209,16 @@ impl State for WalletSettingsState {
             Modal::None => content,
             Modal::RegisterWallet(m) => modal::Modal::new(content, m.view())
                 // Talia: beside "Rename this key?", a click keeps the name
-                // (decided 2026-12-01).
-                .on_blur(Some(if m.renaming() {
-                    view::Message::Device(view::DeviceMessage::KeepName)
+                // (decided 2026-12-01). Nothing while a device registers the
+                // vault (decided 2026-12-01): the device kept asking with no
+                // window behind it.
+                .on_blur(if m.renaming() {
+                    Some(view::Message::Device(view::DeviceMessage::KeepName))
+                } else if m.registering() {
+                    None
                 } else {
-                    view::Message::Close
-                }))
+                    Some(view::Message::Close)
+                })
                 .into(),
             Modal::ImportExport(m) => m.view(content),
             Modal::KeyDevice { fingerprint, open } => {
@@ -442,6 +446,11 @@ impl State for WalletSettingsState {
                 )
             }
             Message::View(view::Message::Close) => {
+                // Talia: not while a device registers the vault (decided
+                // 2026-12-01).
+                if matches!(&self.modal, Modal::RegisterWallet(m) if m.registering()) {
+                    return Task::none();
+                }
                 self.modal = Modal::None;
                 Task::none()
             }
@@ -657,6 +666,12 @@ impl RegisterWalletModal {
     /// Talia: "Rename this key?" is open (decided 2026-12-01).
     pub fn renaming(&self) -> bool {
         self.pick.rename.is_some()
+    }
+
+    /// Talia: a device is registering the vault, or a Coldcard waits for
+    /// the client to confirm it (decided 2026-12-01): the window stays.
+    pub fn registering(&self) -> bool {
+        self.processing
     }
 
     pub fn view(&self) -> Element<'_, view::Message> {
@@ -984,6 +999,32 @@ fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
 /// Registers the vault on a device. `on_device` is what a Coldcard said it
 /// holds, by name and descriptor, when it was opened; `jade_names` the names
 /// of the vaults a Jade said it holds.
+/// Talia: the name a device of this kind is sent the vault under (decided
+/// 2026-12-01): on a Coldcard that listed its vaults, the one it holds it
+/// under or a name none of them has; on a Jade that said its vaults' names,
+/// a name none of them has, as on a Coldcard (two vaults whose names begin
+/// alike shared one name on it); else the vault's name as the device takes
+/// it.
+pub fn name_to_register(
+    wallet: &Wallet,
+    device_kind: &async_hwi::DeviceKind,
+    remote: bool,
+    on_device: Option<&[(String, String)]>,
+    jade_names: Option<&[String]>,
+) -> String {
+    match (device_kind, on_device, jade_names) {
+        (async_hwi::DeviceKind::Coldcard, Some(stored), _) => {
+            crate::hw::coldcard_vault_name(wallet, remote, stored)
+        }
+        (async_hwi::DeviceKind::Jade, _, Some(taken)) => crate::app::wallet::unique_device_name(
+            &device_kind.to_string(),
+            &wallet.registration_name_for(remote),
+            taken,
+        ),
+        _ => wallet.registration_name_on(&device_kind.to_string(), remote),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn register_wallet(
     data_dir: LianaDirectory,
@@ -1010,18 +1051,13 @@ pub async fn register_wallet(
         )),
         _ => None,
     };
-    let new_name = match (&listed, &device_kind, &jade_names) {
-        (Some((_, name)), _, _) => name.clone(),
-        // Talia: on a Jade that said the vaults it holds, a name none of
-        // them has, as on a Coldcard (decided 2026-12-01): two vaults whose
-        // names begin alike shared one name on it.
-        (None, async_hwi::DeviceKind::Jade, Some(taken)) => crate::app::wallet::unique_device_name(
-            &kind,
-            &wallet.registration_name_for(remote),
-            taken,
-        ),
-        _ => wallet.registration_name_on(&kind, remote),
-    };
+    let new_name = name_to_register(
+        &wallet,
+        &device_kind,
+        remote,
+        on_device.as_deref(),
+        jade_names.as_deref(),
+    );
     let held = wallet.name_on(&kind, fingerprint);
     let holds_it = match &listed {
         Some((held, _)) => held.is_some(),
@@ -2217,6 +2253,47 @@ mod register_coldcard_tests {
             h.report()
         );
         assert!(h.window.modal.warning.is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Talia: the window stays while the device registers the vault, a
+    /// click beside it included (decided 2026-12-01): the device kept
+    /// asking with no window behind it. Once registered it closes again.
+    #[tokio::test(start_paused = true)]
+    async fn the_window_stays_while_the_device_registers() {
+        let coldcard = Bench::coldcard("f714c228");
+        let (mut h, root) = window("stays", &coldcard);
+        assert!(
+            h.run_until(Duration::from_secs(20), |_| coldcard.question_open())
+                .await,
+            "{}",
+            h.report()
+        );
+        assert!(h.window.modal.registering());
+        let config = Arc::new(Config {
+            log_level: None,
+            debug: None,
+            start_internal_bitcoind: false,
+        });
+        let mut page = WalletSettingsState::new(
+            h.window.cache.datadir_path.clone(),
+            h.window.modal.wallet.clone(),
+            config,
+        );
+        let wallet = h.window.modal.wallet.clone();
+        let datadir = h.window.cache.datadir_path.clone();
+        page.modal = Modal::RegisterWallet(std::mem::replace(
+            &mut h.window.modal,
+            RegisterWalletModal::new(datadir, wallet, Network::Testnet4),
+        ));
+        let close = || Message::View(view::Message::Close);
+        let _ = page.update(h.window.daemon.clone(), &h.window.cache, close());
+        assert!(matches!(page.modal, Modal::RegisterWallet(_)));
+        if let Modal::RegisterWallet(modal) = &mut page.modal {
+            modal.processing = false;
+        }
+        let _ = page.update(h.window.daemon.clone(), &h.window.cache, close());
+        assert!(matches!(page.modal, Modal::None));
         let _ = std::fs::remove_dir_all(root);
     }
 

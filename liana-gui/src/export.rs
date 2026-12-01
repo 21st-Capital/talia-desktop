@@ -713,6 +713,31 @@ pub async fn import_psbt(
         }
     }
 
+    // Talia: the draft as the vault keeps it once this file is in, its
+    // signatures added to the draft already saved, is checked before it is
+    // saved (decided 2026-12-01). The file alone passed with signatures on
+    // some coins only and no key paths; the vault merged them into its
+    // draft, and the app closed on it then, and every time Drafts was
+    // listed.
+    let file_txid = psbt.unsigned_tx.compute_txid();
+    let saved = daemon
+        .list_spend_txs()
+        .await?
+        .spend_txs
+        .into_iter()
+        .find(|entry| entry.psbt.unsigned_tx.compute_txid() == file_txid)
+        .map(|entry| entry.psbt);
+    let psbt = match saved {
+        Some(mut saved) => {
+            crate::app::state::merge_signatures(&mut saved, &psbt);
+            saved
+        }
+        None => psbt,
+    };
+    descr
+        .partial_spend_info(&psbt)
+        .map_err(|_| Error::InsanePsbt)?;
+
     let e = daemon.update_spend_tx(&psbt).await;
     if let (None, Err(error)) = (txid, &e) {
         if let DaemonError::Unexpected(e) = error {

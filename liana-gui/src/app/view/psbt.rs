@@ -211,6 +211,19 @@ pub fn sign_action<'a>(
     devices: Devices<'a>,
     requests: Requests,
 ) -> Element<'a, Message> {
+    sign_window(warning, signers, aliases, devices, requests, false)
+}
+
+/// [`sign_action`], `silent` when the device asked has not answered for
+/// minutes (decided 2026-12-01).
+pub fn sign_window<'a>(
+    warning: Option<&Error>,
+    signers: &Signers,
+    aliases: &HashMap<Fingerprint, String>,
+    devices: Devices<'a>,
+    requests: Requests,
+    silent: bool,
+) -> Element<'a, Message> {
     let warning = warning.map(|w| warn(Some(w)));
     let cancel = dialog::neutral(
         t!("btn-cancel"),
@@ -227,10 +240,25 @@ pub fn sign_action<'a>(
     let on_the_device = !devices.signing.is_empty() || devices.registering.is_some();
     let guided = signers::signing_guide(aliases, &devices)
         .map(|(key, guide)| {
-            let actions = if on_the_device {
-                Vec::new()
+            // Talia: a device that has not answered for minutes: the window
+            // may be closed anyway, after cancelling on the device if it
+            // still can (decided 2026-12-01).
+            let (guide, actions) = if silent {
+                let guide = column![
+                    guide,
+                    new::small_caption(t!("psbt-device-silent")).style(theme::text::secondary)
+                ]
+                .spacing(VSpacing::S)
+                .into();
+                let close = dialog::neutral(
+                    t!("psbt-close-anyway"),
+                    Some(Message::Spend(SpendTxMessage::Cancel)),
+                );
+                (guide, vec![close])
+            } else if on_the_device {
+                (guide, Vec::new())
             } else {
-                vec![cancel.clone()]
+                (guide, vec![cancel.clone()])
             };
             (key, guide, actions)
         })
@@ -270,7 +298,9 @@ pub fn sign_action<'a>(
         ]
         .spacing(keys::ROW_GAP)
     });
-    let hint = new::small_caption(t!("keys-connect-hint")).style(theme::text::secondary);
+    // Talia: only while nothing is plugged in (decided 2026-12-01).
+    let hint = connect_hint(devices.connected)
+        .then(|| new::small_caption(t!("keys-connect-hint")).style(theme::text::secondary));
     let body = column![
         new::caption(line).style(theme::text::secondary),
         rows,
@@ -285,6 +315,12 @@ pub fn sign_action<'a>(
             .spacing(VSpacing::S)
             .width(dialog::WIDTH_WIDE),
     )
+}
+
+/// Talia: "No signing device connected?" shows only when none is (decided
+/// 2026-12-01): it showed beside a device listed as connected.
+fn connect_hint(connected: &[HardwareWallet]) -> bool {
+    connected.is_empty()
 }
 
 /// Talia: the signing window scrolls when it is taller than the app's
@@ -324,11 +360,57 @@ pub fn sign_action_toasts<'a>(
         })
         .collect();
 
+    // Talia: the plain sentence the window says (decided 2026-12-01); the
+    // device library's own words go to the log with the window's warning.
     toasts.extend(error.map(|e| {
-        notification::processing_hardware_wallet_error(t!("psbt-device-sign-failed"), e.to_string())
+        notification::processing_hardware_wallet_error(t!("psbt-device-sign-failed"), plain(e))
             .max_width(400.0)
             .into()
     }));
 
     toasts
+}
+
+/// An error as the client reads it.
+fn plain(error: &Error) -> String {
+    crate::app::view::warning::WarningMessage::from(error).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hw::UnsupportedReason;
+
+    /// Talia: the toast says what the window says, the device library's
+    /// own words never (decided 2026-12-01).
+    #[test]
+    fn the_toast_says_the_plain_sentence() {
+        let raw = "Device {\n    command: 4,\n    status: SignatureFail,\n}";
+        let error = Error::HardwareWallet(async_hwi::Error::Device(raw.to_string()));
+        let said = plain(&error);
+        assert!(!said.contains("SignatureFail"), "{}", said);
+        assert_eq!(
+            said,
+            crate::hw::error_message(&async_hwi::Error::Device(raw.to_string()))
+        );
+        assert_eq!(
+            sign_action_toasts(Some(&error), &[], &HashSet::new()).len(),
+            1
+        );
+        assert!(sign_action_toasts(None, &[], &HashSet::new()).is_empty());
+    }
+
+    /// Talia: "No signing device connected?" only when none is (decided
+    /// 2026-12-01).
+    #[test]
+    fn the_connect_hint_shows_only_with_nothing_plugged_in() {
+        assert!(connect_hint(&[]));
+        let jade = HardwareWallet::Unsupported {
+            id: "made-up-1".to_string(),
+            kind: async_hwi::DeviceKind::Jade,
+            version: None,
+            reason: UnsupportedReason::DeviceLocked,
+        };
+        assert!(!connect_hint(&[jade]));
+    }
 }
