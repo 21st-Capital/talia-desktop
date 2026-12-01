@@ -12,12 +12,15 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use liana::miniscript::bitcoin::psbt::Psbt;
 use serde_json::{json, Value};
 
-use crate::app::{
-    talia_account::{
-        client::{AccountError, Client, Request},
-        elite::refusal,
+use crate::{
+    app::{
+        talia_account::{
+            client::{AccountError, Client, Request},
+            elite::refusal,
+        },
+        talia_cosign::trim,
     },
-    talia_cosign::trim,
+    services::http::server_words,
 };
 
 pub const OTP_PATH: &str = "/api/vaults/cosign/otp/";
@@ -106,12 +109,13 @@ pub fn read_submitted(body: &Value) -> Option<Submitted> {
                 .collect()
         })
         .unwrap_or_default();
+    // Talia: the reason, which the client reads, as one short line of plain
+    // text (decided 2026-12-01).
     let rejected = (body.get("status").and_then(Value::as_str) == Some("rejected")).then(|| {
         body.get("rejection_reason")
             .and_then(Value::as_str)
-            .map(str::trim)
+            .and_then(server_words)
             .unwrap_or_default()
-            .to_string()
     });
     Some(Submitted {
         batch_id,
@@ -183,7 +187,8 @@ pub fn read_mine(body: &Value) -> Option<Vec<ServerRequest>> {
                     id: row.get("id")?.as_str()?.to_string(),
                     status,
                     signed_psbt: text(row, "signed_psbt"),
-                    rejection_reason: text(row, "rejection_reason"),
+                    rejection_reason: server_words(&text(row, "rejection_reason"))
+                        .unwrap_or_default(),
                 })
             })
             .collect(),
@@ -276,6 +281,18 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(sent.rejected.as_deref(), Some("Over the monthly limit."));
+        // One short line of plain text, however long the reason.
+        let sent = read_submitted(&json!({
+            "batch_id": "b-1", "ids": ["r-1"], "status": "rejected",
+            "rejection_reason": format!("Over\n\u{202e}{}", "w".repeat(900)),
+        }))
+        .unwrap();
+        let reason = sent.rejected.unwrap();
+        assert!(reason.starts_with("Over w"));
+        assert_eq!(
+            reason.chars().count(),
+            crate::services::http::MAX_SERVER_WORDS
+        );
     }
 
     /// A refusal keeps the backend's code and sentence.
@@ -315,7 +332,7 @@ mod tests {
         let mine = read_mine(&json!([
             { "id": "r-1", "status": "signed", "signed_psbt": "AAAA" },
             { "id": "r-2", "status": "pending", "signed_psbt": "" },
-            { "id": "r-3", "status": "rejected", "signed_psbt": "", "rejection_reason": "No." },
+            { "id": "r-3", "status": "rejected", "signed_psbt": "", "rejection_reason": "No.\n\u{202e}" },
         ]))
         .unwrap();
         assert_eq!(mine.len(), 3);

@@ -1331,6 +1331,8 @@ coins-spend-block-height => "Spent in block" => NONE # "Altura do bloco de gasto
 
 coins-spend-txid => "Spent in transaction" => NONE # "Txid de gasto:"
 
+coins-untitled => "Coin" => NONE
+
 coldcard-qr-register-done => "Saved, go on to sign" => NONE
 
 coldcard-qr-register-reminder
@@ -3360,11 +3362,11 @@ psbt-autosave-saved => "Saved to Drafts" => NONE
 psbt-autosave-saving => "Saving to Drafts" => NONE
 
 psbt-broadcast-conflicts-one
-=> "This transaction spends the same coins and will be dropped, with any that depend on it:"
+=> "This transaction spends the same coins and will be dropped, with any that depend on it."
 => NONE;; # "A transação a seguir está gastando uma ou mais entradas da transação que será transmitida e será descartada, junto com quaisquer outras transações que dependam dela:"
 
 psbt-broadcast-conflicts-some
-=> "These transactions spend the same coins and will be dropped, with any that depend on them:"
+=> "These transactions spend the same coins and will be dropped, with any that depend on them."
 => NONE;; # "As transações a seguir estão gastando uma ou mais entradas da transação que será transmitida e serão descartadas, junto com quaisquer outras transações que dependam delas:"
 
 psbt-broadcast-fee-high
@@ -4410,11 +4412,11 @@ transactions-rbf-cancel-title => "Cancel this transaction?" => NONE
 transactions-rbf-created => "Replacement draft created" => NONE # "PSBT de substituição criado com sucesso e pronto para ser assinado"
 
 transactions-rbf-descendants-one
-=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it:"
+=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it."
 => NONE;; # "A transação a seguir está gastando uma ou mais saídas da transação que será substituída e será descartada quando a substituição for transmitida, junto com quaisquer outras transações que dependam dela:"
 
 transactions-rbf-descendants-some
-=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them:"
+=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them."
 => NONE;; # "As transações a seguir estão gastando uma ou mais saídas da transação que será substituída e serão descartadas quando a substituição for transmitida, junto com quaisquer outras transações que dependam delas:"
 
 transactions-rbf-disabled-body

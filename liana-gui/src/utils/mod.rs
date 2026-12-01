@@ -14,6 +14,16 @@ pub mod sandbox;
 #[cfg(test)]
 pub mod mock;
 
+/// Talia: what the log may say of a link: its host only, never its path,
+/// query or fragment, which can hold a one-time token or an Estate Plan
+/// (decided 2026-12-01).
+pub fn host_for_log(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string))
+        .unwrap_or_else(|| "a link".to_string())
+}
+
 /// Returns the current time as a [`Duration`] since the UNIX epoch.
 pub fn now() -> Duration {
     now_fallible().expect("cannot fail")
@@ -52,6 +62,20 @@ pub fn derivation_path(network: Network, account: ChildNumber) -> DerivationPath
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_names_a_links_host_only() {
+        assert_eq!(
+            host_for_log("https://21stcapital.com/desktop/cosign#AAAAtoken"),
+            "21stcapital.com"
+        );
+        assert_eq!(
+            host_for_log("https://21stcapital.com/de/estate-plan?x=1#talia-plan=eyJrZXlz"),
+            "21stcapital.com"
+        );
+        assert_eq!(host_for_log("/Users/me/Plan.pdf"), "a link");
+        assert_eq!(host_for_log("bc1qnotaurl"), "a link");
+    }
 
     #[test]
     fn test_default_derivation_path() {

@@ -282,7 +282,11 @@ impl LianaInstaller {
             Message::Clipboard(s) => clipboard::write(s),
             Message::OpenUrl(url) => {
                 if let Err(e) = open::that_detached(&url) {
-                    tracing::error!("Error opening '{}': {}", url, e);
+                    tracing::error!(
+                        "Error opening a page of {}: {}",
+                        crate::utils::host_for_log(&url),
+                        e
+                    );
                 }
                 Task::none()
             }

@@ -200,6 +200,8 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     /// from Liana Connect's so a price update never wipes them.
     mempool_feerate: Option<FeerateEstimate>,
     mempool_feerate_asked: Option<std::time::Instant>,
+    /// Whether a screen with a fee was open at the last tick.
+    fee_screen_open: bool,
     backend_feerate: Option<FeerateEstimate>,
 
     /// Talia: the node is being tried again, and when it last was (decided
@@ -208,9 +210,39 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     node_retried_at: std::time::Instant,
 }
 
-/// Talia: how often the fee presets are asked for again while a Send screen is open
-/// (the iPhone app keeps them for a minute too).
-const FEE_PRESETS_REFRESH: Duration = Duration::from_secs(60);
+/// Talia: fee presets younger than this are not asked for again when a
+/// Send screen opens (the iPhone app keeps them for a minute too).
+const FEE_PRESETS_FRESH: Duration = Duration::from_secs(60);
+
+/// Talia: how often the fee presets are asked for again while a Send screen
+/// stays open (decided 2026-12-01).
+const FEE_PRESETS_REFRESH: Duration = Duration::from_secs(5 * 60);
+
+/// Talia: whether to ask for the fee presets now (decided 2026-12-01): when
+/// a screen with a fee opens, unless they were asked for less than
+/// `FEE_PRESETS_FRESH` ago, then every `FEE_PRESETS_REFRESH` while it stays
+/// open. Never while no such screen is open. While none has arrived yet,
+/// the screen says to try again in a minute, so they are asked each minute.
+fn fee_presets_due(
+    open: bool,
+    was_open: bool,
+    have_presets: bool,
+    asked: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    if !open {
+        return false;
+    }
+    let Some(asked) = asked else {
+        return true;
+    };
+    let wait = if was_open && have_presets {
+        FEE_PRESETS_REFRESH
+    } else {
+        FEE_PRESETS_FRESH
+    };
+    now.saturating_duration_since(asked) >= wait
+}
 
 /// Talia: how often a vault open without its node tries the node again on its
 /// own, as the iPhone app keeps trying its server (decided 2026-11-30).
@@ -272,6 +304,7 @@ impl<S: SettingsTrait> App<S> {
                 internal_bitcoind,
                 mempool_feerate: None,
                 mempool_feerate_asked: None,
+                fee_screen_open: false,
                 backend_feerate: None,
                 node_reconnecting: false,
                 node_retried_at: std::time::Instant::now(),
@@ -449,16 +482,21 @@ impl<S: SettingsTrait> App<S> {
             tasks.push(self.reconnect_node(false));
         }
 
-        // Talia: Send fee presets from mempool.space while a Send or recovery screen is
-        // open, asked for again each minute. The request carries no wallet data.
-        if matches!(
+        // Talia: Send fee presets from mempool.space when a Send, Rescue or
+        // Refresh Coins screen opens, then every few minutes while it stays
+        // open. The request carries no wallet data.
+        let fee_screen_open = matches!(
             self.panels.current,
             Menu::CreateSpendTx | Menu::Recovery | Menu::RefreshCoins(_)
-        ) && crate::services::fees::supported(self.cache.network)
-            && self
-                .mempool_feerate_asked
-                .is_none_or(|asked| asked.elapsed() >= FEE_PRESETS_REFRESH)
-        {
+        ) && crate::services::fees::supported(self.cache.network);
+        let was_open = std::mem::replace(&mut self.fee_screen_open, fee_screen_open);
+        if fee_presets_due(
+            fee_screen_open,
+            was_open,
+            self.mempool_feerate.is_some(),
+            self.mempool_feerate_asked,
+            tick,
+        ) {
             self.mempool_feerate_asked = Some(tick);
             tasks.push(Task::perform(
                 crate::services::fees::fetch(self.cache.network),
@@ -798,7 +836,11 @@ impl<S: SettingsTrait> App<S> {
             ]),
             Message::View(view::Message::OpenUrl(url)) => {
                 if let Err(e) = open::that_detached(&url) {
-                    tracing::error!("Error opening '{}': {}", url, e);
+                    tracing::error!(
+                        "Error opening a page of {}: {}",
+                        crate::utils::host_for_log(&url),
+                        e
+                    );
                 }
                 Task::none()
             }
@@ -937,4 +979,31 @@ fn new_recovery_panel(wallet: Arc<Wallet>, cache: &Cache) -> CreateSpendPanel {
         cache.blockheight() as u32,
         cache.network,
     )
+}
+
+#[cfg(test)]
+mod fee_preset_tests {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn fee_presets_are_asked_when_send_opens_then_every_few_minutes() {
+        let start = Instant::now();
+        let at = |secs: u64| start + Duration::from_secs(secs);
+        // Never while no screen with a fee is open.
+        assert!(!fee_presets_due(false, false, false, None, at(0)));
+        assert!(!fee_presets_due(false, true, true, Some(start), at(3600)));
+        // Send opens: asked at once.
+        assert!(fee_presets_due(true, false, false, None, at(0)));
+        // While it stays open: not each minute, every five.
+        assert!(!fee_presets_due(true, true, true, Some(start), at(60)));
+        assert!(!fee_presets_due(true, true, true, Some(start), at(299)));
+        assert!(fee_presets_due(true, true, true, Some(start), at(300)));
+        // Opened again: presets of the last minute are kept, older ones asked.
+        assert!(!fee_presets_due(true, false, true, Some(start), at(30)));
+        assert!(fee_presets_due(true, false, true, Some(start), at(60)));
+        // None arrived yet: asked again each minute, as the screen says.
+        assert!(!fee_presets_due(true, true, false, Some(start), at(59)));
+        assert!(fee_presets_due(true, true, false, Some(start), at(60)));
+    }
 }

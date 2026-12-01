@@ -61,6 +61,23 @@ const MAX_REDIRECTS: usize = 5;
 pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 
+/// Talia: the first look waits for the window to be up, then this long, so
+/// nothing is asked before the person sees the app and its switch in
+/// Settings (decided 2026-12-01).
+pub const FIRST_CHECK_AFTER_WINDOW: Duration = Duration::from_secs(30);
+
+/// Whether to look for a new version now: switched on, not already looking,
+/// and the time set for the next look has come. No time is set until the
+/// window is up.
+pub fn check_due(
+    enabled: bool,
+    running: bool,
+    next: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    enabled && !running && next.is_some_and(|at| now >= at)
+}
+
 /// The download page the notice opens. Never taken from the notice file.
 pub fn download_page(german: bool) -> &'static str {
     if german {
@@ -283,6 +300,19 @@ pub fn signing_request(version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_look_waits_for_the_window() {
+        let now = std::time::Instant::now();
+        // No window yet: never.
+        assert!(!check_due(true, false, None, now));
+        let first = now + FIRST_CHECK_AFTER_WINDOW;
+        assert!(!check_due(true, false, Some(first), now));
+        assert!(check_due(true, false, Some(first), first));
+        // Switched off, or already looking: not now.
+        assert!(!check_due(false, false, Some(first), first));
+        assert!(!check_due(true, true, Some(first), first));
+    }
     use bitcoin::secp256k1::{Message, SecretKey};
 
     /// A throwaway key for the tests, never used to sign a real notice.

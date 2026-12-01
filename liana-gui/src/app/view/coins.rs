@@ -5,7 +5,7 @@ use iced::{widget::column, Alignment, Length};
 use liana_ui::{
     component::{
         empty, form,
-        label::{display_label, LABEL_DISPLAY_MAX_CHARS},
+        label::{display_coin_label, LABEL_DISPLAY_MAX_CHARS},
         panels::coins,
         text::new,
     },
@@ -89,7 +89,7 @@ fn coin_list_view<'a>(
             LabelSize::Entry,
         )
     } else {
-        display_label(
+        display_coin_label(
             &coin_label,
             LabelSize::Entry.spec(),
             Some(LABEL_DISPLAY_MAX_CHARS),

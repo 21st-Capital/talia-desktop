@@ -27,6 +27,10 @@ use crate::dir::LianaDirectory;
 const FILE_NAME: &str = "talia-historical-prices.json";
 /// A whole series is larger than one price.
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// Talia: the largest series taken (decided 2026-12-01). mempool.space's
+/// whole history in one currency, an hourly price since 2022, is about two
+/// megabytes and grows by less than half a megabyte a year.
+const MAX_SERIES_BYTES: usize = 8 * 1024 * 1024;
 /// After a failure, the source is not asked again for this long.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
 /// After an answer, the source is not asked again for this long.
@@ -217,9 +221,19 @@ fn keep(currency: Currency, prices: HashMap<i64, f64>) -> bool {
     new
 }
 
+/// Talia: the source's own https address only, never a redirect elsewhere
+/// (decided 2026-12-01).
+fn client() -> Option<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()
+}
+
 async fn ask(url: &str, source: PriceSource) -> Option<serde_json::Value> {
-    let client = reqwest::Client::builder().timeout(TIMEOUT).build().ok()?;
-    let mut request = client.get(url);
+    let mut request = client()?.get(url);
     if let Some(user_agent) = source.user_agent() {
         request = request.header(reqwest::header::USER_AGENT, user_agent);
     }
@@ -227,7 +241,7 @@ async fn ask(url: &str, source: PriceSource) -> Option<serde_json::Value> {
     if !response.status().is_success() {
         return None;
     }
-    response.json().await.ok()
+    crate::services::http::json_capped(response, MAX_SERIES_BYTES).await
 }
 
 /// The points of a series as (unix seconds, price). mempool.space:
@@ -286,6 +300,23 @@ fn day_prices(points: impl IntoIterator<Item = (i64, f64)>) -> HashMap<i64, f64>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_plain_http_address_is_never_asked() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        // Refused before anything is sent, as a redirect to http would be.
+        let err = client()
+            .unwrap()
+            .get("http://127.0.0.1:9/")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(err.is_builder(), "{}", err);
+        for source in [PriceSource::MempoolSpace, PriceSource::CoinGecko] {
+            let url = series_url(source, Currency::USD).unwrap();
+            assert!(url.starts_with("https://"), "{}", url);
+        }
+    }
 
     /// The series is asked of the source the client chose, and its address
     /// names no day of the vault. A source with no history is not asked.

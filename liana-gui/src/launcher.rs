@@ -659,21 +659,28 @@ impl DeleteWalletModal {
                 None,
                 Some(&self.wallet_settings.descriptor_checksum),
             );
+            // Talia: on the dialog only which vault and what the client must
+            // know before pressing Delete; what is deleted, and that a node
+            // stays, sit behind the info dot (decided 2026-12-01).
+            let info = vec![
+                Some(what),
+                Some(t!("launcher-delete-warning-irreversible")),
+                node,
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ");
             let body = column![
                 new::caption(which).style(theme::text::muted),
-                new::caption(format!(
-                    "{what} {}",
-                    t!("launcher-delete-warning-irreversible")
-                ))
-                .style(theme::text::secondary),
                 new::caption(t!("launcher-delete-coins-stay")).style(theme::text::secondary),
-                node.map(|line| new::caption(line).style(theme::text::muted)),
                 liana_connect_delete,
                 warning,
             ]
             .spacing(VSpacing::S);
-            dialog::dialog_with_body(
+            dialog::dialog_with_info(
                 title,
+                info,
                 Some(body.into()),
                 vec![
                     dialog::destructive(t!("btn-delete-wallet"), confirm),

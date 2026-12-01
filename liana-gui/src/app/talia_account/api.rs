@@ -624,11 +624,14 @@ pub async fn estate_overview(client: &Client) -> Result<EstateOverview, AccountE
     Ok(parse_estate_overview(&r.json()))
 }
 
+/// Talia: the largest Estate Plan PDF taken (decided 2026-12-01).
+pub const MAX_PDF_BYTES: usize = 20 * 1024 * 1024;
+
 /// A filed plan's PDF, as bytes. Only a PDF is taken.
 pub async fn estate_pdf(client: &Client, submission: u64) -> Result<Vec<u8>, AccountError> {
-    let r = client
-        .authed(Request::get(estate_pdf_path(submission)))
-        .await?;
+    let mut request = Request::get(estate_pdf_path(submission));
+    request.max_bytes = Some(MAX_PDF_BYTES);
+    let r = client.authed(request).await?;
     if !r.ok() {
         return Err(AccountError::Status(r.status));
     }
@@ -945,7 +948,12 @@ mod tests {
             }));
         assert!(estate_pdf(&client, 44).await.is_ok());
         assert_eq!(server.requests()[0].path, estate_pdf_path(44));
+        // The PDF may be larger than an answer of JSON, and no more.
+        assert_eq!(server.requests()[0].max_bytes, Some(MAX_PDF_BYTES));
         server.answer(200, json!({"detail": "html"}));
         assert!(estate_pdf(&client, 44).await.is_err());
+        server.answer(200, json!({}));
+        let _ = estate_overview(&client).await;
+        assert_eq!(server.requests()[2].max_bytes, None);
     }
 }

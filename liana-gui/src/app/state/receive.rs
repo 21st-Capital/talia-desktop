@@ -1042,7 +1042,8 @@ pub(super) fn reveal_new_address(
             let updates = HashMap::from([(LabelItem::Address(res.address.clone()), Some(label))]);
             if let Err(e) = daemon.update_labels(&updates).await {
                 // FIXME: should we add a retry or error mechanism here?
-                tracing::warn!("failed to store label for {}: {e}", res.address);
+                // Talia: never the address in the log (decided 2026-12-01).
+                tracing::warn!("failed to store the new address's label: {e}");
             }
             Ok((res.address, res.derivation_index))
         },

@@ -18,7 +18,7 @@ use std::{
     net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
     sync::{
-        atomic::{AtomicBool, AtomicI32, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     thread,
@@ -40,6 +40,15 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// The largest request the stand-in reads. The engine's calls are a few hundred
 /// bytes; a signed transaction to send is the largest.
 const MAX_REQUEST: usize = 4 * 1024 * 1024;
+
+/// Talia: the largest request line and headers the stand-in reads (decided
+/// 2026-12-01). The engine's are a few hundred bytes.
+const MAX_HEAD: usize = 8 * 1024;
+
+/// Talia: the most callers the stand-in answers at once; another is closed
+/// unanswered (decided 2026-12-01). The engine never has more than a few
+/// calls on their way.
+const MAX_OPEN: usize = 16;
 
 /// What the engine reads when it tries to send while the node is away.
 pub const NO_NODE: &str = "Talia Desktop has no connection to your node.";
@@ -245,6 +254,7 @@ impl StandInNode {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let addr = listener.local_addr()?;
         let stop = Arc::new(AtomicBool::new(false));
+        let open = Arc::new(AtomicUsize::new(0));
         #[cfg(test)]
         let down = Arc::new(AtomicBool::new(false));
         let thread = thread::Builder::new()
@@ -264,12 +274,17 @@ impl StandInNode {
                         if down.load(Ordering::SeqCst) {
                             continue;
                         }
+                        let Some(slot) = Slot::take(&open) else {
+                            // Too many callers at once: this one is closed.
+                            continue;
+                        };
                         let answers = answers.clone();
                         let auth = auth.clone();
                         // One thread per request, so a slow caller holds up no other.
                         let _ = thread::Builder::new()
                             .name("Talia stand-in request".to_string())
                             .spawn(move || {
+                                let _slot = slot;
                                 if let Err(e) = serve(stream, &answers, &auth) {
                                     tracing::debug!("Stand-in node request: {}", e);
                                 }
@@ -334,32 +349,89 @@ impl Drop for StandInNode {
     }
 }
 
+/// One of the `MAX_OPEN` callers answered at once, given back when dropped.
+struct Slot(Arc<AtomicUsize>);
+
+impl Slot {
+    fn take(open: &Arc<AtomicUsize>) -> Option<Self> {
+        open.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+            (n < MAX_OPEN).then_some(n + 1)
+        })
+        .ok()
+        .map(|_| Self(open.clone()))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// What a request's head says.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Head {
+    content_length: usize,
+    /// The last `Authorization` header's value.
+    authorization: Option<String>,
+}
+
+#[derive(Debug)]
+enum HeadError {
+    /// More than `MAX_HEAD` bytes before the blank line.
+    TooLarge,
+    Io(io::Error),
+}
+
+/// The request line and headers, at most `MAX_HEAD` bytes of them. None
+/// when the caller hung up before sending a request.
+fn read_head(reader: impl BufRead) -> Result<Option<Head>, HeadError> {
+    let mut head = reader.take(MAX_HEAD as u64);
+    let mut parsed = Head::default();
+    let mut request_line = true;
+    loop {
+        let mut line = String::new();
+        let read = head.read_line(&mut line).map_err(HeadError::Io)?;
+        // The cap reached before the blank line that ends the head.
+        if head.limit() == 0 && (read == 0 || !line.ends_with('\n')) {
+            return Err(HeadError::TooLarge);
+        }
+        if read == 0 {
+            return Ok((!request_line).then_some(parsed));
+        }
+        if request_line {
+            request_line = false;
+            continue;
+        }
+        if line.trim().is_empty() {
+            return Ok(Some(parsed));
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            match name.trim().to_ascii_lowercase().as_str() {
+                "content-length" => parsed.content_length = value.trim().parse().unwrap_or(0),
+                "authorization" => parsed.authorization = Some(value.trim().to_string()),
+                _ => {}
+            }
+        }
+    }
+}
+
 /// Answer one HTTP request carrying one JSON-RPC call.
 fn serve(stream: TcpStream, answers: &Answers, auth: &str) -> io::Result<()> {
     stream.set_read_timeout(Some(READ_TIMEOUT))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut writer = stream;
 
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line)? == 0 {
-        return Ok(());
-    }
-    let mut content_length = 0usize;
-    let mut authorized = false;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line)? == 0 || line.trim().is_empty() {
-            break;
+    let head = match read_head(&mut reader) {
+        Ok(Some(head)) => head,
+        Ok(None) => return Ok(()),
+        Err(HeadError::TooLarge) => {
+            return respond(&mut writer, "431 Request Header Fields Too Large", "")
         }
-        if let Some((name, value)) = line.split_once(':') {
-            match name.trim().to_ascii_lowercase().as_str() {
-                "content-length" => content_length = value.trim().parse().unwrap_or(0),
-                "authorization" => authorized = value.trim() == auth,
-                _ => {}
-            }
-        }
-    }
-    if !authorized {
+        Err(HeadError::Io(e)) => return Err(e),
+    };
+    let content_length = head.content_length;
+    if head.authorization.as_deref() != Some(auth) {
         return respond(&mut writer, "401 Unauthorized", "");
     }
     if content_length > MAX_REQUEST {
@@ -484,6 +556,50 @@ mod tests {
             answers.calls.lock().unwrap().first().map(String::as_str),
             Some("sendrawtransaction")
         );
+    }
+
+    #[test]
+    fn a_request_head_is_read_up_to_its_cap() {
+        let head = read_head(
+            &b"POST / HTTP/1.1\r\nContent-Length: 42\r\nAuthorization: Basic abc\r\n\r\n{}"[..],
+        )
+        .unwrap();
+        assert_eq!(
+            head,
+            Some(Head {
+                content_length: 42,
+                authorization: Some("Basic abc".to_string()),
+            })
+        );
+        // Nothing sent: nothing to answer.
+        assert!(matches!(read_head(&b""[..]), Ok(None)));
+        // One endless header line is cut at the cap, never read whole.
+        let mut endless = b"POST / HTTP/1.1\r\nX: ".to_vec();
+        endless.extend(vec![b'a'; 1024 * 1024]);
+        assert!(matches!(read_head(&endless[..]), Err(HeadError::TooLarge)));
+        // Many short headers past the cap: refused too.
+        let mut many = b"POST / HTTP/1.1\r\n".to_vec();
+        for _ in 0..2_000 {
+            many.extend(b"X: y\r\n");
+        }
+        many.extend(b"\r\n");
+        assert!(matches!(read_head(&many[..]), Err(HeadError::TooLarge)));
+    }
+
+    #[test]
+    fn only_a_few_callers_are_answered_at_once() {
+        let open = Arc::new(AtomicUsize::new(0));
+        let mut slots: Vec<Slot> = (0..MAX_OPEN).filter_map(|_| Slot::take(&open)).collect();
+        assert_eq!(slots.len(), MAX_OPEN);
+        assert!(Slot::take(&open).is_none());
+        // A caller answered gives its place back.
+        drop(slots.pop());
+        assert_eq!(open.load(Ordering::SeqCst), MAX_OPEN - 1);
+        let again = Slot::take(&open);
+        assert!(again.is_some());
+        assert!(Slot::take(&open).is_none());
+        drop((slots, again));
+        assert_eq!(open.load(Ordering::SeqCst), 0);
     }
 
     #[test]
