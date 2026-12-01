@@ -35,6 +35,8 @@ const AGAIN: Duration = Duration::from_secs(60 * 60);
 const MAX_DAYS: usize = 80;
 /// CoinGecko's free service answers for this many days back, no more.
 const COINGECKO_DAYS: u32 = 365;
+/// The days before today whose kept price stands for the recent price.
+const RECENT_DAYS: i64 = 7;
 
 /// The prices known, by "CURRENCY:day" (days since 1970-01-01, UTC). `None`
 /// until the file has been read.
@@ -64,6 +66,14 @@ pub fn price(currency: Currency, time: DateTime<Utc>) -> Option<f64> {
     price_of_day(currency, day(time))
 }
 
+/// Talia: the price kept for the latest of the last days before `now`, to
+/// tell an absurd current price (decided 2026-12-01). None when none is
+/// kept.
+pub fn recent(currency: Currency, now: DateTime<Utc>) -> Option<f64> {
+    let today = day(now);
+    (1..=RECENT_DAYS).find_map(|back| price_of_day(currency, today - back))
+}
+
 /// The days of `times` whose price is not known yet, newest first, at most
 /// `MAX_DAYS`.
 pub fn missing(currency: Currency, times: impl IntoIterator<Item = DateTime<Utc>>) -> Vec<i64> {
@@ -86,7 +96,7 @@ fn path(datadir: &LianaDirectory) -> PathBuf {
 }
 
 /// Reads the kept prices once.
-fn load(datadir: &LianaDirectory) {
+pub fn load(datadir: &LianaDirectory) {
     let Ok(mut prices) = PRICES.lock() else {
         return;
     };
@@ -365,6 +375,20 @@ mod tests {
         assert!(keep(Currency::SEK, HashMap::from([(10, 9.0), (12, 3.0)])));
         assert_eq!(price_of_day(Currency::SEK, 10), Some(1.0));
         assert_eq!(price_of_day(Currency::SEK, 12), Some(3.0));
+    }
+
+    /// The recent price is the latest kept of the days before today.
+    #[test]
+    fn the_recent_price_is_the_latest_day_before_today() {
+        let now = DateTime::from_timestamp(20_000 * 86_400 + 600, 0).unwrap();
+        assert_eq!(recent(Currency::NOK, now), None);
+        keep(
+            Currency::NOK,
+            HashMap::from([(20_000, 5.0), (19_997, 3.0), (19_990, 1.0)]),
+        );
+        assert_eq!(recent(Currency::NOK, now), Some(3.0));
+        keep(Currency::NOK, HashMap::from([(19_999, 4.0)]));
+        assert_eq!(recent(Currency::NOK, now), Some(4.0));
     }
 
     #[test]
