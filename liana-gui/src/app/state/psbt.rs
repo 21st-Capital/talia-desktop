@@ -938,6 +938,22 @@ impl SignModal {
         })
     }
 
+    /// Talia: a device that answers the signature with "this vault is not
+    /// on me" registers it, once, and signs right after (decided
+    /// 2026-12-01). A Coldcard tells only then: Liana never asks it
+    /// beforehand, so its `registered` is unknown.
+    fn register_on_refusal(&self, fingerprint: Fingerprint, error: &Error) -> Option<usize> {
+        let Error::HardwareWallet(e) = error else {
+            return None;
+        };
+        if !crate::hw::holds_no_vault(e) || self.asked_to_register.contains(&fingerprint) {
+            return None;
+        }
+        self.hws.list.iter().position(|hw| {
+            matches!(hw, HardwareWallet::Supported { fingerprint: f, .. } if *f == fingerprint)
+        })
+    }
+
     /// Registers the vault on the device at `i`, on the way to signing.
     fn register_first(
         &mut self,
@@ -1197,6 +1213,10 @@ impl Modal for SignModal {
                 };
                 match res {
                     Err(e) => {
+                        if let Some(i) = self.register_on_refusal(fingerprint, &e) {
+                            self.guide = Some(fingerprint);
+                            return self.register_first(i, &daemon);
+                        }
                         self.display_modal = true;
                         if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
                             self.error = Some(e)
@@ -1669,5 +1689,92 @@ mod tests {
         assert_eq!(state.tx.status, SpendStatus::Broadcastable);
         // Signed: the pair is gone from its row.
         assert_eq!(on_rescue(&after), Some(false));
+    }
+
+    /// Talia: a Coldcard says it does not hold the vault only when asked to
+    /// sign ("Miniscript wallet not found"). The window registers the vault
+    /// on it, once, instead of showing an error (decided 2026-12-01).
+    #[test]
+    fn a_device_without_the_vault_is_asked_to_register_it_once() {
+        use async_hwi::{AddressScript, DeviceKind, Version, HWI};
+        use liana::miniscript::bitcoin::bip32::{DerivationPath, Xpub};
+
+        #[derive(Debug)]
+        struct NoVault;
+        #[async_trait::async_trait]
+        impl HWI for NoVault {
+            fn device_kind(&self) -> DeviceKind {
+                DeviceKind::Coldcard
+            }
+            async fn get_version(&self) -> Result<Version, async_hwi::Error> {
+                unimplemented!()
+            }
+            async fn get_master_fingerprint(&self) -> Result<Fingerprint, async_hwi::Error> {
+                unimplemented!()
+            }
+            async fn get_extended_pubkey(
+                &self,
+                _path: &DerivationPath,
+            ) -> Result<Xpub, async_hwi::Error> {
+                unimplemented!()
+            }
+            async fn register_wallet(
+                &self,
+                _name: &str,
+                _policy: &str,
+            ) -> Result<Option<[u8; 32]>, async_hwi::Error> {
+                unimplemented!()
+            }
+            async fn is_wallet_registered(
+                &self,
+                _name: &str,
+                _policy: &str,
+            ) -> Result<bool, async_hwi::Error> {
+                unimplemented!()
+            }
+            async fn display_address(
+                &self,
+                _script: &AddressScript,
+            ) -> Result<(), async_hwi::Error> {
+                unimplemented!()
+            }
+            async fn sign_tx(&self, _tx: &mut Psbt) -> Result<(), async_hwi::Error> {
+                unimplemented!()
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("talia-no-vault-{}", std::process::id()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut modal = SignModal::new(
+            HashSet::new(),
+            wallet,
+            LianaDirectory::new(root),
+            Network::Signet,
+            true,
+            None,
+            Default::default(),
+        );
+        let coldcard = Fingerprint::from_str("f714c228").unwrap();
+        modal.hws.list.push(HardwareWallet::Supported {
+            id: "coldcard".to_string(),
+            device: Arc::new(NoVault),
+            kind: DeviceKind::Coldcard,
+            fingerprint: coldcard,
+            version: None,
+            registered: None,
+            alias: None,
+        });
+        let not_found = Error::HardwareWallet(async_hwi::Error::Device(
+            r#"Decoding(Protocol("Miniscript wallet not found"))"#.to_string(),
+        ));
+        let other = Error::HardwareWallet(async_hwi::Error::Device("Transport(Hid)".to_string()));
+
+        // Registered first, on the device that said so.
+        assert_eq!(modal.register_on_refusal(coldcard, &not_found), Some(0));
+        // Any other failure stays an error.
+        assert_eq!(modal.register_on_refusal(coldcard, &other), None);
+        // Once: a device that still says so after being asked shows the error.
+        modal.asked_to_register.insert(coldcard);
+        assert_eq!(modal.register_on_refusal(coldcard, &not_found), None);
     }
 }

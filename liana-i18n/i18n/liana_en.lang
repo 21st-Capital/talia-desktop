@@ -1602,6 +1602,9 @@ hw-error-refused => "You declined on the signing device."
 
 hw-error-update => "The signing device needs an update. Update it and try again."
 
+hw-error-vault-not-on-device
+=> "This signing device does not hold this vault yet. Register the vault on it, then try again.";;
+
 hw-error-wrong-network => "The signing device is set up for another network."
 
 hw-no-taproot-miniscript

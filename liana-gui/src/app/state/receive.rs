@@ -535,6 +535,20 @@ impl VerifyAddressModal {
         }
     }
 
+    /// The device at the index to register the vault on, when `error` is
+    /// its "this vault is not on me" and it was not asked before.
+    fn register_on_refusal(&self, fingerprint: Fingerprint, error: &Error) -> Option<usize> {
+        let Error::HardwareWallet(e) = error else {
+            return None;
+        };
+        if !crate::hw::holds_no_vault(e) || self.asked_to_register.contains(&fingerprint) {
+            return None;
+        }
+        self.hws.list.iter().position(|hw| {
+            matches!(hw, HardwareWallet::Supported { fingerprint: f, .. } if *f == fingerprint)
+        })
+    }
+
     fn register_first(
         &mut self,
         i: usize,
@@ -682,6 +696,13 @@ impl VerifyAddressModal {
             Message::Verified(fg, res) => {
                 self.chosen_hws.remove(&fg);
                 if let Err(e) = res {
+                    // Talia: a device that says it does not hold the vault
+                    // (a Coldcard tells only now) registers it, once, and
+                    // shows the address right after (decided 2026-12-01).
+                    if let Some(i) = self.register_on_refusal(fg, &e) {
+                        self.started = false;
+                        return self.register_first(i, &daemon);
+                    }
                     self.warning = Some(e);
                 }
                 Task::none()

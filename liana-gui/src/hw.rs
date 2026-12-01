@@ -1329,6 +1329,7 @@ pub fn error_message(error: &HWIError) -> String {
         HWIError::UnsupportedVersion => crate::t!("hw-error-update"),
         HWIError::UnimplementedMethod => crate::t!("hw-error-not-available"),
         HWIError::DeviceDidNotSign => crate::t!("hw-error-did-not-sign"),
+        HWIError::Device(_) if holds_no_vault(error) => crate::t!("hw-error-vault-not-on-device"),
         HWIError::Device(said) => {
             let said = said.to_lowercase();
             if said.contains("pairing code rejected") {
@@ -1345,6 +1346,19 @@ pub fn error_message(error: &HWIError) -> String {
             }
         }
         _ => crate::t!("hw-error-other"),
+    }
+}
+
+/// Talia: the device says it does not hold this vault (decided 2026-12-01).
+/// A Coldcard tells only when it is asked to sign or show an address
+/// ("Miniscript wallet not found"): Liana never asks it beforehand.
+pub fn holds_no_vault(error: &HWIError) -> bool {
+    match error {
+        HWIError::Device(said) => {
+            let said = said.to_lowercase();
+            said.contains("wallet not found") || said.contains("not registered")
+        }
+        _ => false,
     }
 }
 
@@ -1498,6 +1512,23 @@ mod model_tests {
 #[cfg(test)]
 mod open_ask_tests {
     use super::*;
+
+    /// Talia: a Coldcard's "this vault is not on me", as it reached a
+    /// client (decided 2026-12-01), is read as such, and only it.
+    #[test]
+    fn a_device_without_the_vault_says_so() {
+        let said = |s: &str| HWIError::Device(s.to_string());
+        let coldcard = said(r#"Decoding(Protocol("Miniscript wallet not found"))"#);
+        assert!(holds_no_vault(&coldcard));
+        assert_eq!(
+            error_message(&coldcard),
+            crate::t!("hw-error-vault-not-on-device")
+        );
+        assert!(holds_no_vault(&said("Wallet not registered")));
+        assert!(!holds_no_vault(&said("Transport(Hid)")));
+        assert!(!holds_no_vault(&HWIError::UserRefused));
+        assert!(!holds_no_vault(&HWIError::DeviceDisconnected));
+    }
 
     /// Talia: a device is said not to sign a taproot vault only when that
     /// is known (decided 2026-11-30): not while its version is unread.

@@ -1909,6 +1909,10 @@ hw-error-update
 => "The signing device needs an update. Update it and try again."
 => NONE;;
 
+hw-error-vault-not-on-device
+=> "This signing device does not hold this vault yet. Register the vault on it, then try again."
+=> NONE;;
+
 hw-error-wrong-network => "The signing device is set up for another network." => NONE
 
 hw-no-taproot-miniscript
