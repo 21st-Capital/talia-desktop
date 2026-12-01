@@ -7,8 +7,11 @@
 //! because an exchange reuses its deposit addresses by design.
 //!
 //! Storage: ONE file for the whole app, `talia-address-book.json` in the
-//! app's data folder, readable by its owner only. It is not per vault, it is
-//! never sent anywhere and it is in no vault's backup or export. Every change
+//! app's data folder, readable by its owner only. It is not per vault and it
+//! is in no vault's backup or export. The book itself is never sent anywhere;
+//! only the spent-coins check (`check`) names a saved Private Address to the
+//! vault's own Electrum server, when the client saves that address or puts it
+//! on Send, never in the background (decided 2026-12-01). Every change
 //! reads the whole file and writes it back (a new file moved into place, so a
 //! crash never leaves half a book). A file that is there but cannot be read
 //! as a book is an ERROR, never an empty book, so nothing is written over it.
