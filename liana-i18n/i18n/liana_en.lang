@@ -1674,6 +1674,8 @@ hw-error-refused => "You declined on the signing device."
 
 hw-error-update => "The signing device needs an update. Update it and try again."
 
+hw-error-vault-name => "The signing device did not accept the vault's name."
+
 hw-error-vault-not-confirmed
 => "The vault was not confirmed on the signing device in time. Try again, and confirm it there.";;
 
@@ -2396,7 +2398,7 @@ krux-address-step-scan
 => "On the Krux: Address, then Scan Address, then Receive. Scan this QR.";;
 
 krux-key-step-scan
-=> "Open Extended Public Key, then XPUB - QR Code. Press Scan the Krux’s key and show it to this computer’s camera.";;
+=> "Open Extended Public Key, then {$qr}. Press Scan the Krux’s key and show it to this computer’s camera.";;
 
 krux-key-step-seed
 => "On the Krux, load your seed, then open Wallet and Customize. To “Proceed?” answer yes.";;
@@ -2413,28 +2415,28 @@ krux-load-step-scan
 => "Scan this descriptor QR. If the Krux shows “Wallet mismatch”, answer “Change wallet?” with yes. It then shows the vault: to “Load?” answer yes.";;
 
 krux-not-a-key
-=> "That is not a key from a Krux. On the Krux: Extended Public Key, then XPUB - QR Code.";;
+=> "That is not a key from a Krux. On the Krux: Extended Public Key, then XPUB - QR Code (TPUB - QR Code on testnet).";;
 
 krux-not-signed => "That is not the signed QR of this transaction."
 
 krux-save-to-card
-=> "On the Krux, step past its QR. To “Save to SD card?” answer yes: from then on the Krux loads the vault from its memory card. It asks only with a memory card in.";;
+=> "Once loaded, the Krux goes back to its Wallet menu. To keep the vault on its memory card: Wallet Descriptor, then Plaintext, step past the vault’s QR, and to “Save to SD card?” answer yes. It asks only with a memory card in.";;
 
 krux-scan-key => "Scan the Krux’s key"
 
 krux-scan-signed => "Scan the signed QR"
 
 krux-settings-segwit
-=> "Set Policy Type to Miniscript and Script Type to Native Segwit - 48";;
+=> "Set Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH";;
 
 krux-settings-segwit-test
-=> "Set Network to Testnet, Policy Type to Miniscript and Script Type to Native Segwit - 48";;
+=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH";;
 
 krux-settings-taproot
-=> "Set Policy Type to Miniscript and Script Type to Taproot - 48";;
+=> "Set Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR";;
 
 krux-settings-taproot-test
-=> "Set Network to Testnet, Policy Type to Miniscript and Script Type to Taproot - 48";;
+=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR";;
 
 krux-sign-step-check
 => "The Krux shows Inputs, Spend, Self-transfer or Change and Fee, then each address. Check them, then choose Sign to QR code.";;

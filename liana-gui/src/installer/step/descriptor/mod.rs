@@ -385,12 +385,24 @@ impl Step for RegisterDescriptor {
                 if let Some(HardwareWallet::Supported {
                     device,
                     fingerprint,
+                    kind,
                     ..
                 }) = hws.list.get(i)
                 {
                     if !self.registered.contains(fingerprint) {
                         let descriptor = self.descriptor.as_ref().unwrap();
-                        let name = self.name.clone();
+                        // Talia: the name as this device takes it, and on a
+                        // Coldcard one none of its vaults has (decided
+                        // 2026-12-01).
+                        let kind = kind.to_string();
+                        let name = match hws.coldcard_vaults(*fingerprint) {
+                            Some(stored) if kind == "coldcard" => {
+                                let taken: Vec<String> =
+                                    stored.into_iter().map(|(name, _)| name).collect();
+                                crate::app::wallet::unique_device_name(&kind, &self.name, &taken)
+                            }
+                            _ => crate::app::wallet::fit_device_name(&kind, &self.name),
+                        };
                         self.chosen_hw = Some(i);
                         self.processing = true;
                         self.error = None;

@@ -10,9 +10,13 @@
 //!     (`coldcardNamedImport`). The name is the vault's registration name,
 //!     the one a Coldcard on its cable is sent.
 //!   - Signing: the whole transaction (BBQr P). The Q answers with a single
-//!     code of hex for a small transaction, or a moving code; a vault with a
-//!     timelock is never finalised on it, so it is always the transaction
-//!     with its signature, merged as the Krux's is.
+//!     code of hex for a small transaction, or a moving code, holding the
+//!     transaction with its signature, merged as the Krux's is. When its
+//!     signature completes the spend (its key alone spends, or it signs
+//!     last), the Q finalises it and shows the final transaction as hex
+//!     instead (decided 2026-12-01): its signatures are found in the
+//!     witnesses and put back into the draft, which is then signed as by
+//!     any device, so the daemon keeps and broadcasts it as it does any.
 //!
 //! Nothing here signs or holds a key.
 
@@ -66,6 +70,122 @@ pub fn read_psbt(read: &talia_krux::Read) -> Option<Psbt> {
                 .or_else(|| text.parse::<Psbt>().ok())
         }
     }
+}
+
+/// Talia: what the Q showed back for the draft `ours` (decided
+/// 2026-12-01): its signed transaction, or its final transaction, whose
+/// signatures are put back into the draft (see [`signatures_in`]).
+pub fn read_signed(read: &talia_krux::Read, ours: &Psbt) -> Option<Psbt> {
+    use liana::miniscript::bitcoin::{consensus, Transaction};
+    if let Some(psbt) = read_psbt(read) {
+        return Some(psbt);
+    }
+    let bytes = match read {
+        talia_krux::Read::Bytes(bytes) => bytes.clone(),
+        talia_krux::Read::Text(text) => hex::decode(text.trim()).ok()?,
+    };
+    let final_tx: Transaction = consensus::deserialize(&bytes).ok()?;
+    signatures_in(ours, &final_tx)
+}
+
+/// Talia: the draft with the signatures a final transaction of it carries
+/// (decided 2026-12-01), each found by checking it against the keys the
+/// draft names for its input: by a Taproot key, by a Taproot script for
+/// each key and leaf, or in a P2WSH script for each key. `None` when it is not this
+/// draft's transaction or carries no signature of its keys.
+pub fn signatures_in(
+    ours: &Psbt,
+    final_tx: &liana::miniscript::bitcoin::Transaction,
+) -> Option<Psbt> {
+    use liana::miniscript::bitcoin::{
+        ecdsa, hashes::Hash, secp256k1, sighash::Prevouts, sighash::SighashCache, taproot,
+        PublicKey, TxOut,
+    };
+    if final_tx.compute_txid() != ours.unsigned_tx.compute_txid() {
+        return None;
+    }
+    let secp = secp256k1::Secp256k1::verification_only();
+    let prevouts: Option<Vec<TxOut>> = ours.inputs.iter().map(|i| i.witness_utxo.clone()).collect();
+    let mut cache = SighashCache::new(&ours.unsigned_tx);
+    let mut signed = ours.clone();
+    let mut found = 0;
+    for (i, input) in ours.inputs.iter().enumerate() {
+        let witness = &final_tx.input.get(i)?.witness;
+        // Taproot, by its key: a signature of 64 or 65 bytes, alone, made
+        // with the internal key tweaked by the scripts' root.
+        if let (Some(prevouts), Some(internal)) = (&prevouts, input.tap_internal_key) {
+            use liana::miniscript::bitcoin::key::TapTweak;
+            let (tweaked, _) = internal.tap_tweak(&secp, input.tap_merkle_root);
+            if let [item] = witness.to_vec().as_slice() {
+                if let Ok(sig) = taproot::Signature::from_slice(item) {
+                    let ok = cache
+                        .taproot_key_spend_signature_hash(
+                            i,
+                            &Prevouts::All(prevouts),
+                            sig.sighash_type,
+                        )
+                        .is_ok_and(|hash| {
+                            let msg = secp256k1::Message::from_digest(hash.to_byte_array());
+                            secp.verify_schnorr(&sig.signature, &msg, &tweaked.to_inner())
+                                .is_ok()
+                        });
+                    if ok {
+                        signed.inputs[i].tap_key_sig = Some(sig);
+                        found += 1;
+                    }
+                }
+            }
+        }
+        // Taproot, by a script: a signature of 64 or 65 bytes, for one key
+        // and leaf.
+        if let Some(prevouts) = &prevouts {
+            for (key, (leaves, _)) in &input.tap_key_origins {
+                for leaf in leaves {
+                    for item in witness.iter() {
+                        let Ok(sig) = taproot::Signature::from_slice(item) else {
+                            continue;
+                        };
+                        let Ok(hash) = cache.taproot_script_spend_signature_hash(
+                            i,
+                            &Prevouts::All(prevouts),
+                            *leaf,
+                            sig.sighash_type,
+                        ) else {
+                            continue;
+                        };
+                        let msg = secp256k1::Message::from_digest(hash.to_byte_array());
+                        if secp.verify_schnorr(&sig.signature, &msg, key).is_ok() {
+                            signed.inputs[i].tap_script_sigs.insert((*key, *leaf), sig);
+                            found += 1;
+                        }
+                    }
+                }
+            }
+        }
+        // P2WSH: a DER signature, for one key of the script.
+        if let (Some(script), Some(utxo)) = (&input.witness_script, &input.witness_utxo) {
+            for key in input.bip32_derivation.keys() {
+                for item in witness.iter() {
+                    let Ok(sig) = ecdsa::Signature::from_slice(item) else {
+                        continue;
+                    };
+                    let Ok(hash) =
+                        cache.p2wsh_signature_hash(i, script, utxo.value, sig.sighash_type)
+                    else {
+                        continue;
+                    };
+                    let msg = secp256k1::Message::from_digest(hash.to_byte_array());
+                    if secp.verify_ecdsa(&msg, &sig.signature, key).is_ok() {
+                        signed.inputs[i]
+                            .partial_sigs
+                            .insert(PublicKey::new(*key), sig);
+                        found += 1;
+                    }
+                }
+            }
+        }
+    }
+    (found > 0).then_some(signed)
 }
 
 /// The step that shows the Q a code.
@@ -181,5 +301,184 @@ mod tests {
         assert!(all.contains("Testvault 1510"));
         assert!(!all.contains('\u{2014}'));
         assert!(!all.to_lowercase().contains("hardware wallet"));
+    }
+
+    /// Talia: a Coldcard Q whose signature completes the spend shows the
+    /// final transaction, as hex (decided 2026-12-01). Its signatures are
+    /// found and put back into the draft, which is then ready to send as a
+    /// draft any device signed; another transaction is not taken.
+    #[test]
+    fn a_final_transaction_from_the_q_makes_the_draft_ready_to_send() {
+        use crate::daemon::model::{spend_status_from_coins, Coin, SpendStatus};
+        use liana::descriptors::{LianaDescriptor, LianaPolicy, PathInfo};
+        use liana::miniscript::bitcoin::{
+            absolute::LockTime, bip32, consensus, secp256k1, transaction, Amount, Network,
+            OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Witness,
+        };
+        use liana::miniscript::{descriptor::DescriptorPublicKey, psbt::PsbtExt};
+        use liana::signer::HotSigner;
+        use liana::spend::{
+            create_spend, AddrInfo, CandidateCoin, SpendOutputAddress, SpendTxFees, TxGetter,
+        };
+        use std::collections::BTreeMap;
+
+        struct Funding(Transaction);
+        impl TxGetter for Funding {
+            fn get_tx(&mut self, txid: &liana::miniscript::bitcoin::Txid) -> Option<Transaction> {
+                (self.0.compute_txid() == *txid).then(|| self.0.clone())
+            }
+        }
+        let secp = secp256k1::Secp256k1::new();
+        let path = bip32::DerivationPath::from_str("m/48'/1'/0'/2'").unwrap();
+        let key_of = |signer: &HotSigner| {
+            let fp = signer.fingerprint(&secp);
+            DescriptorPublicKey::from_str(&format!(
+                "[{fp}/48'/1'/0'/2']{}/<0;1>/*",
+                signer.xpub_at(&path, &secp)
+            ))
+            .unwrap()
+        };
+        let q = HotSigner::from_str(
+            Network::Testnet,
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        )
+        .unwrap();
+        let backup = HotSigner::from_str(
+            Network::Testnet,
+            "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong",
+        )
+        .unwrap();
+        // Its key alone, Taproot (by its key) and P2WSH; with a second key
+        // that signed first, Taproot by a script.
+        for (taproot, two_keys) in [(true, false), (false, false), (true, true), (false, true)] {
+            let primary = if two_keys {
+                let other = HotSigner::from_str(
+                    Network::Testnet,
+                    "legal winner thank year wave sausage worth useful legal winner thank yellow",
+                )
+                .unwrap();
+                PathInfo::Multi(2, vec![key_of(&q), key_of(&other)])
+            } else {
+                PathInfo::Single(key_of(&q))
+            };
+            let recovery = BTreeMap::from([(52560, PathInfo::Single(key_of(&backup)))]);
+            let policy = if taproot {
+                LianaPolicy::new(primary, recovery)
+            } else {
+                LianaPolicy::new_legacy(primary, recovery)
+            }
+            .unwrap();
+            let desc = LianaDescriptor::new(policy);
+            let verify = secp256k1::Secp256k1::verification_only();
+            let index = bip32::ChildNumber::from_normal_idx(0).unwrap();
+            let receive = desc.receive_descriptor().derive(index, &verify);
+            let change = desc.change_descriptor().derive(index, &verify);
+            let funding = Transaction {
+                version: transaction::Version::TWO,
+                lock_time: LockTime::ZERO,
+                input: vec![TxIn {
+                    previous_output: OutPoint::from_str(
+                        "1111111111111111111111111111111111111111111111111111111111111111:0",
+                    )
+                    .unwrap(),
+                    script_sig: ScriptBuf::new(),
+                    sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+                    witness: Witness::new(),
+                }],
+                output: vec![TxOut {
+                    value: Amount::from_sat(100_000),
+                    script_pubkey: receive.address(Network::Testnet).script_pubkey(),
+                }],
+            };
+            let outpoint = OutPoint::new(funding.compute_txid(), 0);
+            let draft = create_spend(
+                &desc,
+                &verify,
+                &mut Funding(funding),
+                &[(
+                    SpendOutputAddress {
+                        addr: change.address(Network::Testnet),
+                        info: None,
+                    },
+                    Amount::from_sat(30_000),
+                )],
+                &[CandidateCoin {
+                    outpoint,
+                    amount: Amount::from_sat(100_000),
+                    deriv_index: index,
+                    is_change: false,
+                    must_select: true,
+                    sequence: None,
+                    ancestor_info: None,
+                }],
+                SpendTxFees::Regular(2),
+                SpendOutputAddress {
+                    addr: change.address(Network::Testnet),
+                    info: Some(AddrInfo {
+                        index,
+                        is_change: true,
+                    }),
+                },
+                LockTime::ZERO,
+            )
+            .unwrap()
+            .psbt;
+            let draft = if two_keys {
+                HotSigner::from_str(
+                    Network::Testnet,
+                    "legal winner thank year wave sausage worth useful legal winner thank yellow",
+                )
+                .unwrap()
+                .sign_psbt(draft, &secp)
+                .unwrap()
+            } else {
+                draft
+            };
+
+            // The Q signs, finalises, and shows the final transaction.
+            let mut done = q.sign_psbt(draft.clone(), &secp).unwrap();
+            done.finalize_mut(&secp).unwrap();
+            let final_tx = done.extract_tx_unchecked_fee_rate();
+            let shown = consensus::encode::serialize_hex(&final_tx).to_uppercase();
+
+            let back = read_signed(&talia_krux::Read::Text(shown.clone()), &draft).unwrap();
+            assert_eq!(
+                talia_krux::new_signers(&draft, &back),
+                std::iter::once(q.fingerprint(&secp)).collect::<std::collections::HashSet<_>>()
+            );
+            let coin: Coin = serde_json::from_value(serde_json::json!({
+                "amount": 100_000,
+                "outpoint": outpoint.to_string(),
+                "address": receive.address(Network::Testnet).to_string(),
+                "block_height": 1,
+                "derivation_index": 0,
+                "is_immature": false,
+                "is_change": false,
+                "is_from_self": false,
+            }))
+            .unwrap();
+            assert_eq!(
+                spend_status_from_coins(&draft, &[coin.clone()], &desc, 10),
+                SpendStatus::Unsigned
+            );
+            assert_eq!(
+                spend_status_from_coins(&back, &[coin], &desc, 10),
+                SpendStatus::Broadcastable
+            );
+            // The bytes of a moving code read the same.
+            assert!(read_signed(
+                &talia_krux::Read::Bytes(hex::decode(&shown).unwrap()),
+                &draft
+            )
+            .is_some());
+            // Another transaction is not this draft's.
+            let mut other = final_tx.clone();
+            other.lock_time = LockTime::from_height(1).unwrap();
+            assert!(read_signed(
+                &talia_krux::Read::Text(consensus::encode::serialize_hex(&other)),
+                &draft
+            )
+            .is_none());
+        }
     }
 }

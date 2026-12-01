@@ -1130,6 +1130,43 @@ impl SignModal {
         })
     }
 
+    /// Talia: the name a Coldcard that was confirming the vault holds it
+    /// under, kept once it signed (decided 2026-12-01).
+    fn keep_confirmed_name(
+        &self,
+        fingerprint: Fingerprint,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+    ) -> Task<Message> {
+        if self
+            .confirming
+            .is_none_or(|confirming| confirming.fingerprint != fingerprint)
+        {
+            return Task::none();
+        }
+        let Some(device) = self.hws.list.iter().find_map(|hw| match hw {
+            HardwareWallet::Supported {
+                fingerprint: f,
+                device,
+                ..
+            } if *f == fingerprint => Some(device.clone()),
+            _ => None,
+        }) else {
+            return Task::none();
+        };
+        Task::perform(
+            crate::app::state::settings::wallet::keep_confirmed_name(
+                self.datadir.clone(),
+                self.network,
+                device,
+                fingerprint,
+                self.wallet.clone(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+                self.hws.coldcard_vaults(fingerprint),
+            ),
+            Message::WalletUpdated,
+        )
+    }
+
     /// Registers the vault on the device at `i`, on the way to signing.
     fn register_first(
         &mut self,
@@ -1157,6 +1194,7 @@ impl SignModal {
                 fingerprint,
                 self.wallet.clone(),
                 daemon.clone(),
+                self.hws.coldcard_vaults(fingerprint),
             ),
             move |res| Message::RegisteredFirst(fingerprint, res),
         )
@@ -1354,15 +1392,18 @@ impl Modal for SignModal {
                 // What the camera read: the Krux's answer, or a Coldcard Q's,
                 // is merged like an imported file, once it carries this
                 // key's signature. A Coldcard Q answers a small transaction
-                // with one code of hex (decided 2026-12-01).
+                // with one code of hex, and a transaction its signature
+                // completes with the final transaction, whose signatures are
+                // taken back into the draft (decided 2026-12-01).
                 let model = krux.model();
                 let signed = match (read, self.guide) {
-                    (Some(read), Some(fingerprint)) => crate::talia_coldcard::read_psbt(&read)
-                        .and_then(|signed| {
+                    (Some(read), Some(fingerprint)) => {
+                        crate::talia_coldcard::read_signed(&read, &tx.psbt).and_then(|signed| {
                             crate::talia_krux::new_signers(&tx.psbt, &signed)
                                 .contains(&fingerprint)
                                 .then_some((fingerprint, signed))
-                        }),
+                        })
+                    }
                     (None, _) => return task,
                     _ => None,
                 };
@@ -1604,6 +1645,18 @@ impl Modal for SignModal {
                 );
             }
             Message::Signed(fingerprint, res) => {
+                // Talia: a device that gives the transaction back without a
+                // new signature of its key did not sign (decided 2026-12-01),
+                // whatever device it is: a Coldcard asked under another
+                // vault's name approved and signed nothing, and the key was
+                // counted as signed. As a QR code's answer is read.
+                let res = res.and_then(|psbt| {
+                    if crate::talia_krux::new_signers(&tx.psbt, &psbt).contains(&fingerprint) {
+                        Ok(psbt)
+                    } else {
+                        Err(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
+                    }
+                });
                 match &res {
                     Ok(_) => tracing::info!("Signing: {fingerprint} signed"),
                     Err(e) => tracing::info!("Signing: {fingerprint} answered {e}"),
@@ -1640,6 +1693,10 @@ impl Modal for SignModal {
                     }
                     Ok(psbt) => {
                         self.error = None;
+                        // Talia: a Coldcard that confirmed the vault and then
+                        // signed holds it: its name is kept now (decided
+                        // 2026-12-01).
+                        let kept = self.keep_confirmed_name(fingerprint, &daemon);
                         self.confirming = None;
                         self.signed.insert(fingerprint);
                         let daemon = daemon.clone();
@@ -1653,6 +1710,7 @@ impl Modal for SignModal {
                                     Message::Updated,
                                 ),
                                 shown,
+                                kept,
                             ]);
                         // If the spend transaction was never saved before, then both the psbt and
                         // labels attached to it must be updated.
@@ -1672,6 +1730,7 @@ impl Modal for SignModal {
                                     Message::Updated,
                                 ),
                                 shown,
+                                kept,
                             ]);
                         }
                     }
@@ -2363,6 +2422,80 @@ mod tests {
                 view::SpendTxMessage::Cancel
             ))]
         ));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Talia: a device that gives the transaction back without a new
+    /// signature of its key did not sign (decided 2026-12-01): the key is
+    /// not counted as signed, the window stays open with the reason, and a
+    /// real signature is counted as before.
+    #[tokio::test]
+    async fn a_device_that_adds_no_signature_did_not_sign() {
+        use liana::miniscript::bitcoin::{ecdsa, secp256k1, PublicKey};
+        let desc = LianaDescriptor::from_str(DESC).unwrap();
+        let key = Fingerprint::from_str("f714c228").unwrap();
+        let root = std::env::temp_dir().join(format!("talia-no-signature-{}", std::process::id()));
+        let mut modal = SignModal::new(
+            HashSet::new(),
+            Arc::new(Wallet::new(desc.clone())),
+            LianaDirectory::new(root.clone()),
+            Network::Signet,
+            true,
+            None,
+            Default::default(),
+        );
+        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
+            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        let mut unsigned = Psbt::from_str(PSBT).unwrap();
+        for input in &mut unsigned.inputs {
+            input.partial_sigs.clear();
+        }
+        let secp = secp256k1::Secp256k1::verification_only();
+        let mut tx = SpendTx::new(
+            None,
+            unsigned.clone(),
+            Vec::new(),
+            &desc,
+            &secp,
+            Network::Testnet,
+        );
+
+        // The same transaction back, nothing added.
+        let _ = modal.update(
+            daemon.clone(),
+            Message::Signed(key, Ok(unsigned.clone())),
+            &mut tx,
+        );
+        assert!(!modal.signed.contains(&key));
+        assert!(modal.ended.is_none());
+        assert!(matches!(
+            modal.error,
+            Some(Error::HardwareWallet(async_hwi::Error::DeviceDidNotSign))
+        ));
+        assert_eq!(
+            crate::hw::error_message(&async_hwi::Error::DeviceDidNotSign),
+            "The signing device did not sign."
+        );
+
+        // A signature of its key: signed.
+        let mut signed = unsigned.clone();
+        let signature =
+            ecdsa::Signature::sighash_all(secp256k1::Secp256k1::signing_only().sign_ecdsa(
+                &secp256k1::Message::from_digest([1u8; 32]),
+                &secp256k1::SecretKey::from_slice(&[7u8; 32]).unwrap(),
+            ));
+        let pubkey = *signed.inputs[0]
+            .bip32_derivation
+            .iter()
+            .find(|(_, (fp, _))| *fp == key)
+            .unwrap()
+            .0;
+        signed.inputs[0]
+            .partial_sigs
+            .insert(PublicKey::new(pubkey), signature);
+        let _ = modal.update(daemon.clone(), Message::Signed(key, Ok(signed)), &mut tx);
+        assert!(modal.signed.contains(&key));
+        assert!(modal.error.is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 

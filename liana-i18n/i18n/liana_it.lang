@@ -1997,6 +1997,8 @@ hw-error-update
 => "The signing device needs an update. Update it and try again."
 => NONE;;
 
+hw-error-vault-name => "The signing device did not accept the vault's name." => NONE
+
 hw-error-vault-not-confirmed
 => "The vault was not confirmed on the signing device in time. Try again, and confirm it there."
 => NONE;;
@@ -2896,7 +2898,7 @@ krux-address-step-scan
 => NONE;;
 
 krux-key-step-scan
-=> "Open Extended Public Key, then XPUB - QR Code. Press Scan the Krux’s key and show it to this computer’s camera."
+=> "Open Extended Public Key, then {$qr}. Press Scan the Krux’s key and show it to this computer’s camera."
 => NONE;;
 
 krux-key-step-seed
@@ -2918,13 +2920,13 @@ krux-load-step-scan
 => NONE;;
 
 krux-not-a-key
-=> "That is not a key from a Krux. On the Krux: Extended Public Key, then XPUB - QR Code."
+=> "That is not a key from a Krux. On the Krux: Extended Public Key, then XPUB - QR Code (TPUB - QR Code on testnet)."
 => NONE;;
 
 krux-not-signed => "That is not the signed QR of this transaction." => NONE
 
 krux-save-to-card
-=> "On the Krux, step past its QR. To “Save to SD card?” answer yes: from then on the Krux loads the vault from its memory card. It asks only with a memory card in."
+=> "Once loaded, the Krux goes back to its Wallet menu. To keep the vault on its memory card: Wallet Descriptor, then Plaintext, step past the vault’s QR, and to “Save to SD card?” answer yes. It asks only with a memory card in."
 => NONE;;
 
 krux-scan-key => "Scan the Krux’s key" => NONE
@@ -2932,19 +2934,19 @@ krux-scan-key => "Scan the Krux’s key" => NONE
 krux-scan-signed => "Scan the signed QR" => NONE
 
 krux-settings-segwit
-=> "Set Policy Type to Miniscript and Script Type to Native Segwit - 48"
+=> "Set Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH"
 => NONE;;
 
 krux-settings-segwit-test
-=> "Set Network to Testnet, Policy Type to Miniscript and Script Type to Native Segwit - 48"
+=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH"
 => NONE;;
 
 krux-settings-taproot
-=> "Set Policy Type to Miniscript and Script Type to Taproot - 48"
+=> "Set Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR"
 => NONE;;
 
 krux-settings-taproot-test
-=> "Set Network to Testnet, Policy Type to Miniscript and Script Type to Taproot - 48"
+=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR"
 => NONE;;
 
 krux-sign-step-check

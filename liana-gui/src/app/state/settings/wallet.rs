@@ -710,6 +710,7 @@ impl RegisterWalletModal {
                     *fingerprint,
                     self.wallet.clone(),
                     daemon,
+                    self.hws.coldcard_vaults(*fingerprint),
                 ),
                 Message::WalletUpdated,
             )
@@ -868,6 +869,8 @@ impl RegisterWalletModal {
 /// device, or be refused there while the new name was kept. A vault on
 /// Liana's remote backend keeps its one name: the backend shares a Ledger's
 /// token across computers and has no place for a device's own name.
+/// Registers the vault on a device. `on_device` is what a Coldcard said it
+/// holds, by name and descriptor, when it was opened.
 pub async fn register_wallet(
     data_dir: LianaDirectory,
     network: Network,
@@ -875,32 +878,55 @@ pub async fn register_wallet(
     fingerprint: Fingerprint,
     wallet: Arc<Wallet>,
     daemon: Arc<dyn Daemon + Sync + Send>,
+    on_device: Option<Vec<(String, String)>>,
 ) -> Result<Arc<Wallet>, Error> {
     let remote = daemon.backend() == DaemonBackend::RemoteBackend;
     let device_kind = hw.device_kind();
     let kind = device_kind.to_string();
     let descriptor = wallet.main_descriptor.to_string();
-    let new_name = if remote {
-        wallet.name.clone()
-    } else {
-        wallet.registration_name()
+    // Talia: on a Coldcard that listed its vaults, the vault is found by its
+    // descriptor, and registered under a name none of its other vaults has
+    // (decided 2026-12-01). Any device takes the name as it can: a Jade's
+    // without spaces, at most 15 characters.
+    let listed = match (&device_kind, &on_device) {
+        (async_hwi::DeviceKind::Coldcard, Some(stored)) => Some((
+            crate::hw::held_name(stored.iter().cloned(), &wallet.main_descriptor),
+            crate::hw::coldcard_vault_name(&wallet, remote, stored),
+        )),
+        _ => None,
+    };
+    let new_name = match &listed {
+        Some((_, name)) => name.clone(),
+        None => wallet.registration_name_on(&kind, remote),
     };
     let held = wallet.name_on(&kind, fingerprint);
-    let holds_it = matches!(
-        device_kind,
-        async_hwi::DeviceKind::Coldcard | async_hwi::DeviceKind::Jade
-    ) && held != new_name
-        && hw
-            .is_wallet_registered(&held, &descriptor)
-            .await
-            .unwrap_or(false);
+    let holds_it = match &listed {
+        Some((held, _)) => held.is_some(),
+        None => {
+            matches!(
+                device_kind,
+                async_hwi::DeviceKind::Coldcard | async_hwi::DeviceKind::Jade
+            ) && held != new_name
+                && hw
+                    .is_wallet_registered(&held, &descriptor)
+                    .await
+                    .unwrap_or(false)
+        }
+    };
     let (name, hmac) = if holds_it {
-        (held, None)
+        (listed.and_then(|(held, _)| held).unwrap_or(held), None)
     } else {
         let hmac = hw
             .register_wallet(&new_name, &descriptor)
             .await
             .map_err(Error::from)?;
+        // Talia: a Coldcard is sent the vault at once and the client
+        // confirms it there afterwards (decided 2026-12-01): the name is kept
+        // only once it holds this descriptor under it (`keep_confirmed_name`).
+        // A refused vault leaves nothing behind.
+        if crate::hw::confirms_later(&device_kind) {
+            return Ok(wallet);
+        }
         (new_name, hmac)
     };
 
@@ -953,6 +979,43 @@ pub async fn register_wallet(
             .await?;
     }
     Ok(Arc::new(wallet))
+}
+
+/// Talia: keeps the name a Coldcard holds the vault under, once the client
+/// confirmed it there (decided 2026-12-01): the name it was registered
+/// under, and only when the Coldcard answers this vault's descriptor under
+/// it. The vault as it was otherwise.
+pub async fn keep_confirmed_name(
+    data_dir: LianaDirectory,
+    network: Network,
+    hw: std::sync::Arc<dyn async_hwi::HWI + Send + Sync>,
+    fingerprint: Fingerprint,
+    wallet: Arc<Wallet>,
+    remote: bool,
+    on_device: Option<Vec<(String, String)>>,
+) -> Result<Arc<Wallet>, Error> {
+    let kind = hw.device_kind().to_string();
+    let name = match &on_device {
+        Some(stored) => crate::hw::coldcard_vault_name(&wallet, remote, stored),
+        None => wallet.registration_name_on(&kind, remote),
+    };
+    let kept = wallet
+        .device_names
+        .iter()
+        .any(|n| n.kind == kind && n.fingerprint == fingerprint && n.name == name);
+    if kept {
+        return Ok(wallet);
+    }
+    let holds = hw
+        .is_wallet_registered(&name, &wallet.main_descriptor.to_string())
+        .await
+        .unwrap_or(false);
+    if !holds {
+        tracing::info!("{kind} {fingerprint} does not show this vault under {name:?}: not kept");
+        return Ok(wallet);
+    }
+    tracing::info!("{kind} {fingerprint} holds this vault under {name:?}: kept");
+    keep_device_name(data_dir, network, wallet, kind, fingerprint, name, remote).await
 }
 
 pub async fn save_privacy_mode(
@@ -1357,7 +1420,7 @@ mod registration_name_tests {
     /// the names it is asked to register.
     #[derive(Debug)]
     struct Coldcard {
-        holds: Vec<String>,
+        holds: Mutex<Vec<String>>,
         registered: Mutex<Vec<String>>,
     }
 
@@ -1391,7 +1454,7 @@ mod registration_name_tests {
             name: &str,
             _policy: &str,
         ) -> Result<bool, async_hwi::Error> {
-            Ok(self.holds.iter().any(|held| held == name))
+            Ok(self.holds.lock().unwrap().iter().any(|held| held == name))
         }
         async fn display_address(&self, _script: &AddressScript) -> Result<(), async_hwi::Error> {
             unimplemented!()
@@ -1441,12 +1504,12 @@ mod registration_name_tests {
         };
 
         // A Coldcard without the vault: registered under the client's name,
-        // kept for it, and talked to with it from then on.
-        let new = Coldcard {
-            holds: Vec::new(),
+        // which is kept only once the client confirmed it there and the
+        // Coldcard shows the vault under it (decided 2026-12-01).
+        let new = Arc::new(Coldcard {
+            holds: Mutex::new(Vec::new()),
             registered: Mutex::new(Vec::new()),
-        };
-        let new = Arc::new(new);
+        });
         let fingerprint = Fingerprint::from_str("de6eb005").unwrap();
         let updated = register_wallet(
             datadir.clone(),
@@ -1455,10 +1518,31 @@ mod registration_name_tests {
             fingerprint,
             wallet.clone(),
             daemon.clone(),
+            Some(Vec::new()),
         )
         .await
         .unwrap();
         assert_eq!(*new.registered.lock().unwrap(), ["Testvault 1510"]);
+        // Sent, not confirmed: nothing kept, in the window or the file.
+        assert!(updated.device_names.is_empty());
+        assert!(saved(&updated).device_names.is_empty());
+        let keep = |wallet: Arc<Wallet>, device: Arc<Coldcard>, fingerprint| {
+            keep_confirmed_name(
+                datadir.clone(),
+                Network::Signet,
+                device,
+                fingerprint,
+                wallet,
+                false,
+                Some(Vec::new()),
+            )
+        };
+        // Refused on the Coldcard: still nothing.
+        let updated = keep(updated, new.clone(), fingerprint).await.unwrap();
+        assert!(updated.device_names.is_empty());
+        // Confirmed: kept, and talked to with it from then on.
+        new.holds.lock().unwrap().push("Testvault 1510".into());
+        let updated = keep(updated, new.clone(), fingerprint).await.unwrap();
         assert_eq!(updated.name_on("coldcard", fingerprint), "Testvault 1510");
         assert_eq!(updated.name, "Liana-vtyjf875");
         assert_eq!(saved(&updated).device_names, updated.device_names);
@@ -1466,7 +1550,7 @@ mod registration_name_tests {
         // A Coldcard that holds it under the old name: not registered
         // again, and talked to with the name it holds.
         let old = Arc::new(Coldcard {
-            holds: vec!["Liana-vtyjf875".into()],
+            holds: Mutex::new(vec!["Liana-vtyjf875".into()]),
             registered: Mutex::new(Vec::new()),
         });
         let other = Fingerprint::from_str("ffd63c8d").unwrap();
@@ -1476,7 +1560,8 @@ mod registration_name_tests {
             old.clone(),
             other,
             updated,
-            daemon,
+            daemon.clone(),
+            None,
         )
         .await
         .unwrap();
@@ -1484,6 +1569,44 @@ mod registration_name_tests {
         assert_eq!(updated.name_on("coldcard", other), "Liana-vtyjf875");
         assert_eq!(updated.name_on("coldcard", fingerprint), "Testvault 1510");
         assert_eq!(saved(&updated).device_names.len(), 2);
+
+        // A Coldcard holding another vault under the client's name: this
+        // one is registered under a name of its own (decided 2026-12-01).
+        let taken = Arc::new(Coldcard {
+            holds: Mutex::new(vec!["Testvault 1510".into()]),
+            registered: Mutex::new(Vec::new()),
+        });
+        let third = Fingerprint::from_str("aabbccdd").unwrap();
+        let another_vault = vec![(
+            "Testvault 1510".to_string(),
+            r#"{"name":"Testvault 1510","desc":"tr(xpub/0/*)"}"#.to_string(),
+        )];
+        let unconfirmed = register_wallet(
+            datadir.clone(),
+            Network::Signet,
+            taken.clone(),
+            third,
+            updated.clone(),
+            daemon,
+            Some(another_vault.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(*taken.registered.lock().unwrap(), ["Testvault 1510 2"]);
+        assert_eq!(unconfirmed.name_on("coldcard", third), "Liana-vtyjf875");
+        taken.holds.lock().unwrap().push("Testvault 1510 2".into());
+        let confirmed = keep_confirmed_name(
+            datadir.clone(),
+            Network::Signet,
+            taken,
+            third,
+            unconfirmed,
+            false,
+            Some(another_vault),
+        )
+        .await
+        .unwrap();
+        assert_eq!(confirmed.name_on("coldcard", third), "Testvault 1510 2");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

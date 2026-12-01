@@ -223,6 +223,9 @@ pub enum HardwareWalletMessage {
 pub struct ConnectedList {
     pub new: Vec<HardwareWallet>,
     still: Vec<String>,
+    /// Talia: the vaults each Coldcard just opened holds, by name and
+    /// descriptor (decided 2026-12-01).
+    pub coldcard_vaults: Vec<(Fingerprint, Vec<(String, String)>)>,
 }
 
 pub struct HardwareWallets {
@@ -237,6 +240,11 @@ pub struct HardwareWallets {
     /// running behind an emptied list never sent its devices again. A
     /// Coldcard that had just registered the vault was never asked to sign.
     epoch: u64,
+    /// Talia: the vaults each Coldcard of this list holds, by name and
+    /// descriptor, as it listed them when it was opened (decided
+    /// 2026-12-01). A vault is registered on it under a name none of them
+    /// has.
+    coldcard_vaults: HashMap<Fingerprint, Vec<(String, String)>>,
 }
 
 /// Talia: a new poll for each list that starts empty (decided 2026-12-01).
@@ -260,7 +268,14 @@ impl HardwareWallets {
             wallet: None,
             datadir_path,
             epoch: next_epoch(),
+            coldcard_vaults: HashMap::new(),
         }
+    }
+
+    /// The vaults the Coldcard with this fingerprint holds, by name and
+    /// descriptor, when it said so.
+    pub fn coldcard_vaults(&self, fingerprint: Fingerprint) -> Option<Vec<(String, String)>> {
+        self.coldcard_vaults.get(&fingerprint).cloned()
     }
 
     pub fn with_wallet(mut self, wallet: Arc<Wallet>) -> Self {
@@ -341,7 +356,12 @@ impl HardwareWallets {
                 }
                 Ok(Task::none())
             }
-            HardwareWalletMessage::List(ConnectedList { still, mut new }) => {
+            HardwareWalletMessage::List(ConnectedList {
+                still,
+                mut new,
+                coldcard_vaults,
+            }) => {
+                self.coldcard_vaults.extend(coldcard_vaults);
                 // Talia: a device the poll says is still there must be in
                 // this list (decided 2026-12-01); the log says so if not.
                 for id in &still {
@@ -804,6 +824,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
 
             let mut hws: Vec<HardwareWallet> = Vec::new();
             let mut still: Vec<String> = Vec::new();
+            let mut coldcard_vaults: Vec<(Fingerprint, Vec<(String, String)>)> = Vec::new();
             match specter::SpecterSimulator::try_connect().await {
                 Ok(device) => {
                     let id = "specter-simulator".to_string();
@@ -1025,13 +1046,20 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                             hws.extend(in_use(&base, DeviceKind::Coldcard, &e.to_string()));
                         }
                         if let Ok((mut cc, _)) = opened {
-                            // Talia: the name this Coldcard holds the vault
-                            // under, read from the Coldcard itself (decided
-                            // 2026-12-01), then the fingerprint.
-                            let held = state
-                                .wallet
-                                .as_deref()
-                                .and_then(|wallet| coldcard_held_name(&mut cc, wallet));
+                            // Talia: the vaults this Coldcard holds, read from
+                            // the Coldcard itself (decided 2026-12-01): the one
+                            // matching this vault's descriptor gives the name
+                            // it is asked with, and a vault is registered on it
+                            // under a name none of them has.
+                            let stored = coldcard_vaults_of(&mut cc);
+                            if let (Some(wallet), Some(stored)) = (state.wallet.as_deref(), &stored)
+                            {
+                                info!(
+                                    "Coldcard holds {} vaults, this one as {:?}",
+                                    stored.len(),
+                                    held_name(stored.iter().cloned(), &wallet.main_descriptor)
+                                );
+                            }
                             // Talia: which Coldcard it is, from the last line
                             // of its version: "q1", "mk4", "mk5" (decided
                             // 2026-12-01).
@@ -1042,14 +1070,19 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                             let cc = coldcard::Coldcard::from(cc);
                             match (cc.get_master_fingerprint().await, cc.get_version().await) {
                                 (Ok(fingerprint), Ok(version)) => {
-                                    let device: Arc<dyn HWI + Send + Sync> =
-                                        if let Some(wallet) = &state.wallet {
-                                            let name = coldcard_name(wallet, fingerprint, held);
-                                            info!("Coldcard {fingerprint}: asked as {name:?}");
-                                            cc.with_wallet_name(name).into()
-                                        } else {
-                                            cc.into()
-                                        };
+                                    if let Some(stored) = &stored {
+                                        coldcard_vaults.push((fingerprint, stored.clone()));
+                                    }
+                                    let device: Arc<dyn HWI + Send + Sync> = if let Some(wallet) =
+                                        &state.wallet
+                                    {
+                                        let name =
+                                            coldcard_name(wallet, fingerprint, stored.as_deref());
+                                        info!("Coldcard {fingerprint}: asked as {name:?}");
+                                        cc.with_wallet_name(name).into()
+                                    } else {
+                                        cc.into()
+                                    };
                                     if version
                                         >= (Version {
                                             major: 6,
@@ -1260,6 +1293,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                 .send(HardwareWalletMessage::List(ConnectedList {
                     new: hws,
                     still,
+                    coldcard_vaults: std::mem::take(&mut coldcard_vaults),
                 }))
                 .await;
         }
@@ -1478,6 +1512,11 @@ pub fn error_message(error: &HWIError) -> String {
                 crate::t!("hw-error-disconnected")
             } else if said.starts_with("firmware version") {
                 crate::t!("hw-error-update")
+            } else if said.contains("descriptor name") {
+                // Talia: a Jade refuses a vault name it cannot take
+                // ("Missing or invalid descriptor name parameter", -32602),
+                // which Talia now fits to it (decided 2026-12-01).
+                crate::t!("hw-error-vault-name")
             } else if said.contains("wrong chain") {
                 // Talia: a Coldcard set to another network than the vault
                 // (decided 2026-12-01).
@@ -1776,10 +1815,35 @@ pub fn is_busy(error: &HWIError) -> bool {
 }
 
 /// Talia: the name to ask a Coldcard with about the vault (decided
-/// 2026-12-01): the one it holds the vault under, when it said so, else the
-/// one Talia kept for it.
-pub fn coldcard_name(wallet: &Wallet, fingerprint: Fingerprint, held: Option<String>) -> String {
-    held.unwrap_or_else(|| wallet.name_on(&DeviceKind::Coldcard.to_string(), fingerprint))
+/// 2026-12-01), found by descriptor among the vaults it holds: the one it
+/// holds this vault under, else the name it would register the vault under,
+/// which none of its vaults has. A name kept for the vault is never taken on
+/// its own: the Coldcard may hold another vault under it, and would sign or
+/// show addresses for that vault. Only a Coldcard that cannot list its
+/// vaults is asked with the kept name.
+pub fn coldcard_name(
+    wallet: &Wallet,
+    fingerprint: Fingerprint,
+    stored: Option<&[(String, String)]>,
+) -> String {
+    match stored {
+        Some(stored) => coldcard_vault_name(wallet, wallet.remote_backend_auth.is_some(), stored),
+        None => wallet.name_on(&DeviceKind::Coldcard.to_string(), fingerprint),
+    }
+}
+
+/// Talia: the name a Coldcard holding `stored` has this vault under, or
+/// would register it under (decided 2026-12-01): the vault's own name made
+/// unique among the names its other vaults have.
+pub fn coldcard_vault_name(wallet: &Wallet, remote: bool, stored: &[(String, String)]) -> String {
+    held_name(stored.iter().cloned(), &wallet.main_descriptor).unwrap_or_else(|| {
+        let taken: Vec<String> = stored.iter().map(|(name, _)| name.clone()).collect();
+        crate::app::wallet::unique_device_name(
+            &DeviceKind::Coldcard.to_string(),
+            &wallet.registration_name_for(remote),
+            &taken,
+        )
+    })
 }
 
 /// Talia: which of the vaults a Coldcard holds, by name and descriptor, is
@@ -1824,9 +1888,9 @@ pub fn same_descriptor(ours: &liana::descriptors::LianaDescriptor, theirs: &str)
     .is_ok_and(|read| plain(&read.to_string()) == ours_text)
 }
 
-/// Asks a Coldcard just opened which vaults it holds, and returns the name
-/// it holds this one under. Nothing when it cannot say (older firmware).
-fn coldcard_held_name(cc: &mut coldcard::api::Coldcard, wallet: &Wallet) -> Option<String> {
+/// Asks a Coldcard just opened which vaults it holds, by name and
+/// descriptor. Nothing when it cannot say (older firmware).
+fn coldcard_vaults_of(cc: &mut coldcard::api::Coldcard) -> Option<Vec<(String, String)>> {
     // The device library reads the list by hand and would panic on a reply
     // shorter than "[]": the poll goes on without the names then.
     let names = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cc.miniscript_list()))
@@ -1838,13 +1902,7 @@ fn coldcard_held_name(cc: &mut coldcard::api::Coldcard, wallet: &Wallet) -> Opti
         Some((name, desc))
     });
     // Collected first: the closure above borrows the Coldcard.
-    let stored: Vec<(String, String)> = stored.collect();
-    let held = held_name(stored.iter().cloned(), &wallet.main_descriptor);
-    info!(
-        "Coldcard holds {} vaults, this one as {held:?}",
-        stored.len()
-    );
-    held
+    Some(stored.collect())
 }
 
 /// Talia: what an outdated device is to update (decided 2026-11-30). A
@@ -2230,6 +2288,43 @@ mod registration_tests {
         ];
         assert_eq!(held_name(stored, &ours).as_deref(), Some("Liana-vtyjf875"));
         assert_eq!(held_name(Vec::new(), &ours), None);
+    }
+
+    /// Talia: a Coldcard is asked about this vault only under a name it
+    /// holds this vault's descriptor under, or one no vault of it has
+    /// (decided 2026-12-01). A name kept for the vault that the Coldcard
+    /// holds another vault under never reaches it: it would sign, or show
+    /// an address, for that other vault.
+    #[test]
+    fn a_coldcard_is_never_asked_under_another_vaults_name() {
+        let ours = liana::descriptors::LianaDescriptor::from_str(DESC).unwrap();
+        let plain = DESC.split('#').next().unwrap();
+        let other = plain.replace("older(3)", "older(4)");
+        let coldcard = Fingerprint::from_str("de6eb005").unwrap();
+        // The vault kept under "Talia Test Vault", which the Coldcard holds
+        // for another vault.
+        let wallet = Wallet::new(ours.clone())
+            .with_alias(Some("Talia Test Vault 2".into()))
+            .with_device_names(vec![crate::app::settings::DeviceName {
+                kind: "coldcard".into(),
+                fingerprint: coldcard,
+                name: "Talia Test Vault".into(),
+            }]);
+        let stored = vec![("Talia Test Vault".to_string(), other.clone())];
+        let asked = coldcard_name(&wallet, coldcard, Some(&stored));
+        assert_ne!(asked, "Talia Test Vault");
+        assert_eq!(asked, "Talia Test Vau 2");
+        // Once it holds this vault, under any name: that name.
+        let holding = vec![
+            ("Talia Test Vault".to_string(), other),
+            ("Typed on it".to_string(), plain.replace('\'', "h")),
+        ];
+        assert_eq!(
+            coldcard_name(&wallet, coldcard, Some(&holding)),
+            "Typed on it"
+        );
+        // A Coldcard that cannot list its vaults: the kept name, as before.
+        assert_eq!(coldcard_name(&wallet, coldcard, None), "Talia Test Vault");
     }
 
     /// Talia: a device another program holds is told apart from any other

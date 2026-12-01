@@ -151,14 +151,18 @@ impl Bench {
     }
 
     /// The client presses ENTER on "Create new miniscript wallet?". A vault
-    /// it already holds under another name is refused, as the Coldcard
-    /// refuses a duplicate. Whether it saved one.
+    /// it already holds under another name, or a name another vault has, is
+    /// refused, as the Coldcard refuses them. Whether it saved one.
     pub fn press_enter(&self) -> bool {
         let mut state = self.state();
         let Some((name, descriptor)) = state.pending.take() else {
             return false;
         };
-        if state.stored.iter().any(|(_, held)| *held == descriptor) {
+        if state
+            .stored
+            .iter()
+            .any(|(held_name, held)| *held == descriptor || *held_name == name)
+        {
             return false;
         }
         state.stored.push((name, descriptor));
@@ -438,6 +442,7 @@ impl Poll {
         let wallet = hws.wallet.clone();
         let mut new = Vec::new();
         let mut still = Vec::new();
+        let mut coldcard_vaults = Vec::new();
         for bench in plugged {
             if self.connected.contains(&bench.id) {
                 still.push(bench.id.clone());
@@ -448,10 +453,11 @@ impl Poll {
                 // As `refresh`: the name it holds the vault under, else the
                 // one kept.
                 DeviceKind::Coldcard => {
-                    let name = wallet.as_deref().map(|wallet| {
-                        let held = super::held_name(bench.stored(), &wallet.main_descriptor);
-                        super::coldcard_name(wallet, fingerprint, held)
-                    });
+                    let stored = bench.stored();
+                    let name = wallet
+                        .as_deref()
+                        .map(|wallet| super::coldcard_name(wallet, fingerprint, Some(&stored)));
+                    coldcard_vaults.push((fingerprint, stored));
                     (name, None, None)
                 }
                 // As `handle_ledger_device`: its registration, with its token.
@@ -514,7 +520,11 @@ impl Poll {
                 other => Some(other.id().clone()),
             }))
             .collect();
-        HardwareWalletMessage::List(ConnectedList { new, still })
+        HardwareWalletMessage::List(ConnectedList {
+            new,
+            still,
+            coldcard_vaults,
+        })
     }
 }
 

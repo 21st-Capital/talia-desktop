@@ -175,10 +175,17 @@ pub fn key_steps(network: Network, taproot: bool) -> Vec<String> {
         (false, false) => t!("krux-settings-segwit"),
         (false, true) => t!("krux-settings-segwit-test"),
     };
+    // Talia: the menu item as the Krux names it on this network (decided
+    // 2026-12-01): "TPUB - QR Code" on testnet.
+    let qr = if test {
+        "TPUB - QR Code"
+    } else {
+        "XPUB - QR Code"
+    };
     vec![
         t!("krux-key-step-seed"),
         t!("krux-key-step-settings", settings = settings),
-        t!("krux-key-step-scan"),
+        t!("krux-key-step-scan", qr = qr),
     ]
 }
 
@@ -474,6 +481,24 @@ impl Krux {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Talia: the steps name the Krux 26.09.0's own screens (decided
+    /// 2026-12-01): "TPUB - QR Code" on testnet, the script types with their
+    /// address types, the policy type as "Miniscript (Experimental)".
+    #[test]
+    fn the_steps_name_the_krux_screens() {
+        liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
+        let steps = |network, taproot| key_steps(network, taproot).join(" ");
+        let test = steps(Network::Testnet4, true);
+        assert!(test.contains("TPUB - QR Code"), "{}", test);
+        assert!(test.contains("Taproot - P2TR"), "{}", test);
+        assert!(test.contains("Miniscript (Experimental)"), "{}", test);
+        assert!(!test.contains("XPUB"), "{}", test);
+        let main = steps(Network::Bitcoin, false);
+        assert!(main.contains("XPUB - QR Code"), "{}", main);
+        assert!(main.contains("Native Segwit - P2WSH"), "{}", main);
+        assert!(!main.contains("- 48"), "{}", main);
+    }
 
     const KEY: &str = "[aabbccdd/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j";
 

@@ -49,13 +49,85 @@ pub fn device_name(alias: &str) -> String {
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'))
         .collect();
     let words = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-    let name: String = words.chars().take(16).collect();
+    let name: String = words.chars().take(DEVICE_NAME_LIMIT).collect();
     let name = name.trim().to_string();
     if name.chars().count() >= 2 {
         name
     } else {
         "Talia vault".to_string()
     }
+}
+
+/// The most characters of a vault's name on its signing devices.
+pub const DEVICE_NAME_LIMIT: usize = 16;
+
+/// The most characters of a vault's name on a Jade.
+pub const JADE_NAME_LIMIT: usize = 15;
+
+/// The longest name a device of this kind takes, and what stands for a
+/// space in it.
+fn name_rules(kind: &str) -> (usize, char) {
+    if kind == "jade" {
+        (JADE_NAME_LIMIT, '-')
+    } else {
+        (DEVICE_NAME_LIMIT, ' ')
+    }
+}
+
+/// Talia: a vault's name as a device of this kind takes it (decided
+/// 2026-12-01). A Jade takes printable characters without spaces (ASCII 33
+/// to 126) and at most 15 of them: its spaces become "-", "Family vault"
+/// is "Family-vault". It refused any other name with "Missing or invalid
+/// descriptor name parameter". Other devices take the name as it is.
+pub fn fit_device_name(kind: &str, name: &str) -> String {
+    let (limit, space) = name_rules(kind);
+    if space == ' ' {
+        return name.to_string();
+    }
+    let fit: String = name
+        .trim()
+        .chars()
+        .map(|c| if c == ' ' { space } else { c })
+        .filter(|c| ('!'..='~').contains(c))
+        .take(limit)
+        .collect();
+    if fit.chars().count() >= 2 {
+        fit
+    } else {
+        "Talia-vault".to_string()
+    }
+}
+
+/// Talia: a name for the vault on a device of this kind that none of the
+/// `taken` names is, letters' case aside (decided 2026-12-01, as Talia for
+/// iPhone's `uniqueVaultName`): `base` when it is free, else `base` shortened
+/// so " 2", " 3", ... ("-2" on a Jade) fit within the device's limit. A
+/// Coldcard refuses a second vault under a name it holds, and was then asked
+/// to sign under the other vault's name.
+pub fn unique_device_name(kind: &str, base: &str, taken: &[String]) -> String {
+    let (limit, space) = name_rules(kind);
+    let fit: String = fit_device_name(kind, base)
+        .trim()
+        .chars()
+        .take(limit)
+        .collect();
+    let wanted = match fit.trim() {
+        "" => fit_device_name(kind, "Talia vault"),
+        fit => fit.to_string(),
+    };
+    let used: HashSet<String> = taken.iter().map(|t| t.trim().to_lowercase()).collect();
+    if !used.contains(&wanted.to_lowercase()) {
+        return wanted;
+    }
+    for n in 2..100 {
+        let suffix = format!("{space}{n}");
+        let cut: String = wanted.chars().take(limit - suffix.len()).collect();
+        let candidate = format!("{}{suffix}", cut.trim().trim_end_matches(space));
+        if !used.contains(&candidate.to_lowercase()) {
+            return candidate;
+        }
+    }
+    wanted
 }
 
 #[derive(Debug, Clone)]
@@ -175,6 +247,22 @@ impl Wallet {
     /// made before keeps "Liana-<checksum>" as its saved name, which the
     /// devices that already hold it know it by; a device that registers it
     /// now holds the client's name.
+    /// [`Self::registration_name`], or the vault's saved name for a vault
+    /// of the remote backend, which registers every device under it.
+    pub fn registration_name_for(&self, remote: bool) -> String {
+        if remote {
+            self.name.clone()
+        } else {
+            self.registration_name()
+        }
+    }
+
+    /// Talia: the name a device of this kind registers the vault under,
+    /// as that device takes it (decided 2026-12-01): see [`fit_device_name`].
+    pub fn registration_name_on(&self, kind: &str, remote: bool) -> String {
+        fit_device_name(kind, &self.registration_name_for(remote))
+    }
+
     pub fn registration_name(&self) -> String {
         device_name(
             self.alias
@@ -194,7 +282,9 @@ impl Wallet {
             .iter()
             .find(|kept| kept.kind == kind && kept.fingerprint == fingerprint)
             .map(|kept| kept.name.clone())
-            .unwrap_or_else(|| self.name.clone())
+            // As the device took it: a Jade, a vault's saved name with its
+            // spaces made "-" (decided 2026-12-01).
+            .unwrap_or_else(|| fit_device_name(kind, &self.name))
     }
 
     pub fn with_signer(mut self, signer: Signer) -> Self {
@@ -542,5 +632,103 @@ mod name_on_tests {
             .with_name(device_name("Family Vault"))
             .with_alias(Some("Family Vault".into()));
         assert_eq!(new.registration_name(), new.name);
+    }
+}
+
+#[cfg(test)]
+mod device_kind_name_tests {
+    use super::*;
+    use crate::app::settings::DeviceName;
+    use std::str::FromStr;
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    /// Talia: a Jade takes a name without spaces, at most 15 characters
+    /// (decided 2026-12-01); other devices take it as it is.
+    #[test]
+    fn a_jade_takes_the_name_without_spaces() {
+        assert_eq!(fit_device_name("jade", "Family vault"), "Family-vault");
+        assert_eq!(
+            fit_device_name("jade", "Sixteen chars ab"),
+            "Sixteen-chars-a"
+        );
+        assert_eq!(fit_device_name("jade", "Talia vault"), "Talia-vault");
+        assert_eq!(fit_device_name("jade", "Liana-vtyjf875"), "Liana-vtyjf875");
+        assert_eq!(fit_device_name("jade", " "), "Talia-vault");
+        assert!(fit_device_name("jade", "Grandmothers sav")
+            .chars()
+            .all(|c| ('!'..='~').contains(&c)));
+        assert_eq!(fit_device_name("coldcard", "Family vault"), "Family vault");
+        assert_eq!(
+            fit_device_name("ledger", "Sixteen chars ab"),
+            "Sixteen chars ab"
+        );
+
+        // A vault named on this computer: its Jade registers it, and is
+        // talked to, under the same fitted name, kept or not.
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_name(device_name("Family vault 2026"))
+            .with_alias(Some("Family vault 2026".into()));
+        let jade = Fingerprint::from_str("ffd63c8d").unwrap();
+        let registered = wallet.registration_name_on("jade", false);
+        assert_eq!(registered, "Family-vault-20");
+        assert_eq!(wallet.name_on("jade", jade), registered);
+        assert_eq!(
+            wallet.registration_name_on("coldcard", false),
+            "Family vault 202"
+        );
+        let kept = wallet.with_device_names(vec![DeviceName {
+            kind: "jade".into(),
+            fingerprint: jade,
+            name: registered.clone(),
+        }]);
+        assert_eq!(kept.name_on("jade", jade), registered);
+    }
+
+    /// Talia: a name none of the device's vaults has, as Talia for iPhone's
+    /// `uniqueVaultName` (decided 2026-12-01).
+    #[test]
+    fn a_taken_name_gets_a_number_within_the_limit() {
+        let taken = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            unique_device_name("coldcard", "Family vault", &taken(&[])),
+            "Family vault"
+        );
+        assert_eq!(
+            unique_device_name(
+                "coldcard",
+                "Talia Test Vault",
+                &taken(&["talia test vault"])
+            ),
+            "Talia Test Vau 2"
+        );
+        assert_eq!(
+            unique_device_name(
+                "coldcard",
+                "Talia Test Vault",
+                &taken(&["Talia Test Vault", "Talia Test Vau 2"])
+            ),
+            "Talia Test Vau 3"
+        );
+        assert_eq!(
+            unique_device_name("coldcard", "Short", &taken(&["Short"])),
+            "Short 2"
+        );
+        // A Jade's own way: "-2", 15 characters at most.
+        assert_eq!(
+            unique_device_name("jade", "Family vault 2026", &taken(&["Family-vault-20"])),
+            "Family-vault-2"
+        );
+        for name in [
+            unique_device_name(
+                "coldcard",
+                "Talia Test Vault",
+                &taken(&["Talia Test Vault"]),
+            ),
+            unique_device_name("jade", "Talia Test Vault", &taken(&["Talia-Test-Vaul"])),
+        ] {
+            assert!(name.chars().count() <= DEVICE_NAME_LIMIT, "{}", name);
+            assert!(!name.ends_with(' '), "{}", name);
+        }
     }
 }

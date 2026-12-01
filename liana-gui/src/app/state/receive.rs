@@ -589,8 +589,46 @@ impl VerifyAddressModal {
                 fingerprint,
                 self.wallet.clone(),
                 daemon.clone(),
+                self.hws.coldcard_vaults(fingerprint),
             ),
             move |res| Message::RegisteredFirst(fingerprint, res),
+        )
+    }
+
+    /// Talia: the name a Coldcard that was confirming the vault holds it
+    /// under, kept once it showed the address (decided 2026-12-01).
+    fn keep_confirmed_name(
+        &self,
+        fingerprint: Fingerprint,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+    ) -> Task<Message> {
+        if self
+            .confirming
+            .is_none_or(|confirming| confirming.fingerprint != fingerprint)
+        {
+            return Task::none();
+        }
+        let Some(device) = self.hws.list.iter().find_map(|hw| match hw {
+            HardwareWallet::Supported {
+                fingerprint: f,
+                device,
+                ..
+            } if *f == fingerprint => Some(device.clone()),
+            _ => None,
+        }) else {
+            return Task::none();
+        };
+        Task::perform(
+            crate::app::state::settings::wallet::keep_confirmed_name(
+                self.data_dir.clone(),
+                self.network,
+                device,
+                fingerprint,
+                self.wallet.clone(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+                self.hws.coldcard_vaults(fingerprint),
+            ),
+            Message::WalletUpdated,
         )
     }
 
@@ -689,7 +727,12 @@ impl VerifyAddressModal {
                 self.asked_to_register.remove(&fingerprint);
                 self.warning = None;
                 self.pick.choose(fingerprint);
-                self.started = false;
+                // Talia: not while that key's device still shows the address
+                // it was asked for (decided 2026-12-01): it was asked again
+                // by the next poll once the client confirmed it.
+                if !self.chosen_hws.contains(&fingerprint) {
+                    self.started = false;
+                }
                 self.start(&daemon)
             }
             Message::View(view::Message::Device(view::DeviceMessage::Back)) => {
@@ -698,7 +741,9 @@ impl VerifyAddressModal {
             }
             Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
                 let keep = self.pick.answer(answer, &daemon).unwrap_or(Task::none());
-                self.started = false;
+                if self.chosen_hws.is_empty() {
+                    self.started = false;
+                }
                 Task::batch([keep, self.start(&daemon)])
             }
             Message::View(view::Message::Device(ref message))
@@ -763,7 +808,12 @@ impl VerifyAddressModal {
             Message::Verified(fg, res) => {
                 self.chosen_hws.remove(&fg);
                 if res.is_ok() {
+                    // Talia: a Coldcard that confirmed the vault and then
+                    // showed the address holds it: its name is kept now
+                    // (decided 2026-12-01).
+                    let kept = self.keep_confirmed_name(fg, &daemon);
                     self.confirming = None;
+                    return kept;
                 }
                 if let Err(e) = res {
                     // Talia: a Coldcard confirming the vault (decided
