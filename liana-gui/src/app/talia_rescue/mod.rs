@@ -41,6 +41,7 @@ use crate::{
         Daemon,
     },
     installer::talia_keys::{Endpoints, HandoffError},
+    services::http::{read_capped, server_words, MAX_ANSWER_BYTES},
     t,
 };
 
@@ -226,7 +227,9 @@ fn refusal(status: u16, body: &str) -> RescueError {
         Some("RESCUE_MODE_REQUIRED") => RescueError::NotOn,
         Some("NOT_A_RESCUE_VAULT") => RescueError::NotOurs,
         Some("RESCUE_ALREADY_OPEN") => RescueError::AlreadyOpen,
-        Some(_) => match answer.message.filter(|m| !m.trim().is_empty()) {
+        // Talia: the backend's words, as one short line of plain text
+        // (decided 2026-12-01).
+        Some(_) => match answer.message.as_deref().and_then(server_words) {
             Some(message) => RescueError::Server(message),
             None => RescueError::NotARescue,
         },
@@ -302,10 +305,10 @@ async fn upload(api: &str, rescue: &Rescue) -> Result<String, RescueError> {
             RescueError::Unreachable
         })?;
     let status = response.status();
-    let body = response
-        .text()
+    let body = read_capped(response, MAX_ANSWER_BYTES)
         .await
         .map_err(|_| RescueError::Unreachable)?;
+    let body = String::from_utf8_lossy(&body);
     if !status.is_success() {
         tracing::warn!("21st Capital rescue request answered {status}");
         return Err(refusal(status.as_u16(), &body));
@@ -521,6 +524,23 @@ mod tests {
                 r#"{"error":"FEE_NOT_SANE","message":"We could not accept the fee."}"#
             ),
             RescueError::Server("We could not accept the fee.".into())
+        );
+        // The backend's words as one short line, never a page of them.
+        let long = format!(
+            r#"{{"error":"NEW","message":"Line one.\n{}"}}"#,
+            "x".repeat(5000)
+        );
+        let RescueError::Server(shown) = refusal(400, &long) else {
+            panic!("the backend's words");
+        };
+        assert!(shown.starts_with("Line one. x"));
+        assert_eq!(
+            shown.chars().count(),
+            crate::services::http::MAX_SERVER_WORDS
+        );
+        assert_eq!(
+            refusal(400, r#"{"error":"NEW","message":"\u202e \n"}"#),
+            RescueError::NotARescue
         );
         assert_eq!(refusal(429, ""), RescueError::TooMany);
         assert_eq!(refusal(503, "{}"), RescueError::Unreachable);
