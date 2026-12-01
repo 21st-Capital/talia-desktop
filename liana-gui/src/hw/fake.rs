@@ -128,7 +128,8 @@ impl Bench {
         )
     }
 
-    /// A Jade: it holds a vault under a name, and answers whether it does.
+    /// A Jade: it holds a vault under a name, and answers whether it holds
+    /// this vault under it.
     pub fn jade(fingerprint: &str) -> Arc<Self> {
         Self::new(
             format!("jade-fake-{fingerprint}"),
@@ -409,13 +410,16 @@ impl HWI for FakeDevice {
         }
     }
 
-    async fn is_wallet_registered(&self, name: &str, _policy: &str) -> Result<bool, HWIError> {
+    async fn is_wallet_registered(&self, name: &str, policy: &str) -> Result<bool, HWIError> {
+        // A Jade answers for the vault under that name, as the device
+        // library compares it: another vault under the name is not it.
+        let jade = self.bench.kind == DeviceKind::Jade;
         Ok(self
             .bench
             .state()
             .stored
             .iter()
-            .any(|(held, _)| held == name))
+            .any(|(held, theirs)| held == name && (!jade || theirs == policy)))
     }
 
     async fn display_address(&self, _script: &AddressScript) -> Result<(), HWIError> {
@@ -504,6 +508,7 @@ impl Poll {
         let mut new = Vec::new();
         let mut still = Vec::new();
         let mut coldcard_vaults = Vec::new();
+        let mut jade_names = Vec::new();
         for bench in plugged {
             if self.connected.contains(&bench.id) {
                 still.push(bench.id.clone());
@@ -524,21 +529,29 @@ impl Poll {
                 // As the Jade and BitBox handlers: the device is asked
                 // whether it holds the vault (a Jade under the name kept for
                 // it, a BitBox by its descriptor).
-                DeviceKind::Jade | DeviceKind::BitBox02 => match wallet.as_deref() {
-                    Some(wallet) => {
-                        let name = wallet.name_on(&bench.kind.to_string(), fingerprint);
-                        let descriptor = wallet.main_descriptor.to_string();
-                        let holds = bench.stored().iter().any(|(held, policy)| {
-                            if bench.kind == DeviceKind::Jade {
-                                *held == name
-                            } else {
-                                *policy == descriptor
-                            }
-                        });
-                        (Some(name), None, Some(holds))
+                DeviceKind::Jade | DeviceKind::BitBox02 => {
+                    // As `open_jade`: a Jade says the names of the vaults
+                    // it holds.
+                    if bench.kind == DeviceKind::Jade {
+                        let names = bench.stored().into_iter().map(|(name, _)| name).collect();
+                        jade_names.push((fingerprint, names));
                     }
-                    None => (None, None, Some(false)),
-                },
+                    match wallet.as_deref() {
+                        Some(wallet) => {
+                            let name = wallet.name_on(&bench.kind.to_string(), fingerprint);
+                            let descriptor = wallet.main_descriptor.to_string();
+                            let holds = bench.stored().iter().any(|(held, policy)| {
+                                if bench.kind == DeviceKind::Jade {
+                                    *held == name && *policy == descriptor
+                                } else {
+                                    *policy == descriptor
+                                }
+                            });
+                            (Some(name), None, Some(holds))
+                        }
+                        None => (None, None, Some(false)),
+                    }
+                }
                 // As `handle_ledger_device`: its registration, with its token.
                 _ => match wallet.as_deref().and_then(|wallet| {
                     let cfg = wallet
@@ -603,6 +616,7 @@ impl Poll {
             new,
             still,
             coldcard_vaults,
+            jade_names,
         })
     }
 }

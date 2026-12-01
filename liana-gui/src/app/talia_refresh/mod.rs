@@ -941,6 +941,7 @@ impl RefreshPanel {
         step.guide = Some(fingerprint);
         step.error = None;
         let on_device = step.hws.coldcard_vaults(fingerprint);
+        let jade_names = step.hws.jade_names(fingerprint);
         Task::perform(
             crate::app::state::settings::wallet::register_wallet(
                 datadir,
@@ -950,6 +951,7 @@ impl RefreshPanel {
                 wallet,
                 daemon,
                 on_device,
+                jade_names,
             ),
             move |res| Message::TaliaRefresh(Event::RegisteredFirst(fingerprint, res)),
         )
