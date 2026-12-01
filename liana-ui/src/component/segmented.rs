@@ -21,7 +21,7 @@ use iced::{
 use crate::{
     color,
     component::text::new,
-    theme::Theme,
+    theme::{self, button::BUTTON_RADIUS, Theme},
     widget::{Button, Container, Element, Row},
 };
 
@@ -83,5 +83,29 @@ pub fn segmented<'a, K: PartialEq, L: Display, M: Clone + 'a>(
             },
             ..Default::default()
         })
+        .into()
+}
+
+/// Talia: one of several choices that wrap onto lines, the iPhone app's
+/// chips over the statement's period (decided 2026-12-01). The chosen one is
+/// filled like a chosen segment, the others are outlined.
+pub fn chip<'a, M: Clone + 'a>(label: impl Display, active: bool, on_press: M) -> Element<'a, M> {
+    Button::new(new::caption_semi(label.to_string()))
+        .padding(SEGMENT_PADDING)
+        .style(move |theme: &Theme, status| {
+            if active {
+                let mut style = segment_style(theme, status, true);
+                style.border = Border {
+                    radius: BUTTON_RADIUS.into(),
+                    width: 1.0,
+                    color: theme.colors.text.accent,
+                    ..Default::default()
+                };
+                style
+            } else {
+                theme::button::tertiary(theme, status)
+            }
+        })
+        .on_press(on_press)
         .into()
 }

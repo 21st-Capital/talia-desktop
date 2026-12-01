@@ -90,7 +90,8 @@ pub fn today_iso() -> String {
     iso(Local::now().date_naive())
 }
 
-fn last_of(year: i32, month: u32) -> u32 {
+/// The last day of a month.
+pub fn last_of(year: i32, month: u32) -> u32 {
     let (ny, nm) = if month == 12 {
         (year + 1, 1)
     } else {

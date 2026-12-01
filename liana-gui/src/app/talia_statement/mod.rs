@@ -8,10 +8,11 @@
 //! apps make the same document from the same vault: `report` (txReport.ts),
 //! `period` (statementPeriod.ts), `text` (statementText.ts), `pdf`
 //! (statementPdf.ts) and `pdf_kit` (pdfKit.ts). This module feeds it the
-//! desktop's own data.
+//! desktop's own data; `page` is the page.
 
 #[cfg(test)]
 mod golden;
+pub mod page;
 pub mod pdf;
 pub mod pdf_kit;
 pub mod period;
@@ -38,6 +39,7 @@ use crate::{
     services::connect::client::backend::DEFAULT_LIMIT,
 };
 
+pub use page::{Action, Event, StatementPage};
 use report::WalletTx;
 use text::{strings, Lang};
 

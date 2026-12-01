@@ -4003,6 +4003,94 @@ spend-warning-recovery-own-address
 => "This address is in this same vault. If you have lost the keys that can always spend, send the coins to another vault instead."
 => NONE;; # "O endereço de recuperação pertence à mesma carteira. Se já não conseguir gastar com o caminho principal, utilize antes um endereço de outra carteira."
 
+statement-count
+=> "{ $count ->\n    [one] {$count} transaction in this period.\n   *[other] {$count} transactions in this period.\n}"
+=> NONE;;
+
+statement-count-none => "No transactions in this period." => NONE
+
+statement-csv => "CSV (spreadsheet)" => NONE
+
+statement-date => "{$day}/{$month}/{$year}" => NONE
+
+statement-date-placeholder => "DD/MM/YYYY" => NONE
+
+statement-end-date => "End date" => NONE
+
+statement-every-refresh => "Every refresh" => NONE
+
+statement-file-type => "File type" => NONE
+
+statement-generate => "Generate" => NONE
+
+statement-language => "Language" => NONE
+
+statement-language-hint => "The document, not the app." => NONE
+
+statement-missing => "Missing history" => NONE
+
+statement-missing-info
+=> "Every transaction added together should equal what the vault holds today. Here it does not, which means this computer has not stored the whole history yet.\n\nA sync or a rescan fetches it again. Until then a statement would show balances that do not match your vault, so Generate stays switched off."
+=> NONE;;
+
+statement-missing-line
+=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Node, then come back."
+=> NONE;;
+
+statement-not-saved => "The statement could not be saved." => NONE
+
+statement-one-line-per-day => "One line per day" => NONE
+
+statement-period => "Statement period" => NONE
+
+statement-period-info
+=> "The statement covers the days you pick, and opens with the balance the vault already held on the first day. Coins that arrived earlier are not lost: they are the opening balance.\n\nA period that ends today also includes transactions that have not confirmed yet."
+=> NONE;;
+
+statement-picker-day => "Day in {$month} {$year}" => NONE
+
+statement-picker-month => "Month in {$year}" => NONE
+
+statement-picker-year => "Year" => NONE
+
+statement-preparing => "Preparing…" => NONE
+
+statement-preset-all => "All time" => NONE
+
+statement-preset-last-month => "Last month" => NONE
+
+statement-preset-last-quarter => "Last quarter" => NONE
+
+statement-preset-last-year => "Last year" => NONE
+
+statement-preset-today => "Today" => NONE
+
+statement-preset-yesterday => "Yesterday" => NONE
+
+statement-range-invalid => "The start date is after the end date." => NONE
+
+statement-reading => "Reading this vault’s history…" => NONE
+
+statement-refresh-fees => "Refresh fees" => NONE
+
+statement-refresh-fees-info
+=> "A refresh moves coins to new addresses of the same vault. Only the network fee leaves the vault. Each coin’s clock starts again once its transaction confirms.\n\nA vault that refreshes often can produce dozens of these lines a day, so by default each day is shown as a single line with the fees added up. Choose the other option when your accountant wants every one."
+=> NONE;;
+
+statement-saved => "Statement saved" => NONE
+
+statement-start-date => "Start date" => NONE
+
+statement-title => "Create a statement" => NONE
+
+statement-window => "{$start} to {$end}" => NONE
+
+statement-window-all => "Every transaction this vault has ever had." => NONE
+
+statement-window-from => "{$start} to today" => NONE
+
+statement-window-until => "From the beginning to {$end}" => NONE
+
 tab-installer => "New vault" => NONE # "Instalação"
 
 tab-launcher => "Vaults" => NONE # "Launcher"
