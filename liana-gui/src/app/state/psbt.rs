@@ -1120,11 +1120,12 @@ impl SignModal {
         let Error::HardwareWallet(e) = error else {
             return None;
         };
-        if !crate::hw::holds_no_vault(e) || self.asked_to_register.contains(&fingerprint) {
+        if self.asked_to_register.contains(&fingerprint) {
             return None;
         }
         self.hws.list.iter().position(|hw| {
-            matches!(hw, HardwareWallet::Supported { fingerprint: f, .. } if *f == fingerprint)
+            matches!(hw, HardwareWallet::Supported { fingerprint: f, kind, .. }
+                if *f == fingerprint && crate::hw::needs_the_vault(kind, e))
         })
     }
 

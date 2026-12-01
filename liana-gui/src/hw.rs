@@ -1659,6 +1659,15 @@ impl Confirming {
     }
 }
 
+/// Talia: a device's answer to a signature says it does not hold this vault
+/// (decided 2026-12-01): a Coldcard's "Miniscript wallet not found", or a
+/// Ledger asked without the vault's registration, which the device library
+/// answers with "Unimplemented method".
+pub fn needs_the_vault(kind: &DeviceKind, error: &HWIError) -> bool {
+    holds_no_vault(error)
+        || (matches!(kind, DeviceKind::Ledger) && matches!(error, HWIError::UnimplementedMethod))
+}
+
 /// Talia: the device says it does not hold this vault (decided 2026-12-01).
 /// A Coldcard tells only when it is asked to sign or show an address
 /// ("Miniscript wallet not found"): Liana never asks it beforehand.

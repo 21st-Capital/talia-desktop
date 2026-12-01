@@ -170,6 +170,11 @@ pub enum Event {
     /// The ids of the requests withdrawn at 21st Capital, and how many were
     /// asked.
     Withdrawn(Vec<String>, usize),
+    /// Talia: the vault registered on a key's device on the way to its pass
+    /// (decided 2026-12-01), as in the signing window.
+    RegisteredFirst(Fingerprint, Result<Arc<Wallet>, Error>),
+    /// A Coldcard confirming the vault on its screen is asked again.
+    AskAgain(Fingerprint),
 }
 
 /// What building answered.
@@ -237,6 +242,17 @@ pub struct SignStep {
     /// Talia: "Rename this key?", after "Replace device" gave the key
     /// another device (decided 2026-12-01).
     pub rename: Option<state::rename_key::RenameKey>,
+    /// Talia: the key whose device is registering the vault on its way to
+    /// its pass, as in the signing window (decided 2026-12-01).
+    pub registering: Option<Fingerprint>,
+    /// Keys whose device was asked to register the vault since the client
+    /// last pressed it: asked once, so a refusal stays one.
+    pub asked_to_register: HashSet<Fingerprint>,
+    /// A key whose pass starts by itself once its device is read again,
+    /// holding the vault.
+    pub after_register: Option<Fingerprint>,
+    /// A Coldcard that was sent the vault, while the client confirms it.
+    pub confirming: Option<crate::hw::Confirming>,
 }
 
 /// The codes of the co-signing request.
@@ -704,6 +720,10 @@ impl RefreshPanel {
             facts,
             checking: false,
             rename: None,
+            registering: None,
+            asked_to_register: HashSet::new(),
+            after_register: None,
+            confirming: None,
         });
         self.phase = Phase::Sign;
     }
@@ -837,10 +857,9 @@ impl RefreshPanel {
         if !own {
             return Task::none();
         }
-        let busy = self
-            .sign
-            .as_ref()
-            .is_none_or(|step| step.checking || !step.signing.is_empty());
+        let busy = self.sign.as_ref().is_none_or(|step| {
+            step.checking || !step.signing.is_empty() || step.registering.is_some()
+        });
         if busy {
             return Task::none();
         }
@@ -850,10 +869,258 @@ impl RefreshPanel {
             }
             return Task::none();
         }
+        // Talia: a device that does not hold the vault yet (a Ledger, a
+        // BitBox, a Jade say so beforehand) registers it first, then signs
+        // by itself, as in the signing window (decided 2026-12-01). The
+        // client's own press asks again after a refusal.
+        let unregistered = self.sign.as_mut().is_some_and(|step| {
+            step.asked_to_register.remove(&fingerprint);
+            step.after_register = None;
+            step.hws.list.iter().any(|hw| {
+                matches!(hw, HardwareWallet::Supported { fingerprint: f, registered: Some(false), .. }
+                    if *f == fingerprint)
+            })
+        });
+        if unregistered {
+            return self.register_first(daemon, fingerprint);
+        }
         match self.signer_of(fingerprint) {
             Ok(device) => self.sign_next(daemon, fingerprint, device),
             Err(()) => Task::none(),
         }
+    }
+
+    /// Talia: registers the vault on the device of `fingerprint`, on the way
+    /// to its pass (decided 2026-12-01).
+    fn register_first(
+        &mut self,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        fingerprint: Fingerprint,
+    ) -> Task<Message> {
+        let (datadir, network, wallet) = (self.datadir.clone(), self.network, self.wallet.clone());
+        let Some(step) = self.sign.as_mut() else {
+            return Task::none();
+        };
+        let Some(device) = step.hws.list.iter().find_map(|hw| match hw {
+            HardwareWallet::Supported {
+                fingerprint: f,
+                device,
+                ..
+            } if *f == fingerprint => Some(device.clone()),
+            _ => None,
+        }) else {
+            return Task::none();
+        };
+        tracing::info!("Refresh: {fingerprint} is asked to register the vault first");
+        step.registering = Some(fingerprint);
+        step.asked_to_register.insert(fingerprint);
+        step.guide = Some(fingerprint);
+        step.error = None;
+        let on_device = step.hws.coldcard_vaults(fingerprint);
+        Task::perform(
+            crate::app::state::settings::wallet::register_wallet(
+                datadir,
+                network,
+                device,
+                fingerprint,
+                wallet,
+                daemon,
+                on_device,
+            ),
+            move |res| Message::TaliaRefresh(Event::RegisteredFirst(fingerprint, res)),
+        )
+    }
+
+    /// The vault is registered: the devices are read again with the vault
+    /// they now hold (a Ledger's token) by a poll of a new list, and the
+    /// key's pass starts by itself once its device answers.
+    fn registered_first(
+        &mut self,
+        fingerprint: Fingerprint,
+        res: Result<Arc<Wallet>, Error>,
+    ) -> Task<Message> {
+        let Some(step) = self.sign.as_mut() else {
+            return Task::none();
+        };
+        step.registering = None;
+        match res {
+            Ok(wallet) => {
+                tracing::info!("Refresh: {fingerprint} was sent the vault");
+                // A Coldcard holds the vault only once the client confirms
+                // it there: until then it is asked again.
+                let confirms_later = step.hws.list.iter().any(|hw| {
+                    matches!(hw, HardwareWallet::Supported { fingerprint: f, kind, .. }
+                        if *f == fingerprint && crate::hw::confirms_later(kind))
+                });
+                step.hws = HardwareWallets::new(self.datadir.clone(), self.network)
+                    .with_wallet(wallet.clone());
+                step.after_register = Some(fingerprint);
+                step.confirming = confirms_later.then(|| crate::hw::Confirming::new(fingerprint));
+                self.wallet = wallet.clone();
+                Task::done(Message::WalletUpdated(Ok(wallet)))
+            }
+            Err(e) => {
+                tracing::info!("Refresh: {fingerprint} did not register: {e}");
+                if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
+                    step.error = Some(e);
+                }
+                Task::none()
+            }
+        }
+    }
+
+    /// The key whose device just registered the vault: its pass starts as
+    /// soon as the new poll lists the device holding it.
+    fn after_registration(&mut self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
+        if self.phase != Phase::Sign {
+            return Task::none();
+        }
+        let Some(step) = self.sign.as_mut() else {
+            return Task::none();
+        };
+        let Some(fingerprint) = step.after_register else {
+            return Task::none();
+        };
+        if step.checking || !step.signing.is_empty() || step.registering.is_some() {
+            return Task::none();
+        }
+        let Some(device) = step.hws.list.iter().find_map(|hw| match hw {
+            HardwareWallet::Supported {
+                fingerprint: f,
+                device,
+                registered,
+                ..
+            } if *f == fingerprint && *registered != Some(false) => Some(device.clone()),
+            _ => None,
+        }) else {
+            return Task::none();
+        };
+        step.after_register = None;
+        tracing::info!("Refresh: {fingerprint} holds the vault, its pass goes on");
+        self.sign_next(daemon, fingerprint, Some(device))
+    }
+
+    /// A Coldcard that was sent the vault answers while the client has not
+    /// confirmed it yet: asked again in a moment, or the reason it ended.
+    fn while_confirming(
+        &mut self,
+        fingerprint: Fingerprint,
+        error: &Error,
+    ) -> Option<Task<Message>> {
+        let step = self.sign.as_mut()?;
+        let confirming = step
+            .confirming
+            .as_mut()
+            .filter(|confirming| confirming.fingerprint == fingerprint)?;
+        let answer = match error {
+            Error::HardwareWallet(e) => confirming.answer(e),
+            _ => crate::hw::Confirm::Other,
+        };
+        if answer == crate::hw::Confirm::Wait {
+            tracing::info!("Refresh: {fingerprint} has not confirmed the vault yet, asked again");
+            return Some(ask_again(fingerprint));
+        }
+        step.confirming = None;
+        let reason = match answer {
+            crate::hw::Confirm::NotSaved => t!("hw-error-vault-not-saved"),
+            crate::hw::Confirm::Expired => t!("hw-error-vault-not-confirmed"),
+            _ => return None,
+        };
+        tracing::info!("Refresh: {fingerprint} did not confirm the vault: {answer:?}");
+        step.error = Some(Error::Message(reason));
+        Some(Task::none())
+    }
+
+    /// Whether a device's answer to a signature says it does not hold the
+    /// vault, and it was not asked to register it already.
+    fn needs_the_vault(&self, fingerprint: Fingerprint, error: &Error) -> bool {
+        let Error::HardwareWallet(e) = error else {
+            return false;
+        };
+        self.sign.as_ref().is_some_and(|step| {
+            !step.asked_to_register.contains(&fingerprint)
+                && step.hws.list.iter().any(|hw| {
+                    matches!(hw, HardwareWallet::Supported { fingerprint: f, kind, .. }
+                        if *f == fingerprint && crate::hw::needs_the_vault(kind, e))
+                })
+        })
+    }
+
+    /// The Coldcard confirming the vault is asked again; while the new poll
+    /// has not listed it yet, later.
+    fn ask_device_again(
+        &mut self,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        fingerprint: Fingerprint,
+    ) -> Task<Message> {
+        let on_page = self.phase == Phase::Sign;
+        let Some(step) = self.sign.as_mut() else {
+            return Task::none();
+        };
+        let Some(confirming) = step
+            .confirming
+            .filter(|confirming| confirming.fingerprint == fingerprint)
+        else {
+            return Task::none();
+        };
+        // A signature under way asks again with its answer.
+        if !step.signing.is_empty() {
+            return Task::none();
+        }
+        if !on_page {
+            step.confirming = None;
+            return Task::none();
+        }
+        if confirming.expired() {
+            step.confirming = None;
+            step.error = Some(Error::Message(t!("hw-error-vault-not-confirmed")));
+            return Task::none();
+        }
+        match self.signer_of(fingerprint) {
+            Ok(device) => self.sign_next(daemon, fingerprint, device),
+            Err(()) => ask_again(fingerprint),
+        }
+    }
+
+    /// Talia: a Coldcard that confirmed the vault and then signed holds it:
+    /// its name is kept now (decided 2026-12-01).
+    fn keep_confirmed_name(
+        &mut self,
+        daemon: &Arc<dyn Daemon + Sync + Send>,
+        fingerprint: Fingerprint,
+    ) -> Task<Message> {
+        let Some(step) = self.sign.as_mut() else {
+            return Task::none();
+        };
+        if step
+            .confirming
+            .take_if(|confirming| confirming.fingerprint == fingerprint)
+            .is_none()
+        {
+            return Task::none();
+        }
+        let Some(device) = step.hws.list.iter().find_map(|hw| match hw {
+            HardwareWallet::Supported {
+                fingerprint: f,
+                device,
+                ..
+            } if *f == fingerprint => Some(device.clone()),
+            _ => None,
+        }) else {
+            return Task::none();
+        };
+        Task::perform(
+            crate::app::state::settings::wallet::keep_confirmed_name(
+                self.datadir.clone(),
+                self.network,
+                device,
+                fingerprint,
+                self.wallet.clone(),
+                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
+                step.hws.coldcard_vaults(fingerprint),
+            ),
+            Message::WalletUpdated,
+        )
     }
 
     /// One device's (or key's) output for every leg came back from the
@@ -1077,6 +1344,8 @@ impl State for RefreshPanel {
             if let Some(step) = self.sign.as_mut() {
                 step.signing.clear();
                 step.guide = None;
+                step.after_register = None;
+                step.confirming = None;
             }
             self.phase = if self.signed_fps.is_empty() {
                 Phase::Summary
@@ -1185,7 +1454,10 @@ impl State for RefreshPanel {
             Message::HardwareWallets(msg) => {
                 if let Some(step) = self.sign.as_mut() {
                     match step.hws.update(msg) {
-                        Ok(task) => return task.map(Message::HardwareWallets),
+                        Ok(task) => {
+                            let task = task.map(Message::HardwareWallets);
+                            return Task::batch([task, self.after_registration(daemon)]);
+                        }
                         Err(e) => step.error = Some(e.into()),
                     }
                 }
@@ -1515,12 +1787,13 @@ impl RefreshPanel {
                                 *slot = Some(psbt);
                             }
                         }
+                        let kept = self.keep_confirmed_name(&daemon, fingerprint);
                         if !on_page {
-                            return Task::none();
+                            return kept;
                         }
                         // The next one, on the same device, with nothing to
                         // press in between.
-                        return match self.signer_of(fingerprint) {
+                        let next = match self.signer_of(fingerprint) {
                             Ok(device) => self.sign_next(daemon, fingerprint, device),
                             Err(()) => {
                                 if let Some(step) = self.sign.as_mut() {
@@ -1529,16 +1802,32 @@ impl RefreshPanel {
                                 Task::none()
                             }
                         };
+                        return Task::batch([kept, next]);
                     }
                     Err(e) => {
+                        if let Some(task) = self.while_confirming(fingerprint, &e) {
+                            return task;
+                        }
+                        // Talia: a device that answers "this vault is not on
+                        // me" registers it, once, and signs right after
+                        // (decided 2026-12-01). A Coldcard tells only now.
+                        if on_page && self.needs_the_vault(fingerprint, &e) {
+                            return self.register_first(daemon, fingerprint);
+                        }
                         // A decline is the client's own word: no error. The
                         // copies signed so far are kept for Try again.
-                        if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
-                            step.error = Some(e);
+                        if let Some(step) = self.sign.as_mut() {
+                            if !matches!(e, Error::HardwareWallet(async_hwi::Error::UserRefused)) {
+                                step.error = Some(e);
+                            }
                         }
                     }
                 }
             }
+            Event::RegisteredFirst(fingerprint, res) => {
+                return self.registered_first(fingerprint, res);
+            }
+            Event::AskAgain(fingerprint) => return self.ask_device_again(daemon, fingerprint),
             Event::Absorbed(fingerprint, Ok(copies)) => self.absorbed(fingerprint, copies),
             Event::Absorbed(fingerprint, Err(e)) => {
                 if let (Some(_), Some(step)) = (fingerprint, self.sign.as_mut()) {
@@ -1793,6 +2082,14 @@ async fn drafts(
 /// Save one key's signed copies into the drafts (the daemon merges the
 /// signatures into what it holds) and read every draft back. A gap is a
 /// bug, never absorbed.
+/// Talia: the Coldcard confirming the vault, asked again in a moment
+/// (decided 2026-12-01).
+fn ask_again(fingerprint: Fingerprint) -> Task<Message> {
+    Task::perform(tokio::time::sleep(crate::hw::CONFIRM_RETRY), move |_| {
+        Message::TaliaRefresh(Event::AskAgain(fingerprint))
+    })
+}
+
 async fn absorb(
     daemon: Arc<dyn Daemon + Sync + Send>,
     copies: Vec<Psbt>,

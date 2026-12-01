@@ -285,3 +285,246 @@ fn an_absurd_fee_is_asked_about_first() {
     assert_eq!(panel.fee_ask, Some(Amount::from_sat(150_000)));
     assert_eq!(panel.sending, None);
 }
+
+/// Talia: the refresh's signing window registers the vault on a device that
+/// does not hold it yet, then signs every transaction by itself, as the
+/// signing window does (decided 2026-12-01, after a phone test: a Ledger
+/// Nano X without the vault answered "This signing device cannot do this").
+/// Run as the app runs it: the poll every 2 seconds, each task's messages
+/// fed back, devices on the bench answering in their library's own words.
+mod register_first {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::{
+        app::{cache::Cache, state::State},
+        dir::LianaDirectory,
+        hw::fake::{Bench, Harness, Window},
+    };
+
+    /// The vault's saved name, and the client's name for it.
+    const SAVED: &str = "Liana-refresh1";
+    const CLIENT: &str = "Testvault 1510";
+
+    /// The master fingerprint of the client's first key.
+    fn first_key() -> String {
+        let secp = secp256k1::Secp256k1::new();
+        Xpriv::new_master(Network::Testnet, &[1; 32])
+            .unwrap()
+            .fingerprint(&secp)
+            .to_string()
+    }
+
+    /// The refresh page with its signing window open, as the app runs it.
+    struct Page {
+        panel: RefreshPanel,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        cache: Cache,
+    }
+
+    impl Window for Page {
+        fn devices(&self) -> Option<&HardwareWallets> {
+            self.panel.sign.as_ref().map(|step| &step.hws)
+        }
+        fn update(&mut self, message: Message) -> Task<Message> {
+            self.panel.update(self.daemon.clone(), &self.cache, message)
+        }
+    }
+
+    impl Page {
+        fn step(&self) -> &SignStep {
+            self.panel
+                .sign
+                .as_ref()
+                .expect("the signing window is open")
+        }
+        /// Every transaction of the session came back signed on this key.
+        fn passed(&self, key: &str) -> bool {
+            self.step().pass.as_ref().is_some_and(|pass| {
+                pass.fingerprint.to_string() == key && pass.signed.iter().all(Option::is_some)
+            })
+        }
+        /// What the window says went wrong about the device.
+        fn device_said(&self) -> Option<String> {
+            match &self.step().error {
+                Some(Error::HardwareWallet(e)) => Some(crate::hw::error_message(e)),
+                Some(Error::Message(m)) if m.contains("vault") => Some(m.clone()),
+                _ => None,
+            }
+        }
+        fn listed(&self, key: &str) -> Option<usize> {
+            self.step().hws.list.iter().position(|hw| {
+                matches!(hw, HardwareWallet::Supported { fingerprint, .. }
+                    if fingerprint.to_string() == key)
+            })
+        }
+    }
+
+    /// The vault in a real settings file, its session of `legs` coins on
+    /// the signing page, `plugged` on the desk.
+    fn page(
+        tag: &str,
+        legs: usize,
+        plugged: Vec<Arc<Bench>>,
+    ) -> (Harness<Page>, std::path::PathBuf) {
+        let root =
+            std::env::temp_dir().join(format!("talia-refresh-reg-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let desc = descriptor();
+        let wallet = Wallet::new(desc.clone())
+            .with_name(SAVED.to_string())
+            .with_alias(Some(CLIENT.to_string()));
+        let network_dir = datadir.network_directory(Network::Testnet4);
+        std::fs::create_dir_all(network_dir.path()).unwrap();
+        std::fs::write(
+            network_dir
+                .path()
+                .join(crate::app::settings::SETTINGS_FILE_NAME),
+            json!({ "wallets": [{
+                "name": SAVED,
+                "alias": CLIENT,
+                "descriptor_checksum": wallet.descriptor_checksum,
+                "pinned_at": null,
+                "keys": [],
+                "hardware_wallets": [],
+                "remote_backend_auth": null,
+                "start_internal_bitcoind": null,
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        let cache = Cache {
+            datadir_path: datadir,
+            network: Network::Testnet4,
+            ..Cache::default()
+        };
+        let (mut panel, _) = panel_with(legs);
+        let fresh = RefreshPanel::new(Arc::new(wallet), &cache, &[], Network::Testnet4);
+        panel.wallet = fresh.wallet;
+        panel.datadir = fresh.datadir;
+        panel.network = Network::Testnet4;
+        panel.open_sign();
+        // Every answer the daemon gives while a pass is saved.
+        let answers = (0..40).map(|_| (None, Ok(json!({})))).collect();
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(answers).run()));
+        (
+            Harness::new(
+                Page {
+                    panel,
+                    daemon,
+                    cache,
+                },
+                plugged,
+            ),
+            root,
+        )
+    }
+
+    /// The client presses the key's device once it is listed.
+    async fn press(h: &mut Harness<Page>, key: &str) {
+        assert!(
+            h.run_until(Duration::from_secs(10), |p| p.listed(key).is_some())
+                .await,
+            "never listed: {}",
+            h.report()
+        );
+        let i = h.window.listed(key).unwrap();
+        h.send(Message::View(app_view::Message::SelectHardwareWallet(i)));
+    }
+
+    /// A device that says beforehand it does not hold the vault: registered
+    /// once, then every transaction signed with no other press.
+    async fn registers_then_signs(tag: &str, device: Arc<Bench>) {
+        let key = first_key();
+        let (mut h, root) = page(tag, 3, vec![device.clone()]);
+        press(&mut h, &key).await;
+        assert!(
+            h.run_until(Duration::from_secs(30), |p| p.passed(&key))
+                .await,
+            "{}",
+            h.report()
+        );
+        assert_eq!(device.enrolled().len(), 1, "{}", h.report());
+        assert_eq!(device.signed(), 3);
+        assert_eq!(h.window.device_said(), None, "{}", h.report());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_ledger_without_the_vault_registers_it_then_signs() {
+        registers_then_signs("ledger", Bench::ledger(&first_key())).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_jade_without_the_vault_registers_it_then_signs() {
+        registers_then_signs("jade", Bench::jade(&first_key())).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_bitbox_without_the_vault_registers_it_then_signs() {
+        registers_then_signs("bitbox", Bench::bitbox(&first_key())).await;
+    }
+
+    /// A Coldcard tells only when asked to sign: "not found", the vault
+    /// sent, asked again while the client confirms it, then ENTER, then
+    /// every transaction.
+    #[tokio::test(start_paused = true)]
+    async fn a_coldcard_without_the_vault_registers_it_then_signs() {
+        let key = first_key();
+        let coldcard = Bench::coldcard(&key);
+        let (mut h, root) = page("coldcard", 3, vec![coldcard.clone()]);
+        press(&mut h, &key).await;
+        assert!(
+            h.run_until(Duration::from_secs(20), |_| coldcard.question_open())
+                .await,
+            "{}",
+            h.report()
+        );
+        h.run_for(Duration::from_secs(10)).await;
+        assert_eq!(h.window.device_said(), None, "{}", h.report());
+        assert!(coldcard.press_enter());
+        assert!(
+            h.run_until(Duration::from_secs(30), |p| p.passed(&key))
+                .await,
+            "{}",
+            h.report()
+        );
+        assert_eq!(coldcard.enrolled().len(), 1);
+        assert_eq!(coldcard.signed(), 3);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A Ledger already holding the vault signs at once, nothing sent.
+    #[tokio::test(start_paused = true)]
+    async fn a_ledger_holding_the_vault_just_signs() {
+        let key = first_key();
+        let ledger = Bench::ledger(&key);
+        let (mut h, root) = page("ledger-holds", 2, vec![ledger.clone()]);
+        let mut wallet = h.window.panel.wallet.as_ref().clone();
+        wallet
+            .hardware_wallets
+            .push(crate::hw::HardwareWalletConfig {
+                kind: "ledger".to_string(),
+                token: hex::encode([7u8; 32]),
+                fingerprint: Fingerprint::from_str(&key).unwrap(),
+            });
+        let wallet = Arc::new(wallet);
+        h.window.panel.wallet = wallet.clone();
+        if let Some(step) = h.window.panel.sign.as_mut() {
+            step.hws = HardwareWallets::new(h.window.panel.datadir.clone(), Network::Testnet4)
+                .with_wallet(wallet);
+        }
+        press(&mut h, &key).await;
+        assert!(
+            h.run_until(Duration::from_secs(20), |p| p.passed(&key))
+                .await,
+            "{}",
+            h.report()
+        );
+        assert!(ledger.enrolled().is_empty());
+        assert_eq!(ledger.signed(), 2);
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

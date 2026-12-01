@@ -125,6 +125,25 @@ impl Bench {
         )
     }
 
+    /// A Jade: it holds a vault under a name, and answers whether it does.
+    pub fn jade(fingerprint: &str) -> Arc<Self> {
+        Self::new(
+            format!("jade-fake-{fingerprint}"),
+            DeviceKind::Jade,
+            fingerprint,
+        )
+    }
+
+    /// A BitBox02: it holds a vault by its descriptor, and answers whether
+    /// it does.
+    pub fn bitbox(fingerprint: &str) -> Arc<Self> {
+        Self::new(
+            format!("bitbox-fake-{fingerprint}"),
+            DeviceKind::BitBox02,
+            fingerprint,
+        )
+    }
+
     /// A Ledger Nano X: its USB product id ends its id, as `refresh` writes it.
     pub fn ledger(fingerprint: &str) -> Arc<Self> {
         Self::new(
@@ -346,14 +365,24 @@ impl HWI for FakeDevice {
             return Err(HWIError::Device(WRONG_CHAIN.to_string()));
         }
         state.enrolled.push(name.to_string());
-        if self.bench.kind == DeviceKind::Coldcard {
-            // Back at once: the question is on its screen now.
-            state.pending = Some((name.to_string(), policy.to_string()));
-            Ok(None)
-        } else {
-            // A Ledger answers once the client has approved.
-            state.stored.push((name.to_string(), policy.to_string()));
-            Ok(Some([7u8; 32]))
+        match self.bench.kind {
+            DeviceKind::Coldcard => {
+                // Back at once: the question is on its screen now.
+                state.pending = Some((name.to_string(), policy.to_string()));
+                Ok(None)
+            }
+            DeviceKind::Ledger => {
+                // A Ledger answers once the client has approved, with the
+                // token it signs with from then on.
+                state.stored.push((name.to_string(), policy.to_string()));
+                Ok(Some([7u8; 32]))
+            }
+            _ => {
+                // A Jade or a BitBox answers once the client has approved,
+                // and keeps the vault itself.
+                state.stored.push((name.to_string(), policy.to_string()));
+                Ok(None)
+            }
         }
     }
 
@@ -396,7 +425,15 @@ impl HWI for FakeDevice {
                 if !state.stored.iter().any(|(held, _)| *held == name) {
                     return Err(HWIError::Device(NOT_FOUND.to_string()));
                 }
-            } else if self.token.is_none() {
+            } else if self.bench.kind == DeviceKind::Ledger {
+                // As the device library: a Ledger is never asked without
+                // the vault's registration.
+                if self.token.is_none() {
+                    return Err(HWIError::UnimplementedMethod);
+                }
+            } else if !state.stored.iter().any(|(held, policy)| {
+                *held == name || (self.bench.kind == DeviceKind::BitBox02 && !policy.is_empty())
+            }) {
                 return Err(HWIError::Device("Wallet not registered".to_string()));
             }
             state.mode
@@ -460,6 +497,24 @@ impl Poll {
                     coldcard_vaults.push((fingerprint, stored));
                     (name, None, None)
                 }
+                // As the Jade and BitBox handlers: the device is asked
+                // whether it holds the vault (a Jade under the name kept for
+                // it, a BitBox by its descriptor).
+                DeviceKind::Jade | DeviceKind::BitBox02 => match wallet.as_deref() {
+                    Some(wallet) => {
+                        let name = wallet.name_on(&bench.kind.to_string(), fingerprint);
+                        let descriptor = wallet.main_descriptor.to_string();
+                        let holds = bench.stored().iter().any(|(held, policy)| {
+                            if bench.kind == DeviceKind::Jade {
+                                *held == name
+                            } else {
+                                *policy == descriptor
+                            }
+                        });
+                        (Some(name), None, Some(holds))
+                    }
+                    None => (None, None, Some(false)),
+                },
                 // As `handle_ledger_device`: its registration, with its token.
                 _ => match wallet.as_deref().and_then(|wallet| {
                     let cfg = wallet
