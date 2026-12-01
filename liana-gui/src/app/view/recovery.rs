@@ -42,10 +42,19 @@ pub fn recovery<'a>(
     let title = new::d2(Menu::Recovery.title());
     // Talia: the 21st Capital Rescue Key's layer is the only one here
     // (decided 2026-11-29).
-    let info = new::caption(t!("recovery-talia-info")).style(theme::text::secondary);
+    // Talia: no invitation to a rescue the vault cannot have, and when the
+    // Rescue Key is not open yet, when it opens (decided 2026-12-01).
+    let info = (notice != RecoveryNotice::NoRescueKey)
+        .then(|| new::caption(t!("recovery-talia-info")).style(theme::text::secondary));
     let header = column![title, info].spacing(VSpacing::S);
 
-    let paths_title = new::h3_semi(recovery_notice_text(notice)).width(Length::Fill);
+    let when = (notice == RecoveryNotice::NotYet)
+        .then(|| new::caption(t!("recovery-talia-rescue-when")).style(theme::text::secondary));
+    let paths_title = column![
+        new::h3_semi(recovery_notice_text(notice)).width(Length::Fill),
+        when
+    ]
+    .spacing(VSpacing::XS);
     let paths_spacer = (!no_recovery_paths).then_some(Space::with_height(VSpacing::M));
     let paths = Column::with_children(recovery_paths).spacing(VSpacing::M);
     let paths = column![paths_title, paths_spacer, paths];

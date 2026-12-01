@@ -2942,6 +2942,8 @@ recovery-talia-rescue-not-yet => "The Rescue Key is not open yet for any coin."
 
 recovery-talia-rescue-open => "The Rescue Key is open"
 
+recovery-talia-rescue-when => "It opens about 15 months after the coins last moved."
+
 refresh-all-coins => "Refresh all coins"
 
 refresh-all-signed => "All {$n} transactions are signed"

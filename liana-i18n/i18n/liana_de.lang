@@ -3981,6 +3981,10 @@ recovery-talia-rescue-open
 => "The Rescue Key is open"
 => "Der Rescue-Schlüssel ist offen";;
 
+recovery-talia-rescue-when
+=> "It opens about 15 months after the coins last moved."
+=> "Er öffnet sich etwa 15 Monate, nachdem die Coins zuletzt bewegt wurden.";;
+
 refresh-all-coins => "Refresh all coins" => "Alle Coins auffrischen"
 
 refresh-all-signed
