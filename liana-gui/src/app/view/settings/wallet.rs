@@ -716,7 +716,7 @@ pub fn register_wallet_modal<'a>(
     let title = crate::view::device::any_picked(hws, picked)
         .then(|| new::h3_semi(t!("settings-select-device")).width(Length::Fill));
     // Back to the keys, when there was a choice of key.
-    let back = back.then(|| {
+    let back = crate::view::device::back_to_keys(back, picked).then(|| {
         liana_ui::component::button::btn_text_link(
             t!("btn-back"),
             Some(Message::Device(crate::app::view::DeviceMessage::Back)),

@@ -99,6 +99,13 @@ impl Picked {
     }
 }
 
+/// Talia: "Back" to the keys shows only over the list of devices (decided
+/// 2026-12-01). Once a device is picked, its guide has "Another device",
+/// and the two stacked did nearly the same thing.
+pub fn back_to_keys(back: bool, picked: Picked) -> bool {
+    back && picked.model.is_none()
+}
+
 /// The link back to every device: "Replace device" for one of the vault's
 /// keys (decided 2026-11-30), "Another device" otherwise.
 fn another_label(picked: Picked) -> String {
@@ -485,6 +492,21 @@ pub fn about_vault(facts: Facts, descriptor: &LianaDescriptor, name: &str) -> Fa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Talia: "Back" to the keys over the list of devices only (decided
+    /// 2026-12-01): a picked device's guide has "Another device".
+    #[test]
+    fn back_to_the_keys_shows_over_the_list_only() {
+        let list = Picked::default();
+        let picked = Picked::of(Some(Model::Krux));
+        assert!(back_to_keys(true, list));
+        assert!(!back_to_keys(true, picked));
+        assert!(!back_to_keys(false, list));
+        // "Another device" leads back to the list, and to Back with it.
+        let mut again = picked;
+        again.update(Message::Another);
+        assert!(back_to_keys(true, again));
+    }
     use async_hwi::DeviceKind;
     use std::sync::{Arc, Mutex};
 

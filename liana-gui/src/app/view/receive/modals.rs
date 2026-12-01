@@ -109,7 +109,7 @@ pub fn verify_address_modal<'a>(
         ),
     ));
     // Back to the keys, when there was a choice of key.
-    devices = devices.push_maybe(back.then(|| {
+    devices = devices.push_maybe(crate::view::device::back_to_keys(back, picked).then(|| {
         liana_ui::component::button::btn_text_link(
             t!("btn-back"),
             Some(Message::Device(DeviceMessage::Back)),

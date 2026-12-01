@@ -103,6 +103,11 @@ pub trait Step {
     }
     /// Talia: the client left Send: the attempt is over (app/talia_autosave).
     fn end_attempt(&mut self) {}
+    /// Talia: Back is held while the step finishes something it would lose
+    /// (decided 2026-12-01).
+    fn holds_back(&self) -> bool {
+        false
+    }
 }
 
 /// Filter the coins that should be available for selection.
@@ -976,6 +981,11 @@ impl Step for DefineSpend {
                             self.feerate.value = "".to_string();
                             self.feerate.valid = true;
                         } else {
+                            // Talia: the engine takes whole sats per vbyte
+                            // only. What was typed stays, red, with the
+                            // line saying so (decided 2026-12-01): "1.5"
+                            // showed the old "1" in red.
+                            self.feerate.value = s;
                             self.feerate.valid = false;
                         }
                         self.warning = None;
@@ -1269,6 +1279,17 @@ impl Step for DefineSpend {
     }
 }
 
+/// Talia: a BTC amount as it was pasted, read as the field reads a typed
+/// one (decided 2026-12-01): every space dropped, a no-break space too, and
+/// a comma read as the point.
+fn pasted_amount(pasted: &str) -> String {
+    pasted
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c == ',' { '.' } else { c })
+        .collect()
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct Recipient {
     pub label: form::Value<String>,
@@ -1434,6 +1455,10 @@ impl Recipient {
                 self.fiat_amount = None; // Clear any fiat amount to indicate BTC amount is now primary.
                 self.fiat_converter = None;
                 self.amount.warning = None;
+                // Talia: a pasted amount is read as a typed one (decided
+                // 2026-12-01): spaces are dropped, a comma is the point.
+                // "0,5" or " 0.5 " pasted read "invalid amount".
+                let amount = pasted_amount(&amount);
 
                 // If a float has been passed with more than 8 decimal places, and truncating it
                 // to 8 decimal places would result in a valid BTC amount, we truncate it and show a warning.
@@ -1598,6 +1623,16 @@ impl Step for SaveSpend {
 
     fn end_attempt(&mut self) {
         self.attempt_over = true;
+    }
+
+    /// Talia: not while the draft saves itself, nor while "Use this layer"
+    /// builds the payment again (decided 2026-12-01): the rebuild saves a
+    /// new draft and deletes this one, and its answer went to the Send form
+    /// and was lost, leaving a draft the client never saw.
+    fn holds_back(&self) -> bool {
+        self.spend
+            .as_ref()
+            .is_some_and(|(psbt, _)| psbt.layer_busy.is_some() || psbt.autosave.saving())
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -2055,6 +2090,82 @@ mod tests {
             "is_from_self": false,
         }))
         .unwrap()
+    }
+
+    /// Talia: a pasted BTC amount is read as a typed one (decided
+    /// 2026-12-01): spaces dropped, a comma read as the point.
+    #[test]
+    fn a_pasted_amount_reads_as_a_typed_one() {
+        let paste = |pasted: &str| {
+            let mut recipient = Recipient::new(false);
+            recipient.update(
+                Network::Testnet,
+                view::CreateSpendMessage::RecipientEdited(0, "amount", pasted.to_string()),
+            );
+            recipient.amount
+        };
+        for (pasted, read) in [
+            (" 0.5 ", "0.5"),
+            ("0,5", "0.5"),
+            ("0,001 000\u{a0}00", "0.00100000"),
+            ("\t1.25\n", "1.25"),
+        ] {
+            let amount = paste(pasted);
+            assert_eq!(amount.value, read, "{pasted:?}");
+            assert!(amount.valid, "{:?}", pasted);
+        }
+        // What is not an amount stays refused.
+        assert!(!paste("1,000.5").valid);
+        assert!(!paste("0.5 BTC").valid);
+    }
+
+    /// Talia: the engine takes whole sats per vbyte only (decided
+    /// 2026-12-01): a rate with a point stays as typed, red, and the payment
+    /// waits; the old figure did not come back in its place.
+    #[test]
+    fn a_fee_rate_with_a_point_stays_as_typed() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let mut step = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            1000,
+            None,
+            true,
+        );
+        let say = |step: &mut DefineSpend, msg| {
+            let _ = step.update(daemon.clone(), &cache, send_message(msg));
+        };
+        say(&mut step, view::CreateSpendMessage::FeeModeManual);
+        say(
+            &mut step,
+            view::CreateSpendMessage::FeerateEdited("1".to_string()),
+        );
+        assert!(step.feerate.valid);
+        for typed in ["1.", "1.5", "1,5"] {
+            say(
+                &mut step,
+                view::CreateSpendMessage::FeerateEdited(typed.to_string()),
+            );
+            assert_eq!(step.feerate.value, typed);
+            assert!(!step.feerate.valid);
+            assert!(!step.form_values_are_valid(false));
+        }
+        say(
+            &mut step,
+            view::CreateSpendMessage::FeerateEdited("2".to_string()),
+        );
+        assert_eq!(step.feerate.value, "2");
+        assert!(step.feerate.valid);
     }
 
     /// "Use all" does what the MAX tick box did, and a figure typed while it

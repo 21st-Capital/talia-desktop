@@ -3397,11 +3397,17 @@ psbt-broadcast-transaction => "Send this transaction?" => NONE # "Diffuser la tr
 
 psbt-change => "Change" => "Change"
 
+psbt-close-anyway => "Close anyway" => NONE
+
 psbt-delete-success => "Draft deleted" => NONE # "Transaction supprimée avec succès."
 
 psbt-delete-this => "Delete this draft?" => NONE # "Supprimer cette PSBT"
 
 psbt-device-sign-failed => "The device could not sign" => NONE # "L'appareil n'a pas pu signer"
+
+psbt-device-silent
+=> "No answer from the signing device. Cancel on it first, if you can."
+=> NONE;;
 
 psbt-payments
 => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
@@ -3520,6 +3526,12 @@ psbts-hide-confirmed
 psbts-signatures-collected
 => "{ $threshold ->\n    [one] {$count} of {$threshold} signature\n   *[other] {$count} of {$threshold} signatures\n}"
 => NONE;; # "{ $threshold ->\n    [one] {$count}/{$threshold} signature collectée\n   *[other] {$count}/{$threshold} signatures collectées\n}"
+
+qr-sign-by-file
+=> "Sign by file instead: Export file, under the key on the draft."
+=> NONE;;
+
+qr-too-large => "This transaction is too large for QR codes." => NONE
 
 receive-add-note => "Add a note" => NONE
 
@@ -4448,6 +4460,12 @@ transactions-rbf-invalidates-some
 => NONE;; # "AVERTISSEMENT : remplacer cette transaction invalidera certains paiements ultérieurs."
 
 transactions-rbf-keep => "Keep it" => NONE
+
+transactions-rbf-rate-and-fee
+=> "Now {$rate} sat/vB. Network fee at the new rate: about {$fee}."
+=> NONE;;
+
+transactions-rbf-rate-now => "Now {$rate} sat/vB" => NONE
 
 tx-adv-bytes => "{$count} B" => NONE
 

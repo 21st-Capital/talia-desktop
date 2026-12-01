@@ -279,6 +279,17 @@ pub trait Daemon: Debug {
             .collect();
         let coins = self.list_coins(&[], &outpoints).await?.coins;
         for tx in txs {
+            // Talia: a draft saved before its signatures were checked as a
+            // whole is left out of the list and named in the log, never a
+            // crash of the app each time Drafts is listed (decided
+            // 2026-12-01).
+            if let Err(e) = info.descriptors.main.partial_spend_info(&tx.psbt) {
+                tracing::warn!(
+                    "Talia: the draft {} cannot be read and is left out: {e}",
+                    tx.psbt.unsigned_tx.compute_txid()
+                );
+                continue;
+            }
             let coins: Vec<model::Coin> = coins
                 .iter()
                 .filter(|coin| {

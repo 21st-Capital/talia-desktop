@@ -193,6 +193,12 @@ pub fn showing(frames: &[String]) -> talia_krux::Krux {
     talia_krux::Krux::showing_on(Model::ColdcardQ, QR_SIZE, frames)
 }
 
+/// Talia: the step that shows the Q a transaction, or says it is too large
+/// for QR codes (decided 2026-12-01).
+pub fn transaction(frames: Result<Vec<String>, crate::bbqr::Error>) -> talia_krux::Krux {
+    talia_krux::Krux::transaction_on(Model::ColdcardQ, QR_SIZE, frames)
+}
+
 /// Signing on the Q, in the order it shows its screens.
 pub fn sign_steps() -> Vec<String> {
     vec![

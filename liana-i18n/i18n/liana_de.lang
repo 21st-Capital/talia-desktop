@@ -3787,6 +3787,8 @@ psbt-broadcast-transaction => "Send this transaction?" => "Diese Transaktion sen
 
 psbt-change => "Change" => "Wechselgeld"
 
+psbt-close-anyway => "Close anyway" => "Trotzdem schliessen"
+
 psbt-delete-success => "Draft deleted" => "Entwurf gelöscht"
 
 psbt-delete-this => "Delete this draft?" => "Diesen Entwurf löschen?"
@@ -3794,6 +3796,10 @@ psbt-delete-this => "Delete this draft?" => "Diesen Entwurf löschen?"
 psbt-device-sign-failed
 => "The device could not sign"
 => "Das Gerät konnte nicht signieren";;
+
+psbt-device-silent
+=> "No answer from the signing device. Cancel on it first, if you can."
+=> "Keine Antwort vom Signiergerät. Brechen Sie zuerst darauf ab, wenn möglich.";;
 
 psbt-payments
 => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
@@ -3932,6 +3938,14 @@ psbts-hide-confirmed
 psbts-signatures-collected
 => "{ $threshold ->\n    [one] {$count} of {$threshold} signature\n   *[other] {$count} of {$threshold} signatures\n}"
 => "{ $threshold ->\n    [one] {$count} von {$threshold} Signatur\n   *[other] {$count} von {$threshold} Signaturen\n}";;
+
+qr-sign-by-file
+=> "Sign by file instead: Export file, under the key on the draft."
+=> "Signieren Sie stattdessen per Datei: „Datei exportieren“ unter dem Schlüssel im Entwurf.";;
+
+qr-too-large
+=> "This transaction is too large for QR codes."
+=> "Diese Transaktion ist zu gross für QR-Codes.";;
 
 receive-add-note => "Add a note" => "Notiz hinzufügen"
 
@@ -4996,6 +5010,12 @@ transactions-rbf-invalidates-some
 => "Wenn Sie diese Transaktion ersetzen, werden spätere Zahlungen ungültig.";;
 
 transactions-rbf-keep => "Keep it" => "Behalten"
+
+transactions-rbf-rate-and-fee
+=> "Now {$rate} sat/vB. Network fee at the new rate: about {$fee}."
+=> "Jetzt {$rate} sat/vB. Netzwerkgebühr zur neuen Gebührenrate: etwa {$fee}.";;
+
+transactions-rbf-rate-now => "Now {$rate} sat/vB" => "Jetzt {$rate} sat/vB"
 
 tx-adv-bytes => "{$count} B" => "{$count} B"
 

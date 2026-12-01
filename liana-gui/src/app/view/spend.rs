@@ -336,11 +336,13 @@ pub fn create_spend_tx<'a>(
         )
     });
     let self_transfer = (!is_self_send && !is_recovery).then(|| {
-        // Talia: the row is "Refresh", and leads to the Refresh Coins page
-        // (decided 2026-11-30). The self-transfer that showed only the fees
-        // is no longer reached from here.
+        // Talia: the row leads to the Refresh Coins page (decided
+        // 2026-11-30). The self-transfer that showed only the fees is no
+        // longer reached from here. It carries the page's own name, as the
+        // menu does (decided 2026-12-01): "Refresh" alone read like
+        // reloading this form.
         spend::add_row(
-            t!("refresh-title"),
+            t!("menu-refresh-coins"),
             icon::reload_icon(),
             Message::Menu(Menu::RefreshCoins(Vec::new())),
         )
