@@ -23,6 +23,7 @@ mod bitcoind_upgrade;
 mod cache;
 pub mod pane;
 pub mod tab;
+pub mod tab_strip;
 
 #[cfg(feature = "debugger")]
 use crate::debug;
@@ -1010,7 +1011,7 @@ where
         if self.panes.len() == 1 {
             if let Some((&id, pane)) = self.panes.iter().nth(0) {
                 return Column::new()
-                    .push(pane.tabs_menu_view().map(move |msg| Message::Pane(id, msg)))
+                    .push(pane.tab_strip_view().map(move |msg| Message::Pane(id, msg)))
                     .push(pane.view().map(move |msg| Message::Pane(id, msg)))
                     .into();
             }
@@ -1022,7 +1023,7 @@ where
 
             pane_grid::Content::new(pane.view().map(move |msg| Message::Pane(id, msg))).title_bar(
                 pane_grid::TitleBar::new(
-                    pane.tabs_menu_view().map(move |msg| Message::Pane(id, msg)),
+                    pane.tab_strip_view().map(move |msg| Message::Pane(id, msg)),
                 ),
             )
         })

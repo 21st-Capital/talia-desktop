@@ -295,29 +295,6 @@ impl Palette {
                         TRANSPARENT.into(),
                     )),
                 },
-                tab_menu: Button {
-                    disabled: Some(face(
-                        FIELD,
-                        Color {
-                            a: 0.5,
-                            ..SECONDARY
-                        },
-                        HAIRLINE.into(),
-                    )),
-                    ..outlined(SECONDARY)
-                },
-                tab: Button {
-                    pressed: Some(face(PAPER, GREEN, GREEN.into())),
-                    disabled: Some(face(
-                        FIELD,
-                        Color {
-                            a: 0.5,
-                            ..SECONDARY
-                        },
-                        HAIRLINE.into(),
-                    )),
-                    ..outlined(SECONDARY)
-                },
                 link: link(SECONDARY, GREEN),
                 link_subtle: Button {
                     disabled: None,

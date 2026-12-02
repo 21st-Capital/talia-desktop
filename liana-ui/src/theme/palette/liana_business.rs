@@ -2,7 +2,7 @@ use iced::widget::canvas::LineDash;
 use iced::Color;
 
 use crate::{
-    color::{self, BUSINESS_BLUE, BUSINESS_BLUE_50, TRANSPARENT},
+    color::{self, TRANSPARENT},
     theme::card::{CARD_SHADOW, CARD_SHADOW_HOVER},
 };
 
@@ -354,48 +354,6 @@ impl Palette {
                         text: color::WHITE,
                         border: color::BUSINESS_BLUE.into(),
                         shadow: Default::default(),
-                    }),
-                    disabled: btn_disabled(),
-                },
-                tab_menu: Button {
-                    active: ButtonPalette {
-                        background: color::WHITE,
-                        text: BTN_PRIMARY_BG,
-                        border: TRANSPARENT.into(),
-                        shadow: Default::default(),
-                    },
-                    hovered: ButtonPalette {
-                        background: color::WHITE,
-                        text: BUSINESS_BLUE,
-                        border: BUSINESS_BLUE.into(),
-                        shadow: Default::default(),
-                    },
-                    pressed: Some(ButtonPalette {
-                        background: color::WHITE,
-                        text: BUSINESS_BLUE_50,
-                        border: BUSINESS_BLUE_50.into(),
-                        shadow: Default::default(),
-                    }),
-                    disabled: btn_disabled(),
-                },
-                tab: Button {
-                    active: ButtonPalette {
-                        background: color::LIGHT_BG_SECONDARY,
-                        text: color::BUSINESS_BLACK,
-                        border: color::LIGHT_BORDER.into(),
-                        shadow: Default::default(),
-                    },
-                    hovered: ButtonPalette {
-                        background: color::LIGHT_BG_SECONDARY,
-                        text: color::BUSINESS_BLUE_DARK,
-                        border: color::BUSINESS_BLUE_DARK.into(),
-                        shadow: BTN_SHADOW,
-                    },
-                    pressed: Some(ButtonPalette {
-                        background: color::LIGHT_BG,
-                        text: color::BUSINESS_BLUE_DARK,
-                        border: color::BUSINESS_BLUE_DARK.into(),
-                        shadow: BTN_SHADOW,
                     }),
                     disabled: btn_disabled(),
                 },

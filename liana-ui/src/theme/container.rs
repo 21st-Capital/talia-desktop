@@ -102,22 +102,16 @@ pub fn step_dot_track(_theme: &Theme) -> Style {
     }
 }
 
-pub fn tab_menu_panel(theme: &Theme) -> Style {
-    let p = theme.colors.buttons.tab_menu.active;
+/// Talia: one of the two small panes Split's button draws, an outline in
+/// the strip's quiet ink (decided 2026-12-02).
+pub fn tab_split_pane(theme: &Theme) -> Style {
     Style {
-        background: Some(Background::Color(p.background)),
         border: Border {
-            color: p.border.unwrap_or(p.background),
-            width: 1.0,
-            radius: Radius {
-                top_left: 0.0,
-                top_right: 0.0,
-                bottom_right: 6.0,
-                bottom_left: 6.0,
-            },
+            radius: 2.0.into(),
+            width: 1.5,
+            color: theme.colors.text.secondary,
             ..Default::default()
         },
-        shadow: theme.colors.glass.shadow,
         ..Default::default()
     }
 }

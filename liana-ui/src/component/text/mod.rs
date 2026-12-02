@@ -121,6 +121,26 @@ pub fn truncate(str: &str, len: usize) -> String {
     truncated
 }
 
+/// `text` cut at its end with "…" to fit `max`, as `measure` measures it;
+/// a cut that ends on a space drops the space.
+pub fn cut_to_width(text: &str, max: f32, measure: &dyn Fn(&str) -> f32) -> String {
+    if measure(text) <= max {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let cut = |keep: usize| format!("{}…", chars[..keep].iter().collect::<String>().trim_end());
+    let (mut low, mut high) = (0, chars.len());
+    while low < high {
+        let mid = (low + high).div_ceil(2);
+        if measure(&cut(mid)) <= max {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    cut(low)
+}
+
 /// German dates read "12.03.2026", not "Mar 12, 2026".
 fn german_dates() -> bool {
     liana_i18n::current_locale() == liana_i18n::SupportedLocale::De

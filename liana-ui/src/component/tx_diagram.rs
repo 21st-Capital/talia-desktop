@@ -33,7 +33,10 @@ use iced::{
 use liana_i18n::t;
 
 use crate::{
-    component::{amount::btc_exact, text::scale},
+    component::{
+        amount::btc_exact,
+        text::{cut_to_width, scale},
+    },
     font,
     theme::Theme,
     widget::Element,
@@ -327,25 +330,6 @@ fn output_curve(lines: Span, y: f32, mid: f32) -> Curve {
         c2: Point::new(lines.x + 0.2 * w, y),
         to: Point::new(lines.x + w, y),
     }
-}
-
-/// `text` cut at its end with "…" to fit `max`.
-fn truncate(text: &str, max: f32, measure: &dyn Fn(&str) -> f32) -> String {
-    if measure(text) <= max {
-        return text.to_string();
-    }
-    let chars: Vec<char> = text.chars().collect();
-    let cut = |keep: usize| format!("{}…", chars[..keep].iter().collect::<String>().trim_end());
-    let (mut low, mut high) = (0, chars.len());
-    while low < high {
-        let mid = (low + high).div_ceil(2);
-        if measure(&cut(mid)) <= max {
-            low = mid;
-        } else {
-            high = mid - 1;
-        }
-    }
-    cut(low)
 }
 
 /// An address as a label or the line draws it: whole, or its first `head`
@@ -676,7 +660,7 @@ impl Diagram {
                     }
                 };
                 let measure_label: &dyn Fn(&str) -> f32 = if labelled { &words } else { &mono };
-                let text = truncate(&text, label_room, measure_label);
+                let text = cut_to_width(&text, label_room, measure_label);
                 let text_width = measure_label(&text);
                 let rect = Rectangle {
                     x: columns.inputs.end() - LABEL_PAD - text_width,
@@ -718,7 +702,7 @@ impl Diagram {
                         let address = output.address.clone().unwrap_or_default();
                         let label = output.label.as_deref().filter(|l| !l.is_empty());
                         let content = match label {
-                            Some(label) => Content::Words(truncate(label, text_room, &words)),
+                            Some(label) => Content::Words(cut_to_width(label, text_room, &words)),
                             None => Content::Address(Chunked::label(&address)),
                         };
                         let sentence = words_of(output_sentence(
@@ -1411,7 +1395,7 @@ impl Painter<'_, '_> {
             .map(|line| {
                 let face = if line.mono { font::MONO } else { font::REGULAR };
                 TipLine {
-                    text: truncate(&line.text, max_text, &|t| measure(t, face)),
+                    text: cut_to_width(&line.text, max_text, &|t| measure(t, face)),
                     ..line
                 }
             })
@@ -1571,18 +1555,18 @@ mod tests {
 
     #[test]
     fn a_long_label_is_cut_at_its_end() {
-        assert_eq!(truncate("Rent Nov", 100.0, &seven), "Rent Nov");
+        assert_eq!(cut_to_width("Rent Nov", 100.0, &seven), "Rent Nov");
         // 10 characters wide: nine and the ellipsis.
         assert_eq!(
-            truncate("Savings from the exchange", 70.0, &seven),
+            cut_to_width("Savings from the exchange", 70.0, &seven),
             "Savings f…"
         );
         // A cut that ends on a space drops the space.
         assert_eq!(
-            truncate("Savings from the exchange", 63.0, &seven),
+            cut_to_width("Savings from the exchange", 63.0, &seven),
             "Savings…"
         );
-        assert_eq!(truncate("abc", 3.0, &seven), "…");
+        assert_eq!(cut_to_width("abc", 3.0, &seven), "…");
     }
 
     #[test]

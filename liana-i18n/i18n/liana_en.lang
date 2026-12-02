@@ -3700,6 +3700,8 @@ statement-window-from => "{$start} to today"
 
 statement-window-until => "From the beginning to {$end}"
 
+tab-close => "Close tab"
+
 tab-installer => "New vault"
 
 tab-launcher => "Vaults"

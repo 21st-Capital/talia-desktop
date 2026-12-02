@@ -146,8 +146,6 @@ pub struct Buttons {
     pub container: Button,
     pub container_border: Button,
     pub menu: Button,
-    pub tab_menu: Button,
-    pub tab: Button,
     pub link: Button,
     pub link_subtle: Button,
     pub pick_list: Button,

@@ -12,6 +12,7 @@
 //! | `TITLE`   | 22   | a page's title, a dialog's title                       |
 //! | `HEADING` | 17   | section and card headings, row headlines, buttons      |
 //! | `BODY`    | 15   | sentences, fields, values, the menu                    |
+//! | `TAB`     | 14   | the names in the window's tab strip                    |
 //! | `SMALL`   | 13   | second lines, eyebrows, chips, compact buttons         |
 //! | `CAPTION` | 12   | footnotes                                              |
 //!
@@ -27,13 +28,15 @@ pub const TITLE: u32 = 22;
 pub const HEADING: u32 = 17;
 /// Sentences, fields, values, the menu.
 pub const BODY: u32 = 15;
+/// Talia: the names in the window's tab strip (decided 2026-12-02).
+pub const TAB: u32 = 14;
 /// Second lines, eyebrows, chips, compact buttons.
 pub const SMALL: u32 = 13;
 /// Footnotes.
 pub const CAPTION: u32 = 12;
 
 /// Every step, largest first.
-pub const STEPS: [u32; 6] = [HERO, TITLE, HEADING, BODY, SMALL, CAPTION];
+pub const STEPS: [u32; 7] = [HERO, TITLE, HEADING, BODY, TAB, SMALL, CAPTION];
 
 /// Icons are sized to the text they sit beside: `ICON` with body text (the
 /// menu, a row), `ICON_SMALL` with a second line, `ICON_LARGE` with a title.

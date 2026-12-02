@@ -78,10 +78,12 @@ const THEMES_1: &[(&str, StyleFn)] = &[
 
 #[rustfmt::skip]
 const THEMES_2: &[(&str, StyleFn)] = &[
-    ("liana_ui::theme::button::tab_menu",                     theme::button::tab_menu),
-    ("liana_ui::theme::button::tab_menu_bottom",              theme::button::tab_menu_bottom),
     ("liana_ui::theme::button::tab",                          theme::button::tab),
     ("liana_ui::theme::button::tab_active",                   theme::button::tab_active),
+    ("liana_ui::theme::button::tab_close",                    theme::button::tab_close),
+    ("liana_ui::theme::button::tab_close_quiet",              theme::button::tab_close_quiet),
+    ("liana_ui::theme::button::tab_add",                      theme::button::tab_add),
+    ("liana_ui::theme::button::tab_split",                    theme::button::tab_split),
     ("liana_ui::theme::button::transparent",                  theme::button::transparent),
     ("liana_ui::theme::button::transparent_primary_text",     theme::button::transparent_primary_text),
     ("liana_ui::theme::button::transparent_border",           theme::button::transparent_border),

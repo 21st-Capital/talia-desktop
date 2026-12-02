@@ -10,6 +10,10 @@ use super::{
 };
 
 pub const BUTTON_RADIUS: f32 = 12.0;
+/// Talia: the corners of a tab, and of the + after the tabs (decided
+/// 2026-12-02).
+const TAB_RADIUS: f32 = 10.0;
+const TAB_ADD_RADIUS: f32 = 9.0;
 /// On/off length of the auxiliary button's dashed border, in logical pixels.
 const AUXILIARY_DASH: f32 = 6.0;
 
@@ -236,35 +240,6 @@ pub fn list_entry_unfolded(theme: &Theme, status: Status) -> Style {
         status => status,
     };
     list_entry(theme, status)
-}
-
-pub fn tab_menu(theme: &Theme, status: Status) -> Style {
-    let mut style = button(
-        theme,
-        &theme.colors.buttons.tab_menu,
-        status,
-        theme.button_border_width,
-    );
-    style.border.radius = 3.0.into();
-    style.border.width = 1.0;
-    style
-}
-
-pub fn tab_menu_bottom(theme: &Theme, status: Status) -> Style {
-    let mut style = button(
-        theme,
-        &theme.colors.buttons.tab_menu,
-        status,
-        theme.button_border_width,
-    );
-    style.border.radius = iced::border::Radius {
-        top_left: 3.0,
-        top_right: 3.0,
-        bottom_right: 6.0,
-        bottom_left: 6.0,
-    };
-    style.border.width = 1.0;
-    style
 }
 
 pub fn signing_devices_non_clickable(theme: &Theme, _status: Status) -> Style {
@@ -529,18 +504,119 @@ fn flat(p: &Button, status: Status, width: f32) -> Style {
     }
 }
 
+/// Talia: the window's tab strip, look B (decided 2026-12-02). Each style
+/// reads only the button's own status; a status the strip never uses (a tab
+/// is never disabled) draws as at rest.
+fn tab_face(background: Color, text: Color, radius: f32) -> Style {
+    Style {
+        background: Some(Background::Color(background)),
+        text_color: text,
+        border: Border {
+            radius: radius.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Talia: a tab that is not open: its name alone; under the pointer a faint
+/// lift and the name brightens (decided 2026-12-02).
 pub fn tab(theme: &Theme, status: Status) -> Style {
-    let mut style = button(
-        theme,
-        &theme.colors.buttons.tab,
-        status,
-        theme.button_border_width,
+    let lit = matches!(status, Status::Hovered | Status::Pressed);
+    let mut style = tab_face(
+        if lit {
+            theme.colors.glass.surface
+        } else {
+            Color::TRANSPARENT
+        },
+        if lit {
+            theme.colors.glass.hero
+        } else {
+            theme.colors.text.secondary
+        },
+        TAB_RADIUS,
     );
-    style.border.radius = 0.0.into();
-    style.border.width = 0.0;
+    // The room of the open tab's edge, so a name does not move when its
+    // tab opens.
+    style.border.width = 1.0;
+    style.border.color = Color::TRANSPARENT;
     style
 }
 
+/// Talia: the open tab: a small glass card with the gloss and the light
+/// edge, a white card on paper in light (decided 2026-12-02).
 pub fn tab_active(theme: &Theme, _status: Status) -> Style {
-    tab(theme, Status::Pressed)
+    let base = theme.colors.cards.simple.background;
+    Style {
+        background: Some(gloss::fill(theme, base, gloss::BUTTON)),
+        text_color: theme.colors.glass.hero,
+        border: Border {
+            radius: TAB_RADIUS.into(),
+            width: 1.0,
+            color: if gloss::is_glass(theme, base) {
+                gloss::edge(theme, base)
+            } else {
+                theme.colors.cards.simple.border.unwrap_or(base)
+            },
+            ..Default::default()
+        },
+        shadow: theme.colors.glass.shadow,
+        snap: false,
+    }
+}
+
+/// Talia: the X that closes the open tab (decided 2026-12-02). Round and
+/// quiet; under the pointer its ground lifts and it brightens.
+pub fn tab_close(theme: &Theme, status: Status) -> Style {
+    close(theme, status, theme.colors.text.secondary)
+}
+
+/// Talia: the X on a tab that is not open, fainter (decided 2026-12-02).
+pub fn tab_close_quiet(theme: &Theme, status: Status) -> Style {
+    close(theme, status, theme.colors.text.muted)
+}
+
+fn close(theme: &Theme, status: Status, rest: Color) -> Style {
+    match status {
+        Status::Hovered | Status::Pressed => tab_face(
+            theme.colors.glass.surface_raised,
+            theme.colors.glass.hero,
+            999.0,
+        ),
+        _ => tab_face(Color::TRANSPARENT, rest, 999.0),
+    }
+}
+
+/// Talia: the + after the tabs, a small quiet tile (decided 2026-12-02).
+pub fn tab_add(theme: &Theme, status: Status) -> Style {
+    let lit = matches!(status, Status::Hovered | Status::Pressed);
+    tab_face(
+        if lit {
+            theme.colors.glass.surface_raised
+        } else {
+            theme.colors.glass.surface
+        },
+        if lit {
+            theme.colors.glass.hero
+        } else {
+            theme.colors.text.secondary
+        },
+        TAB_ADD_RADIUS,
+    )
+}
+
+/// Talia: Split at the strip's right end: round, no ground until the
+/// pointer is on it (decided 2026-12-02). Its two panes are drawn by
+/// [`super::container::tab_split_pane`].
+pub fn tab_split(theme: &Theme, status: Status) -> Style {
+    let lit = matches!(status, Status::Hovered | Status::Pressed);
+    tab_face(
+        if lit {
+            theme.colors.glass.surface
+        } else {
+            Color::TRANSPARENT
+        },
+        theme.colors.text.secondary,
+        999.0,
+    )
 }
