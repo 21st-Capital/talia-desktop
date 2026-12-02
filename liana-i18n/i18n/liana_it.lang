@@ -2575,6 +2575,32 @@ installer-talia-browser-wrong-request
 => "This link is not for the current request. Start again from Talia Desktop."
 => NONE;;
 
+installer-talia-card-1-of-1-rescue => "1 of 1 + rescue" => NONE
+
+installer-talia-card-2-of-2 => "2 of 2" => NONE
+
+installer-talia-card-2-of-2-info => "Maximum security with shared custody" => NONE
+
+installer-talia-card-2-of-3 => "2 of 3" => NONE
+
+installer-talia-card-2-of-3-info
+=> "Enhanced security while maintaining easy access"
+=> NONE;;
+
+installer-talia-card-custom-info
+=> "Full control over every key and every wait"
+=> NONE;;
+
+installer-talia-card-multi => "Multi-Signature" => NONE
+
+installer-talia-card-popular => "MOST POPULAR" => NONE
+
+installer-talia-card-single => "Single Signature" => NONE
+
+installer-talia-card-single-info
+=> "Simplest to use, with a safety net if your key is lost"
+=> NONE;;
+
 installer-talia-cosigner => "21st Capital co-signer" => NONE
 
 installer-talia-cosigner-alone

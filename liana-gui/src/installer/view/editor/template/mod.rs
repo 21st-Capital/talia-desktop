@@ -13,11 +13,11 @@ use liana::miniscript::bitcoin::Network;
 use liana_ui::{
     component::{
         button::{self, btn_clear_all, btn_customize, btn_next},
-        card, dialog, list,
+        card, dialog, list, pill,
         text::{new, scale},
     },
     icon,
-    spacing::HSpacing,
+    spacing::{HSpacing, VSpacing},
     theme,
     widget::{modal::Modal, *},
 };
@@ -70,14 +70,27 @@ pub fn choose_descriptor_template(
     network: Network,
     asking: Option<context::DescriptorTemplate>,
 ) -> Element<'static, Message> {
+    // Talia: the iPhone's configuration cards (decided 2026-12-02): the
+    // name with its count in gold beside it, the sentence, a quiet line
+    // under it, and "MOST POPULAR" over the 2 of 3.
     let two_of_three = template_option(
-        t!("installer-talia-multi-2-3"),
-        t!("installer-talia-multi-2-3-description"),
+        TemplateCard {
+            name: t!("installer-talia-card-multi"),
+            count: Some(t!("installer-talia-card-2-of-3")),
+            description: t!("installer-talia-multi-2-3-description"),
+            info: t!("installer-talia-card-2-of-3-info"),
+            popular: true,
+        },
         context::DescriptorTemplate::TwoOfThree,
     );
     let two_of_two = template_option(
-        t!("installer-talia-multi-2-2"),
-        t!("installer-talia-multi-2-2-description"),
+        TemplateCard {
+            name: t!("installer-talia-card-multi"),
+            count: Some(t!("installer-talia-card-2-of-2")),
+            description: t!("installer-talia-multi-2-2-description"),
+            info: t!("installer-talia-card-2-of-2-info"),
+            popular: false,
+        },
         context::DescriptorTemplate::TwoOfTwo,
     );
     // Talia: not where 21st Capital issues no Rescue Key (decided
@@ -86,14 +99,24 @@ pub fn choose_descriptor_template(
         .offered_on(network)
         .then(|| {
             template_option(
-                t!("installer-talia-single"),
-                t!("installer-talia-single-description"),
+                TemplateCard {
+                    name: t!("installer-talia-card-single"),
+                    count: Some(t!("installer-talia-card-1-of-1-rescue")),
+                    description: t!("installer-talia-single-description"),
+                    info: t!("installer-talia-card-single-info"),
+                    popular: false,
+                },
                 context::DescriptorTemplate::SingleWithRescue,
             )
         });
     let custom = template_option(
-        t!("installer-build-your-own"),
-        t!("installer-build-your-own-description"),
+        TemplateCard {
+            name: t!("installer-build-your-own"),
+            count: None,
+            description: t!("installer-build-your-own-description"),
+            info: t!("installer-talia-card-custom-info"),
+            popular: false,
+        },
         context::DescriptorTemplate::Custom,
     );
     let content = column![two_of_three, two_of_two]
@@ -138,17 +161,46 @@ pub fn drop_our_keys<'a>(remove: Message) -> Element<'a, Message> {
     )
 }
 
-fn template_option(
-    title: String,
+/// What one card on "Which vault are you building?" says.
+struct TemplateCard {
+    name: String,
+    /// "2 of 3", in gold beside the name; none for "Build your own".
+    count: Option<String>,
     description: String,
+    /// The quiet line under the sentence, after the info mark.
+    info: String,
+    popular: bool,
+}
+
+fn template_option(
+    card: TemplateCard,
     template: context::DescriptorTemplate,
 ) -> Element<'static, Message> {
-    let content = column![
-        new::b4_bold(title),
-        new::caption(description).style(theme::text::secondary),
+    let head = row![new::b4_bold(card.name)]
+        .push_maybe(card.count.map(|c| new::label(c).style(theme::text::gold)))
+        .spacing(HSpacing::S)
+        .align_y(Alignment::Center);
+    let info = row![
+        icon::tooltip_icon()
+            .size(scale::CAPTION)
+            .style(theme::text::tertiary),
+        new::small_caption(card.info)
+            .size(scale::CAPTION)
+            .style(theme::text::tertiary),
     ]
-    .align_x(Alignment::Start)
-    .width(Length::Fill);
+    .spacing(HSpacing::XS)
+    .align_y(Alignment::Center);
+    let content = column![]
+        .push_maybe(
+            card.popular
+                .then(|| pill::gold_chip(t!("installer-talia-card-popular"))),
+        )
+        .push(head)
+        .push(new::caption(card.description).style(theme::text::secondary))
+        .push(info)
+        .spacing(VSpacing::S)
+        .align_x(Alignment::Start)
+        .width(Length::Fill);
 
     list::list_entry_chevron(
         None,
