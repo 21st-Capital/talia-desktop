@@ -13,31 +13,25 @@
 //! Nothing of Liana's own logic changes: no descriptor, signing, spend or
 //! daemon code. The screen gains one button and one modal.
 
+pub mod requested;
 pub mod trim;
 
 use std::{str::FromStr, sync::RwLock, time::Duration};
 
-use iced::{
-    widget::{column, row, Space},
-    Subscription, Task,
-};
+use iced::{Subscription, Task};
 use liana::miniscript::bitcoin::{bip32::Fingerprint, psbt::Psbt};
 use liana_i18n::SupportedLocale;
 use liana_ui::{
-    component::{
-        button::{self, BtnWidth},
-        modal::{modal_view, ModalWidth},
-        text::new,
-    },
-    spacing::{HSpacing, VSpacing},
+    component::{dialog, text::new},
     theme,
-    widget::{modal, Element, SpaceExt},
+    widget::{modal, Element},
 };
 use serde::Deserialize;
 
 use crate::{
     app::{message::Message, view},
     installer::talia_keys::{Endpoints, HandoffError},
+    services::http::{json_capped, read_capped, server_words, MAX_ANSWER_BYTES},
     t,
 };
 
@@ -113,6 +107,60 @@ fn cached() -> Option<Vec<Fingerprint>> {
     COSIGNERS.read().ok().and_then(|c| c.clone())
 }
 
+/// Talia: our keys as last fetched, kept on this computer, so a draft's page
+/// knows them from its first frame (decided 2026-12-01). Until the fetch
+/// answered, our co-signer read as the client's own key, with its "Sign",
+/// for a moment. Public fingerprints only. The list is still fetched once
+/// in each run, and the file follows it.
+const KEPT_FILE: &str = "talia-21c-keys.json";
+static KEPT_PATH: RwLock<Option<std::path::PathBuf>> = RwLock::new(None);
+/// Whether this run has fetched the list (the kept one may be old).
+static FETCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[derive(serde::Serialize, Deserialize)]
+struct Kept {
+    cosigners: Vec<String>,
+    #[serde(default)]
+    rescue: Option<Vec<String>>,
+}
+
+/// Reads the kept list into this run, unless the run already has one.
+pub fn load_kept(datadir: &crate::dir::LianaDirectory) {
+    let path = datadir.path().join(KEPT_FILE);
+    if let Ok(mut kept) = KEPT_PATH.write() {
+        *kept = Some(path.clone());
+    }
+    if cached().is_some() {
+        return;
+    }
+    let Some(kept) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Kept>(&text).ok())
+    else {
+        return;
+    };
+    remember_in_run(
+        parse_fingerprints(&kept.cosigners),
+        kept.rescue.as_deref().map(parse_fingerprints),
+    );
+}
+
+fn keep(cosigners: &[Fingerprint], rescue: Option<&[Fingerprint]>) {
+    let Some(path) = KEPT_PATH.read().ok().and_then(|p| p.clone()) else {
+        return;
+    };
+    let words = |fps: &[Fingerprint]| fps.iter().map(|fp| fp.to_string()).collect();
+    let kept = Kept {
+        cosigners: words(cosigners),
+        rescue: rescue.map(words),
+    };
+    if let Ok(text) = serde_json::to_string(&kept) {
+        if let Err(e) = std::fs::write(&path, text) {
+            tracing::warn!("21st Capital key list not kept: {e}");
+        }
+    }
+}
+
 fn endpoints() -> Result<Endpoints, CosignError> {
     Endpoints::from_env().map_err(|e| match e {
         HandoffError::BadSetting(name) => CosignError::BadSetting(name),
@@ -175,7 +223,7 @@ async fn fetch_known(client: &reqwest::Client, api: &str) -> Option<Vec<Fingerpr
         tracing::warn!("21st Capital key list answered {}", response.status());
         return None;
     }
-    let answer: KnownAnswer = response.json().await.ok()?;
+    let answer: KnownAnswer = json_capped(response, MAX_ANSWER_BYTES).await?;
     Some(parse_fingerprints(&answer.fingerprints))
 }
 
@@ -185,6 +233,120 @@ pub fn our_keys() -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
     let cosigners = cached()?;
     let rescue = RESCUE_KEYS.read().ok().and_then(|r| r.clone());
     Some((cosigners, rescue))
+}
+
+/// Talia: our keys, without any the vault knows as the client's (decided
+/// 2026-12-01). A list from our server, or the one kept from it, never takes
+/// a client's key away: a key with a signing device recorded for it,
+/// registered on one, or with a way of signing kept for it keeps its Sign.
+pub fn our_keys_for(
+    wallet: &crate::app::wallet::Wallet,
+) -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
+    let (cosigners, rescue) = our_keys()?;
+    Some(without_clients(cosigners, rescue, |fp| {
+        is_clients(wallet, fp)
+    }))
+}
+
+/// Our keys, without those `clients` says are the client's.
+pub fn without_clients(
+    cosigners: Vec<Fingerprint>,
+    rescue: Option<Vec<Fingerprint>>,
+    clients: impl Fn(Fingerprint) -> bool,
+) -> (Vec<Fingerprint>, Option<Vec<Fingerprint>>) {
+    let keep = |list: Vec<Fingerprint>| -> Vec<Fingerprint> {
+        list.into_iter()
+            .filter(|fp| {
+                let clients = clients(*fp);
+                if clients {
+                    tracing::warn!("{fp} is named as 21st Capital's but the vault knows it as the client's: kept as the client's");
+                }
+                !clients
+            })
+            .collect()
+    };
+    (keep(cosigners), rescue.map(keep))
+}
+
+/// Whether the vault knows `fingerprint` as the client's key.
+pub fn is_clients(wallet: &crate::app::wallet::Wallet, fingerprint: Fingerprint) -> bool {
+    wallet.key_devices.contains_key(&fingerprint)
+        || wallet.key_links.contains_key(&fingerprint)
+        || wallet
+            .hardware_wallets
+            .iter()
+            .any(|device| device.fingerprint == fingerprint)
+}
+
+/// Talia: our keys as this run knows them, else as kept on this computer
+/// (decided 2026-12-01): the list the app loaded at start, read again from
+/// the data folder when this run has none yet. `None` when neither knows.
+pub fn our_keys_or_kept(
+    datadir: Option<&crate::dir::LianaDirectory>,
+) -> Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)> {
+    our_keys().or_else(|| {
+        let path = match datadir {
+            Some(datadir) => datadir.path().join(KEPT_FILE),
+            None => KEPT_PATH.read().ok().and_then(|p| p.clone())?,
+        };
+        let kept: Kept = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        Some((
+            parse_fingerprints(&kept.cosigners),
+            kept.rescue.as_deref().map(parse_fingerprints),
+        ))
+    })
+}
+
+/// Which of 21st Capital's keys a fingerprint is, as `our_keys_or_kept`
+/// knows them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OurKey {
+    Cosigner,
+    Rescue,
+}
+
+pub fn our_key(
+    fingerprint: Fingerprint,
+    datadir: Option<&crate::dir::LianaDirectory>,
+) -> Option<OurKey> {
+    our_key_in(&our_keys_or_kept(datadir)?, fingerprint)
+}
+
+/// Which of these lists of our keys (co-signers, Rescue Keys) holds a
+/// fingerprint.
+pub fn our_key_in(
+    (cosigners, rescue): &(Vec<Fingerprint>, Option<Vec<Fingerprint>>),
+    fingerprint: Fingerprint,
+) -> Option<OurKey> {
+    if cosigners.contains(&fingerprint) {
+        Some(OurKey::Cosigner)
+    } else if rescue
+        .as_ref()
+        .is_some_and(|rescue| rescue.contains(&fingerprint))
+    {
+        Some(OurKey::Rescue)
+    } else {
+        None
+    }
+}
+
+/// Talia: the vault's keys that are 21st Capital's (decided 2026-12-01):
+/// our co-signers and Rescue Keys among its keys, and any key the vault
+/// keeps as a provider's. Their labels are fixed: never a field, never in
+/// what a save changes.
+pub fn ours_in(
+    wallet: &crate::app::wallet::Wallet,
+    datadir: Option<&crate::dir::LianaDirectory>,
+) -> std::collections::HashSet<Fingerprint> {
+    let mut ours: std::collections::HashSet<Fingerprint> =
+        wallet.provider_keys.keys().copied().collect();
+    if let Some((cosigners, rescue)) = our_keys_or_kept(datadir) {
+        let (cosigners, rescue) = without_clients(cosigners, rescue, |fp| is_clients(wallet, fp));
+        ours.extend(wallet.descriptor_keys().into_iter().filter(|fp| {
+            cosigners.contains(fp) || rescue.as_ref().is_some_and(|rescue| rescue.contains(fp))
+        }));
+    }
+    ours
 }
 
 /// Fetch our co-signer fingerprints and keep them for this run. The request
@@ -201,7 +363,7 @@ pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
         tracing::warn!("21st Capital co-signer list answered {}", response.status());
         return None;
     }
-    let answer: FingerprintsAnswer = response.json().await.ok()?;
+    let answer: FingerprintsAnswer = json_capped(response, MAX_ANSWER_BYTES).await?;
     let fingerprints = parse_fingerprints(&answer.cosigner_fingerprints);
     let rescue = answer
         .rescue_fingerprints
@@ -215,15 +377,29 @@ pub async fn fetch_cosigners() -> Option<Vec<Fingerprint>> {
     } else {
         None
     };
-    if let Some(rescue) = rescue_keys_of(rescue, known, &fingerprints) {
+    let rescue = rescue_keys_of(rescue, known, &fingerprints);
+    keep(&fingerprints, rescue.as_deref());
+    remember(fingerprints.clone(), rescue);
+    FETCHED.store(true, std::sync::atomic::Ordering::Relaxed);
+    Some(fingerprints)
+}
+
+/// Keep our keys for this run: the co-signers, and the Rescue Keys when they
+/// are known. The fetch above ends here; an offscreen render of the screens
+/// uses it with made-up keys.
+pub fn remember(cosigners: Vec<Fingerprint>, rescue: Option<Vec<Fingerprint>>) {
+    remember_in_run(cosigners, rescue);
+}
+
+fn remember_in_run(cosigners: Vec<Fingerprint>, rescue: Option<Vec<Fingerprint>>) {
+    if let Some(rescue) = rescue {
         if let Ok(mut cache) = RESCUE_KEYS.write() {
             *cache = Some(rescue);
         }
     }
     if let Ok(mut cache) = COSIGNERS.write() {
-        *cache = Some(fingerprints.clone());
+        *cache = Some(cosigners);
     }
-    Some(fingerprints)
 }
 
 fn fetch_once() -> impl iced::futures::Stream<Item = Event> {
@@ -236,7 +412,9 @@ fn fetch_once() -> impl iced::futures::Stream<Item = Event> {
 /// Fetches the fingerprint list while a PSBT screen is open and the list is
 /// not known yet. A failed fetch is tried again the next time a PSBT opens.
 pub fn subscription() -> Subscription<Message> {
-    if cached().is_some() {
+    // A list kept from an earlier run shows at once, and is fetched again
+    // once in this one.
+    if FETCHED.load(std::sync::atomic::Ordering::Relaxed) {
         return Subscription::none();
     }
     Subscription::run(fetch_once).map(Message::TaliaCosign)
@@ -325,7 +503,9 @@ fn refusal(status: u16, body: &str) -> CosignError {
         Some("CLIENT_NOT_SIGNED") => CosignError::ClientNotSigned,
         Some("NOT_TRIMMED" | "XPUBS_NOT_ACCEPTED") => CosignError::NotPrepared,
         Some("OUT_OF_POLICY") => CosignError::Outside,
-        Some(_) => match answer.message.filter(|m| !m.trim().is_empty()) {
+        // Talia: the backend's words, as one short line of plain text
+        // (decided 2026-12-01).
+        Some(_) => match answer.message.as_deref().and_then(server_words) {
             Some(message) => CosignError::Server(message),
             None => CosignError::Outside,
         },
@@ -356,10 +536,10 @@ async fn upload(api: &str, request: &trim::Trimmed) -> Result<String, CosignErro
             CosignError::Unreachable
         })?;
     let status = response.status();
-    let body = response
-        .text()
+    let body = read_capped(response, MAX_ANSWER_BYTES)
         .await
         .map_err(|_| CosignError::Unreachable)?;
+    let body = String::from_utf8_lossy(&body);
     if !status.is_success() {
         tracing::warn!("21st Capital co-signing request answered {status}");
         return Err(refusal(status.as_u16(), &body));
@@ -431,48 +611,34 @@ impl CosignModal {
         // Not closed while the request is on its way: its answer is what opens
         // the website.
         let close_msg = (!matches!(self, Self::Sending)).then(|| close.clone());
-        let (title, body): (String, Element<'a, view::Message>) = match self {
-            Self::Sending => (
-                t!("psbt-talia-cosign-title"),
-                new::caption(t!("psbt-talia-cosign-sending"))
-                    .style(theme::text::secondary)
-                    .into(),
-            ),
-            Self::Open { .. } => (
+        // Talia: the iPhone app's dialog (decided 2026-11-30): the title says
+        // where things stand, the buttons are stacked, and while the request
+        // is on its way there is nothing to press.
+        let panel = match self {
+            Self::Sending => {
+                dialog::dialog(t!("psbt-talia-cosign-sending"), None::<String>, Vec::new())
+            }
+            // Talia: a title and buttons; what comes next sits behind the
+            // info dot and on the draft's row (decided 2026-12-01).
+            Self::Open { .. } => dialog::dialog_with_info(
                 t!("psbt-talia-cosign-continue"),
-                column![
-                    new::caption(t!("psbt-talia-cosign-by-email")).style(theme::text::secondary),
-                    row![
-                        Space::fill_width(),
-                        button::btn_secondary(
-                            None,
-                            t!("psbt-talia-cosign-open-again"),
-                            BtnWidth::Auto,
-                            Some(view::Message::TaliaCosign(Action::OpenAgain)),
-                        ),
-                        button::btn_ok(Some(close.clone())),
-                    ]
-                    .spacing(HSpacing::S),
-                ]
-                .spacing(VSpacing::M)
-                .into(),
+                t!("psbt-talia-cosign-by-email"),
+                None,
+                vec![
+                    dialog::primary(t!("btn-ok"), Some(close.clone())),
+                    dialog::neutral(
+                        t!("psbt-talia-cosign-open-again"),
+                        Some(view::Message::TaliaCosign(Action::OpenAgain)),
+                    ),
+                ],
             ),
-            Self::Failed(e) => (
+            Self::Failed(e) => dialog::dialog_with_body(
                 t!("psbt-talia-cosign-title"),
-                column![
-                    new::caption(e.message()).style(theme::text::warning),
-                    row![Space::fill_width(), button::btn_ok(Some(close.clone()))],
-                ]
-                .spacing(VSpacing::M)
-                .into(),
+                Some(new::caption(e.message()).style(theme::text::warning).into()),
+                vec![dialog::primary(t!("btn-ok"), Some(close.clone()))],
             ),
         };
-        modal::Modal::new(
-            content,
-            modal_view(Some(title), None, close_msg.clone(), ModalWidth::S, body),
-        )
-        .on_blur(close_msg)
-        .into()
+        modal::Modal::new(content, panel).on_blur(close_msg).into()
     }
 }
 
@@ -548,6 +714,19 @@ mod tests {
             refusal(400, r#"{"error":"SOMETHING_NEW"}"#),
             CosignError::Outside
         );
+        // One short line of plain text, whatever the backend sends.
+        let long = format!(
+            r#"{{"error":"SOMETHING_NEW","message":"Send\u202e to\n{}"}}"#,
+            "y".repeat(5000)
+        );
+        let CosignError::Server(shown) = refusal(400, &long) else {
+            panic!("the backend's words");
+        };
+        assert!(shown.starts_with("Send to y"));
+        assert_eq!(
+            shown.chars().count(),
+            crate::services::http::MAX_SERVER_WORDS
+        );
         assert_eq!(
             refusal(400, r#"{"request_psbt":["too long"]}"#),
             CosignError::NotPrepared
@@ -591,5 +770,47 @@ mod tests {
         // The rescue key's path was cut away with the rest of the vault: it
         // is not ours to sign here.
         assert!(!needs_our_signature(&psbt, &[rescue]));
+    }
+}
+
+/// Talia: a list of ours never takes a key the vault knows as the client's
+/// (decided 2026-12-01).
+#[cfg(test)]
+mod clients_keys_tests {
+    use super::*;
+    use std::str::FromStr;
+
+    fn fp(hex: &str) -> Fingerprint {
+        Fingerprint::from_str(hex).unwrap()
+    }
+
+    #[test]
+    fn a_key_with_the_clients_device_stays_theirs() {
+        let desc = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+        let mut wallet = crate::app::wallet::Wallet::new(
+            liana::descriptors::LianaDescriptor::from_str(desc).unwrap(),
+        );
+        // A list naming both keys as ours: the one with the client's device
+        // recorded stays the client's; the other is ours.
+        wallet.key_devices.insert(
+            fp("ffd63c8d"),
+            liana_ui::component::device::Model::LedgerNanoX,
+        );
+        let (cosigners, rescue) = without_clients(
+            vec![fp("ffd63c8d"), fp("de6eb005")],
+            Some(vec![fp("ffd63c8d")]),
+            |f| is_clients(&wallet, f),
+        );
+        assert_eq!(cosigners, vec![fp("de6eb005")]);
+        assert_eq!(rescue, Some(vec![]));
+        // A registration or a kept way of signing counts too.
+        let mut registered = crate::app::wallet::Wallet::new(
+            liana::descriptors::LianaDescriptor::from_str(desc).unwrap(),
+        );
+        registered
+            .key_links
+            .insert(fp("de6eb005"), liana_ui::component::device::Link::Usb);
+        assert!(is_clients(&registered, fp("de6eb005")));
+        assert!(!is_clients(&registered, fp("ffd63c8d")));
     }
 }

@@ -3,21 +3,19 @@
 use std::fmt;
 
 use iced::{
-    widget::{column, row, Space},
-    Alignment, Length,
+    widget::{column, row, tooltip::Position, Space},
+    Alignment, Length, Padding,
 };
 use liana::miniscript::bitcoin::Network;
 
 use liana_ui::{
-    color,
     component::{
         button::{self, btn_remove},
-        card,
-        checkbox::labelled_radio,
+        key_slot::{self, KeySlot, Trailing},
         pick_list::pick_list,
-        text::{new, p1_bold, p2_regular, H3_SIZE},
+        text::new,
         timeline::{spending_timeline, Template},
-        tooltip::tooltip,
+        tooltip::{help_text, tooltip_custom},
     },
     icon,
     spacing::{HSpacing, VSpacing},
@@ -32,26 +30,17 @@ use crate::installer::{
         BackupKind, KeysFlow, TaliaShape, TaliaTemplate, BACKUP_MONTHS, MAX_HEIRS, RESCUE_MONTHS,
     },
     view::{
-        defined_threshold,
         editor::{
-            defined_key, descriptor_type,
+            descriptor_type,
             template::{
-                caption_block, key_legend, row_next, BOTTOM_PADDING, DESCRIPTION_BOTTOM_PADDING,
-                FOOTER_SPACING, KEY_LEGEND_SPACING,
+                build_error, caption_block, key_legend, row_next, BOTTOM_PADDING,
+                DESCRIPTION_BOTTOM_PADDING, FOOTER_SPACING, KEY_LEGEND_SPACING,
             },
-            undefined_key,
         },
         layout,
     },
 };
 use crate::t;
-
-/// The client's keys.
-const OWN: iced::Color = color::GREEN;
-/// The heirs' keys.
-const HEIR: iced::Color = color::WHITE;
-/// 21st Capital's keys.
-const OURS: iced::Color = color::ORANGE;
 
 fn title(template: TaliaTemplate) -> String {
     match template {
@@ -94,7 +83,7 @@ pub fn talia_template_description(
     });
 
     let content = column![
-        new::b1_bold(title(template)),
+        new::b4_bold(title(template)),
         intro,
         keys,
         explanation,
@@ -129,6 +118,8 @@ pub struct TaliaEditor<'a> {
     pub editing_descriptor_type: bool,
     pub valid: bool,
     pub processing: bool,
+    /// Why the vault could not be built, when it could not.
+    pub error: Option<&'a String>,
 }
 
 fn talia(msg: TaliaMessage) -> Message {
@@ -139,277 +130,250 @@ fn talia(msg: TaliaMessage) -> Message {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Months(u8);
 
+/// A month count as the wait pickers write it.
+pub fn months_label(months: u8) -> String {
+    Months(months).to_string()
+}
+
 impl fmt::Display for Months {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", t!("duration-months", count = self.0))
+        let months = t!("duration-months", count = self.0);
+        // Talia: a wait cut to the longest a lock can be (15 months is
+        // 65535 blocks, about 14.9 months) says so (decided 2026-12-01).
+        if crate::installer::step::descriptor::editor::talia::months_exact(self.0) {
+            write!(f, "{months}")
+        } else {
+            write!(f, "{}", t!("policy-block-duration", duration = months))
+        }
     }
 }
 
-/// One of the client's or an heir's key slots, edited as Liana edits keys.
-fn key_slot<'a>(
-    key: Option<&'a Key>,
-    color: iced::Color,
-    label: String,
-    path: usize,
-    index: usize,
-    use_taproot: bool,
-) -> Element<'a, Message> {
-    match key {
-        Some(key) => defined_key(
-            &key.name,
-            color,
-            label,
-            use_taproot.then(|| key.source.taproot_warning()).flatten(),
-            use_taproot.then(|| key.source.taproot_note()).flatten(),
-            true,
-        ),
-        None => undefined_key(color, label, true, true),
-    }
-    .map(move |msg| {
-        Message::DefineDescriptor(message::DefineDescriptor::Path(
-            path,
-            message::DefinePath::Key(index, msg),
-        ))
-    })
-}
+// Talia: the key editor is the phone's vault overview card on its key step
+// (decided 2026-12-01: "The key space has still a different design on mobile
+// compared to the desktop. Can we please match it?"). One card, a quiet label
+// over each group of rows, one row per key: an empty slot is a dashed green
+// row reading "Add key", a key the vault holds is a glass row with its name
+// and fingerprint, and the extra primary key is a choice between two rows
+// with a radio mark each. The heirs, the backup way in and the Rescue Key
+// are drawn the same way, so the card reads as one design.
 
-/// One of 21st Capital's slots: filled by "Get my 21st Capital keys", never
-/// by hand.
-fn our_slot<'a>(key: Option<&'a Key>, label: String) -> Element<'a, Message> {
-    if let Some(key) = key {
-        // Nothing on it to press: the key came with its slot. Its name is
-        // already the slot's label ("21st Capital Rescue Key"), so it is
-        // written once, not as label and name side by side.
-        return card::simple(
-            row![
-                icon::round_key_icon().size(H3_SIZE).color(OURS),
-                p1_bold(&key.name).width(Length::Fill),
-                icon::check_icon().style(theme::text::success),
-            ]
-            .spacing(10)
-            .align_y(Alignment::Center),
-        )
-        .into();
-    }
-    card::simple(
-        row![
-            icon::round_key_icon().size(H3_SIZE).color(OURS),
-            column![
-                p2_regular(label).style(theme::text::secondary),
-                new::caption(t!("installer-talia-slot-pending")).style(theme::text::secondary),
-            ]
-            .spacing(5)
-            .width(Length::Fill),
-        ]
-        .spacing(10)
-        .align_y(Alignment::Center),
+/// An info dot, its words on hover.
+fn info<'a>(help: String) -> Element<'a, Message> {
+    tooltip_custom(
+        help_text(help),
+        icon::tooltip_icon().style(theme::text::muted),
+        Position::Right,
     )
     .into()
 }
 
-/// A section's heading. Its explanation sits behind the info dot, never as a
-/// paragraph under it: the screen shows headings and controls only.
-fn heading<'a>(title: String, help: String) -> Element<'a, Message> {
-    row![p1_bold(title), tooltip(help)]
-        .spacing(6)
-        .align_y(Alignment::Center)
+/// A master fingerprint as the phone writes it.
+fn fingerprint(key: &Key) -> String {
+    key.fingerprint.to_string().to_uppercase()
+}
+
+/// One of the client's or an heir's key slots, edited as Liana edits keys:
+/// empty, it reads "Add key" and opens the key window, as Set did; filled, it
+/// shows the key's name and fingerprint and renames it, as Edit did.
+fn key_slot<'a>(
+    key: Option<&'a Key>,
+    path: usize,
+    index: usize,
+    use_taproot: bool,
+) -> KeySlot<'a, Message> {
+    let msg = move |m| {
+        Message::DefineDescriptor(message::DefineDescriptor::Path(
+            path,
+            message::DefinePath::Key(index, m),
+        ))
+    };
+    match key {
+        Some(key) => KeySlot::filled(&key.name)
+            .trailing(Trailing::Fingerprint(fingerprint(key)))
+            .info(
+                use_taproot
+                    .then(|| key.source.taproot_note())
+                    .flatten()
+                    .map(info),
+            )
+            .warning(use_taproot.then(|| key.source.taproot_warning()).flatten())
+            .on_press_maybe(Some(msg(message::DefineKey::EditAlias))),
+        None => KeySlot::add(t!("installer-talia-add-key"))
+            .on_press_maybe(Some(msg(message::DefineKey::Edit))),
+    }
+}
+
+/// One of 21st Capital's slots: filled by "Get my 21st Capital keys", never
+/// by hand, so there is nothing on it to press.
+fn our_slot<'a>(key: Option<&'a Key>) -> KeySlot<'a, Message> {
+    match key {
+        Some(key) => KeySlot::filled(&key.name).trailing(Trailing::Fingerprint(fingerprint(key))),
+        None => KeySlot::filled(t!("installer-talia-holder-21c"))
+            .trailing(Trailing::Note(t!("installer-talia-added-at-creation"))),
+    }
+}
+
+/// A question's label, a little apart from the rows above it.
+fn question<'a>(text: String) -> Element<'a, Message> {
+    Container::new(key_slot::label(text, None))
+        .padding(Padding::ZERO.top(QUESTION_GAP))
         .into()
 }
 
-fn section<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    Container::new(content)
-        .padding(10)
-        .width(Length::Fill)
-        .style(theme::card::border)
-        .into()
+/// The room a question keeps from the rows above it (the phone's `sm`).
+const QUESTION_GAP: f32 = 8.0;
+
+/// One part of the card: its rows, at the card's rhythm.
+fn group<'a>() -> Column<'a, Message> {
+    column![].spacing(key_slot::CARD_SPACING)
 }
 
-fn primary_path<'a>(e: &TaliaEditor<'a>) -> Element<'a, Message> {
+fn primary_path<'a>(e: &TaliaEditor<'a>) -> Column<'a, Message> {
     let template = e.shape.template;
     let primary = &e.paths[0];
     let own = template.own_keys();
-    let mut keys = column![].spacing(5);
-    for (j, key) in primary.keys.iter().enumerate() {
-        keys = keys.push(if j < own {
-            let label = if own > 1 {
-                t!("installer-talia-your-key-number", number = j + 1)
-            } else {
-                t!("installer-talia-your-key")
-            };
-            key_slot(key.as_ref(), OWN, label, 0, j, e.use_taproot)
-        } else if e.shape.cosigner_21c {
-            our_slot(key.as_ref(), t!("installer-talia-cosigner"))
-        } else {
-            key_slot(
-                key.as_ref(),
-                OWN,
-                t!("installer-talia-your-extra-key"),
-                0,
-                j,
-                e.use_taproot,
-            )
-        });
+    let total = primary.keys.len();
+    let title = if total == 1 {
+        t!("installer-talia-overview-primary-key")
+    } else {
+        t!(
+            "installer-talia-overview-primary-keys",
+            threshold = primary.threshold,
+            total = total
+        )
+    };
+    let mut col = group().push(key_slot::label(
+        title,
+        Some(info(t!("installer-able-to-move-any-time"))),
+    ));
+    for (j, key) in primary.keys.iter().enumerate().take(own) {
+        col = col.push(key_slot(key.as_ref(), 0, j, e.use_taproot));
     }
 
-    let holder: Option<Element<'a, Message>> = template.has_cosigner_slot().then(|| {
-        let question = if own == 2 {
+    // The extra primary key, the client's slots first and it last: a choice
+    // between 21st Capital and the client's own key, shown as two rows.
+    if template.has_cosigner_slot() {
+        let j = own;
+        let extra = primary.keys.get(j).and_then(Option::as_ref);
+        let ours = e.shape.cosigner_21c;
+        col = col.push(question(if own == 2 {
             t!("installer-talia-who-holds-third")
         } else {
             t!("installer-talia-who-holds-second")
-        };
-        if e.locked {
-            new::caption(format!(
-                "{question} {}",
-                if e.shape.cosigner_21c {
-                    t!("installer-talia-holder-21c")
-                } else {
-                    t!("installer-talia-holder-own")
-                }
-            ))
-            .style(theme::text::secondary)
-            .into()
+        }));
+        let ours_row = if ours {
+            our_slot(extra)
         } else {
-            row![
-                new::caption(question).style(theme::text::secondary),
-                labelled_radio(
-                    t!("installer-talia-holder-21c"),
-                    e.shape.cosigner_21c,
-                    talia(TaliaMessage::CosignerOurs(true)),
-                ),
-                labelled_radio(
-                    t!("installer-talia-holder-own"),
-                    !e.shape.cosigner_21c,
-                    talia(TaliaMessage::CosignerOurs(false)),
-                ),
-            ]
-            .spacing(HSpacing::L)
-            .align_y(Alignment::Center)
-            .into()
-        }
-    });
-
-    let threshold = (primary.keys.len() > 1).then(|| {
-        Element::from(defined_threshold(
-            OWN,
-            true,
-            (primary.threshold, primary.keys.len()),
-        ))
-        .map(|msg| Message::DefineDescriptor(message::DefineDescriptor::Path(0, msg)))
-    });
-
-    section(
-        column![heading(
-            t!("installer-talia-primary-keys"),
-            t!("installer-able-to-move-any-time"),
-        )]
-        .push_maybe(holder)
-        .push(keys)
-        .push_maybe(threshold)
-        .spacing(10),
-    )
+            KeySlot::inactive(t!("installer-talia-holder-21c"))
+                .on_press_maybe(Some(talia(TaliaMessage::CosignerOurs(true))))
+        };
+        let own_row = if ours {
+            KeySlot::inactive(t!("installer-talia-holder-own"))
+                .on_press_maybe(Some(talia(TaliaMessage::CosignerOurs(false))))
+        } else {
+            key_slot(extra, 0, j, e.use_taproot)
+        };
+        col = if e.locked {
+            // The website was asked for this shape: the answer stands alone.
+            col.push(if ours { ours_row } else { own_row })
+        } else {
+            col.push(ours_row.radio(ours)).push(own_row.radio(!ours))
+        };
+    }
+    col
 }
 
 /// The 2 of 2's "What happens if you lose one of your two keys?": the
 /// website configurator's backup way in, its rules, and as few words as
 /// possible: the explanations sit behind the info dots, and the backup's keys
-/// are drawn as a card like an heir's, each key picked by the client
-/// (decided 2026-11-15).
-fn backup<'a>(e: &TaliaEditor<'a>) -> Option<Element<'a, Message>> {
+/// are drawn as an heir's, each key picked by the client (decided
+/// 2026-11-15).
+fn backup<'a>(e: &TaliaEditor<'a>) -> Option<Column<'a, Message>> {
     let shape = e.shape;
     if !shape.asks_backup() || (e.locked && !shape.backup_path) {
         return None;
     }
-    let mut col = column![heading(
+    let mut col = group().push(key_slot::label(
         t!("installer-talia-backup"),
-        t!("installer-talia-backup-help"),
-    )]
-    .spacing(10);
+        Some(info(t!("installer-talia-backup-help"))),
+    ));
     if !e.locked {
-        col = col.push(
-            row![
-                labelled_radio(
-                    t!("installer-talia-backup-yes"),
-                    shape.backup_answer == Some(true),
-                    talia(TaliaMessage::Backup(true)),
-                ),
-                labelled_radio(
-                    t!("installer-talia-backup-no"),
-                    shape.backup_answer == Some(false),
-                    talia(TaliaMessage::Backup(false)),
-                ),
-            ]
-            .spacing(HSpacing::XL),
-        );
+        col = col
+            .push(key_slot::choice(
+                t!("installer-talia-backup-yes"),
+                None,
+                shape.backup_answer == Some(true),
+                Some(talia(TaliaMessage::Backup(true))),
+            ))
+            .push(key_slot::choice(
+                t!("installer-talia-backup-no"),
+                None,
+                shape.backup_answer == Some(false),
+                Some(talia(TaliaMessage::Backup(false))),
+            ));
     }
     if shape.backup_answer != Some(true) {
-        return Some(section(col));
+        return Some(col);
     }
 
-    // Which kind, on one row.
+    // Which kind.
     let kind = shape.backup.kind;
-    let kind_title = |k: BackupKind| match k {
-        BackupKind::TwoOfThree => t!("installer-talia-backup-expand"),
-        BackupKind::OneKey => t!("installer-talia-backup-single"),
-    };
-    let kind_help = |k: BackupKind| match k {
-        BackupKind::TwoOfThree => t!("installer-talia-backup-expand-help"),
-        BackupKind::OneKey => t!("installer-talia-backup-single-help"),
-    };
     if !e.locked {
-        let choice = |k: BackupKind| -> Element<'a, Message> {
-            row![
-                labelled_radio(
-                    kind_title(k),
-                    kind == Some(k),
-                    talia(TaliaMessage::BackupKind(k))
-                ),
-                tooltip(kind_help(k)),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center)
-            .into()
-        };
-        col = col.push(
-            row![choice(BackupKind::TwoOfThree), choice(BackupKind::OneKey)]
-                .spacing(HSpacing::XL)
-                .align_y(Alignment::Center),
-        );
+        let mut kinds = group();
+        for (k, title, help) in [
+            (
+                BackupKind::TwoOfThree,
+                t!("installer-talia-backup-expand"),
+                t!("installer-talia-backup-expand-help"),
+            ),
+            (
+                BackupKind::OneKey,
+                t!("installer-talia-backup-single"),
+                t!("installer-talia-backup-single-help"),
+            ),
+        ] {
+            kinds = kinds.push(key_slot::choice(
+                title,
+                Some(info(help)),
+                kind == Some(k),
+                Some(talia(TaliaMessage::BackupKind(k))),
+            ));
+        }
+        // Apart from the answer above, as a second question would be.
+        col = col.push(question_row(kinds));
     }
     if kind.is_none() {
-        return Some(section(col));
+        return Some(col);
     }
 
     // Who holds the 2 of 3's third key, where the client may choose: the
     // everyday path's own question and answers.
     if !e.locked && !shape.backup_holder_forced() {
         let holder = shape.backup_holder_21c();
-        col = col.push(
-            row![
-                new::caption(t!("installer-talia-who-holds-third")).style(theme::text::secondary),
-                labelled_radio(
-                    t!("installer-talia-holder-21c"),
-                    holder == Some(true),
-                    talia(TaliaMessage::BackupHolderOurs(true)),
-                ),
-                labelled_radio(
-                    t!("installer-talia-holder-own"),
-                    holder == Some(false),
-                    talia(TaliaMessage::BackupHolderOurs(false)),
-                ),
-            ]
-            .spacing(HSpacing::L)
-            .align_y(Alignment::Center),
-        );
+        col = col
+            .push(question(t!("installer-talia-who-holds-third")))
+            .push(key_slot::choice(
+                t!("installer-talia-holder-21c"),
+                None,
+                holder == Some(true),
+                Some(talia(TaliaMessage::BackupHolderOurs(true))),
+            ))
+            .push(key_slot::choice(
+                t!("installer-talia-holder-own"),
+                None,
+                holder == Some(false),
+                Some(talia(TaliaMessage::BackupHolderOurs(false))),
+            ));
     }
     if !shape.backup_path || shape.backup_holder_21c().is_none() {
-        return Some(section(col));
+        return Some(col);
     }
 
-    // The backup way in itself: its wait and its keys, as an heir's card.
+    // The backup way in itself: its wait and its keys, as an heir's.
     let months = shape.backup.months;
     let floor = *shape.heir_months_range().start();
     let picker: Element<'a, Message> = if e.locked {
-        new::caption(Months(months).to_string()).into()
+        new::caption(months_label(months)).into()
     } else {
         pick_list(
             BACKUP_MONTHS.map(Months).collect::<Vec<_>>(),
@@ -419,63 +383,66 @@ fn backup<'a>(e: &TaliaEditor<'a>) -> Option<Element<'a, Message>> {
         .into()
     };
     let head = row![
-        p1_bold(t!("installer-talia-backup-path")),
-        Space::with_width(Length::Fill),
-        new::caption(t!("installer-talia-heir-wait")).style(theme::text::secondary),
+        key_slot::label(t!("installer-talia-backup-path"), None),
+        Space::fill_width(),
+        new::caption(t!("installer-talia-heir-wait")).style(theme::text::muted),
         picker,
-        tooltip(t!(
+        info(t!(
             "installer-talia-backup-order",
             months = months,
             floor = floor,
             rescue = RESCUE_MONTHS
         )),
     ]
-    .spacing(10)
+    .spacing(HSpacing::M)
     .align_y(Alignment::Center);
     let path = &e.paths[1];
     let ours = shape.backup_21c_slot().map(|(_, j)| j);
-    let mut keys = column![].spacing(5);
+    col = col.push(question_row(head)).push_maybe(warning(path));
     for (j, key) in path.keys.iter().enumerate() {
-        keys = keys.push(if Some(j) == ours {
-            our_slot(key.as_ref(), t!("installer-talia-cosigner"))
+        col = col.push(if Some(j) == ours {
+            our_slot(key.as_ref())
         } else {
-            let label = if path.keys.len() > 1 {
-                t!("installer-talia-backup-key-number", number = j + 1)
-            } else {
-                t!("installer-talia-backup-key")
-            };
-            key_slot(key.as_ref(), OWN, label, 1, j, e.use_taproot)
+            key_slot(key.as_ref(), 1, j, e.use_taproot)
         });
     }
-    let warning = path
-        .warning
-        .map(|w| new::small_caption(w.message()).style(theme::text::error));
-    col = col.push(
-        card::simple(column![head].push_maybe(warning).push(keys).spacing(10))
-            .width(Length::Fill),
-    );
-    Some(section(col))
+    Some(col)
 }
 
-fn heirs<'a>(e: &TaliaEditor<'a>) -> Option<Element<'a, Message>> {
+/// A lane's head row, a little apart from the rows above it.
+fn question_row<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    Container::new(content)
+        .padding(Padding::ZERO.top(QUESTION_GAP))
+        .into()
+}
+
+/// A path's warning, in red under its head.
+fn warning<'a>(path: &Path) -> Option<Element<'a, Message>> {
+    path.warning.map(|w| {
+        new::small_caption(w.message())
+            .style(theme::text::error)
+            .into()
+    })
+}
+
+fn heirs<'a>(e: &TaliaEditor<'a>) -> Option<Column<'a, Message>> {
     let count = e.shape.heirs(e.paths);
     // A vault that can no longer change and has no heir: nothing to show.
     if e.locked && count == 0 {
         return None;
     }
     let months = e.shape.heir_months();
-    let mut col = column![heading(
+    let mut col = group().push(key_slot::label(
         t!("installer-talia-heirs"),
-        t!("installer-talia-heirs-caption"),
-    )]
-    .spacing(10);
+        Some(info(t!("installer-talia-heirs-caption"))),
+    ));
 
     for i in 0..count {
         let path_index = e.shape.heir_path(i);
         let path = &e.paths[path_index];
         let wait = months.get(i).copied();
         let picker: Element<'a, Message> = if e.locked {
-            new::caption(wait.map(|m| Months(m).to_string()).unwrap_or_default()).into()
+            new::caption(wait.map(months_label).unwrap_or_default()).into()
         } else {
             pick_list(
                 e.shape.heir_months_range().map(Months).collect::<Vec<_>>(),
@@ -486,33 +453,20 @@ fn heirs<'a>(e: &TaliaEditor<'a>) -> Option<Element<'a, Message>> {
         };
         let remove = (!e.locked).then(|| btn_remove(Some(talia(TaliaMessage::RemoveHeir(i)))));
         let head = row![
-            p1_bold(t!("installer-talia-heir-number", number = i + 1)),
-            Space::with_width(Length::Fill),
-            new::caption(t!("installer-talia-heir-wait")).style(theme::text::secondary),
+            key_slot::label(t!("installer-talia-heir-number", number = i + 1), None),
+            Space::fill_width(),
+            new::caption(t!("installer-talia-heir-wait")).style(theme::text::muted),
             picker,
         ]
         .push_maybe(remove)
-        .spacing(10)
+        .spacing(HSpacing::M)
         .align_y(Alignment::Center);
-        let warning = path
-            .warning
-            .map(|w| new::small_caption(w.message()).style(theme::text::error));
-        col = col.push(
-            card::simple(
-                column![head]
-                    .push_maybe(warning)
-                    .push(key_slot(
-                        path.keys.first().and_then(Option::as_ref),
-                        HEIR,
-                        t!("installer-talia-heir-key-number", number = i + 1),
-                        path_index,
-                        0,
-                        e.use_taproot,
-                    ))
-                    .spacing(10),
-            )
-            .width(Length::Fill),
-        );
+        col = col.push(head).push_maybe(warning(path)).push(key_slot(
+            path.keys.first().and_then(Option::as_ref),
+            path_index,
+            0,
+            e.use_taproot,
+        ));
     }
 
     if !e.locked && count < MAX_HEIRS {
@@ -521,10 +475,10 @@ fn heirs<'a>(e: &TaliaEditor<'a>) -> Option<Element<'a, Message>> {
                 .on_press(talia(TaliaMessage::AddHeir)),
         );
     }
-    Some(section(col))
+    Some(col)
 }
 
-fn rescue<'a>(e: &TaliaEditor<'a>) -> Element<'a, Message> {
+fn rescue<'a>(e: &TaliaEditor<'a>) -> Column<'a, Message> {
     let template = e.shape.template;
     let heirs = e.shape.heirs(e.paths);
     let required = template != TaliaTemplate::SingleWithRescue && e.shape.rescue_required(heirs);
@@ -543,49 +497,73 @@ fn rescue<'a>(e: &TaliaEditor<'a>) -> Element<'a, Message> {
         _ => t!("installer-talia-rescue-caption"),
     });
     help.push(t!("installer-talia-rescue-opens", months = RESCUE_MONTHS));
-    let mut col = column![heading(t!("installer-talia-rescue-key"), help.join(" "))].spacing(10);
+    let mut col = group().push(key_slot::label(
+        t!("installer-talia-overview-rescue"),
+        Some(info(help.join(" "))),
+    ));
 
-    if template != TaliaTemplate::SingleWithRescue {
-        if required {
-            // Nothing to answer: the info dot says why.
-        } else if !e.locked {
-            col = col.push(
-                row![
-                    labelled_radio(
-                        t!("installer-talia-rescue-yes"),
-                        e.shape.rescue_answer == Some(true),
-                        talia(TaliaMessage::Rescue(true)),
-                    ),
-                    labelled_radio(
-                        t!("installer-talia-rescue-no"),
-                        e.shape.rescue_answer == Some(false),
-                        talia(TaliaMessage::Rescue(false)),
-                    ),
-                ]
-                .spacing(HSpacing::XL),
-            );
-        }
+    // Nothing to answer where it is required: the info dot says why.
+    if template != TaliaTemplate::SingleWithRescue && !required && !e.locked {
+        col = col
+            .push(key_slot::choice(
+                t!("installer-talia-rescue-yes"),
+                None,
+                e.shape.rescue_answer == Some(true),
+                Some(talia(TaliaMessage::Rescue(true))),
+            ))
+            .push(key_slot::choice(
+                t!("installer-talia-rescue-no"),
+                None,
+                e.shape.rescue_answer == Some(false),
+                Some(talia(TaliaMessage::Rescue(false))),
+            ));
     }
 
     if let Some(i) = e.shape.rescue_path_index(e.paths) {
         let path = &e.paths[i];
-        col = col.push(our_slot(
-            path.keys.first().and_then(Option::as_ref),
-            t!("installer-talia-rescue-key"),
-        ));
-        if let Some(w) = path.warning {
-            col = col.push(new::small_caption(w.message()).style(theme::text::error));
-        }
+        col = col
+            .push(our_slot(path.keys.first().and_then(Option::as_ref)))
+            .push_maybe(warning(path));
     }
-    section(col)
+    col
+}
+
+/// The vault overview: the primary keys, the backup way in, the heirs and
+/// the Rescue Key, one card.
+fn overview<'a>(e: &TaliaEditor<'a>) -> Element<'a, Message> {
+    let parts: Vec<Column<'a, Message>> =
+        vec![Some(primary_path(e)), backup(e), heirs(e), Some(rescue(e))]
+            .into_iter()
+            .flatten()
+            .collect();
+    let mut col = column![key_slot::label(
+        t!("installer-talia-overview"),
+        Some(info(t!("installer-talia-overview-help"))),
+    )]
+    .spacing(key_slot::CARD_SPACING);
+    for (n, part) in parts.into_iter().enumerate() {
+        if n > 0 {
+            col = col.push(separator());
+        }
+        col = col.push(part);
+    }
+    key_slot::card(col).into()
+}
+
+/// The hairline between two parts of the card.
+fn separator<'a>() -> Element<'a, Message> {
+    Container::new(Space::new())
+        .width(Length::Fill)
+        .height(Length::Fixed(1.0))
+        .style(theme::card::hairline)
+        .into()
 }
 
 fn our_keys<'a>(e: &TaliaEditor<'a>) -> Element<'a, Message> {
-    let mut col = column![heading(
+    let mut col = group().push(key_slot::label(
         t!("installer-talia-keys-title"),
-        t!("installer-talia-keys-caption"),
-    )]
-    .spacing(10);
+        Some(info(t!("installer-talia-keys-caption"))),
+    ));
 
     let get = |enabled: bool| {
         button::primary(None, t!("installer-talia-get-keys"))
@@ -597,7 +575,7 @@ fn our_keys<'a>(e: &TaliaEditor<'a>) -> Element<'a, Message> {
             new::caption(t!("installer-talia-keys-network-unsupported"))
                 .style(theme::text::warning),
         );
-        return section(col);
+        return key_slot::card(col).into();
     }
 
     match e.flow {
@@ -645,7 +623,7 @@ fn our_keys<'a>(e: &TaliaEditor<'a>) -> Element<'a, Message> {
             col = col.push(get(complete));
         }
     }
-    section(col)
+    key_slot::card(col).into()
 }
 
 pub fn talia_template<'a>(
@@ -656,14 +634,15 @@ pub fn talia_template<'a>(
     let ours = e.shape.uses_21c(e.paths).then(|| our_keys(&e));
     let footer = super::template_footer(e.valid, e.processing, false);
 
+    // The address type is a property of the vault, not of a key, so it stays
+    // outside the card, above it, as the phone keeps its network chooser
+    // outside its card.
     let content = column![
         descriptor_type(e.use_taproot, e.editing_descriptor_type),
-        primary_path(&e)
+        overview(&e)
     ]
-    .push_maybe(backup(&e))
-    .push_maybe(heirs(&e))
-    .push(rescue(&e))
     .push_maybe(ours)
+    .push_maybe(build_error(e.error))
     .push(Space::with_height(FOOTER_SPACING))
     .push(footer)
     .push(Space::with_height(BOTTOM_PADDING))

@@ -24,7 +24,7 @@ use lianad::commands::{CreateRecoveryWarning, ListCoinsEntry};
 use liana_ui::{
     component::{
         form,
-        panels::spend::{DustWarning, FeeLevel},
+        panels::spend::{AmountUnit, DustWarning, FeeLevel},
     },
     widget::Element,
 };
@@ -35,6 +35,7 @@ use crate::{
         error::Error,
         message::Message,
         state::{fiat_converter_for_wallet, psbt},
+        talia_address_book::pages::{self as book_pages, Book},
         view,
         wallet::Wallet,
     },
@@ -62,6 +63,8 @@ pub struct TransactionDraft {
     /// Otherwise, its value should always be set to a recovery path,
     /// which may change from one to another.
     recovery_timelock: Option<u16>,
+    /// Talia: the recipient "Use all" gives the rest to (decided 2026-12-01).
+    send_all_to: Option<Address<address::NetworkUnchecked>>,
 }
 
 impl TransactionDraft {
@@ -74,6 +77,7 @@ impl TransactionDraft {
             tx_label: None,
             labels: HashMap::new(),
             recovery_timelock,
+            send_all_to: None,
         }
     }
 
@@ -96,6 +100,13 @@ pub trait Step {
     fn reload_wallet(&mut self, _wallet: Arc<Wallet>) {}
     fn subscription(&self) -> Subscription<Message> {
         Subscription::none()
+    }
+    /// Talia: the client left Send: the attempt is over (app/talia_autosave).
+    fn end_attempt(&mut self) {}
+    /// Talia: Back is held while the step finishes something it would lose
+    /// (decided 2026-12-01).
+    fn holds_back(&self) -> bool {
+        false
     }
 }
 
@@ -185,6 +196,11 @@ pub struct DefineSpend {
     is_first_step: bool,
     /// Talia: the camera reading a recipient's address (decided 2026-11-30).
     scan: Option<crate::app::talia_send_scan::SendScan>,
+    /// Talia: Coin Control is folded under its own row until it is asked
+    /// for, or needed (a self-transfer, a recovery) (decided 2026-11-30).
+    coin_control_open: bool,
+    /// Talia: the address book (decided 2026-11-30).
+    book: Book,
 }
 
 impl DefineSpend {
@@ -196,19 +212,40 @@ impl DefineSpend {
         index: usize,
         payment: crate::app::talia_send_scan::Payment,
     ) -> Task<Message> {
-        let Some(recipient) = self.recipients.get(index) else {
-            return Task::none();
-        };
-        let takes_amount = self.send_max_to_recipient != Some(index) && !recipient.is_recovery;
         Task::batch(
-            crate::app::talia_send_scan::edits(payment, takes_amount)
+            self.payment_edits(index, payment)
                 .into_iter()
-                .map(|(field, value)| {
-                    Task::done(Message::View(view::Message::CreateSpend(
-                        view::CreateSpendMessage::RecipientEdited(index, field, value),
-                    )))
-                }),
+                .map(|msg| Task::done(Message::View(view::Message::CreateSpend(msg)))),
         )
+    }
+
+    /// The edits a scanned or pasted payment makes to the recipient at
+    /// `index`. Talia: a payment request's amount is in BTC and shows in
+    /// BTC, as on the iPhone; ⇅ shows it in money (decided 2026-11-30).
+    fn payment_edits(
+        &self,
+        index: usize,
+        payment: crate::app::talia_send_scan::Payment,
+    ) -> Vec<view::CreateSpendMessage> {
+        let Some(recipient) = self.recipients.get(index) else {
+            return Vec::new();
+        };
+        // Talia: a payment request's amount is what gets paid, even when
+        // "Use all" was on for this recipient: the amount edit turns "Use
+        // all" off, as a typed amount does (decided 2026-12-01: it was
+        // dropped, and the whole vault went to an address that asked for a
+        // set amount).
+        let takes_amount = !recipient.is_recovery;
+        let edits = crate::app::talia_send_scan::edits(payment, takes_amount);
+        let in_btc = edits
+            .iter()
+            .any(|(field, _)| *field == "amount")
+            .then_some(view::CreateSpendMessage::ShowAmountInBtc(index));
+        edits
+            .into_iter()
+            .map(|(field, value)| view::CreateSpendMessage::RecipientEdited(index, field, value))
+            .chain(in_btc)
+            .collect()
     }
 
     pub fn new(
@@ -250,13 +287,61 @@ impl DefineSpend {
             warning: None,
             is_first_step,
             scan: None,
+            coin_control_open: recovery_timelock.is_some(),
+            book: Book::new(network),
         }
+    }
+
+    /// Talia: what "Use all" would send before the fee: the coins picked by
+    /// hand, or every coin the vault can send.
+    fn use_all_amount(&self) -> Option<Amount> {
+        let total: Amount = self
+            .coins
+            .iter()
+            .filter(|(coin, selected)| {
+                if self.is_user_coin_selection {
+                    *selected
+                } else {
+                    coin_is_owned(coin)
+                }
+            })
+            .map(|(coin, _)| coin.amount)
+            .sum();
+        (total.to_sat() > 0).then_some(total)
+    }
+
+    /// Talia: the size in vbytes of a usual payment from this vault (one
+    /// coin in, the payment and the change out), to price the Priority
+    /// choices before the payment itself is known.
+    fn typical_vsize(&self) -> u64 {
+        // Version, counts, locktime and the segwit marker; two outputs.
+        const OVERHEAD: u64 = 11;
+        const OUTPUT: u64 = 43;
+        let input = self
+            .wallet
+            .main_descriptor
+            .spender_input_size(self.recovery_timelock.is_none()) as u64;
+        OVERHEAD + input + 2 * OUTPUT
+    }
+
+    /// Talia: start again with an empty form, keeping the address book and
+    /// what is open of it.
+    fn cleared(&self, recovery_timelock: Option<u16>, coins: &[Coin]) -> Self {
+        Self::new(
+            self.network,
+            self.wallet.clone(),
+            coins,
+            self.tip_height,
+            recovery_timelock,
+            self.is_first_step,
+        )
     }
 
     pub fn with_preselected_coins(mut self, preselected_coins: &[OutPoint]) -> Self {
         for (coin, selected) in &mut self.coins {
             *selected = preselected_coins.contains(&coin.outpoint);
         }
+        self.coin_control_open = true;
         self
     }
 
@@ -285,6 +370,7 @@ impl DefineSpend {
     pub fn self_send(mut self) -> Self {
         self.recipients = Vec::new();
         self.is_user_coin_selection = true;
+        self.coin_control_open = true;
         self
     }
 
@@ -657,7 +743,7 @@ impl Step for DefineSpend {
             (Some(old_tl), Some(new_tl)) => {
                 if old_tl != new_tl {
                     // If the timelock has changed, reinitialise this step.
-                    let new = Self::new(
+                    let mut new = Self::new(
                         self.network,
                         self.wallet.clone(),
                         coins,
@@ -665,6 +751,7 @@ impl Step for DefineSpend {
                         Some(new_tl),
                         self.is_first_step,
                     );
+                    std::mem::swap(&mut new.book, &mut self.book);
                     *self = new;
                     return;
                 } else {
@@ -715,10 +802,49 @@ impl Step for DefineSpend {
                 }
                 Outcome::Read(payment) => {
                     self.scan = None;
-                    self.fill_recipient(index, payment)
+                    if index == book_pages::FORM_SCAN {
+                        // Read for the Add address page, not for a recipient.
+                        self.book.address_scanned(&payment.address);
+                        Task::none()
+                    } else {
+                        self.fill_recipient(index, payment)
+                    }
                 }
             };
         }
+        // Talia: the address book (decided 2026-11-30), and the vault's own
+        // Electrum server for its spent-coins check (none on Bitcoin Core
+        // and Liana Connect).
+        self.book.ensure_loaded(cache);
+        self.book
+            .set_server(crate::app::talia_address_book::check::server_of(
+                daemon.config().and_then(|c| c.bitcoin_backend.as_ref()),
+            ));
+        let message = match message {
+            Message::View(view::Message::TaliaAddressBook(action))
+            | Message::View(view::Message::CreateSpend(view::CreateSpendMessage::AddressBook(
+                action,
+            ))) => match self.book.update(action) {
+                book_pages::Outcome::Nothing => return Task::none(),
+                book_pages::Outcome::Task(task) => return task,
+                book_pages::Outcome::Scan => {
+                    if self.scan.is_none() {
+                        let (scan, task) =
+                            crate::app::talia_send_scan::SendScan::open(book_pages::FORM_SCAN);
+                        self.scan = Some(scan);
+                        return task;
+                    }
+                    return Task::none();
+                }
+                // A saved address lands on Send exactly as a paste does.
+                book_pages::Outcome::Fill(index, address) => {
+                    Message::View(view::Message::CreateSpend(
+                        view::CreateSpendMessage::AddressPasted(index, Some(address)),
+                    ))
+                }
+            },
+            message => message,
+        };
         match message {
             Message::View(view::Message::CreateSpend(msg)) => {
                 match msg {
@@ -737,6 +863,13 @@ impl Step for DefineSpend {
                             ))
                         });
                     }
+                    view::CreateSpendMessage::AddressTyped(index) => {
+                        if let Some(recipient) = self.recipients.get_mut(index) {
+                            if recipient.address.value.is_empty() {
+                                recipient.address = crate::app::talia_address_book::typed_address();
+                            }
+                        }
+                    }
                     view::CreateSpendMessage::AddressPasted(index, text) => {
                         let payment = text
                             .as_deref()
@@ -751,18 +884,20 @@ impl Step for DefineSpend {
                         self.tx_label.value = label;
                     }
                     view::CreateSpendMessage::Clear => {
-                        *self = Self::new(
-                            self.network,
-                            self.wallet.clone(),
+                        let mut new = self.cleared(
+                            self.recovery_timelock,
                             self.coins
                                 .iter()
                                 .map(|(c, _)| c.clone())
                                 .collect::<Vec<ListCoinsEntry>>()
                                 .as_slice(),
-                            self.tip_height,
-                            self.recovery_timelock,
-                            self.is_first_step,
                         );
+                        std::mem::swap(&mut new.book, &mut self.book);
+                        *self = new;
+                        return Task::none();
+                    }
+                    view::CreateSpendMessage::ToggleCoinControl => {
+                        self.coin_control_open = !self.coin_control_open;
                         return Task::none();
                     }
                     view::CreateSpendMessage::AddRecipient => {
@@ -797,10 +932,46 @@ impl Step for DefineSpend {
                     }
                     view::CreateSpendMessage::RecipientEdited(i, _, _)
                     | view::CreateSpendMessage::RecipientFiatAmountEdited(i, _, _) => {
+                        // Talia: a figure typed while "Use all" is on turns
+                        // it off, as on the iPhone (decided 2026-11-30). A
+                        // recovery always sends everything.
+                        let is_amount = !matches!(
+                            msg,
+                            view::CreateSpendMessage::RecipientEdited(_, "address" | "label", _)
+                        );
+                        if is_amount
+                            && self.send_max_to_recipient == Some(i)
+                            && self.recovery_timelock.is_none()
+                        {
+                            self.send_max_to_recipient = None;
+                            if let Some(recipient) = self.recipients.get_mut(i) {
+                                recipient.dust_warning = None;
+                                recipient.estimated_max = None;
+                            }
+                        }
+                        // Talia: a figure stays in the unit it was typed in,
+                        // even if the price comes in later (decided
+                        // 2026-11-30).
+                        if is_amount {
+                            let has_fiat = fiat_converter_for_wallet(&self.wallet, cache).is_some();
+                            let recipient = self.recipients.get_mut(i).unwrap();
+                            recipient.unit = Some(recipient.shown_unit(has_fiat));
+                        }
                         self.recipients
                             .get_mut(i)
                             .unwrap()
                             .update(cache.network, msg);
+                    }
+                    view::CreateSpendMessage::SwapAmountUnit(i) => {
+                        let has_fiat = fiat_converter_for_wallet(&self.wallet, cache).is_some();
+                        if let Some(recipient) = self.recipients.get_mut(i) {
+                            recipient.swap_unit(has_fiat);
+                        }
+                    }
+                    view::CreateSpendMessage::ShowAmountInBtc(i) => {
+                        if let Some(recipient) = self.recipients.get_mut(i) {
+                            recipient.unit = Some(AmountUnit::Btc);
+                        }
                     }
                     view::CreateSpendMessage::FeerateEdited(s) => {
                         if let Ok(value) = s.parse::<u64>() {
@@ -810,6 +981,11 @@ impl Step for DefineSpend {
                             self.feerate.value = "".to_string();
                             self.feerate.valid = true;
                         } else {
+                            // Talia: the engine takes whole sats per vbyte
+                            // only. What was typed stays, red, with the
+                            // line saying so (decided 2026-12-01): "1.5"
+                            // showed the old "1" in red.
+                            self.feerate.value = s;
                             self.feerate.valid = false;
                         }
                         self.warning = None;
@@ -940,6 +1116,8 @@ impl Step for DefineSpend {
             Message::Psbt(res) => match res {
                 Ok(psbt) => {
                     self.generated = Some(psbt);
+                    // Talia: the transaction's screen opens and saves it
+                    // (app/talia_autosave).
                     return Task::perform(async {}, |_| Message::View(view::Message::Next));
                 }
                 Err(e) => self.warning = Some(e),
@@ -986,7 +1164,10 @@ impl Step for DefineSpend {
             }
             _ => {}
         };
-        Task::none()
+        // Talia: a saved Private Address on a recipient is checked for spent
+        // coins, once per session (decided 2026-11-30).
+        self.book
+            .check_shown(self.recipients.iter().map(|r| &r.address))
     }
 
     fn apply(&self, draft: &mut TransactionDraft) {
@@ -1024,7 +1205,15 @@ impl Step for DefineSpend {
             }
         }
         draft.recipients.clone_from(&self.recipients);
-        draft.tx_label = self.needs_tx_label().then(|| self.tx_label.value.clone());
+        // Talia: "Use all" is kept with the payment, so a later layer's
+        // rebuild changes only its amount (decided 2026-12-01).
+        draft.send_all_to = self
+            .send_max_to_recipient
+            .and_then(|i| self.recipients.get(i))
+            .and_then(|recipient| Address::from_str(&recipient.address.value).ok());
+        // An empty note is no note: nothing is written for it.
+        draft.tx_label = (self.needs_tx_label() && !self.tx_label.value.is_empty())
+            .then(|| self.tx_label.value.clone());
         draft.generated.clone_from(&self.generated);
     }
 
@@ -1052,7 +1241,23 @@ impl Step for DefineSpend {
             self.warning.as_ref(),
             self.is_first_step,
             max_under_dust,
+            view::spend::SendExtras {
+                vault_name: self
+                    .wallet
+                    .alias
+                    .clone()
+                    .filter(|alias| !alias.trim().is_empty()),
+                use_all_amount: self.use_all_amount(),
+                coin_control_open: self.coin_control_open,
+                typical_vsize: self.typical_vsize(),
+                book: self.book.on_send(),
+            },
         );
+        // Talia: an open page of the address book takes Send's place.
+        let content = match self.book.view(cache, self.warning.as_ref()) {
+            Some(page) => page,
+            None => content,
+        };
         match &self.scan {
             Some(scan) => scan.view(content),
             None => content,
@@ -1068,7 +1273,21 @@ impl Step for DefineSpend {
 
     fn reload_wallet(&mut self, wallet: Arc<Wallet>) {
         self.wallet = wallet;
+        // Talia: Send was opened again; another vault may have changed the
+        // address book.
+        self.book.forget();
     }
+}
+
+/// Talia: a BTC amount as it was pasted, read as the field reads a typed
+/// one (decided 2026-12-01): every space dropped, a no-break space too, and
+/// a comma read as the point.
+fn pasted_amount(pasted: &str) -> String {
+    pasted
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c == ',' { '.' } else { c })
+        .collect()
 }
 
 #[derive(Debug, Default, Clone)]
@@ -1082,6 +1301,10 @@ pub struct Recipient {
     pub fiat_converter: Option<view::FiatAmountConverter>,
     pub is_recovery: bool,
     pub dust_warning: Option<DustWarning>,
+    /// Talia: the unit the amount card shows (decided 2026-11-30). None
+    /// until the client picks one or types a figure: money when the vault
+    /// shows money, BTC otherwise.
+    pub unit: Option<AmountUnit>,
 }
 
 impl Recipient {
@@ -1089,6 +1312,27 @@ impl Recipient {
         Self {
             is_recovery,
             ..Default::default()
+        }
+    }
+
+    /// Talia: the unit the amount card shows: BTC when the vault shows BTC
+    /// only (or has no price yet), else the one picked, money first
+    /// (decided 2026-11-30).
+    pub fn shown_unit(&self, has_fiat: bool) -> AmountUnit {
+        if has_fiat {
+            self.unit.unwrap_or_default()
+        } else {
+            AmountUnit::Btc
+        }
+    }
+
+    /// Talia: ⇅ on the amount chip (decided 2026-11-30). Both figures are
+    /// kept in step as they are typed, so nothing is converted here: the
+    /// BTC amount stays exactly what it was, and a figure typed in money
+    /// shows again as typed.
+    fn swap_unit(&mut self, has_fiat: bool) {
+        if has_fiat {
+            self.unit = Some(self.shown_unit(true).other());
         }
     }
 
@@ -1123,17 +1367,21 @@ impl Recipient {
         !self.address.value.is_empty() && self.address.valid
     }
 
+    /// Talia: the note is optional, as on the iPhone (decided 2026-11-30). A
+    /// note is the vault's own bookkeeping and no part of the payment, so an
+    /// empty one never holds a payment back; one over the length limit does.
     fn valid(&self) -> bool {
         self.address_valid()
             && !self.amount.value.is_empty()
             && self.amount.valid
-            && !self.label.value.is_empty()
             && self.label.valid
     }
 
     fn update(&mut self, network: Network, message: view::CreateSpendMessage) {
         match message {
             view::CreateSpendMessage::RecipientEdited(_, "address", address) => {
+                // A pasted or picked address replaces "paste instead".
+                self.address.warning = None;
                 self.address.value = address;
                 if let Ok(address) = Address::from_str(&self.address.value) {
                     self.address.valid = address.is_valid_for_network(network);
@@ -1148,6 +1396,16 @@ impl Recipient {
                 }
             }
             view::CreateSpendMessage::RecipientFiatAmountEdited(_, fiat_amt_str, converter) => {
+                // Talia: digits and one point, a comma read as the point, as
+                // the iPhone's field takes them (decided 2026-11-30).
+                let fiat_amt_str = fiat_amt_str.replace(',', ".");
+                if fiat_amt_str
+                    .chars()
+                    .any(|c| !c.is_ascii_digit() && c != '.')
+                    || fiat_amt_str.matches('.').count() > 1
+                {
+                    return;
+                }
                 self.amount.warning = None; // Clear any warning on the BTC amount as it is no longer the last edited field.
                 self.fiat_converter = Some(converter);
                 if fiat_amt_str.is_empty() {
@@ -1197,6 +1455,10 @@ impl Recipient {
                 self.fiat_amount = None; // Clear any fiat amount to indicate BTC amount is now primary.
                 self.fiat_converter = None;
                 self.amount.warning = None;
+                // Talia: a pasted amount is read as a typed one (decided
+                // 2026-12-01): spaces are dropped, a comma is the point.
+                // "0,5" or " 0.5 " pasted read "invalid amount".
+                let amount = pasted_amount(&amount);
 
                 // If a float has been passed with more than 8 decimal places, and truncating it
                 // to 8 decimal places would result in a valid BTC amount, we truncate it and show a warning.
@@ -1230,13 +1492,18 @@ impl Recipient {
         };
     }
 
-    pub fn view(
-        &self,
+    #[allow(clippy::too_many_arguments)]
+    pub fn view<'a>(
+        &'a self,
         i: usize,
         is_max_selected: bool,
         fiat_converter: Option<&view::FiatAmountConverter>,
         can_delete: bool,
-    ) -> Element<'_, view::CreateSpendMessage> {
+        title: String,
+        from: Option<String>,
+        use_all_amount: Option<Amount>,
+        book: book_pages::OnRecipient<'a>,
+    ) -> Element<'a, view::CreateSpendMessage> {
         let mut fiat_form_value = self.fiat_amount.as_ref();
 
         // If we have a fiat converter, check if it has changed since the last time we set
@@ -1262,12 +1529,17 @@ impl Recipient {
             &self.amount,
             fiat_form_value,
             fiat_converter,
+            self.shown_unit(fiat_converter.is_some()),
             &self.label,
             is_max_selected,
             self.is_recovery,
             can_delete,
             self.dust_warning,
             self.estimated_max,
+            title,
+            from,
+            use_all_amount,
+            book,
         )
     }
 }
@@ -1276,6 +1548,10 @@ pub struct SaveSpend {
     wallet: Arc<Wallet>,
     spend: Option<(psbt::PsbtState, Vec<CreateRecoveryWarning>)>,
     curve: secp256k1::Secp256k1<secp256k1::VerifyOnly>,
+    /// Talia: the client left Send since `spend` was built: its draft is his
+    /// now, in Drafts, and the next build never replaces it
+    /// (app/talia_autosave).
+    attempt_over: bool,
 }
 
 impl SaveSpend {
@@ -1284,6 +1560,7 @@ impl SaveSpend {
             wallet,
             spend: None,
             curve: secp256k1::Secp256k1::verification_only(),
+            attempt_over: false,
         }
     }
 }
@@ -1320,10 +1597,18 @@ impl Step for SaveSpend {
             }
         }
 
-        self.spend = Some((
-            psbt::PsbtState::new(self.wallet.clone(), tx, false),
-            warnings,
-        ));
+        // Talia: one attempt, one draft (app/talia_autosave): the draft this
+        // attempt saved before is replaced once this one is saved.
+        let replaces = self
+            .spend
+            .as_ref()
+            .filter(|_| !self.attempt_over)
+            .and_then(|(old, _)| old.draft_to_replace());
+        self.attempt_over = false;
+        let mut state = psbt::PsbtState::new(self.wallet.clone(), tx, false);
+        state.autosave.replaces = replaces;
+        state.send_all_to.clone_from(&draft.send_all_to);
+        self.spend = Some((state, warnings));
     }
 
     fn reload_wallet(&mut self, wallet: Arc<Wallet>) {
@@ -1334,6 +1619,20 @@ impl Step for SaveSpend {
         if let Some((psbt_state, _)) = &mut self.spend {
             psbt_state.interrupt()
         }
+    }
+
+    fn end_attempt(&mut self) {
+        self.attempt_over = true;
+    }
+
+    /// Talia: not while the draft saves itself, nor while "Use this layer"
+    /// builds the payment again (decided 2026-12-01): the rebuild saves a
+    /// new draft and deletes this one, and its answer went to the Send form
+    /// and was lost, leaving a draft the client never saw.
+    fn holds_back(&self) -> bool {
+        self.spend
+            .as_ref()
+            .is_some_and(|(psbt, _)| psbt.layer_busy.is_some() || psbt.autosave.saving())
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -1351,6 +1650,13 @@ impl Step for SaveSpend {
         message: Message,
     ) -> Task<Message> {
         if let Some((psbt_state, _)) = &mut self.spend {
+            // Talia: the payment saves itself as its screen opens
+            // (app/talia_autosave, decided 2026-11-30).
+            if matches!(message, Message::View(view::Message::Next))
+                && psbt_state.autosave.status.is_none()
+            {
+                return psbt_state.autosave(daemon);
+            }
             psbt_state.update(daemon, cache, message)
         } else {
             Task::none()
@@ -1366,6 +1672,7 @@ impl Step for SaveSpend {
             psbt_state.saved,
             &psbt_state.desc_policy,
             &psbt_state.wallet.keys_aliases,
+            psbt_state.kept(),
             psbt_state.labels_edited.cache(),
             if let Some(psbt::PsbtModal::Sign(m)) = &psbt_state.modal {
                 m.is_signing()
@@ -1378,6 +1685,7 @@ impl Step for SaveSpend {
             psbt_state.talia_layers_card(cache),
             psbt_state.rebuilt_for_layer,
             psbt_state.talia_rescue_offered(),
+            psbt_state.autosave.status,
         );
         if let Some(modal) = &psbt_state.modal {
             modal.as_ref().view(content)
@@ -1392,6 +1700,9 @@ pub struct SelectRecoveryPath {
     recovery_paths: Vec<RecoveryPath>,
     selected_path: Option<usize>,
     warning: Option<Error>,
+    /// Talia: 21st Capital's keys are being fetched again (decided
+    /// 2026-12-01).
+    fetching: bool,
 }
 
 impl SelectRecoveryPath {
@@ -1401,6 +1712,7 @@ impl SelectRecoveryPath {
             wallet,
             selected_path: None,
             warning: None,
+            fetching: false,
         }
     }
 
@@ -1419,6 +1731,37 @@ impl SelectRecoveryPath {
                 .enumerate()
                 .find_map(|(i, path)| (path.sequence == seq).then_some(i))
         });
+        self.pick_the_only_one(crate::app::talia_rescue::rescue_keys().as_deref());
+    }
+
+    /// Talia: the Rescue Key's layers open for a coin, the ones the page
+    /// offers (decided 2026-11-29).
+    fn offered(&self, rescue: Option<&[Fingerprint]>) -> Vec<usize> {
+        let Some(rescue) = rescue else {
+            return Vec::new();
+        };
+        self.recovery_paths
+            .iter()
+            .enumerate()
+            .filter(|(_, path)| {
+                path.number_of_coins > 0
+                    && crate::app::talia_rescue::is_rescue_layer(
+                        path.origins.iter().map(|(fp, _)| *fp),
+                        rescue,
+                    )
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Talia: one layer offered is picked already (decided 2026-12-01):
+    /// Next waited for a tick on the only choice there was.
+    fn pick_the_only_one(&mut self, rescue: Option<&[Fingerprint]>) {
+        if self.selected_path.is_none() {
+            if let [only] = self.offered(rescue).as_slice() {
+                self.selected_path = Some(*only);
+            }
+        }
     }
 }
 
@@ -1477,6 +1820,7 @@ impl Step for SelectRecoveryPath {
             self.selected_path,
             self.warning.as_ref(),
             notice,
+            self.fetching,
         )
     }
 
@@ -1503,6 +1847,22 @@ impl Step for SelectRecoveryPath {
                 } else {
                     self.selected_path = Some(index);
                 }
+            }
+            // Talia: "Try again" when 21st Capital could not be reached: its
+            // keys are fetched again, once at a time (decided 2026-12-01).
+            Message::View(view::Message::TaliaRescue(
+                crate::app::talia_rescue::Action::TryAgain,
+            )) => {
+                if !self.fetching {
+                    self.fetching = true;
+                    return Task::perform(crate::app::talia_cosign::fetch_cosigners(), |_| {
+                        Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners)
+                    });
+                }
+            }
+            Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners) => {
+                self.fetching = false;
+                self.pick_the_only_one(crate::app::talia_rescue::rescue_keys().as_deref());
             }
             _ => {}
         };
@@ -1559,6 +1919,11 @@ fn recovery_paths(wallet: &Wallet, coins: &[Coin], tip_height: i32) -> Vec<Recov
         .collect()
 }
 
+/// Talia: a new payment saves itself (app/talia_autosave).
+#[cfg(test)]
+#[path = "autosave_tests.rs"]
+mod autosave_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1574,6 +1939,29 @@ mod tests {
 
     fn send_message(msg: view::CreateSpendMessage) -> Message {
         Message::View(view::Message::CreateSpend(msg))
+    }
+
+    /// An address is pasted, never typed (decided 2026-11-30): the field
+    /// keeps nothing typed and says to paste; a paste then takes its place.
+    #[test]
+    fn a_typed_address_is_refused_and_a_paste_clears_the_line() {
+        let typed = crate::app::talia_address_book::typed_address();
+        assert!(typed.value.is_empty());
+        assert!(!typed.valid);
+        assert!(typed.warning.is_some());
+
+        let mut recipient = Recipient::new(false);
+        recipient.address = typed;
+        recipient.update(
+            Network::Testnet,
+            view::CreateSpendMessage::RecipientEdited(
+                0,
+                "address",
+                "tb1qvt5s0v2uhuna2sjnn84ldu8m2r4m3rcclfw5ch".to_string(),
+            ),
+        );
+        assert!(recipient.address.valid);
+        assert_eq!(recipient.address.warning, None);
     }
 
     /// "Send max" (Alles versenden) when the wallet's only coin is an unconfirmed deposit from
@@ -1720,5 +2108,636 @@ mod tests {
         assert!(step.warning.is_none(), "{:?}", step.warning);
         assert_eq!(step.amount_left_to_select, Some(Amount::from_sat(0)));
         assert!(step.is_valid);
+    }
+
+    fn confirmed_coin() -> Coin {
+        serde_json::from_value(json!({
+            "amount": 22570000,
+            "outpoint": "fa5bf9974ae9ab08b64da24f17e80a5689540a7e73335faea05bbc563bfe31cd:1",
+            "address": "tb1qjeqflw8e3rn60mc6x6c2ece3ekufv4xeytjtu35hwpctrmgn4w0s3dcxh5",
+            "block_height": 900,
+            "derivation_index": 0,
+            "is_immature": false,
+            "is_change": false,
+            "is_from_self": false,
+        }))
+        .unwrap()
+    }
+
+    /// Talia: a pasted BTC amount is read as a typed one (decided
+    /// 2026-12-01): spaces dropped, a comma read as the point.
+    #[test]
+    fn a_pasted_amount_reads_as_a_typed_one() {
+        let paste = |pasted: &str| {
+            let mut recipient = Recipient::new(false);
+            recipient.update(
+                Network::Testnet,
+                view::CreateSpendMessage::RecipientEdited(0, "amount", pasted.to_string()),
+            );
+            recipient.amount
+        };
+        for (pasted, read) in [
+            (" 0.5 ", "0.5"),
+            ("0,5", "0.5"),
+            ("0,001 000\u{a0}00", "0.00100000"),
+            ("\t1.25\n", "1.25"),
+        ] {
+            let amount = paste(pasted);
+            assert_eq!(amount.value, read, "{pasted:?}");
+            assert!(amount.valid, "{:?}", pasted);
+        }
+        // What is not an amount stays refused.
+        assert!(!paste("1,000.5").valid);
+        assert!(!paste("0.5 BTC").valid);
+    }
+
+    /// Talia: the engine takes whole sats per vbyte only (decided
+    /// 2026-12-01): a rate with a point stays as typed, red, and the payment
+    /// waits; the old figure did not come back in its place.
+    #[test]
+    fn a_fee_rate_with_a_point_stays_as_typed() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let mut step = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            1000,
+            None,
+            true,
+        );
+        let say = |step: &mut DefineSpend, msg| {
+            let _ = step.update(daemon.clone(), &cache, send_message(msg));
+        };
+        say(&mut step, view::CreateSpendMessage::FeeModeManual);
+        say(
+            &mut step,
+            view::CreateSpendMessage::FeerateEdited("1".to_string()),
+        );
+        assert!(step.feerate.valid);
+        for typed in ["1.", "1.5", "1,5"] {
+            say(
+                &mut step,
+                view::CreateSpendMessage::FeerateEdited(typed.to_string()),
+            );
+            assert_eq!(step.feerate.value, typed);
+            assert!(!step.feerate.valid);
+            assert!(!step.form_values_are_valid(false));
+        }
+        say(
+            &mut step,
+            view::CreateSpendMessage::FeerateEdited("2".to_string()),
+        );
+        assert_eq!(step.feerate.value, "2");
+        assert!(step.feerate.valid);
+    }
+
+    /// "Use all" does what the MAX tick box did, and a figure typed while it
+    /// is on turns it off, as on the iPhone. A recovery always sends
+    /// everything, so typing there changes nothing.
+    #[test]
+    fn use_all_is_the_max_switch_and_typing_turns_it_off() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        // No request is mocked: any call to the daemon fails the test.
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let mut step = DefineSpend::new(
+            Network::Testnet,
+            wallet.clone(),
+            &[confirmed_coin()],
+            1000,
+            None,
+            true,
+        );
+        // What "Use all" offers: every coin the vault can send.
+        assert_eq!(step.use_all_amount(), Some(Amount::from_sat(22_570_000)));
+
+        let say = |step: &mut DefineSpend, msg| {
+            let _ = step.update(daemon.clone(), &cache, send_message(msg));
+        };
+        say(&mut step, view::CreateSpendMessage::SendMaxToRecipient(0));
+        assert_eq!(step.send_max_to_recipient, Some(0));
+        // Pressed again it is off, as the tick box was.
+        say(&mut step, view::CreateSpendMessage::SendMaxToRecipient(0));
+        assert_eq!(step.send_max_to_recipient, None);
+
+        say(&mut step, view::CreateSpendMessage::SendMaxToRecipient(0));
+        // The note and the address leave it on.
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientEdited(0, "label", "Rent".to_string()),
+        );
+        assert_eq!(step.send_max_to_recipient, Some(0));
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", "0.5".to_string()),
+        );
+        assert_eq!(step.send_max_to_recipient, None);
+        assert_eq!(step.recipients[0].amount.value, "0.5");
+
+        // Coins picked by hand: "Use all" offers those, and nothing with none.
+        say(&mut step, view::CreateSpendMessage::SelectCoin(0));
+        assert_eq!(step.use_all_amount(), Some(Amount::from_sat(22_570_000)));
+        say(&mut step, view::CreateSpendMessage::SelectCoin(0));
+        assert_eq!(step.use_all_amount(), None);
+
+        // A recovery sends everything, whatever is typed.
+        let mut recovery = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            70_000,
+            Some(65_535),
+            false,
+        );
+        assert_eq!(recovery.send_max_to_recipient, Some(0));
+        say(
+            &mut recovery,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", "0.5".to_string()),
+        );
+        assert_eq!(recovery.send_max_to_recipient, Some(0));
+    }
+
+    /// Coin Control is folded on a plain Send, open where coins must be
+    /// picked, and its row folds and unfolds it. Clear keeps the address
+    /// book.
+    #[test]
+    fn coin_control_folds_and_clear_keeps_the_address_book() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let new = |recovery: Option<u16>| {
+            DefineSpend::new(
+                Network::Testnet,
+                wallet.clone(),
+                &[confirmed_coin()],
+                70_000,
+                recovery,
+                true,
+            )
+        };
+        assert!(!new(None).coin_control_open);
+        assert!(new(Some(65_535)).coin_control_open);
+        assert!(new(None).self_send().coin_control_open);
+
+        let mut step = new(None);
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            send_message(view::CreateSpendMessage::ToggleCoinControl),
+        );
+        assert!(step.coin_control_open);
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            send_message(view::CreateSpendMessage::AddressBook(
+                book_pages::Action::SeeAll(0),
+            )),
+        );
+        assert!(step.book.is_open());
+        let _ = step.update(
+            daemon,
+            &cache,
+            send_message(view::CreateSpendMessage::Clear),
+        );
+        assert!(!step.coin_control_open);
+        assert!(step.book.is_open());
+    }
+
+    /// The note is optional, as on the iPhone: an empty one never holds a
+    /// payment back, one over the length limit does.
+    #[test]
+    fn an_empty_note_does_not_hold_a_payment_back() {
+        let value = |v: &str| form::Value {
+            value: v.to_string(),
+            warning: None,
+            valid: true,
+        };
+        let mut recipient = Recipient {
+            address: value("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx"),
+            amount: value("0.0015"),
+            ..Default::default()
+        };
+        assert!(recipient.label.value.is_empty());
+        assert!(recipient.valid());
+
+        let edit = |recipient: &mut Recipient, note: String| {
+            recipient.update(
+                Network::Testnet,
+                view::CreateSpendMessage::RecipientEdited(0, "label", note),
+            )
+        };
+        edit(&mut recipient, "Rent November".to_string());
+        assert!(recipient.valid());
+        // The length limit stays.
+        edit(
+            &mut recipient,
+            "n".repeat(liana_ui::component::label::LABEL_MAX_LENGTH + 1),
+        );
+        assert!(!recipient.valid());
+        // Taking the note out again frees the payment.
+        edit(&mut recipient, String::new());
+        assert!(recipient.valid());
+    }
+
+    /// Several payments need no note for the transaction either, and an
+    /// empty one is not written into the draft.
+    #[test]
+    fn several_payments_need_no_note() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut step = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            70_000,
+            None,
+            true,
+        );
+        let value = |v: &str| form::Value {
+            value: v.to_string(),
+            warning: None,
+            valid: true,
+        };
+        let payment = |amount: &str| Recipient {
+            address: value("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx"),
+            amount: value(amount),
+            ..Default::default()
+        };
+        step.recipients = vec![payment("0.0015"), payment("0.002")];
+        step.feerate = value("3");
+        assert!(step.needs_tx_label());
+        assert!(step.tx_label.value.is_empty());
+        assert!(step.form_values_are_valid(false));
+
+        let mut draft = TransactionDraft::new(Network::Testnet, None);
+        step.apply(&mut draft);
+        assert_eq!(draft.tx_label, None);
+    }
+
+    /// A vault that shows money (US dollars at 100,000 a coin) and a Send
+    /// step on it, nothing typed.
+    fn money_step() -> (DefineSpend, Cache, view::FiatAmountConverter) {
+        use crate::app::{
+            cache::{FiatPrice, FiatPriceRequest},
+            settings::fiat::PriceSetting,
+        };
+        use crate::services::fiat::{api::GetPriceResult, Currency, PriceSource};
+
+        let wallet = Arc::new(
+            Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+                .with_fiat_price_setting(Some(PriceSetting::in_use(None))),
+        );
+        let cache = Cache {
+            network: Network::Testnet,
+            fiat_price: Some(FiatPrice {
+                res: Ok(GetPriceResult {
+                    value: 100_000.0,
+                    updated_at: None,
+                }),
+                request: FiatPriceRequest::new(PriceSource::MempoolSpace, Currency::USD),
+            }),
+            ..Cache::default()
+        };
+        let converter = fiat_converter_for_wallet(&wallet, &cache).expect("the price is in");
+        let step = DefineSpend::new(
+            Network::Testnet,
+            wallet,
+            &[confirmed_coin()],
+            1000,
+            None,
+            true,
+        );
+        (step, cache, converter)
+    }
+
+    fn no_daemon() -> Arc<dyn Daemon + Sync + Send> {
+        // No request is mocked: any call to the daemon fails the test.
+        Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()))
+    }
+
+    /// Send opens in money, as on the iPhone; a figure typed in money keeps
+    /// the BTC amount in step, ⇅ switches without changing what is sent, and
+    /// a figure typed in BTC keeps the money in step.
+    #[test]
+    fn send_opens_in_money_and_keeps_btc_in_step() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let (mut step, cache, conv) = money_step();
+        let say = |step: &mut DefineSpend, msg| {
+            let _ = step.update(daemon.clone(), &cache, send_message(msg));
+        };
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Fiat);
+
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientFiatAmountEdited(0, "100".to_string(), conv),
+        );
+        assert_eq!(step.recipients[0].amount.value, "0.001");
+        assert_eq!(
+            step.recipients[0]
+                .fiat_amount
+                .as_ref()
+                .map(|f| f.value.as_str()),
+            Some("100")
+        );
+
+        // ⇅: BTC, the amount to the sat as it was; ⇅ again: the figure as
+        // typed.
+        say(&mut step, view::CreateSpendMessage::SwapAmountUnit(0));
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Btc);
+        assert_eq!(step.recipients[0].amount.value, "0.001");
+        say(&mut step, view::CreateSpendMessage::SwapAmountUnit(0));
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Fiat);
+        assert_eq!(
+            step.recipients[0]
+                .fiat_amount
+                .as_ref()
+                .map(|f| f.value.as_str()),
+            Some("100")
+        );
+
+        // A comma is the point; letters are refused.
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientFiatAmountEdited(0, "12,5".to_string(), conv),
+        );
+        assert_eq!(step.recipients[0].amount.value, "0.000125");
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientFiatAmountEdited(0, "12,5x".to_string(), conv),
+        );
+        assert_eq!(step.recipients[0].amount.value, "0.000125");
+
+        // Typed in BTC: money follows from the BTC amount.
+        say(&mut step, view::CreateSpendMessage::SwapAmountUnit(0));
+        say(
+            &mut step,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", "0.002".to_string()),
+        );
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Btc);
+        assert!(step.recipients[0].fiat_amount.is_none());
+        let btc =
+            Amount::from_str_in(&step.recipients[0].amount.value, Denomination::Bitcoin).unwrap();
+        assert_eq!(conv.convert(btc).to_rounded_string(), "200.00");
+    }
+
+    /// BTC only (money switched off, or no price yet): the card shows BTC
+    /// and ⇅ switches nothing. A figure typed in BTC before the price comes
+    /// in stays in BTC once it is in.
+    #[test]
+    fn btc_only_shows_btc_and_does_not_switch() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let (mut step, cache, _) = money_step();
+        let no_price = Cache {
+            fiat_price: None,
+            ..cache.clone()
+        };
+        assert!(fiat_converter_for_wallet(&step.wallet, &no_price).is_none());
+        assert_eq!(step.recipients[0].shown_unit(false), AmountUnit::Btc);
+        let _ = step.update(
+            daemon.clone(),
+            &no_price,
+            send_message(view::CreateSpendMessage::SwapAmountUnit(0)),
+        );
+        assert_eq!(step.recipients[0].unit, None);
+
+        let _ = step.update(
+            daemon.clone(),
+            &no_price,
+            send_message(view::CreateSpendMessage::RecipientEdited(
+                0,
+                "amount",
+                "0.0005".to_string(),
+            )),
+        );
+        // The price comes in: the figure stays in BTC.
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Btc);
+
+        // Money switched off in Settings: no converter, BTC only.
+        let off = crate::app::settings::fiat::PriceSetting {
+            chosen: true,
+            ..Default::default()
+        };
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_fiat_price_setting(Some(off));
+        assert!(fiat_converter_for_wallet(&wallet, &cache).is_none());
+    }
+
+    /// A payment request's amount (BIP 21, in BTC) fills the BTC figure and
+    /// shows in BTC, as on the iPhone; ⇅ shows it in money.
+    #[test]
+    fn a_payment_request_amount_shows_in_btc() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let daemon = no_daemon();
+        let (mut step, cache, conv) = money_step();
+        let payment = crate::app::talia_send_scan::read_payment(
+            "bitcoin:tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx?amount=0.0025&label=Rent",
+        )
+        .unwrap();
+        let edits = step.payment_edits(0, payment);
+        assert!(edits
+            .iter()
+            .any(|m| matches!(m, view::CreateSpendMessage::ShowAmountInBtc(0))));
+        // The address would draft the payment (a call to the daemon); the
+        // amount, the label and the unit are what is tested here.
+        for msg in edits {
+            if !matches!(
+                msg,
+                view::CreateSpendMessage::RecipientEdited(_, "address", _)
+            ) {
+                let _ = step.update(daemon.clone(), &cache, send_message(msg));
+            }
+        }
+        let recipient = &step.recipients[0];
+        assert_eq!(recipient.amount.value, "0.0025");
+        assert_eq!(recipient.shown_unit(true), AmountUnit::Btc);
+        let btc = Amount::from_str_in(&recipient.amount.value, Denomination::Bitcoin).unwrap();
+        assert_eq!(conv.convert(btc).to_rounded_string(), "250.00");
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            send_message(view::CreateSpendMessage::SwapAmountUnit(0)),
+        );
+        assert_eq!(step.recipients[0].shown_unit(true), AmountUnit::Fiat);
+        assert_eq!(step.recipients[0].amount.value, "0.0025");
+
+        // A request with no amount leaves the unit alone.
+        let bare = crate::app::talia_send_scan::read_payment(
+            "tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx",
+        )
+        .unwrap();
+        assert!(!step
+            .payment_edits(0, bare)
+            .iter()
+            .any(|m| matches!(m, view::CreateSpendMessage::ShowAmountInBtc(_))));
+    }
+
+    /// Talia: a payment request pasted while "Use all" is on pays the
+    /// amount it asks for: "Use all" goes off (decided 2026-12-01).
+    #[test]
+    fn a_payment_request_under_use_all_pays_its_amount() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let (mut step, _cache, _conv) = money_step();
+        step.send_max_to_recipient = Some(0);
+        let payment = crate::app::talia_send_scan::read_payment(
+            "bitcoin:tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx?amount=0.0025",
+        )
+        .unwrap();
+        let edits = step.payment_edits(0, payment);
+        assert!(edits.iter().any(|m| matches!(
+            m,
+            view::CreateSpendMessage::RecipientEdited(0, "amount", a) if a == "0.0025"
+        )));
+        // Applied as the page applies them: "Use all" is off and the
+        // amount asked for is the one paid.
+        let daemon: Arc<dyn Daemon + Sync + Send> = Arc::new(crate::daemon::client::Lianad::new(
+            crate::utils::mock::Daemon::new(Vec::new()).run(),
+        ));
+        for edit in edits {
+            let _ = step.update(
+                daemon.clone(),
+                &_cache,
+                Message::View(view::Message::CreateSpend(edit)),
+            );
+        }
+        assert_eq!(step.send_max_to_recipient, None);
+        assert_eq!(step.recipients[0].amount.value, "0.0025");
+    }
+
+    /// Talia: "Use all" is kept with the payment for "Use this layer", which
+    /// changes only that payment's amount (decided 2026-12-01). A payment of
+    /// an exact amount keeps none.
+    #[test]
+    fn use_all_is_kept_with_the_payment() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let (mut step, _cache, _conv) = money_step();
+        let to = "tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx";
+        step.recipients[0].address.value = to.to_string();
+        step.send_max_to_recipient = Some(0);
+        let mut draft = TransactionDraft::new(Network::Testnet, None);
+        step.apply(&mut draft);
+        assert_eq!(draft.send_all_to, Some(Address::from_str(to).unwrap()));
+        // The transaction's screen keeps it.
+        draft.generated = Some((crate::app::talia_autosave::tests::psbt(1), Vec::new()));
+        draft.inputs = vec![confirmed_coin()];
+        let mut screen = SaveSpend::new(step.wallet.clone());
+        screen.load(&[], 1000, &draft);
+        assert_eq!(
+            screen
+                .spend
+                .as_ref()
+                .map(|(state, _)| state.send_all_to.clone()),
+            Some(Some(Address::from_str(to).unwrap()))
+        );
+        // An exact amount: nothing kept.
+        step.send_max_to_recipient = None;
+        step.apply(&mut draft);
+        assert_eq!(draft.send_all_to, None);
+    }
+
+    /// Talia: the only Rescue Key layer open for a coin is picked already,
+    /// so Next is on at once (decided 2026-12-01). With two, or none open,
+    /// nothing is picked.
+    #[test]
+    fn the_only_open_rescue_layer_is_picked() {
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut step = SelectRecoveryPath::new(wallet, &[], 0);
+        let path = |sequence: u16, coins: usize, fp: &str| RecoveryPath {
+            threshold: 1,
+            sequence,
+            origins: vec![(Fingerprint::from_str(fp).unwrap(), HashSet::new())],
+            total_amount: Amount::from_sat(1000 * coins as u64),
+            number_of_coins: coins,
+        };
+        let rescue = [Fingerprint::from_str("aaaaaaaa").unwrap()];
+        // An heir's layer and the Rescue Key's, open: the Rescue Key's.
+        step.recovery_paths = vec![path(100, 1, "bbbbbbbb"), path(65_535, 2, "aaaaaaaa")];
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, Some(1));
+        // None open: nothing picked.
+        step.selected_path = None;
+        step.recovery_paths[1].number_of_coins = 0;
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, None);
+        // Two Rescue Key layers open: the client picks.
+        step.recovery_paths = vec![path(65_534, 1, "aaaaaaaa"), path(65_535, 1, "aaaaaaaa")];
+        step.pick_the_only_one(Some(&rescue));
+        assert_eq!(step.selected_path, None);
+        // Our Rescue Keys not known: nothing offered, nothing picked.
+        step.recovery_paths = vec![path(65_535, 1, "aaaaaaaa")];
+        step.pick_the_only_one(None);
+        assert_eq!(step.selected_path, None);
+    }
+
+    /// Talia: "Try again" on the Rescue page asks 21st Capital for its keys
+    /// again, once at a time, until their answer (decided 2026-12-01). The
+    /// fetch is never run here.
+    #[test]
+    fn try_again_fetches_our_keys_once_at_a_time() {
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let mut step = SelectRecoveryPath::new(wallet, &[], 0);
+        let cache = Cache::default();
+        let try_again = || {
+            Message::View(view::Message::TaliaRescue(
+                crate::app::talia_rescue::Action::TryAgain,
+            ))
+        };
+        let task = step.update(daemon.clone(), &cache, try_again());
+        assert!(step.fetching);
+        assert!(iced_runtime::task::into_stream(task).is_some());
+        // Pressed again while the first is on its way: nothing more.
+        let task = step.update(daemon.clone(), &cache, try_again());
+        assert!(iced_runtime::task::into_stream(task).is_none());
+        // The answer, whatever it was: the button is back.
+        let _ = step.update(
+            daemon.clone(),
+            &cache,
+            Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners),
+        );
+        assert!(!step.fetching);
+        let task = step.update(daemon, &cache, try_again());
+        assert!(iced_runtime::task::into_stream(task).is_some());
     }
 }

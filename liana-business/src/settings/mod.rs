@@ -174,11 +174,15 @@ impl SettingsTrait for BusinessSettings {
                     source: liana_gui::services::fiat::PriceSource::Wizardsardine,
                     currency: liana_gui::services::fiat::Currency::USD,
                     is_enabled: true,
+                    // Set by the organisation's backend.
+                    chosen: true,
                 }),
                 api::FiatCurrency::EUR => Some(fiat::PriceSetting {
                     source: liana_gui::services::fiat::PriceSource::Wizardsardine,
                     currency: liana_gui::services::fiat::Currency::EUR,
                     is_enabled: true,
+                    // Set by the organisation's backend.
+                    chosen: true,
                 }),
             };
 
@@ -210,10 +214,12 @@ impl SettingsTrait for BusinessSettings {
                     blockheight: wallet.tip_height.unwrap_or(0),
                     last_poll_timestamp: None,
                     last_tick: Instant::now(),
+                    node_unreachable: None,
                 },
                 fiat_price: None,
                 feerate_estimate: None,
                 pane_size: Cell::new(iced::window::Settings::default().size),
+                sidebar_collapsed: false,
             };
 
             Ok(app::App::new(

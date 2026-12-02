@@ -1,4 +1,5 @@
 pub mod amount;
+pub mod appearance;
 pub mod badge;
 pub mod banner;
 pub mod button;
@@ -7,6 +8,7 @@ pub mod checkbox;
 pub mod combobox;
 pub mod container;
 pub mod context_menu;
+mod fade;
 pub mod gloss;
 pub mod notification;
 pub mod overlay;
@@ -74,6 +76,15 @@ pub mod toggler;
 /// }
 /// ```
 macro_rules! styles {
+    // Talia: a builder that also reads the theme (its scheme), as
+    // `fn builder(&Theme, &ContainerPalette) -> Style` (decided 2026-12-01).
+    (themed $builder:ident, $palette_group:ident, [$($name:ident),* $(,)?]) => {
+        $(
+            pub fn $name(theme: &$crate::theme::Theme) -> ::iced::widget::container::Style {
+                $builder(theme, &theme.colors.$palette_group.$name)
+            }
+        )*
+    };
     ($builder:ident, $palette_group:ident, [$($name:ident),* $(,)?]) => {
         $(
             pub fn $name(theme: &$crate::theme::Theme) -> ::iced::widget::container::Style {
@@ -91,45 +102,100 @@ pub enum ThemeVariant {
     Business,
 }
 
+pub use appearance::{Appearance, Scheme};
+
 #[derive(Debug, Copy, Clone)]
 pub struct Theme {
     pub colors: palette::Palette,
     pub button_border_width: f32,
     pub variant: ThemeVariant,
+    /// Talia: the palette drawn, dark or light (decided 2026-12-01).
+    pub scheme: Scheme,
+    /// Talia: the person chose System, so the window follows the computer's
+    /// appearance too (its title bar), and this theme was picked from it.
+    pub follows_system: bool,
+    /// Talia: how solid everything is drawn, 1 everywhere but on a dialog's
+    /// panel while it fades in (see `fade`, decided 2026-12-01).
+    pub opacity: f32,
 }
 
 impl Default for Theme {
     fn default() -> Self {
-        Self {
-            colors: palette::Palette::liana(),
-            button_border_width: 1.0,
-            variant: ThemeVariant::Wallet,
-        }
+        Self::talia(Scheme::Dark)
     }
 }
 
 impl Theme {
+    /// Talia's theme in one scheme: the dark palette, or the light one
+    /// mapped from the iPhone app's `lightPalette` (decided 2026-12-01).
+    pub fn talia(scheme: Scheme) -> Self {
+        Self {
+            colors: match scheme {
+                Scheme::Dark => palette::Palette::liana(),
+                Scheme::Light => palette::Palette::talia_light(),
+            },
+            button_border_width: 1.0,
+            variant: ThemeVariant::Wallet,
+            scheme,
+            follows_system: false,
+            opacity: 1.0,
+        }
+    }
+
+    /// Talia's theme as the person chose it in Settings: Light, Dark, or
+    /// the computer's own appearance (see [`appearance`]).
+    pub fn current() -> Self {
+        Self {
+            follows_system: appearance::get() == Appearance::System,
+            ..Self::talia(appearance::scheme())
+        }
+    }
+
     /// Creates the Liana Business theme (light mode with cyan-blue accent)
     pub fn business() -> Self {
         Self {
             colors: palette::Palette::business(),
             button_border_width: 3.0,
             variant: ThemeVariant::Business,
+            scheme: Scheme::Light,
+            follows_system: false,
+            opacity: 1.0,
         }
     }
 
     pub fn is_business(&self) -> bool {
         self.variant == ThemeVariant::Business
     }
+
+    /// Talia's light scheme. Liana Business is light too, but draws its own
+    /// way, so it is not counted here.
+    pub fn is_light(&self) -> bool {
+        !self.is_business() && self.scheme == Scheme::Light
+    }
 }
 
 impl iced::theme::Base for Theme {
-    fn default(_preference: iced::theme::Mode) -> Self {
-        <Self as Default>::default()
+    fn default(preference: iced::theme::Mode) -> Self {
+        match preference {
+            iced::theme::Mode::Light => Self::talia(Scheme::Light),
+            _ => <Self as Default>::default(),
+        }
     }
 
+    /// Talia: the window's own parts (its title bar) take the scheme; when
+    /// the person chose System, the window follows the computer (decided
+    /// 2026-12-01). Liana Business stays light.
     fn mode(&self) -> iced::theme::Mode {
-        iced::theme::Mode::Light
+        if self.is_business() {
+            iced::theme::Mode::Light
+        } else if self.follows_system {
+            iced::theme::Mode::None
+        } else {
+            match self.scheme {
+                Scheme::Dark => iced::theme::Mode::Dark,
+                Scheme::Light => iced::theme::Mode::Light,
+            }
+        }
     }
 
     fn base(&self) -> iced::theme::Style {

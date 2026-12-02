@@ -17,15 +17,13 @@ use crate::{app::view, t};
 pub enum LabelSize {
     Body,
     Entry,
-    Display,
 }
 
 impl LabelSize {
     pub fn spec(self) -> TextSpec {
         match self {
             LabelSize::Body => new::CAPTION_SPEC,
-            LabelSize::Entry => new::H2_SPEC,
-            LabelSize::Display => new::B0_SPEC,
+            LabelSize::Entry => new::H3_SPEC,
         }
     }
 }
@@ -89,7 +87,15 @@ pub fn label_non_editable(
         row![Container::new(
             apply(label_text, size.spec())
                 .width(iced::Length::Fill)
-                .color(color::GREY_1)
+                // Talia: near-white on the dark ground, ink on paper
+                // (decided 2026-12-01).
+                .style(|t: &liana_ui::theme::Theme| iced::widget::text::Style {
+                    color: Some(if t.is_light() {
+                        t.colors.text.primary
+                    } else {
+                        color::GREY_1
+                    }),
+                })
         ),]
         .spacing(5)
         .align_y(Alignment::Center),

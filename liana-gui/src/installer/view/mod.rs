@@ -26,9 +26,9 @@ use liana_ui::{
     component::{
         badge::Tile,
         button::{
-            self, btn_accept, btn_backend_options_help, btn_backup_descriptor, btn_change_email,
-            btn_check_connection, btn_connect_another_email, btn_mnemonic_word, btn_next,
-            btn_resend_token, btn_select, btn_send_token, btn_skip, EntryWidth,
+            self, btn_accept, btn_backup_descriptor, btn_change_email, btn_check_connection,
+            btn_connect_another_email, btn_mnemonic_word, btn_next, btn_resend_token, btn_select,
+            btn_send_token, btn_skip, EntryWidth,
         },
         card,
         checkbox::derivation_paths_checkbox,
@@ -48,7 +48,6 @@ use liana_ui::{
 use crate::node::electrum::validate_domain_checkbox;
 use crate::{
     app::settings,
-    help,
     hw::HardwareWallet,
     installer::{
         descriptor::{PathSequence, PathWarning},
@@ -283,6 +282,9 @@ pub fn import_descriptor<'a>(
     wrong_network: bool,
     error: Option<&String>,
     paste_descriptor_expanded: bool,
+    // False once a public server is chosen: its rescan note is about a
+    // Bitcoin Core node only (decided 2026-11-30).
+    may_use_bitcoin_core: bool,
 ) -> Element<'a, Message> {
     let valid = !imported_descriptor.value.is_empty() && imported_descriptor.valid;
     let accent = Some(match network {
@@ -360,7 +362,7 @@ pub fn import_descriptor<'a>(
     let content = column![
         import,
         backup_imported,
-        new::caption(t!("installer-import-wallet-rescan-help")),
+        may_use_bitcoin_core.then(|| new::caption(t!("installer-import-wallet-rescan-help"))),
         button_next,
         error_card
     ]
@@ -490,7 +492,8 @@ pub fn hardware_wallet_xpubs<'a>(
             ..
         } => {
             if processing {
-                modal::device_entry(
+                modal::device_entry_marked(
+                    crate::view::device::mark(hw),
                     Some(format!("#{fingerprint}")),
                     Some(kind),
                     alias.as_ref(),
@@ -498,7 +501,8 @@ pub fn hardware_wallet_xpubs<'a>(
                     None,
                 )
             } else {
-                modal::account_device_entry(
+                modal::account_device_entry_marked(
+                    crate::view::device::mark(hw),
                     *fingerprint,
                     Some(kind),
                     alias.as_ref(),
@@ -507,11 +511,19 @@ pub fn hardware_wallet_xpubs<'a>(
                 )
             }
         }
-        _ => crate::view::hw::unusable_device_entry(hw),
+        // Talia: a device that has not started shows as it stands
+        // (decided 2026-11-30).
+        _ => crate::view::device::card(
+            hw,
+            liana_ui::component::device::Job::Key,
+            Default::default(),
+            crate::view::device::Phase::Idle,
+        )
+        .unwrap_or_else(|| crate::view::hw::unusable_device_entry(hw)),
     };
     Container::new(
         Column::new()
-            .push_maybe(error.map(|e| card::legacy_warning(e.to_string()).width(Length::Fill)))
+            .push_maybe(error.map(|e| card::legacy_warning(e.message()).width(Length::Fill)))
             .push(bttn)
             .push_maybe(if xpubs.is_none() {
                 None
@@ -550,7 +562,8 @@ pub fn share_xpubs<'a>(
     network: Network,
     email: Option<&'a str>,
     hws: Vec<Element<'a, Message>>,
-    signer: Element<'a, Message>,
+    no_device: Element<'a, Message>,
+    signer: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let info = Column::new()
         .push(Space::with_height(5))
@@ -572,14 +585,19 @@ pub fn share_xpubs<'a>(
         column![
             title,
             if hws.is_empty() {
-                modal::modal_no_devices_placeholder()
+                no_device
             } else {
                 Column::with_children(hws).spacing(10).into()
             },
-            Container::new(new::b5_bold(t!("installer-create-random-key"))).width(Length::Fill),
-            signer,
-            Space::with_height(10),
         ]
+        .push_maybe(signer.map(|signer| {
+            column![
+                Container::new(new::b5_bold(t!("installer-create-random-key"))).width(Length::Fill),
+                signer,
+                Space::with_height(10),
+            ]
+            .spacing(10)
+        }))
         .spacing(10)
         .width(Length::Fill),
         Some(Message::Previous),
@@ -614,12 +632,15 @@ pub fn register_descriptor<'a>(
     email: Option<&'a str>,
     descriptor: &'a LianaDescriptor,
     hws: &'a [HardwareWallet],
-    registered: &HashSet<bitcoin::bip32::Fingerprint>,
+    registered: &'a HashSet<bitcoin::bip32::Fingerprint>,
     error: Option<&Error>,
     processing: bool,
     chosen_hw: Option<usize>,
     done: bool,
     created_desc: bool,
+    picked: crate::view::device::Picked,
+    krux: &'a crate::talia_krux::Krux,
+    ended: crate::view::device::Ended,
 ) -> Element<'a, Message> {
     let descriptor_str = descriptor.to_string();
     let displayed_descriptor =
@@ -632,7 +653,7 @@ pub fn register_descriptor<'a>(
     let warning =
         (!created_desc).then_some(new::b5_bold(t!("installer-register-descriptor-optional")));
     let error_card =
-        error.map(|e| card::error(t!("installer-register-descriptor-failed"), e.to_string()));
+        error.map(|e| card::error(t!("installer-register-descriptor-failed"), e.message()));
 
     let devices_title = Container::new(if created_desc {
         new::b5_bold(t!("installer-select-device-register"))
@@ -640,10 +661,13 @@ pub fn register_descriptor<'a>(
         new::b5_bold(t!("installer-select-device-register-if-needed"))
     })
     .width(Length::Fill);
-    let devices: Element<'a, Message> = if hws.is_empty() {
-        modal::modal_no_devices_placeholder()
-    } else {
-        Column::with_children(hws.iter().enumerate().map(|(i, hw)| {
+    // Talia: the model is asked first. Then its own device registering
+    // shows its own step (decided 2026-11-30).
+    let devices_title = crate::view::device::any_picked(hws, picked).then_some(devices_title);
+    let devices = crate::view::device::station(
+        hws,
+        |i, hw| crate::view::device::phase(hw, processing && Some(i) == chosen_hw, ended),
+        move |i, hw| {
             let entry = crate::view::hw::device_list_entry(
                 hw,
                 crate::view::hw::HwRowMode::Registration {
@@ -659,10 +683,27 @@ pub fn register_descriptor<'a>(
                 move || Message::Select(i),
             );
             Container::new(entry).width(EntryWidth::Standard).into()
-        }))
-        .spacing(10)
-        .into()
-    };
+        },
+        picked,
+        t!("devices-which-using"),
+        liana_ui::component::device::Job::Register,
+        crate::view::device::register_facts(descriptor, network),
+        Message::Device,
+        // A Krux loads the vault from a code, and keeps it only on its
+        // memory card.
+        Some(
+            krux.view(
+                Some((
+                    liana_ui::component::device::art::Screen::QrRegister,
+                    crate::view::device::register_facts(descriptor, network),
+                )),
+                crate::talia_krux::load_steps(),
+                Some(t!("krux-save-to-card")),
+                None,
+            )
+            .map(Message::Krux),
+        ),
+    );
     let signing_devices = column![devices_title, devices]
         .align_x(Alignment::Center)
         .spacing(10)
@@ -1389,52 +1430,14 @@ pub fn install<'a>(
 }
 
 pub fn defined_threshold<'a>(
-    color: iced::Color,
     fixed: bool,
     threshold: (usize, usize),
+    min: usize,
 ) -> Element<'a, message::DefinePath> {
-    if !fixed && threshold.1 > 1 {
-        Button::new(
-            Row::new()
-                .spacing(10)
-                .push((0..threshold.1).fold(Row::new(), |row, i| {
-                    if i < threshold.0 {
-                        row.push(icon::round_key_icon().color(color))
-                    } else {
-                        row.push(icon::round_key_icon())
-                    }
-                }))
-                .push(new::caption(t!(
-                    "installer-threshold-keys",
-                    threshold = threshold.0,
-                    total = threshold.1
-                )))
-                .push(icon::edit_icon()),
-        )
-        .padding(10)
-        .on_press(message::DefinePath::EditThreshold)
-        .style(theme::button::secondary)
-        .into()
-    } else {
-        card::simple(
-            Row::new()
-                .spacing(10)
-                .push((0..threshold.1).fold(Row::new(), |row, i| {
-                    if i < threshold.0 {
-                        row.push(icon::round_key_icon().color(color))
-                    } else {
-                        row.push(icon::round_key_icon())
-                    }
-                }))
-                .push(new::caption(t!(
-                    "installer-threshold-keys",
-                    threshold = threshold.0,
-                    total = threshold.1
-                ))),
-        )
-        .padding(10)
-        .into()
-    }
+    let editable = !fixed && threshold.1 > 1;
+    // Talia: how many keys must sign is answered on the card itself, and a
+    // path that cannot change it shows it the same way (decided 2026-12-01).
+    editor::inline_threshold(threshold, min, editable)
 }
 
 pub fn defined_sequence<'a>(
@@ -1668,15 +1671,41 @@ pub fn recover_mnemonic<'a>(
     )
 }
 
-pub fn choose_backend(progress: (usize, usize), network: Network) -> Element<'static, Message> {
+/// The "Use a public server" column of the connection choice (decided
+/// 2026-11-30): left out where Talia lists no public server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicColumn {
+    Hidden,
+    Ready,
+    /// Looking for a server that answers; the other choices stay open.
+    Finding,
+    NoneAnswered,
+}
+
+pub fn choose_backend(
+    progress: (usize, usize),
+    network: Network,
+    liana_connect: bool,
+    public: PublicColumn,
+) -> Element<'static, Message> {
     const PADDING: [u16; 2] = [0, 10];
-    let local_title = Container::new(text::new::b1_bold(t!("installer-use-own-node")))
+    let finding = public == PublicColumn::Finding;
+    let show_public = public != PublicColumn::Hidden;
+    let local_title = Container::new(text::new::b4_bold(t!("installer-use-own-node")))
         .padding(PADDING)
         .width(Length::FillPortion(1));
-    let remote_title = Container::new(text::new::b1_bold(t!("installer-use-liana-connect")))
+    let remote_title = Container::new(text::new::b4_bold(t!("installer-use-liana-connect")))
         .padding(PADDING)
         .width(Length::FillPortion(1));
-    let titles = row![local_title, remote_title].spacing(20);
+    let public_title = Container::new(text::new::b4_bold(t!("installer-use-public-server")))
+        .padding(PADDING)
+        .width(Length::FillPortion(1));
+    let titles = row![
+        local_title,
+        liana_connect.then_some(remote_title),
+        show_public.then_some(public_title),
+    ]
+    .spacing(20);
 
     let local_description = Container::new(
         text::new::caption(t!("installer-local-wallet-description")).style(theme::text::secondary),
@@ -1689,7 +1718,17 @@ pub fn choose_backend(progress: (usize, usize), network: Network) -> Element<'st
     )
     .padding(PADDING)
     .width(Length::FillPortion(1));
-    let descriptions = row![local_description, remote_description].spacing(20);
+    let public_description = Container::new(
+        text::new::caption(t!("installer-public-server-description")).style(theme::text::secondary),
+    )
+    .padding(PADDING)
+    .width(Length::FillPortion(1));
+    let descriptions = row![
+        local_description,
+        liana_connect.then_some(remote_description),
+        show_public.then_some(public_description),
+    ]
+    .spacing(20);
 
     let local_action = Container::new(btn_select(Some(Message::SelectBackend(
         message::SelectBackend::ContinueWithLocalWallet(true),
@@ -1701,26 +1740,44 @@ pub fn choose_backend(progress: (usize, usize), network: Network) -> Element<'st
     ))))
     .padding(PADDING)
     .center_x(Length::FillPortion(1));
-    let actions = row![local_action, remote_action].spacing(20);
-
-    let help_link = tooltip::Tooltip::new(
-        btn_backend_options_help(Message::OpenUrl(
-            help::CHANGE_BACKEND_OR_NODE_URL.to_string(),
-        )),
-        Container::new(new::caption(help::CHANGE_BACKEND_OR_NODE_URL))
-            .style(theme::card::simple)
-            .padding(10),
-        tooltip::Position::Bottom,
-    );
-
-    let content = column![
-        titles,
-        descriptions,
-        actions,
-        Space::with_height(20),
-        help_link,
+    let public_action = Container::new(btn_select((!finding).then_some(Message::SelectBackend(
+        message::SelectBackend::UsePublicServer,
+    ))))
+    .padding(PADDING)
+    .center_x(Length::FillPortion(1));
+    let actions = row![
+        local_action,
+        liana_connect.then_some(remote_action),
+        show_public.then_some(public_action),
     ]
     .spacing(20);
+
+    // The public column's quiet line under its button, the others' room left empty.
+    let public_line = match public {
+        PublicColumn::Finding => Some(
+            text::new::caption(t!("installer-public-server-finding"))
+                .style(theme::text::secondary)
+                .center(),
+        ),
+        PublicColumn::NoneAnswered => Some(
+            text::new::caption(t!("installer-public-server-none-answered"))
+                .style(theme::text::warning)
+                .center(),
+        ),
+        PublicColumn::Hidden | PublicColumn::Ready => None,
+    };
+    let lines = public_line.map(|line| {
+        row![
+            Space::fill_width(),
+            liana_connect.then(Space::fill_width),
+            Container::new(line)
+                .padding(PADDING)
+                .center_x(Length::FillPortion(1)),
+        ]
+        .spacing(20)
+    });
+
+    let content = column![titles, descriptions, actions, lines].spacing(20);
 
     layout(
         progress,
@@ -1797,7 +1854,7 @@ pub fn connection_step_select_account<'a>(
     );
     let list_content = column![
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),
@@ -1865,7 +1922,7 @@ pub fn connection_step_enter_email<'a>(
     let content = column![
         Container::new(email_form).width(Length::Fill),
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),
@@ -1924,7 +1981,7 @@ pub fn connection_step_enter_otp<'a>(
     let content = column![
         Container::new(otp_form).width(Length::Fill),
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),
@@ -1969,7 +2026,7 @@ pub fn connection_step_connected<'a>(
     let msg_next = (!processing).then_some(Message::Next);
     let content = column![
         connection_error.map(|error| -> Element<'_, Message> {
-            new::caption(error.to_string())
+            new::caption(error.message())
                 .style(theme::text::warning)
                 .into()
         }),

@@ -23,6 +23,7 @@ mod bitcoind_upgrade;
 mod cache;
 pub mod pane;
 pub mod tab;
+pub mod tab_strip;
 
 #[cfg(feature = "debugger")]
 use crate::debug;
@@ -69,8 +70,11 @@ where
     version: &'static str,
     /// A newer version, announced by a signed notice (decided 2026-11-30).
     newer_version: Option<Version>,
-    next_update_check: Instant,
+    /// None until the window is up.
+    next_update_check: Option<Instant>,
     update_check_running: bool,
+    /// Talia: notices the Mac slept between two ticks (decided 2026-12-01).
+    sleep_watch: crate::talia_lock::system::SleepWatch,
     #[cfg(feature = "debugger")]
     debug_view: Option<(usize, usize)>,
     #[cfg(feature = "debugger")]
@@ -124,6 +128,12 @@ where
 
     UpdateNotice(Result<Option<Version>, NoticeError>),
     OpenDownloadPage,
+    /// Talia: the computer's appearance, at start and when it changes
+    /// (decided 2026-12-01).
+    SystemTheme(iced::theme::Mode),
+    /// Talia: Talia's window gained or lost the focus, or the Mac slept or
+    /// locked its screen: the vaults' locks hear it (decided 2026-12-01).
+    Lock(crate::talia_lock::Event),
 }
 
 #[derive(Debug)]
@@ -188,6 +198,7 @@ where
         let mut cmds = vec![
             window::oldest().map(Message::Window),
             Task::perform(ctrl_c(), |_| Message::CtrlC),
+            iced::system::theme().map(Message::SystemTheme),
         ];
         let (pane, cmd) = pane::Pane::<I, S, M>::new(&config);
         let (panes, focused_pane) = pane_grid::State::new(pane);
@@ -198,6 +209,12 @@ where
         update_notice::set_enabled(GlobalSettings::load_update_notice(&GlobalSettings::path(
             &config.liana_directory,
         )));
+        // Talia: pages, steps and dialogs arrive softly in the running app,
+        // unless the computer asks for less motion (decided 2026-12-01).
+        liana_ui::motion::set_enabled(!crate::window::reduce_motion());
+        // Talia: the Mac's sleep and screen lock, heard from now on (decided
+        // 2026-12-01).
+        crate::talia_lock::system::watch();
 
         #[cfg(feature = "debugger")]
         let debug_stacks: &'static [&'static debug::DebugStack] = {
@@ -220,10 +237,12 @@ where
                 version,
                 global_cache: GlobalCache::default(),
                 newer_version: None,
-                // A few seconds after start, so the first look does not
-                // compete with opening the vault.
-                next_update_check: Instant::now() + Duration::from_secs(5),
+                // Talia: set once the window is up (decided 2026-12-01).
+                next_update_check: None,
                 update_check_running: false,
+                sleep_watch: crate::talia_lock::system::SleepWatch::new(
+                    crate::talia_lock::Now::current(),
+                ),
                 #[cfg(feature = "debugger")]
                 debug_view: None,
                 #[cfg(feature = "debugger")]
@@ -236,11 +255,48 @@ where
         )
     }
 
+    /// Talia: every tab's lock hears what changed (decided 2026-12-01).
+    fn lock_event(&mut self, event: crate::talia_lock::Event) -> Task<Message<M>> {
+        Task::batch(self.panes.iter_mut().map(|(&id, pane)| {
+            pane.on_lock_event(event)
+                .map(move |msg| Message::Pane(id, msg))
+        }))
+    }
+
+    /// Talia: the first look for a new version waits for the window, so the
+    /// person sees the app first (decided 2026-12-01).
+    fn window_is_up(&mut self) {
+        if self.next_update_check.is_none() {
+            self.next_update_check = Some(Instant::now() + update_notice::FIRST_CHECK_AFTER_WINDOW);
+        }
+    }
+
     pub fn update(&mut self, message: Message<M>) -> Task<Message<M>> {
         match message {
+            Message::Lock(event) => self.lock_event(event),
+            // Talia: only while the person follows the computer: under Light
+            // or Dark the window is held to that look, and its events then
+            // report the window, not the computer (decided 2026-12-01).
+            Message::SystemTheme(mode) => {
+                if liana_ui::theme::appearance::get() == liana_ui::theme::Appearance::System {
+                    match mode {
+                        iced::theme::Mode::Light => {
+                            liana_ui::theme::appearance::set_system(liana_ui::theme::Scheme::Light)
+                        }
+                        iced::theme::Mode::Dark => {
+                            liana_ui::theme::appearance::set_system(liana_ui::theme::Scheme::Dark)
+                        }
+                        iced::theme::Mode::None => {}
+                    }
+                }
+                Task::none()
+            }
             // we get this message only once at startup
             Message::Window(id) => {
                 self.window_id = id;
+                if id.is_some() {
+                    self.window_is_up();
+                }
                 // Common case: if there is an already saved screen size we reuse it
                 if let (Some(id), Some(WindowConfig { width, height })) = (id, &self.window_config)
                 {
@@ -259,6 +315,7 @@ where
                 }
             }
             Message::WindowSize(monitor_size) => {
+                self.window_is_up();
                 let cloned_cfg = self.window_config.clone();
                 match (cloned_cfg, &self.window_init, &self.window_id) {
                     // no previous screen size recorded && window maximized
@@ -449,7 +506,7 @@ where
                         let result = self.panes.split(
                             pane_grid::Axis::Vertical,
                             pane_id,
-                            pane::Pane::new_with_tab(tab.state),
+                            pane::Pane::new_with_tab(tab),
                         );
 
                         if let Some((pane, _)) = result {
@@ -499,6 +556,7 @@ where
                                         l.wallet_settings.wallet_id() == *wallet_id
                                     }
                                     tab::State::Upgrade(u) => u.wallet.wallet_id() == *wallet_id,
+                                    tab::State::Locked(p) => p.wallet_id() == *wallet_id,
                                     _ => false,
                                 } {
                                     Some(i)
@@ -643,11 +701,11 @@ where
                             info!("Talia Desktop {v} is available");
                         }
                         self.newer_version = newer;
-                        self.next_update_check = Instant::now() + update_notice::CHECK_EVERY;
+                        self.next_update_check = Some(Instant::now() + update_notice::CHECK_EVERY);
                     }
                     Err(e) => {
                         tracing::warn!("New version notice: {e}");
-                        self.next_update_check = Instant::now() + update_notice::RETRY_AFTER;
+                        self.next_update_check = Some(Instant::now() + update_notice::RETRY_AFTER);
                     }
                 }
                 Task::none()
@@ -660,12 +718,26 @@ where
                 Task::none()
             }
             Message::Tick => {
+                // Talia: follows the computer's "Reduce motion" while the
+                // app runs (decided 2026-12-01).
+                liana_ui::motion::set_enabled(!crate::window::reduce_motion());
                 let mut tasks = vec![];
 
-                if update_notice::is_enabled()
-                    && !self.update_check_running
-                    && Instant::now() >= self.next_update_check
-                {
+                // Talia: a Mac that slept locks its vaults, even if its
+                // notice was missed (decided 2026-12-01).
+                if self.sleep_watch.slept(crate::talia_lock::Now::current()) {
+                    tasks.push(self.lock_event(crate::talia_lock::Event::MacLocked));
+                }
+                // Talia: a window left in the background is covered once
+                // its time is up (decided 2026-12-01).
+                tasks.push(self.lock_event(crate::talia_lock::Event::Tick));
+
+                if update_notice::check_due(
+                    update_notice::is_enabled(),
+                    self.update_check_running,
+                    self.next_update_check,
+                    Instant::now(),
+                ) {
                     self.update_check_running = true;
                     tasks.push(Task::perform(
                         update_notice::fetch_newer(),
@@ -834,6 +906,14 @@ where
                 (iced::Event::Window(iced::window::Event::Resized(size)), _) => {
                     Some(Message::WindowSize(*size))
                 }
+                // Talia: the vaults' locks count the time away from the
+                // window (decided 2026-12-01).
+                (iced::Event::Window(iced::window::Event::Focused), _) => {
+                    Some(Message::Lock(crate::talia_lock::Event::WindowFocused))
+                }
+                (iced::Event::Window(iced::window::Event::Unfocused), _) => {
+                    Some(Message::Lock(crate::talia_lock::Event::WindowUnfocused))
+                }
                 _ => None,
             }),
         ];
@@ -844,7 +924,7 @@ where
                     .map(|(id, msg)| Message::Pane(id, msg)),
             );
         }
-        Subscription::batch(vec).with_filter(|event| {
+        let events = Subscription::batch(vec).with_filter(|event| {
             matches!(
                 event,
                 iced::advanced::subscription::Event::Interaction {
@@ -852,17 +932,28 @@ where
                     ..
                 }
             )
-        })
+        });
+        // Talia: outside the filter above, which lets only keyboard and
+        // window events through (decided 2026-12-01).
+        Subscription::batch([
+            events,
+            iced::system::theme_changes().map(Message::SystemTheme),
+            // Talia: the Mac's sleep and screen lock (decided 2026-12-01).
+            crate::talia_lock::system::subscription().map(Message::Lock),
+        ])
     }
 
     #[cfg(not(feature = "debugger"))]
     pub fn view(&self) -> Element<'_, Message<M>> {
-        self.base_view()
+        liana_ui::motion::stage(self.base_view())
     }
 
     #[cfg(feature = "debugger")]
     pub fn view(&self) -> Element<'_, Message<M>> {
-        let base = self.base_view();
+        // Talia: the whole view stands on the stage that keeps a motion's
+        // frames coming and lets a closed dialog's dim lift
+        // (`liana_ui::motion`, decided 2026-12-01).
+        let base = liana_ui::motion::stage(self.base_view());
         match self.debug_view {
             Some((stack, page)) => {
                 let overlay = debug::render_location(self.debug_stacks, stack, page)
@@ -920,7 +1011,7 @@ where
         if self.panes.len() == 1 {
             if let Some((&id, pane)) = self.panes.iter().nth(0) {
                 return Column::new()
-                    .push(pane.tabs_menu_view().map(move |msg| Message::Pane(id, msg)))
+                    .push(pane.tab_strip_view().map(move |msg| Message::Pane(id, msg)))
                     .push(pane.view().map(move |msg| Message::Pane(id, msg)))
                     .into();
             }
@@ -932,7 +1023,7 @@ where
 
             pane_grid::Content::new(pane.view().map(move |msg| Message::Pane(id, msg))).title_bar(
                 pane_grid::TitleBar::new(
-                    pane.tabs_menu_view().map(move |msg| Message::Pane(id, msg)),
+                    pane.tab_strip_view().map(move |msg| Message::Pane(id, msg)),
                 ),
             )
         })

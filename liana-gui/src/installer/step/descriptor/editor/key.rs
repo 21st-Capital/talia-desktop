@@ -20,10 +20,9 @@ use liana::miniscript::{
 };
 
 use liana_ui::{
-    color,
     component::{
         button, card, form,
-        modal::{self, modal_no_devices_placeholder, KeySourceKind},
+        modal::{self, KeySourceKind},
         pick_list,
         text::{p1_bold, p1_regular},
         tooltip,
@@ -46,7 +45,39 @@ use crate::{
 };
 use liana_connect::keys::{self, api::KeyKind};
 
-const MAX_ALIAS_LEN: usize = 24;
+pub(crate) const MAX_ALIAS_LEN: usize = 24;
+
+/// Talia: the fixed label of one of 21st Capital's keys (decided
+/// 2026-12-01): a key of ours, however it enters the vault (pasted,
+/// scanned, from a file or a device), is never asked for a label; it takes
+/// the name the app gives it, and keeps it. Ours as this run knows them,
+/// else as the list kept on this computer does.
+fn our_fixed_name(ours: &Option<OurKeys>, fingerprint: Fingerprint) -> Option<String> {
+    use crate::app::talia_cosign::{our_key_in, OurKey};
+    match our_key_in(ours.as_ref()?, fingerprint)? {
+        OurKey::Cosigner => Some(crate::t!("installer-talia-cosigner")),
+        OurKey::Rescue => Some(crate::t!("installer-talia-rescue-key")),
+    }
+}
+
+/// 21st Capital's co-signers and Rescue Keys, as a window read them when it
+/// opened.
+type OurKeys = (Vec<Fingerprint>, Option<Vec<Fingerprint>>);
+
+/// Talia: whether a key's origin fits the key itself (decided 2026-12-01):
+/// as many steps as the key's depth, the last one its child number. A typo
+/// in a pasted origin gave a vault its device could not sign for. The
+/// fingerprint itself cannot be checked.
+fn origin_fits(key: &DescriptorXKey<Xpub>) -> bool {
+    let Some((_, path)) = &key.origin else {
+        return true;
+    };
+    let steps: &[ChildNumber] = path.as_ref();
+    steps.len() == usize::from(key.xkey.depth)
+        && steps
+            .last()
+            .is_none_or(|last| *last == key.xkey.child_number)
+}
 pub const ALIAS_INPUT_ID: &str = "key_alias";
 
 pub fn new_multixkey_from_xpub(
@@ -164,6 +195,19 @@ pub enum HwState {
     Unsupported(UnsupportedReason),
 }
 
+/// A plugged-in device as the list shows it: its name, its key's
+/// fingerprint once it is unlocked, its state and its model.
+pub type DetectedHw = (
+    String,
+    Option<Fingerprint>,
+    HwState,
+    Option<liana_ui::component::device::Model>,
+    // What the device is doing, where it is a step of its guide.
+    Option<liana_ui::component::device::State>,
+    // The name of the key it holds that is already in this vault.
+    Option<String>,
+);
+
 #[derive(Debug, Clone)]
 pub enum SelectedKey {
     None,
@@ -212,6 +256,18 @@ pub struct SelectKeySource {
     form_account: Option<ChildNumber>,
 
     options_collapsed: bool,
+    /// Talia: the device the client picked while none is plugged in
+    /// (decided 2026-11-30).
+    picked_device: crate::view::device::Picked,
+    /// The camera reading a Krux's key.
+    krux: crate::talia_krux::Krux,
+    /// Talia: the devices already taken by themselves while this window is
+    /// open, so a device the client went back from is not taken again until
+    /// it is plugged in anew (decided 2026-11-30).
+    auto_picked: std::collections::HashSet<Fingerprint>,
+    /// Talia: 21st Capital's keys, whose labels are fixed (decided
+    /// 2026-12-01).
+    ours: Option<OurKeys>,
 }
 
 impl SelectKeySource {
@@ -244,7 +300,41 @@ impl SelectKeySource {
             form_cosigner_token: Default::default(),
             form_account: None,
             options_collapsed: false,
+            picked_device: Default::default(),
+            krux: Default::default(),
+            auto_picked: Default::default(),
+            ours: crate::app::talia_cosign::our_keys_or_kept(None),
         }
+    }
+
+    /// Talia: the device of the model the client picked, found and ready,
+    /// is taken at once, as if its row was pressed; never a device before a
+    /// model is picked, and never one of another model (decided
+    /// 2026-11-30). Never while the client is busy elsewhere in the window,
+    /// and once per plugging in.
+    fn auto_pick(&mut self, hws: &HardwareWallets) -> Task<Message> {
+        self.auto_picked
+            .retain(|fg| hws.list.iter().any(|hw| hw.fingerprint() == Some(*fg)));
+        let idle = self.step == Step::Select
+            && !self.actual_path.manual_only
+            && matches!(self.focus, Focus::None)
+            && !self.processing
+            && self.modal.is_none()
+            && !self.picked_device.model.is_some_and(|model| model.by_qr());
+        if !idle {
+            return Task::none();
+        }
+        let detected = self.detected_hws(hws);
+        // Never a device whose key is already in this vault: taking it
+        // again is the client's own choice.
+        let [(_, Some(fingerprint), HwState::Supported, _, _, None)] = detected.as_slice() else {
+            return Task::none();
+        };
+        let fingerprint = *fingerprint;
+        if !self.auto_picked.insert(fingerprint) {
+            return Task::none();
+        }
+        self.on_select_device(fingerprint)
     }
     fn already_used_keys(
         &self,
@@ -272,19 +362,23 @@ impl SelectKeySource {
             })
             .collect()
     }
-    fn detected_hws(
-        &self,
-        hws: &HardwareWallets,
-    ) -> Vec<(String /* alias */, Option<Fingerprint>, HwState)> {
+    fn detected_hws(&self, hws: &HardwareWallets) -> Vec<DetectedHw> {
         hws.list
             .iter()
-            .filter_map(|hw| {
-                let registered = if let Some(fg) = hw.fingerprint() {
-                    self.keys.contains_key(&fg)
-                } else {
-                    false
-                };
-                if !registered {
+            // Talia: only a device of the model the client picked, and
+            // none before that: the window opens on the list whatever is
+            // plugged in (decided 2026-11-30).
+            .filter(|hw| crate::view::device::is_picked(hw, self.picked_device.model))
+            .map(|hw| {
+                // Talia: a device whose key is already in this vault stays
+                // in the list, with the key's name: it was shown while it
+                // was locked, and must not vanish once it answers (decided
+                // 2026-11-30).
+                let used = hw
+                    .fingerprint()
+                    .and_then(|fg| self.keys.get(&fg))
+                    .map(|(_, key)| key.name.clone());
+                {
                     let mut out = match hw {
                         HardwareWallet::Unsupported {
                             kind,
@@ -328,10 +422,16 @@ impl SelectKeySource {
                     if let Some(first) = alias.get_mut(0..1) {
                         first.make_ascii_uppercase();
                     }
+                    // Talia: the product's own name where it is known:
+                    // "Ledger Flex 2.4.1" (decided 2026-11-30).
+                    let model = hw.model();
+                    if let Some(model) = model.filter(|model| model.is_exact()) {
+                        let kind = hw.kind().to_string();
+                        out.0 = format!("{}{}", model.name(), &out.0[kind.len()..]);
+                    }
 
-                    Some(out)
-                } else {
-                    None
+                    let state = crate::view::device::state_of(hw, crate::view::device::Phase::Idle);
+                    (out.0, out.1, out.2, model, state, used)
                 }
             })
             .collect()
@@ -419,6 +519,10 @@ impl SelectKeySource {
         {
             self.processing = true;
             let device_version = version.clone();
+            // The builder keeps which product the key was read from.
+            let learnt = hw_list[i]
+                .model()
+                .map(|model| Task::done(Message::KeyDevice(*fingerprint, model)));
             if self.accounts.contains_key(fingerprint) {
                 // FIXME: here we're gonna overwrite an actual selected account, we should only
                 // allow this if the key is only present in the current account.
@@ -427,7 +531,7 @@ impl SelectKeySource {
             let device_kind = *kind;
             let device_cloned = device.clone();
             let network = self.network;
-            return Self::fetch_xpub(
+            let fetch = Self::fetch_xpub(
                 device_cloned,
                 device_version,
                 device_kind,
@@ -435,6 +539,10 @@ impl SelectKeySource {
                 network,
                 account,
             );
+            return match learnt {
+                Some(learnt) => Task::batch([fetch, learnt]),
+                None => fetch,
+            };
         }
         Task::none()
     }
@@ -489,6 +597,9 @@ impl SelectKeySource {
         Task::none()
     }
     fn on_select_generate_hot_key(&mut self) -> Task<Message> {
+        if !crate::signer::hot_keys_allowed(self.network) {
+            return Task::none();
+        }
         self.focus = Focus::GenerateHotKey;
         let _ = self.on_next();
         self.processing = true;
@@ -595,8 +706,17 @@ impl SelectKeySource {
         match key {
             Ok(mut key) => {
                 key.account = self.accounts.get(&key.fingerprint).copied();
+                // Talia: one of ours takes its fixed label at once, never
+                // asked (decided 2026-12-01).
+                let fixed = our_fixed_name(&self.ours, key.fingerprint);
+                if let Some(name) = &fixed {
+                    key.name = name.clone();
+                }
                 self.selected_key = SelectedKey::New(Box::new(key));
                 self.details_error = None;
+                if let Some(name) = fixed {
+                    return self.apply_fixed_name(name);
+                }
             }
             Err(e) => {
                 self.details_error = match e {
@@ -613,7 +733,12 @@ impl SelectKeySource {
                         {
                             Some(crate::t!("installer-key-fetch-wrong-network"))
                         }
-                        _ => Some(eh.to_string()),
+                        // Talia: the device's error in plain words, its own
+                        // in the log (decided 2026-11-30).
+                        _ => {
+                            tracing::warn!("Reading a key from the signing device: {eh}");
+                            Some(crate::hw::error_message(&eh))
+                        }
                     },
                     _ => None,
                 };
@@ -638,12 +763,19 @@ impl SelectKeySource {
                 if !self.form_xpub.valid {
                     self.form_xpub.warning = Some(crate::t!("installer-xpub-wrong-network"));
                     self.form_xpub.valid = false;
+                } else if !origin_fits(&key) {
+                    self.form_xpub.warning = Some(crate::t!("installer-xpub-origin-mismatch"));
+                    self.form_xpub.valid = false;
                 }
-                if self.keys.contains_key(&fingerprint) {
+                if self.keys.contains_key(&fingerprint) || self.xpub_in_vault(&key.xkey) {
                     self.form_xpub.warning = Some(crate::t!("installer-key-already-used"));
                     self.form_xpub.valid = false;
                 }
 
+                if self.form_xpub.valid && self.ours_by_hand(fingerprint) {
+                    self.form_xpub.valid = false;
+                    self.form_xpub.warning = Some(crate::t!("installer-talia-ours-by-hand"));
+                }
                 if self.form_xpub.valid {
                     return self.xpub_valid(fingerprint, key);
                 }
@@ -660,10 +792,34 @@ impl SelectKeySource {
         Task::none()
     }
     fn on_import_xpub(&mut self, xpub: String) -> Task<Message> {
+        // Talia: a key file that cannot be taken says why, as a pasted key
+        // does (decided 2026-12-01): one without its origin closed the
+        // window and nothing happened.
+        let refusal = match DescriptorPublicKey::from_str(&xpub) {
+            Ok(DescriptorPublicKey::XPub(key)) if !key.derivation_path.is_master() => {
+                Some(crate::t!("installer-xpub-wrong-derivation-path"))
+            }
+            Ok(DescriptorPublicKey::XPub(key)) if key.origin.is_none() => {
+                Some(crate::t!("installer-xpub-origin-missing"))
+            }
+            Ok(DescriptorPublicKey::XPub(_)) => None,
+            _ => Some(crate::t!("installer-xpub-invalid")),
+        };
+        if let Some(refusal) = refusal {
+            self.import_xpub_error = Some(refusal);
+            self.focus = Focus::None;
+            return Task::none();
+        }
         if let Ok(DescriptorPublicKey::XPub(key)) = DescriptorPublicKey::from_str(&xpub) {
             if let Some((fingerprint, _)) = key.origin {
-                if self.keys.contains_key(&fingerprint) {
+                if !origin_fits(&key) {
+                    self.import_xpub_error = Some(crate::t!("installer-xpub-origin-mismatch"));
+                    self.focus = Focus::None;
+                } else if self.keys.contains_key(&fingerprint) || self.xpub_in_vault(&key.xkey) {
                     self.import_xpub_error = Some(crate::t!("installer-imported-key-already-used"));
+                    self.focus = Focus::None;
+                } else if self.ours_by_hand(fingerprint) {
+                    self.import_xpub_error = Some(crate::t!("installer-talia-ours-by-hand"));
                     self.focus = Focus::None;
                 } else {
                     return self.xpub_valid(fingerprint, key);
@@ -672,11 +828,35 @@ impl SelectKeySource {
         }
         Task::none()
     }
+    /// Talia: whether this extended key is already one of the vault's keys,
+    /// under any fingerprint (decided 2026-12-01). The same key twice made a
+    /// vault that could not be built.
+    fn xpub_in_vault(&self, xkey: &Xpub) -> bool {
+        self.keys.values().any(|(_, key)| match &key.key {
+            DescriptorPublicKey::XPub(held) => held.xkey == *xkey,
+            DescriptorPublicKey::MultiXPub(held) => held.xkey == *xkey,
+            DescriptorPublicKey::Single(_) => false,
+        })
+    }
+
+    /// Talia: on Bitcoin, a key of 21st Capital's entered by hand (pasted,
+    /// loaded from a file or scanned) is refused (decided 2026-12-01): only
+    /// "Get my 21st Capital keys" adds one, and it checks each key's proof.
+    /// A key that merely names our seed could be anyone's.
+    fn ours_by_hand(&self, fingerprint: Fingerprint) -> bool {
+        self.network == Network::Bitcoin
+            && (our_fixed_name(&self.ours, fingerprint).is_some()
+                || crate::installer::talia_keys::proof::is_our_mainnet_seed(
+                    &fingerprint.to_string(),
+                ))
+    }
+
     fn xpub_valid(&mut self, fingerprint: Fingerprint, key: DescriptorXKey<Xpub>) -> Task<Message> {
+        let fixed = our_fixed_name(&self.ours, fingerprint);
         let key = Key {
             source: KeySource::Manual,
             fingerprint,
-            name: "".to_string(),
+            name: fixed.clone().unwrap_or_default(),
             key: DescriptorPublicKey::XPub(key),
             account: None,
         };
@@ -688,7 +868,23 @@ impl SelectKeySource {
         self.form_alias.value = "".to_string();
         self.form_alias.valid = true;
         let _ = self.on_next();
+        // Talia: one of ours is never asked for a label (decided
+        // 2026-12-01): it takes its fixed one and goes in at once.
+        if let (Some(name), SelectedKey::New(_)) = (fixed, &self.selected_key) {
+            return self.apply_fixed_name(name);
+        }
         self.focus_alias()
+    }
+
+    /// Talia: one of 21st Capital's keys goes into the vault under its fixed
+    /// label, past the step that asks for one (decided 2026-12-01).
+    fn apply_fixed_name(&mut self, name: String) -> Task<Message> {
+        self.form_alias.value = name;
+        self.form_alias.valid = true;
+        self.form_alias.warning = None;
+        self.step = Step::Details;
+        self.processing = false;
+        self.on_next()
     }
     fn on_paste_xpub(&mut self) -> Task<Message> {
         clipboard::read().map(|t| {
@@ -765,6 +961,15 @@ impl SelectKeySource {
             tracing::error!(
                 "SelectKeySource::on_update_alias(): alias of existing key cannot be edited"
             );
+            return Task::none();
+        }
+        // Talia: nor the fixed label of one of ours (decided 2026-12-01).
+        if self
+            .selected_key
+            .fingerprint()
+            .and_then(|fg| our_fixed_name(&self.ours, fg))
+            .is_some()
+        {
             return Task::none();
         }
         self.form_alias.warning = None;
@@ -893,10 +1098,7 @@ impl SelectKeySource {
             _ => Task::none(),
         }
     }
-    fn main_view(
-        &self,
-        hws: Vec<(String /* alias */, Option<Fingerprint>, HwState)>,
-    ) -> Element<'_, Message> {
+    fn main_view(&self, hws: Vec<DetectedHw>) -> Element<'_, Message> {
         let only_safety_net = self.actual_path.manual_only
             || (self.actual_path.token_kind.contains(&KeyKind::SafetyNet)
                 && self.actual_path.token_kind.len() == 1);
@@ -907,7 +1109,14 @@ impl SelectKeySource {
         let devices = ((!hws.is_empty() || !self.keys.is_empty()) && !only_safety_net)
             .then_some(self.view_signing_devices(&hws));
 
-        let keys = (!self.keys.is_empty() && !only_safety_net).then_some(self.view_keys());
+        // A key whose device is plugged in is listed once, by its device.
+        let shown: Vec<Fingerprint> = hws
+            .iter()
+            .filter(|device| device.5.is_some())
+            .filter_map(|device| device.1)
+            .collect();
+        let keys = (!only_safety_net && self.keys.keys().any(|fg| !shown.contains(fg)))
+            .then(|| self.view_keys(&shown));
 
         let scrollable_content = column![
             no_devices,
@@ -986,19 +1195,111 @@ impl SelectKeySource {
             pick_account,
             &self.form_alias,
             self.details_error.clone(),
-            |s| Self::route(SelectKeySourceMessage::Alias(s)),
+            Some(|s| Self::route(SelectKeySourceMessage::Alias(s))),
             apply,
             Some(Self::route(SelectKeySourceMessage::Retry)),
             None,
         )
     }
+    /// Talia: the model first: every supported device, then how to
+    /// start the one picked (decided 2026-11-30).
     fn view_no_devices(&self) -> Element<'_, Message> {
-        modal_no_devices_placeholder()
+        crate::view::device::ask(
+            self.picked_device,
+            &liana_ui::component::device::MODELS,
+            crate::t!("devices-which-add"),
+            liana_ui::component::device::Job::Key,
+            self.device_facts(),
+            Message::Device,
+            // A Krux shows its key as a code: the camera reads it like a
+            // pasted key.
+            Some(
+                self.krux
+                    .view(
+                        // The Krux drawn from its seed to its key's code,
+                        // set to the account this vault takes.
+                        Some((
+                            liana_ui::component::device::art::Screen::Key,
+                            liana_ui::component::device::Facts {
+                                taproot: Some(self.use_taproot),
+                                ..self.device_facts()
+                            },
+                        )),
+                        crate::talia_krux::key_steps(self.network, self.use_taproot),
+                        None,
+                        Some(crate::t!("krux-scan-key")),
+                    )
+                    .map(Message::Krux),
+            ),
+        )
     }
-    fn view_signing_devices(
-        &self,
-        hws: &[(String /* alias */, Option<Fingerprint>, HwState)],
-    ) -> Element<'_, Message> {
+    /// What the camera read off a Krux: its key with its fingerprint and
+    /// path, taken as a pasted key is, or the reason it is not.
+    fn on_krux_key(&mut self, read: crate::talia_krux::Read) -> Task<Message> {
+        let key = match &read {
+            crate::talia_krux::Read::Text(text) => crate::talia_krux::parse_key(text),
+            crate::talia_krux::Read::Bytes(_) => None,
+        }
+        .and_then(|text| match DescriptorPublicKey::from_str(&text) {
+            Ok(DescriptorPublicKey::XPub(key)) => Some(key),
+            _ => None,
+        });
+        let Some((key, fingerprint)) =
+            key.and_then(|key| Some((key.clone(), key.origin.as_ref()?.0)))
+        else {
+            self.krux.refuse(crate::t!("krux-not-a-key"));
+            return Task::none();
+        };
+        let network = if self.network == Network::Bitcoin {
+            Network::Bitcoin
+        } else {
+            Network::Testnet
+        };
+        if key.xkey.network != network.into() {
+            self.krux.refuse(crate::t!("installer-xpub-wrong-network"));
+            return Task::none();
+        }
+        if !origin_fits(&key) {
+            self.krux
+                .refuse(crate::t!("installer-xpub-origin-mismatch"));
+            return Task::none();
+        }
+        if self.keys.contains_key(&fingerprint) || self.xpub_in_vault(&key.xkey) {
+            self.krux.refuse(crate::t!("installer-key-already-used"));
+            return Task::none();
+        }
+        if self.ours_by_hand(fingerprint) {
+            self.krux.refuse(crate::t!("installer-talia-ours-by-hand"));
+            return Task::none();
+        }
+        self.krux.done();
+        Task::batch([
+            self.xpub_valid(fingerprint, key),
+            Task::done(Message::KeyDevice(
+                fingerprint,
+                liana_ui::component::device::Model::Krux,
+            )),
+        ])
+    }
+    fn device_facts(&self) -> liana_ui::component::device::Facts {
+        liana_ui::component::device::Facts {
+            testnet: crate::view::device::testnet(self.network),
+            ..Default::default()
+        }
+    }
+    fn view_signing_devices(&self, hws: &[DetectedHw]) -> Element<'_, Message> {
+        use crate::view::device::Message as Answer;
+        let link = |label: String, answer: Answer| {
+            liana_ui::component::button::btn_text_link(label, Some(Message::Device(answer)))
+        };
+        // No model picked yet, or its device is not plugged in: which
+        // device, then its steps.
+        if hws.is_empty() {
+            return column![self.view_no_devices()]
+                .spacing(5)
+                .width(modal::BTN_W)
+                .into();
+        }
         let mut col = column![p1_bold(crate::t!("installer-detected-hardware"))]
             .spacing(5)
             .align_x(Alignment::Center)
@@ -1006,15 +1307,13 @@ impl SelectKeySource {
         for hw in hws {
             col = col.push(self.widget_signing_device(hw));
         }
-        if hws.is_empty() {
-            col = col.push(modal_no_devices_placeholder());
-        }
-        col.into()
+        col.push(link(crate::t!("devices-another"), Answer::Another))
+            .into()
     }
-    fn view_keys(&self) -> Element<'_, Message> {
+    fn view_keys(&self, shown: &[Fingerprint]) -> Element<'_, Message> {
         let keys = self.already_used_keys();
         let mut col = column![p1_bold(crate::t!("installer-already-used-sources"))].spacing(5);
-        for key in keys {
+        for key in keys.into_iter().filter(|key| !shown.contains(&key.2)) {
             col = col.push(self.widget_key(key));
         }
         col.into()
@@ -1045,9 +1344,7 @@ impl SelectKeySource {
     }
     fn view_other_options(&self) -> Element<'_, Message> {
         let import_xpub_error = self.import_xpub_error.clone();
-        let taproot_note = self
-            .use_taproot
-            .then(|| Message::OpenUrl(crate::help::TAPROOT_COMPATIBLE_DEVICES_URL.to_string()));
+        let taproot_note = self.use_taproot;
         let safety_net_token = self.safety_net_enabled().then(|| {
             modal::safety_net_token_entry(
                 self.focus == Focus::EnterSafetyNetToken,
@@ -1073,7 +1370,7 @@ impl SelectKeySource {
                 self.focus == Focus::EnterXpub,
                 self.network,
                 &self.form_xpub,
-                taproot_note.clone(),
+                taproot_note,
                 Some(|xpub| Self::route(SelectKeySourceMessage::Xpub(xpub))),
                 Some(|| Self::route(SelectKeySourceMessage::PasteXpub)),
                 || Self::route(SelectKeySourceMessage::SelectEnterXpub),
@@ -1091,14 +1388,17 @@ impl SelectKeySource {
         );
 
         let hot_signer_fg = self.hot_signer.lock().expect("poisoned").fingerprint();
+        // Talia: a key kept on this computer is offered on the test network
+        // only (decided 2026-12-01).
         let hot_signer = (!self.keys.contains_key(&hot_signer_fg)
             && safety_net_token.is_none()
-            && !self.actual_path.manual_only)
-            .then(|| {
-                modal::generate_hot_key_entry(Some(|| {
-                    Self::route(SelectKeySourceMessage::SelectGenerateHotKey)
-                }))
-            });
+            && !self.actual_path.manual_only
+            && crate::signer::hot_keys_allowed(self.network))
+        .then(|| {
+            modal::generate_hot_key_entry(Some(|| {
+                Self::route(SelectKeySourceMessage::SelectGenerateHotKey)
+            }))
+        });
 
         let load_key = safety_net_token.is_none().then(|| {
             modal::import_xpub_entry(
@@ -1122,10 +1422,7 @@ impl SelectKeySource {
         }
         col.into()
     }
-    fn widget_signing_device(
-        &self,
-        device: &(String /* alias */, Option<Fingerprint>, HwState),
-    ) -> Element<'_, Message> {
+    fn widget_signing_device(&self, device: &DetectedHw) -> Element<'_, Message> {
         let alias = device.0.clone();
         let fg = device.1;
         let state = &device.2;
@@ -1138,14 +1435,16 @@ impl SelectKeySource {
             HwState::Unsupported(ur) => {
                 enabled = false;
                 match ur {
+                    // Talia: the version named is the first that works,
+                    // and a Ledger's is its Bitcoin app's (decided
+                    // 2026-11-30): it read "upgrade to version > 2.1.0".
                     UnsupportedReason::Version {
                         minimal_supported_version,
                     } => {
                         enabled = true;
-                        Some(crate::t!(
-                            "device-version-unsupported",
-                            version = minimal_supported_version
-                        ))
+                        let ledger = device.3.map(|model| model.brand())
+                            == Some(liana_ui::component::device::Brand::Ledger);
+                        Some(crate::hw::outdated_text(ledger, minimal_supported_version))
                     }
                     UnsupportedReason::Method(m) => {
                         Some(crate::t!("installer-device-method-unsupported", method = m))
@@ -1155,6 +1454,15 @@ impl SelectKeySource {
                         Some(crate::t!("installer-device-wrong-network"))
                     }
                     UnsupportedReason::AppIsNotOpen => Some(crate::t!("device-open-app")),
+                    UnsupportedReason::DeviceLocked => Some(crate::t!("device-unlock")),
+                    // Talia: another program holds it (decided 2026-12-01).
+                    UnsupportedReason::InUse => Some(crate::t!(
+                        "device-in-use-info",
+                        device = device
+                            .3
+                            .map(|model| model.brand().name().to_string())
+                            .unwrap_or_else(|| alias.clone())
+                    )),
                 }
             }
             HwState::Supported => None,
@@ -1167,16 +1475,63 @@ impl SelectKeySource {
                 msg = Some(Self::route(SelectKeySourceMessage::SelectDevice(fg)));
             }
         }
-        let fingerprint = fg.map(|fg| format!("#{fg}"));
-        modal::key_entry(
-            KeySourceKind::Device,
-            alias,
-            fingerprint,
-            None::<String>,
-            None,
-            message,
-            msg,
-        )
+        // Talia: a device whose key is already in this vault says so, and
+        // pressing it takes that same key again for this slot, as its row
+        // under "Already used sources" did; not when the key is already on
+        // this very path (decided 2026-11-30).
+        let message = match (&device.5, fg) {
+            (Some(name), Some(fg)) => {
+                let free = self
+                    .already_used_keys()
+                    .into_iter()
+                    .any(|key| key.2 == fg && key.3);
+                msg = free.then(|| Self::route(SelectKeySourceMessage::SelectKey(fg)));
+                Some(crate::t!(
+                    "installer-device-key-in-vault",
+                    name = name.clone()
+                ))
+            }
+            _ => message,
+        };
+        // Talia: the device as it stands, its drawing on the page the device
+        // is on and its steps ticked that far; under it its row, once it
+        // has started and can be picked (decided 2026-11-30).
+        let card = device.4.zip(device.3).map(|(standing, model)| {
+            let code = match state {
+                HwState::Locked { pairing_code } => pairing_code.clone(),
+                _ => None,
+            };
+            let note = code
+                .as_ref()
+                .map(|code| crate::t!("device-locked-check-code", code = code.clone()));
+            let mut facts = self.device_facts();
+            facts.code = code;
+            liana_ui::component::device::guide(
+                liana_ui::component::device::Guide::new(
+                    model,
+                    liana_ui::component::device::Job::Key,
+                    standing,
+                )
+                .facts(facts)
+                .note(note),
+            )
+        });
+        if card.is_some() && !matches!(state, HwState::Supported) {
+            return column![card].into();
+        }
+        let row: Element<'_, Message> = {
+            let fingerprint = fg.map(|fg| format!("#{fg}"));
+            modal::key_entry_marked(
+                liana_ui::component::device::mark(device.3, !matches!(state, HwState::Supported)),
+                alias,
+                fingerprint,
+                None::<String>,
+                None,
+                message,
+                msg,
+            )
+        };
+        column![card, row].spacing(5).into()
     }
     fn widget_key(
         &self,
@@ -1235,6 +1590,24 @@ impl super::DescriptorEditModal for SelectKeySource {
             }
         }
         match message {
+            Message::Device(answer) => {
+                self.picked_device.update(answer);
+                // Back at the list: the next device picked is taken anew.
+                if answer == crate::view::device::Message::Another {
+                    self.auto_picked.clear();
+                }
+                // The model is known: its device may already be ready.
+                self.auto_pick(hws)
+            }
+            Message::HardwareWalletUpdate => self.auto_pick(hws),
+            Message::Krux(message) => {
+                let (task, read) = self.krux.update(message);
+                let task = task.map(Message::Krux);
+                match read {
+                    None => task,
+                    Some(read) => Task::batch([task, self.on_krux_key(read)]),
+                }
+            }
             Message::ImportExport(ImportExportMessage::Close) => {
                 self.modal = None;
                 if self.step == Step::Select {
@@ -1296,6 +1669,12 @@ impl super::DescriptorEditModal for SelectKeySource {
     }
     fn subscription(&self, hws: &HardwareWallets) -> Subscription<Message> {
         let hw = hws.refresh().map(Message::HardwareWallets);
+        // The camera, only while it reads a Krux's key.
+        let hw = if self.picked_device.model.is_some_and(|model| model.by_qr()) {
+            Subscription::batch([hw, self.krux.subscription().map(Message::Krux)])
+        } else {
+            hw
+        };
         if let Some(modal) = self.modal.as_ref() {
             if let Some(sub) = modal.subscription() {
                 let import = sub.map(|m| {
@@ -1336,7 +1715,9 @@ pub fn details_view<'a, Alias>(
     pick_account: Option<Container<'a, Message>>,
     alias: &'a form::Value<String>,
     error: Option<String>,
-    alias_msg: Alias,
+    // Talia: `None` for a fixed label (21st Capital's keys), shown as text
+    // (decided 2026-12-01).
+    alias_msg: Option<Alias>,
     apply_msg: Option<Message>,
     retry_msg: Option<Message>,
     replace_message: Option<Message>,
@@ -1349,7 +1730,9 @@ where
     let info = crate::t!("installer-switch-account-help");
 
     let submit = error.is_none().then(|| apply_msg.clone()).flatten();
-    let error = error.as_deref().map(|e| p1_regular(e).color(color::ORANGE));
+    let error = error
+        .as_deref()
+        .map(|e| p1_regular(e).style(liana_ui::theme::text::warning));
 
     let spacer = replace_message.is_some().then_some(Space::with_width(10));
     let replace_btn = replace_message.map(|m| {
@@ -1388,12 +1771,14 @@ where
             p1_bold(crate::t!("installer-key-name-alias")),
             Space::with_width(Length::Fill)
         ])
-        .push(row![
-            p1_regular(crate::t!("installer-key-name-help")),
-            Space::with_width(Length::Fill)
-        ])
-        .push(
-            container(
+        .push(alias_msg.is_some().then(|| {
+            row![
+                p1_regular(crate::t!("installer-key-name-help")),
+                Space::with_width(Length::Fill)
+            ]
+        }))
+        .push(match alias_msg {
+            Some(alias_msg) => container(
                 form::Form::new(
                     &crate::t!("installer-key-alias-placeholder"),
                     alias,
@@ -1404,7 +1789,8 @@ where
                 .on_submit_maybe(submit),
             )
             .width(300),
-        )
+            None => container(p1_regular(alias.value.clone())).width(300),
+        })
         .push(Space::with_height(10))
         .push_maybe(if pick_account.is_some() {
             Some(
@@ -1442,6 +1828,9 @@ pub struct EditKeyAlias {
     form_alias: form::Value<String>,
     path_kind: PathKind,
     coordinates: Vec<(usize, usize)>,
+    /// Talia: one of 21st Capital's keys: its label is read, never edited
+    /// (decided 2026-12-01).
+    fixed: bool,
 }
 
 impl EditKeyAlias {
@@ -1452,8 +1841,12 @@ impl EditKeyAlias {
         path_kind: PathKind,
         coordinates: Vec<(usize, usize)>,
     ) -> Self {
+        let fixed = our_fixed_name(
+            &crate::app::talia_cosign::our_keys_or_kept(None),
+            fingerprint,
+        );
         let form_alias = form::Value {
-            value: alias,
+            value: fixed.clone().unwrap_or(alias),
             warning: None,
             valid: true,
         };
@@ -1463,6 +1856,7 @@ impl EditKeyAlias {
             form_alias,
             path_kind,
             coordinates,
+            fixed: fixed.is_some(),
         }
     }
 }
@@ -1471,6 +1865,7 @@ impl super::DescriptorEditModal for EditKeyAlias {
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         if let Message::EditKeyAlias(msg) = message {
             match msg {
+                EditKeyAliasMessage::Alias(_) | EditKeyAliasMessage::Save if self.fixed => {}
                 EditKeyAliasMessage::Alias(alias) => {
                     self.form_alias.warning = None;
                     self.form_alias.valid = true;
@@ -1507,14 +1902,14 @@ impl super::DescriptorEditModal for EditKeyAlias {
 
     fn view<'a>(&'a self, _hws: &'a HardwareWallets) -> Element<'a, Message> {
         let header = modal::header(None::<String>, None, Some(Message::Close));
-        let apply = (self.form_alias.valid && !self.form_alias.value.is_empty())
+        let apply = (!self.fixed && self.form_alias.valid && !self.form_alias.value.is_empty())
             .then(|| Message::EditKeyAlias(EditKeyAliasMessage::Save));
         details_view(
             header,
             None,
             &self.form_alias,
             None,
-            |s| Message::EditKeyAlias(EditKeyAliasMessage::Alias(s)),
+            (!self.fixed).then_some(|s| Message::EditKeyAlias(EditKeyAliasMessage::Alias(s))),
             apply,
             None,
             Some(Message::EditKeyAlias(EditKeyAliasMessage::Replace)),
@@ -1555,4 +1950,480 @@ pub async fn get_extended_pubkey(
         wildcard: Wildcard::None,
         xkey,
     }))
+}
+
+#[cfg(test)]
+mod auto_pick_tests {
+    use super::*;
+    use async_hwi::{AddressScript, Error as HWIError, HWI};
+    use liana::miniscript::bitcoin::Psbt;
+
+    #[derive(Debug)]
+    struct Device;
+
+    #[async_trait::async_trait]
+    impl HWI for Device {
+        fn device_kind(&self) -> DeviceKind {
+            DeviceKind::BitBox02
+        }
+        async fn get_version(&self) -> Result<Version, HWIError> {
+            unimplemented!()
+        }
+        async fn get_master_fingerprint(&self) -> Result<Fingerprint, HWIError> {
+            unimplemented!()
+        }
+        async fn get_extended_pubkey(&self, _path: &DerivationPath) -> Result<Xpub, HWIError> {
+            unimplemented!()
+        }
+        async fn register_wallet(
+            &self,
+            _name: &str,
+            _policy: &str,
+        ) -> Result<Option<[u8; 32]>, HWIError> {
+            unimplemented!()
+        }
+        async fn is_wallet_registered(&self, _name: &str, _policy: &str) -> Result<bool, HWIError> {
+            unimplemented!()
+        }
+        async fn display_address(&self, _script: &AddressScript) -> Result<(), HWIError> {
+            unimplemented!()
+        }
+        async fn sign_tx(&self, _tx: &mut Psbt) -> Result<(), HWIError> {
+            unimplemented!()
+        }
+    }
+
+    fn ready(fp: &str) -> HardwareWallet {
+        HardwareWallet::Supported {
+            id: fp.to_string(),
+            device: Arc::new(Device),
+            kind: DeviceKind::BitBox02,
+            fingerprint: Fingerprint::from_str(fp).unwrap(),
+            version: None,
+            registered: None,
+            alias: None,
+        }
+    }
+
+    fn window(manual_only: bool) -> SelectKeySource {
+        SelectKeySource::new(
+            Network::Testnet4,
+            PathData {
+                coordinates: vec![(0, 0)],
+                keys: vec![],
+                token_kind: vec![],
+                ours: None,
+                manual_only,
+            },
+            HashMap::new(),
+            HashMap::new(),
+            Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
+            true,
+        )
+    }
+
+    fn hws(list: Vec<HardwareWallet>) -> HardwareWallets {
+        let mut hws = HardwareWallets::new(
+            crate::dir::LianaDirectory::new(std::path::PathBuf::from("/")),
+            Network::Testnet4,
+        );
+        hws.list = list;
+        hws
+    }
+
+    /// A Ledger Flex, by the product id its id ends with.
+    fn ledger(fp: &str) -> HardwareWallet {
+        HardwareWallet::Supported {
+            id: format!("{fp}-28689"),
+            device: Arc::new(Device),
+            kind: DeviceKind::Ledger,
+            fingerprint: Fingerprint::from_str(fp).unwrap(),
+            version: None,
+            registered: None,
+            alias: None,
+        }
+    }
+
+    fn pick(window: &mut SelectKeySource, model: liana_ui::component::device::Model) {
+        window
+            .picked_device
+            .update(crate::view::device::Message::Pick(model));
+    }
+
+    /// What a task yields, the messages it would send at once.
+    async fn yields(task: Task<Message>) -> Vec<Message> {
+        use iced::futures::StreamExt;
+        let mut out = Vec::new();
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Output(message) = action {
+                    out.push(message);
+                }
+            }
+        }
+        out
+    }
+
+    /// Talia: our co-signer's key pasted takes its fixed label and goes in
+    /// at once: no label is asked, and none can be typed over it (decided
+    /// 2026-12-01). A client's key pasted is still asked for one.
+    #[tokio::test]
+    async fn our_cosigner_pasted_takes_its_fixed_label() {
+        let xpub = "[f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j";
+        let cosigner = Fingerprint::from_str("f714c228").unwrap();
+        let fixed = crate::t!("installer-talia-cosigner");
+
+        let mut ours = window(false);
+        ours.ours = Some((vec![cosigner], None));
+        let sent = yields(ours.on_update_xpub(xpub.to_string())).await;
+        let [Message::DefineDescriptor(message::DefineDescriptor::KeysEdited(_, key))] =
+            sent.as_slice()
+        else {
+            panic!(
+                "our key goes in at once, without its label asked: {:?}",
+                sent
+            );
+        };
+        assert!(matches!(key, SelectedKey::New(k) if k.name == fixed));
+        let _ = ours.on_update_alias("My co-signer".into());
+        assert_eq!(ours.form_alias.value, fixed);
+
+        // The client's own key: the label is asked first.
+        let mut client = window(false);
+        client.ours = Some((vec![Fingerprint::from_str("aabbccdd").unwrap()], None));
+        let sent = yields(client.on_update_xpub(xpub.to_string())).await;
+        assert!(!sent.iter().any(|m| matches!(
+            m,
+            Message::DefineDescriptor(message::DefineDescriptor::KeysEdited(..))
+        )));
+        assert!(client.step == Step::Details);
+        assert_eq!(client.form_alias.value, "");
+    }
+
+    /// The model comes first (decided 2026-11-30): with a device plugged
+    /// in the window still opens on the list, and nothing is shown or
+    /// taken until the client has picked a model.
+    #[test]
+    fn the_list_shows_with_a_device_plugged_in() {
+        let mut window = window(false);
+        let hws = hws(vec![ready("4a290600"), ledger("8dfc9b34")]);
+        assert!(window.detected_hws(&hws).is_empty());
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        assert!(matches!(window.focus, Focus::None));
+    }
+
+    /// Once a model is picked its device, found and ready, is taken at
+    /// once, and only once while it stays plugged in.
+    #[test]
+    fn only_the_picked_model_is_taken() {
+        use liana_ui::component::device::Model;
+        let mut window = window(false);
+        let mut hws = hws(vec![ready("4a290600"), ledger("8dfc9b34")]);
+        pick(&mut window, Model::BitBoxNova);
+        assert_eq!(window.detected_hws(&hws).len(), 1);
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Details);
+        assert!(matches!(window.focus, Focus::Device(fp) if fp.to_string() == "4a290600"));
+
+        // Back to the list: the same device is not taken again...
+        window.step = Step::Select;
+        window.focus = Focus::None;
+        window.processing = false;
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        // ...until it is plugged in anew.
+        hws.list.clear();
+        let _ = window.auto_pick(&hws);
+        hws.list.push(ready("4a290600"));
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Details);
+    }
+
+    /// A device of another model is passed over: not shown, not taken.
+    #[test]
+    fn another_model_is_ignored() {
+        use liana_ui::component::device::Model;
+        let mut window = window(false);
+        let hws = hws(vec![ready("4a290600")]);
+        pick(&mut window, Model::LedgerFlex);
+        assert!(window.detected_hws(&hws).is_empty());
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        // A Ledger of another model is not the one picked either.
+        pick(&mut window, Model::LedgerNanoX);
+        let ledgers = self::hws(vec![ledger("8dfc9b34")]);
+        assert!(window.detected_hws(&ledgers).is_empty());
+        pick(&mut window, Model::LedgerFlex);
+        assert_eq!(window.detected_hws(&ledgers).len(), 1);
+    }
+
+    /// Two devices of the model picked: both show, and the client picks.
+    #[test]
+    fn two_devices_are_listed() {
+        let mut window = window(false);
+        pick(&mut window, liana_ui::component::device::Model::BitBox02);
+        let hws = hws(vec![ready("4a290600"), ready("8dfc9b34")]);
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+        assert!(matches!(window.focus, Focus::None));
+    }
+
+    /// The Rescue Key's slot takes a pasted key only: no device is taken.
+    #[test]
+    fn a_pasted_key_only_slot_takes_no_device() {
+        let mut window = window(true);
+        pick(&mut window, liana_ui::component::device::Model::BitBox02);
+        let hws = hws(vec![ready("4a290600")]);
+        let _ = window.auto_pick(&hws);
+        assert!(window.step == Step::Select);
+    }
+
+    /// A key already in this vault, on `path`.
+    fn used(fp: &str) -> (Fingerprint, (Vec<(usize, usize)>, Key)) {
+        let fingerprint = Fingerprint::from_str(fp).unwrap();
+        let key = Key {
+            source: KeySource::Device(DeviceKind::BitBox02, None),
+            fingerprint,
+            name: "ngcngc".to_string(),
+            key: DescriptorPublicKey::from_str(&format!(
+                "[{fp}/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j"
+            ))
+            .unwrap(),
+            account: None,
+        };
+        (fingerprint, (vec![(0, 0)], key))
+    }
+
+    /// The slot of a second path, in a vault that already has a key.
+    fn second_path() -> SelectKeySource {
+        SelectKeySource::new(
+            Network::Testnet4,
+            PathData {
+                coordinates: vec![(1, 0)],
+                keys: vec![],
+                token_kind: vec![],
+                ours: None,
+                manual_only: false,
+            },
+            HashMap::from([used("4a290600")]),
+            HashMap::new(),
+            Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
+            true,
+        )
+    }
+
+    /// A device whose key is already in this vault: shown while it is
+    /// locked AND once it answers (it used to vanish as it unlocked), with
+    /// the key's name, and never taken by itself (decided 2026-11-30).
+    #[test]
+    fn a_device_holding_a_key_of_this_vault_stays_and_is_not_taken() {
+        let mut window = second_path();
+        pick(&mut window, liana_ui::component::device::Model::BitBoxNova);
+        let locked = HardwareWallet::Unsupported {
+            id: "bitbox-nova".to_string(),
+            kind: DeviceKind::BitBox02,
+            version: None,
+            reason: UnsupportedReason::DeviceLocked,
+        };
+        let seen = window.detected_hws(&hws(vec![locked]));
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].5.is_none());
+
+        let unlocked = hws(vec![ready("4a290600")]);
+        let seen = window.detected_hws(&unlocked);
+        assert_eq!(seen.len(), 1, "the device vanished as it unlocked");
+        assert!(matches!(seen[0].2, HwState::Supported));
+        assert_eq!(seen[0].5.as_deref(), Some("ngcngc"));
+
+        // Alone and ready, and still not taken by itself.
+        let _ = window.auto_pick(&unlocked);
+        assert!(window.step == Step::Select);
+        assert!(matches!(window.focus, Focus::None));
+
+        // A second device with a new key is not taken either: there are
+        // two to choose from.
+        let both = hws(vec![ready("4a290600"), ready("8dfc9b34")]);
+        let _ = window.auto_pick(&both);
+        assert!(window.step == Step::Select);
+
+        // Its key is free for this other path: pressing its row takes it.
+        assert!(window
+            .already_used_keys()
+            .iter()
+            .any(|key| key.2.to_string() == "4a290600" && key.3));
+    }
+
+    /// Talia: on Bitcoin, a key that names one of 21st Capital's seeds is
+    /// refused when pasted, whoever's xpub it really is (decided
+    /// 2026-12-01): only "Get my 21st Capital keys" adds ours, checked.
+    #[tokio::test]
+    async fn a_pasted_key_naming_our_seed_is_refused_on_bitcoin() {
+        use liana::miniscript::bitcoin::{
+            bip32::{DerivationPath, Xpriv},
+            secp256k1::Secp256k1,
+            NetworkKind,
+        };
+        let secp = Secp256k1::new();
+        let master = Xpriv::new_master(NetworkKind::Main, &[66u8; 32]).unwrap();
+        let path = DerivationPath::from_str("m/48'/0'/1234'/2'").unwrap();
+        let xpub = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
+        // Named after our rescue seed, with this computer knowing no list
+        // of ours at all: the seeds built into the app are enough.
+        let pasted = format!("[fdcd357b/48'/0'/1234'/2']{xpub}");
+        let mut w = window(true);
+        w.network = Network::Bitcoin;
+        w.ours = None;
+        let sent = yields(w.on_update_xpub(pasted)).await;
+        assert!(sent.is_empty(), "{:?}", sent);
+        assert!(!w.form_xpub.valid);
+        assert_eq!(
+            w.form_xpub.warning.as_deref(),
+            Some(crate::t!("installer-talia-ours-by-hand").as_str())
+        );
+        // A key of the client's own goes in as before.
+        let own = format!("[aabbccdd/48'/0'/1234'/2']{xpub}");
+        let mut w = window(true);
+        w.network = Network::Bitcoin;
+        let sent = yields(w.on_update_xpub(own)).await;
+        assert!(w.form_xpub.valid, "{:?}", sent);
+    }
+
+    /// A throwaway test seed's master key, and its key at 48'/1'/0'/2'.
+    fn seed_keys(seed: u8) -> (Fingerprint, Xpub, Xpub) {
+        use liana::miniscript::bitcoin::{bip32::Xpriv, secp256k1::Secp256k1, NetworkKind};
+        let secp = Secp256k1::new();
+        let master = Xpriv::new_master(NetworkKind::Test, &[seed; 32]).unwrap();
+        let path = DerivationPath::from_str("m/48'/1'/0'/2'").unwrap();
+        let account = Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap());
+        (
+            master.fingerprint(&secp),
+            Xpub::from_priv(&secp, &master),
+            account,
+        )
+    }
+
+    /// Talia: a pasted, loaded or scanned key whose origin does not fit the
+    /// key itself (as many steps as its depth, the last one its child
+    /// number) is refused, and says why (decided 2026-12-01). A key whose
+    /// origin fits goes in.
+    #[tokio::test]
+    async fn a_key_whose_origin_does_not_fit_it_is_refused() {
+        let (fingerprint, master, account) = seed_keys(9);
+        assert_eq!((master.depth, account.depth), (0, 4));
+        let mismatch = crate::t!("installer-xpub-origin-mismatch");
+        for text in [
+            // A master key labelled as if it were at 48'/1'/0'/2'.
+            format!("[aabbccdd/48'/1'/0'/2']{master}"),
+            // One step missing.
+            format!("[{fingerprint}/48'/1'/0']{account}"),
+            // The last step is not the key's own.
+            format!("[{fingerprint}/48'/1'/0'/1']{account}"),
+        ] {
+            // Pasted.
+            let mut w = window(false);
+            let sent = yields(w.on_update_xpub(text.clone())).await;
+            assert!(sent.is_empty(), "{}: {:?}", text, sent);
+            assert!(!w.form_xpub.valid, "{}", text);
+            assert_eq!(w.form_xpub.warning.as_deref(), Some(mismatch.as_str()));
+            assert!(matches!(w.selected_key, SelectedKey::None));
+            // Loaded from a file.
+            let mut w = window(false);
+            w.focus = Focus::LoadXpubFromFile;
+            let sent = yields(w.on_import_xpub(text.clone())).await;
+            assert!(sent.is_empty(), "{}: {:?}", text, sent);
+            assert_eq!(w.import_xpub_error.as_deref(), Some(mismatch.as_str()));
+            assert!(matches!(w.selected_key, SelectedKey::None));
+            // Scanned off a Krux.
+            let mut w = window(false);
+            let _ = w.on_krux_key(crate::talia_krux::Read::Text(text.replace('\'', "h")));
+            assert!(matches!(w.selected_key, SelectedKey::None), "{}", text);
+        }
+        // The key with its own origin goes in, however it comes.
+        let good = format!("[{fingerprint}/48'/1'/0'/2']{account}");
+        let mut w = window(false);
+        let _ = w.on_update_xpub(good.clone());
+        assert!(w.form_xpub.valid, "{:?}", w.form_xpub.warning);
+        assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
+        let mut w = window(false);
+        let _ = w.on_krux_key(crate::talia_krux::Read::Text(good.replace('\'', "h")));
+        assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
+    }
+
+    /// Talia: a key file that cannot be taken says why, as a pasted key
+    /// does (decided 2026-12-01): one without its origin closed the file
+    /// window and nothing happened.
+    #[tokio::test]
+    async fn a_key_file_without_its_origin_says_why() {
+        let (fingerprint, _, account) = seed_keys(9);
+        for (text, why) in [
+            (
+                account.to_string(),
+                crate::t!("installer-xpub-origin-missing"),
+            ),
+            (
+                format!("[{fingerprint}/48'/1'/0'/2']{account}/0/*"),
+                crate::t!("installer-xpub-wrong-derivation-path"),
+            ),
+        ] {
+            let mut w = window(false);
+            w.focus = Focus::LoadXpubFromFile;
+            let sent = yields(w.on_import_xpub(text.clone())).await;
+            assert!(sent.is_empty(), "{}: {:?}", text, sent);
+            assert_eq!(w.import_xpub_error.as_deref(), Some(why.as_str()), "{text}");
+            assert!(matches!(w.selected_key, SelectedKey::None));
+        }
+        // With its origin it goes in.
+        let mut w = window(false);
+        let _ = w.on_import_xpub(format!("[{fingerprint}/48'/1'/0'/2']{account}"));
+        assert_eq!(w.import_xpub_error, None);
+        assert!(matches!(&w.selected_key, SelectedKey::New(k) if k.fingerprint == fingerprint));
+    }
+
+    /// Talia: an extended key already in the vault is refused under another
+    /// fingerprint too, pasted, loaded or scanned (decided 2026-12-01): the
+    /// same key twice made a vault that could not be built.
+    #[tokio::test]
+    async fn the_same_key_under_another_fingerprint_is_refused() {
+        let (fingerprint, _, account) = seed_keys(9);
+        let held = format!("[{fingerprint}/48'/1'/0'/2']{account}");
+        let in_vault = |w: &mut SelectKeySource| {
+            let key = Key {
+                source: KeySource::Manual,
+                fingerprint,
+                name: "Mine".to_string(),
+                key: DescriptorPublicKey::from_str(&held).unwrap(),
+                account: None,
+            };
+            w.keys.insert(fingerprint, (vec![(0, 0)], key));
+        };
+        let again = format!("[deadbeef/48'/1'/0'/2']{account}");
+        let mut w = window(false);
+        in_vault(&mut w);
+        let sent = yields(w.on_update_xpub(again.clone())).await;
+        assert!(sent.is_empty(), "{:?}", sent);
+        assert!(!w.form_xpub.valid);
+        assert_eq!(
+            w.form_xpub.warning.as_deref(),
+            Some(crate::t!("installer-key-already-used").as_str())
+        );
+        let mut w = window(false);
+        in_vault(&mut w);
+        w.focus = Focus::LoadXpubFromFile;
+        assert!(yields(w.on_import_xpub(again.clone())).await.is_empty());
+        assert_eq!(
+            w.import_xpub_error.as_deref(),
+            Some(crate::t!("installer-imported-key-already-used").as_str())
+        );
+        let mut w = window(false);
+        in_vault(&mut w);
+        let _ = w.on_krux_key(crate::talia_krux::Read::Text(again.replace('\'', "h")));
+        assert!(matches!(w.selected_key, SelectedKey::None));
+        // A key of another seed goes in.
+        let (_, _, other) = seed_keys(10);
+        let mut w = window(false);
+        in_vault(&mut w);
+        let _ = w.on_update_xpub(format!("[deadbeef/48'/1'/0'/2']{other}"));
+        assert!(w.form_xpub.valid, "{:?}", w.form_xpub.warning);
+    }
 }

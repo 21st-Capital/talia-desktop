@@ -23,10 +23,10 @@ use crate::{
         view::{
             dashboard,
             message::{Message, RemoteBackendSettingsMessage, SettingsMessage},
-            settings::{link, SETTING_MSG},
+            settings::SETTING_MSG,
         },
     },
-    help, t,
+    t,
 };
 
 pub fn remote_backend_section<'a>(
@@ -42,7 +42,8 @@ pub fn remote_backend_section<'a>(
         Some(SettingsMessage::EditRemoteBackendSettings.into()),
     );
 
-    let description = new::b2(t!("settings-grant-wallet-access")).style(theme::text::secondary);
+    let description =
+        new::caption(t!("settings-grant-wallet-access")).style(theme::text::secondary);
     let email = form::Form::new_trimmed(&t!("settings-user-email"), email_form, |email| {
         Message::Settings(SettingsMessage::RemoteBackendSettings(
             RemoteBackendSettingsMessage::EditInvitationEmail(email),
@@ -58,12 +59,7 @@ pub fn remote_backend_section<'a>(
     let actions = row![invitation_sent, Space::fill_width(), send];
     let invitation_card =
         card::simple(column![description, email, actions].spacing(VSpacing::L)).width(Length::Fill);
-    let help_link = link(
-        help::CHANGE_BACKEND_OR_NODE_URL,
-        t!("settings-connect-own-node"),
-    );
-
-    let content = column![header, invitation_card, help_link].spacing(VSpacing::L);
+    let content = liana_ui::component::panels::setting::page(header, vec![invitation_card.into()]);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }

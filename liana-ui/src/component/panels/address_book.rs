@@ -1,0 +1,147 @@
+//! Talia: the address book as Talia for iPhone draws it (decided
+//! 2026-11-30): what Send shows under a recipient's address, the book's own
+//! page with a "Private Address" and an "Exchange Address" section, and the
+//! pieces of the page an address is added or edited on. Send lists no saved
+//! addresses of its own: the book opens from the address field's button
+//! (decided 2026-12-01).
+//!
+//! A saved address is shown by its name and by the two ends of its address
+//! in the mono face. A Private Address known to have spent coins carries the
+//! gold line "Has spent coins before"; an address without the line is never
+//! called safe. The phone's swipe for Edit and Remove is two small buttons
+//! at the right of a card here.
+use std::fmt::Display;
+
+use iced::{
+    widget::{column, row, Space},
+    Alignment, Length,
+};
+use liana_i18n::t;
+
+use crate::{
+    component::{button, segmented, text::new},
+    icon,
+    spacing::{HSpacing, VSpacing},
+    theme,
+    widget::{Button, Column, Container, Element, SpaceExt},
+};
+
+const CARD_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
+const MARK_SIZE: u32 = 16;
+
+/// The gold line of an address known to have spent coins.
+pub fn spent_line<'a, M: 'a>() -> Element<'a, M> {
+    row![
+        icon::warning_icon()
+            .size(MARK_SIZE)
+            .style(theme::text::warning),
+        new::small_caption(t!("address-book-has-spent")).style(theme::text::warning),
+    ]
+    .spacing(HSpacing::S)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+fn name_and_address<'a, M: 'a>(name: String, address: String, spent: bool) -> Column<'a, M> {
+    column![
+        new::b5_bold(name).style(theme::text::hero),
+        new::mono_small(address).style(theme::text::secondary),
+        spent.then(spent_line),
+    ]
+    .spacing(3)
+    .width(Length::Fill)
+}
+
+/// Under an address that is saved: the name it is saved under, and the gold
+/// notice when it is known to have spent coins.
+pub fn saved_as<'a, M: Clone + 'a>(name: impl Display, spent: bool) -> Element<'a, M> {
+    let name = new::caption(t!("address-book-saved-as", name = name.to_string()))
+        .style(theme::text::secondary);
+    let notice = spent.then(|| {
+        crate::component::notice::banner(
+            crate::component::notice::warning(),
+            t!("address-book-spent-notice"),
+            None,
+            None,
+        )
+    });
+    column![name, notice].spacing(VSpacing::S).into()
+}
+
+/// Under an address that is not saved yet: the "Save address" link.
+pub fn save_link<'a, M: Clone + 'a>(on_press: M) -> Element<'a, M> {
+    button::btn_text_link(t!("address-book-save-address"), Some(on_press)).into()
+}
+
+/// One card of the Address book page. A click puts the address on Send;
+/// the two buttons at its right edit and remove it.
+pub fn entry_card<'a, M: Clone + 'a>(
+    name: String,
+    address: String,
+    spent: bool,
+    on_pick: M,
+    on_edit: M,
+    on_remove: M,
+) -> Element<'a, M> {
+    let pick = Button::new(name_and_address(name, address, spent))
+        .padding(CARD_PADDING)
+        .width(Length::Fill)
+        .style(theme::button::bare)
+        .on_press(on_pick);
+    let tools = row![
+        button::btn_icon_edit(Some(on_edit)),
+        button::btn_icon_remove(Some(on_remove)),
+    ]
+    .spacing(HSpacing::S)
+    .align_y(Alignment::Center);
+    Container::new(
+        row![pick, tools, Space::with_width(CARD_PADDING[1] as f32 - 8.0)]
+            .align_y(Alignment::Center),
+    )
+    .width(Length::Fill)
+    .style(theme::card::simple)
+    .into()
+}
+
+/// A section of the page: its category as the heading, then its cards.
+pub fn section<'a, M: 'a>(title: impl Display, cards: Vec<Element<'a, M>>) -> Element<'a, M> {
+    column![
+        new::h3_semi(title).style(theme::text::hero),
+        Column::with_children(cards).spacing(VSpacing::S),
+    ]
+    .spacing(VSpacing::SM)
+    .into()
+}
+
+/// The head of a page of the book: back at the left, the title, and at the
+/// right what the page offers (the round plus that adds an address).
+pub fn page_head<'a, M: Clone + 'a>(
+    title: impl Display,
+    on_back: M,
+    on_add: Option<M>,
+) -> Element<'a, M> {
+    row![
+        button::icon_btn(icon::previous_icon(), Some(on_back)),
+        new::d3(title).style(theme::text::hero),
+        Space::fill_width(),
+        on_add.map(|on_add| button::icon_btn(icon::plus_icon(), Some(on_add))),
+    ]
+    .spacing(HSpacing::L)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// The two categories as one control, the chosen one filled: the segmented
+/// control of Addresses' "Used" and "Unused". Talia: two buttons of nearly
+/// one colour did not show which was chosen (decided 2026-11-30).
+pub fn category_picker<'a, M: Clone + 'a>(choices: Vec<(String, bool, M)>) -> Element<'a, M> {
+    let chosen = choices.iter().position(|(_, chosen, _)| *chosen);
+    let options: Vec<(Option<usize>, String)> = choices
+        .iter()
+        .enumerate()
+        .map(|(i, (label, _, _))| (Some(i), label.clone()))
+        .collect();
+    segmented::segmented(&options, &chosen, |key| {
+        choices[key.unwrap_or_default()].2.clone()
+    })
+}

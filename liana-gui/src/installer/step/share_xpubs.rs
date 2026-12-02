@@ -75,6 +75,9 @@ pub struct ShareXpubs {
     xpubs_signer: SignerXpubs,
     modal: Option<ExportModal>,
     accounts: HashMap<Fingerprint, ChildNumber>,
+    /// Talia: the device the client picked while none is plugged in
+    /// (decided 2026-11-30).
+    picked: crate::view::device::Picked,
 }
 
 impl ShareXpubs {
@@ -85,6 +88,7 @@ impl ShareXpubs {
             xpubs_signer: SignerXpubs::new(signer),
             modal: None,
             accounts: Default::default(),
+            picked: Default::default(),
         }
     }
 }
@@ -103,6 +107,10 @@ impl Step for ShareXpubs {
                     hw_xpubs.processing = false;
                     match res {
                         Err(e) => {
+                            // Talia: the device's own words go to the log;
+                            // the screen says it plainly (decided
+                            // 2026-11-30).
+                            tracing::warn!("Reading a key from the signing device: {e}");
                             hw_xpubs.error = e.into();
                         }
                         Ok(xpub) => {
@@ -131,9 +139,11 @@ impl Step for ShareXpubs {
                     return modal.update(msg);
                 }
             }
-            Message::UseHotSigner => {
+            // Talia: on the test network only (decided 2026-12-01).
+            Message::UseHotSigner if crate::signer::hot_keys_allowed(self.network) => {
                 self.xpubs_signer.select(self.network);
             }
+            Message::Device(answer) => self.picked.update(answer),
             Message::UserActionDone(done) => {
                 self.xpubs_signer.did_backup = done;
             }
@@ -214,6 +224,9 @@ impl Step for ShareXpubs {
             hws.list
                 .iter()
                 .enumerate()
+                // Talia: only the device of the model picked, and none
+                // before that (decided 2026-11-30).
+                .filter(|(_, hw)| crate::view::device::is_picked(hw, self.picked.model))
                 .map(|(i, hw)| {
                     if let Some(hw_xpubs) = self
                         .hw_xpubs
@@ -232,8 +245,32 @@ impl Step for ShareXpubs {
                         view::hardware_wallet_xpubs(i, hw, None, false, None, &self.accounts)
                     }
                 })
+                .chain(
+                    crate::view::device::any_picked(&hws.list, self.picked).then(|| {
+                        liana_ui::component::button::btn_text_link(
+                            crate::t!("devices-another"),
+                            Some(Message::Device(crate::view::device::Message::Another)),
+                        )
+                        .into()
+                    }),
+                )
                 .collect(),
-            self.xpubs_signer.view(),
+            // Which device, then how to start it.
+            crate::view::device::ask(
+                self.picked,
+                &crate::view::device::plugged(),
+                crate::t!("devices-which-using"),
+                liana_ui::component::device::Job::Key,
+                liana_ui::component::device::Facts {
+                    testnet: crate::view::device::testnet(network),
+                    ..Default::default()
+                },
+                Message::Device,
+                None,
+            ),
+            // Talia: a key made on this computer, on the test network only
+            // (decided 2026-12-01).
+            crate::signer::hot_keys_allowed(network).then(|| self.xpubs_signer.view()),
         );
 
         if let Some(modal) = &self.modal {

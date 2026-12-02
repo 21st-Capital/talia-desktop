@@ -9,18 +9,17 @@ use iced::{
 };
 
 use liana_ui::component::{
-    button::{btn_chevron, btn_edit, btn_remove, btn_set},
-    text::{p1_bold, p2_regular, H3_SIZE},
+    button::btn_chevron,
+    text::{p1_bold, p2_regular, scale},
 };
 use std::borrow::Cow;
-use std::fmt::Display;
 use std::str::FromStr;
 
 use liana_ui::{
     component::{
         button, card,
         checkbox::labelled_radio,
-        form,
+        form, key_slot, modal,
         text::{new, p1_regular, text, Text},
         tooltip,
     },
@@ -82,12 +81,13 @@ pub fn descriptor_type<'a>(use_taproot: bool, editing: bool) -> Element<'a, Mess
         .into()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn path(
-    color: iced::Color,
     title: Option<String>,
     sequence: PathSequence,
     warning: Option<PathWarning>,
     threshold: usize,
+    min_threshold: usize,
     keys: Vec<Element<message::DefinePath>>,
     fixed: bool,
 ) -> Element<message::DefinePath> {
@@ -101,26 +101,37 @@ pub fn path(
                 Column::new()
                     .spacing(5)
                     .align_x(Alignment::Center)
-                    .push(Column::with_children(keys).spacing(5)),
+                    .push(Column::with_children(keys).spacing(key_slot::CARD_SPACING)),
             )
             .push_maybe(if fixed {
                 if keys_len == 1 {
                     None
                 } else {
-                    Some(Row::new().push(defined_threshold(color, fixed, (threshold, keys_len))))
+                    Some(Row::new().push(defined_threshold(
+                        fixed,
+                        (threshold, keys_len),
+                        min_threshold,
+                    )))
                 }
             } else {
                 Some(
                     Row::new()
                         .spacing(10)
-                        .push(defined_threshold(color, fixed, (threshold, keys_len)))
+                        .align_y(Alignment::Center)
+                        .push(defined_threshold(
+                            fixed,
+                            (threshold, keys_len),
+                            min_threshold,
+                        ))
                         .push(
                             button::secondary(
                                 Some(icon::plus_icon()),
                                 if sequence.path_kind() == PathKind::SafetyNet {
                                     t!("installer-add-safety-net-key")
                                 } else {
-                                    t!("installer-add-key")
+                                    // Each empty slot reads "Add key"
+                                    // (decided 2026-12-01).
+                                    t!("installer-add-another-key")
                                 },
                             )
                             .on_press(message::DefinePath::AddKey),
@@ -133,22 +144,18 @@ pub fn path(
     .into()
 }
 
-/// An info icon next to a key name, revealing on hover a note linking to the
-/// help page behind it.
-fn key_note<'a>(text: String, url: String) -> Element<'a, message::DefineKey> {
-    tooltip::tooltip_interactive(
-        button::subtle_link(text, Some(message::DefineKey::OpenUrl(url))),
-        icon::tooltip_icon().style(theme::text::secondary),
-    )
+/// An info icon next to a key name, revealing the note on hover.
+fn key_note<'a>(text: String) -> Element<'a, message::DefineKey> {
+    tooltip::tooltip_with_style(text, theme::text::secondary).into()
 }
 
 #[allow(dead_code)] // Liana's; the Talia slots draw their filled row themselves
 pub fn uneditable_defined_key<'a>(
     alias: &'a str,
-    color: iced::Color,
+    color: theme::text::Tone,
     title: impl Into<Cow<'a, str>> + std::fmt::Display,
     warning: Option<String>,
-    note: Option<(String /* text */, String /* url */)>,
+    note: Option<String>,
 ) -> Element<'a, message::DefineKey> {
     let valid = warning.is_none();
     card::simple(
@@ -156,7 +163,7 @@ pub fn uneditable_defined_key<'a>(
             .spacing(10)
             .width(Length::Fill)
             .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(H3_SIZE).color(color))
+            .push(icon::round_key_icon().size(scale::ICON_LARGE).style(color))
             .push(
                 Column::new()
                     .width(Length::Fill)
@@ -166,7 +173,7 @@ pub fn uneditable_defined_key<'a>(
                             .spacing(10)
                             .push(p1_regular(title).style(theme::text::secondary))
                             .push(p1_bold(alias))
-                            .push_maybe(note.map(|(text, url)| key_note(text, url))),
+                            .push_maybe(note.map(key_note)),
                     )
                     .push_maybe(warning.map(|w| p2_regular(w).style(theme::text::error))),
             )
@@ -175,112 +182,6 @@ pub fn uneditable_defined_key<'a>(
             } else {
                 None
             }),
-    )
-    .into()
-}
-
-pub fn defined_key<'a>(
-    alias: &'a str,
-    color: iced::Color,
-    title: impl Display,
-    warning: Option<String>,
-    note: Option<(String /* text */, String /* url */)>,
-    fixed: bool,
-) -> Element<'a, message::DefineKey> {
-    let valid = warning.is_none();
-    let delete_button = (!fixed).then_some(btn_remove(Some(message::DefineKey::Delete)));
-    let edit_button = btn_edit(Some(message::DefineKey::EditAlias));
-    card::simple(
-        Row::new()
-            .spacing(10)
-            .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(H3_SIZE).color(color))
-            .push(
-                Column::new()
-                    .width(Length::Fill)
-                    .spacing(5)
-                    .push(
-                        Row::new()
-                            .spacing(10)
-                            .push(p1_regular(format!("{title}")).style(theme::text::secondary))
-                            .push(p1_bold(alias))
-                            .push_maybe(note.map(|(text, url)| key_note(text, url))),
-                    )
-                    .push_maybe(warning.map(|w| p2_regular(w).style(theme::text::error))),
-            )
-            .push_maybe(if valid {
-                Some(icon::check_icon().style(theme::text::success))
-            } else {
-                None
-            })
-            .push(edit_button)
-            .push_maybe(delete_button),
-    )
-    .into()
-}
-
-pub fn undefined_key<'a>(
-    color: iced::Color,
-    title: impl Into<Cow<'a, str>> + std::fmt::Display,
-    active: bool,
-    fixed: bool,
-) -> Element<'a, message::DefineKey> {
-    let delete_button = (!fixed).then_some(btn_remove(Some(message::DefineKey::Delete)));
-    let set_button = active.then_some(btn_set(Some(message::DefineKey::Edit)));
-    card::simple(
-        Row::new()
-            .spacing(10)
-            .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .push(icon::round_key_icon().size(H3_SIZE).color(color))
-            .push(
-                Column::new()
-                    .width(Length::Fill)
-                    .spacing(5)
-                    .push(p1_bold(title)),
-            )
-            .push_maybe(set_button)
-            .push_maybe(delete_button),
-    )
-    .into()
-}
-
-/// Build your own: a slot reserved for one of 21st Capital's keys, filled by
-/// "Get my 21st Capital keys". Edit puts another key there instead (a pasted
-/// one, say); the cross gives the slot back.
-pub fn our_key<'a>(
-    name: Option<&'a str>,
-    title: String,
-    removable: bool,
-) -> Element<'a, message::DefineKey> {
-    let edit_button = btn_edit(Some(message::DefineKey::Edit));
-    let delete_button = removable.then_some(btn_remove(Some(message::DefineKey::Delete)));
-    let label: Element<'a, message::DefineKey> = match name {
-        Some(name) => p1_bold(name).into(),
-        None => Column::new()
-            .spacing(5)
-            .push(p1_bold(title))
-            .push(new::caption(t!("installer-talia-slot-pending")).style(theme::text::secondary))
-            .into(),
-    };
-    card::simple(
-        Row::new()
-            .spacing(10)
-            .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .push(
-                icon::round_key_icon()
-                    .size(H3_SIZE)
-                    .color(liana_ui::color::ORANGE),
-            )
-            .push(Container::new(label).width(Length::Fill))
-            .push_maybe(
-                name.is_some()
-                    .then(|| icon::check_icon().style(theme::text::success)),
-            )
-            .push(edit_button)
-            .push_maybe(delete_button),
     )
     .into()
 }
@@ -413,126 +314,176 @@ pub fn edit_sequence_modal<'a>(sequence: &form::Value<String>) -> Element<'a, Me
     .into()
 }
 
-pub fn edit_threshold_modal<'a>(threshold: (usize, usize)) -> Element<'a, Message> {
-    card::modal(
-        Column::new()
-            .width(Length::Fill)
-            .spacing(20)
-            .align_x(Alignment::Center)
-            .push(threshsold_input::threshsold_input(
-                threshold.0,
-                threshold.1,
-                |v| {
-                    Message::DefineDescriptor(message::DefineDescriptor::ThresholdSequenceModal(
-                        message::ThresholdSequenceModal::ThresholdEdited(v),
-                    ))
-                },
-            ))
-            .push(
-                button::primary(None, t!("btn-apply"))
-                    .on_press(Message::DefineDescriptor(
-                        message::DefineDescriptor::ThresholdSequenceModal(
-                            message::ThresholdSequenceModal::Confirm,
-                        ),
-                    ))
-                    .width(Length::Fixed(200.0)),
-            ),
+fn threshold_modal_message(msg: message::ThresholdSequenceModal) -> Message {
+    Message::DefineDescriptor(message::DefineDescriptor::ThresholdSequenceModal(msg))
+}
+
+/// What a number of signatures means, in one plain sentence.
+pub fn threshold_meaning(threshold: usize, total: usize) -> String {
+    if threshold >= total && total > 1 {
+        t!("installer-threshold-means-all", total = total)
+    } else {
+        t!(
+            "installer-threshold-means-any",
+            threshold = threshold,
+            total = total
+        )
+    }
+}
+
+/// The info dot saying why a path holding our co-signer cannot ask for 1.
+fn cosigner_min_info<'a, M: 'a>(min: usize) -> Option<Element<'a, M>> {
+    (min > 1).then(|| {
+        tooltip::tooltip_with_style(
+            t!("installer-threshold-cosigner-min"),
+            theme::text::secondary,
+        )
+        .into()
+    })
+}
+
+/// The path's keys as a row of marks, the ones that must sign lit.
+fn threshold_keys<'a, M: 'a>(threshold: usize, total: usize, size: u32) -> Element<'a, M> {
+    (0..total)
+        .fold(Row::new().spacing(4), |row, i| {
+            row.push(icon::round_key_icon().size(size).style(if i < threshold {
+                theme::text::accent
+            } else {
+                theme::text::muted
+            }))
+        })
+        .into()
+}
+
+/// The window of how many of a path's keys must sign. `threshold` is
+/// (signatures, keys); `min` is the fewest the path may ask for. The path's
+/// card asks it itself (`inline_threshold`, decided 2026-12-01); the window
+/// stays for a path that opens it.
+pub fn edit_threshold_modal<'a>(threshold: (usize, usize), min: usize) -> Element<'a, Message> {
+    edit_threshold_stepper(threshold, min)
+}
+
+/// The phone's "SIGNATURES NEEDED" stepper. The number between a
+/// round − and +, the path's keys under it with the signing ones lit, and
+/// one sentence saying what the number means.
+pub fn edit_threshold_stepper<'a>(
+    (threshold, total): (usize, usize),
+    min: usize,
+) -> Element<'a, Message> {
+    let step = |to: usize, allowed: bool| {
+        allowed
+            .then(|| threshold_modal_message(message::ThresholdSequenceModal::ThresholdEdited(to)))
+    };
+    let fewer = button::icon_btn(
+        icon::minus_icon(),
+        step(threshold.saturating_sub(1), threshold > min),
+    );
+    let more = button::icon_btn(icon::plus_icon(), step(threshold + 1, threshold < total));
+    let value = new::d2(t!(
+        "installer-threshold-of",
+        threshold = threshold,
+        total = total
+    ))
+    .style(theme::text::hero);
+    let stepper = row![fewer, value, more]
+        .spacing(HSpacing::XL)
+        .align_y(Alignment::Center);
+    let meaning = row![new::caption(threshold_meaning(threshold, total))
+        .style(theme::text::secondary)
+        .align_x(alignment::Horizontal::Center)]
+    .push_maybe(cosigner_min_info(min))
+    .spacing(HSpacing::S)
+    .align_y(Alignment::Center);
+    let content = column![
+        stepper,
+        threshold_keys(threshold, total, 22),
+        meaning,
+        button::btn_forward(
+            t!("btn-apply"),
+            Some(threshold_modal_message(
+                message::ThresholdSequenceModal::Confirm
+            )),
+        ),
+    ]
+    .spacing(VSpacing::L)
+    .align_x(Alignment::Center)
+    .width(Length::Fill);
+    modal::modal_view(
+        Some(t!("installer-threshold-title")),
+        None,
+        Some(Message::Close),
+        modal::ModalWidth::S,
+        content,
     )
-    .width(Length::Fixed(800.0))
+}
+
+/// The most keys the card draws a number for; past it the card carries the
+/// stepper instead.
+const INLINE_NUMBERS: usize = 6;
+
+/// Talia: no window (decided 2026-12-01). The path's card asks "Signatures
+/// needed" under its own keys and answers with one round number per key,
+/// the chosen one in green. A click sets it.
+pub fn inline_threshold<'a>(
+    (threshold, total): (usize, usize),
+    min: usize,
+    editable: bool,
+) -> Element<'a, message::DefinePath> {
+    // A path whose number cannot change (one key, or the Rescue Key's)
+    // shows it the same way, with nothing to press.
+    let pick = |to: usize, allowed: bool| {
+        (editable && allowed).then_some(message::DefinePath::ThresholdEdited(to))
+    };
+    let control: Element<'a, message::DefinePath> = if total <= INLINE_NUMBERS {
+        (1..=total)
+            .fold(Row::new().spacing(HSpacing::S), |row, answer| {
+                let on = answer == threshold;
+                row.push(
+                    Button::new(
+                        Container::new(new::caption_semi(answer.to_string()))
+                            .center_x(Length::Fixed(INLINE_NUMBER))
+                            .center_y(Length::Fixed(INLINE_NUMBER)),
+                    )
+                    .padding(0)
+                    .style(if on {
+                        theme::button::step_number_on
+                    } else if answer < min {
+                        theme::button::step_number_off
+                    } else {
+                        theme::button::step_number
+                    })
+                    .on_press_maybe(pick(answer, answer >= min && !on)),
+                )
+            })
+            .into()
+    } else {
+        row![
+            button::icon_btn(
+                icon::minus_icon(),
+                pick(threshold.saturating_sub(1), threshold > min)
+            ),
+            new::caption_semi(threshold.to_string()).style(theme::text::hero),
+            button::icon_btn(icon::plus_icon(), pick(threshold + 1, threshold < total)),
+        ]
+        .spacing(HSpacing::M)
+        .align_y(Alignment::Center)
+        .into()
+    };
+    Container::new(
+        row![
+            new::label(t!("installer-threshold-title")).style(theme::text::muted),
+            control,
+            new::caption(t!("installer-threshold-of-keys", total = total))
+                .style(theme::text::secondary),
+        ]
+        .push_maybe(cosigner_min_info(min))
+        .spacing(HSpacing::ML)
+        .align_y(Alignment::Center),
+    )
+    .padding([6, 12])
+    .style(theme::card::simple)
     .into()
 }
 
-mod threshsold_input {
-    use iced::alignment::{self, Alignment};
-    use iced::widget::{component, Component};
-    use iced::Length;
-    use liana_ui::{component::text::*, icon, theme, widget::*};
-
-    pub struct ThresholdInput<Message> {
-        value: usize,
-        max: usize,
-        on_change: Box<dyn Fn(usize) -> Message>,
-    }
-
-    pub fn threshsold_input<Message>(
-        value: usize,
-        max: usize,
-        on_change: impl Fn(usize) -> Message + 'static,
-    ) -> ThresholdInput<Message> {
-        ThresholdInput::new(value, max, on_change)
-    }
-
-    #[derive(Debug, Clone)]
-    pub enum Event {
-        IncrementPressed,
-        DecrementPressed,
-    }
-
-    impl<Message> ThresholdInput<Message> {
-        pub fn new(
-            value: usize,
-            max: usize,
-            on_change: impl Fn(usize) -> Message + 'static,
-        ) -> Self {
-            Self {
-                value,
-                max,
-                on_change: Box::new(on_change),
-            }
-        }
-    }
-
-    impl<Message> Component<Message, theme::Theme> for ThresholdInput<Message> {
-        type State = ();
-        type Event = Event;
-
-        fn update(&mut self, _state: &mut Self::State, event: Event) -> Option<Message> {
-            match event {
-                Event::IncrementPressed => {
-                    if self.value < self.max {
-                        Some((self.on_change)(self.value.saturating_add(1)))
-                    } else {
-                        None
-                    }
-                }
-                Event::DecrementPressed => {
-                    if self.value > 1 {
-                        Some((self.on_change)(self.value.saturating_sub(1)))
-                    } else {
-                        None
-                    }
-                }
-            }
-        }
-
-        fn view(&self, _state: &Self::State) -> Element<'_, Self::Event> {
-            let button = |label, on_press| {
-                Button::new(label)
-                    .style(theme::button::transparent)
-                    .width(Length::Fixed(50.0))
-                    .on_press(on_press)
-            };
-
-            Column::new()
-                .width(Length::Fixed(150.0))
-                .push(button(icon::up_icon().size(30), Event::IncrementPressed))
-                .push(text(crate::t!("installer-threshold")).small().bold())
-                .push(
-                    Container::new(text(format!("{}/{}", self.value, self.max)).size(30))
-                        .align_y(alignment::Vertical::Center),
-                )
-                .push(button(icon::down_icon().size(30), Event::DecrementPressed))
-                .align_x(Alignment::Center)
-                .into()
-        }
-    }
-
-    impl<'a, Message> From<ThresholdInput<Message>> for Element<'a, Message>
-    where
-        Message: 'a,
-    {
-        fn from(numeric_input: ThresholdInput<Message>) -> Self {
-            component(numeric_input)
-        }
-    }
-}
+/// The side of a number on the card.
+const INLINE_NUMBER: f32 = 30.0;

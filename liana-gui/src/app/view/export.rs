@@ -1,16 +1,12 @@
 use iced::{
-    widget::{column, progress_bar, row, Space},
-    Alignment, Length,
+    widget::{column, progress_bar},
+    Length,
 };
 use liana_ui::{
-    component::{
-        button::{btn_cancel, btn_ignore, btn_overwrite},
-        modal::{modal_view, ModalWidth},
-        text::new,
-    },
-    spacing::{HSpacing, VSpacing},
+    component::{dialog, text::new},
+    spacing::VSpacing,
     theme,
-    widget::{Element, SpaceExt},
+    widget::Element,
 };
 
 use crate::export::ImportExportState;
@@ -26,23 +22,27 @@ pub fn export_modal<'a, Message: From<ImportExportMessage> + Clone + 'static>(
     title: &str,
     import_export_type: &ImportExportType,
 ) -> Element<'a, Message> {
-    let cancel: Option<Element<'a, Message>> = match state {
-        ImportExportState::Started | ImportExportState::Progress(_) => {
-            Some(btn_cancel(Some(ImportExportMessage::UserStop.into())))
-        }
-        _ => None,
-    }
-    .map(Into::into);
-
-    let close = match state {
+    // Talia: the iPhone app's dialog (decided 2026-11-30): no close cross,
+    // the buttons stacked. While it runs the one button stops it; once it is
+    // over the white button closes it.
+    let running = match state {
+        ImportExportState::Started | ImportExportState::Progress(_) => vec![dialog::neutral(
+            t!("btn-cancel"),
+            Some(ImportExportMessage::UserStop.into()),
+        )],
         ImportExportState::Ended | ImportExportState::TimedOut | ImportExportState::Aborted => {
-            Some(ImportExportMessage::Close.into())
+            vec![dialog::primary(
+                t!("btn-ok"),
+                Some(ImportExportMessage::Close.into()),
+            )]
         }
-        _ => None,
+        _ => Vec::new(),
     };
 
     let msg = if let Some(error) = error {
-        format!("{error}")
+        // Talia: in plain words (decided 2026-11-30); the error's own are
+        // logged where it arrives.
+        error.message()
     } else {
         match state {
             ImportExportState::Init => "".to_string(),
@@ -58,32 +58,27 @@ pub fn export_modal<'a, Message: From<ImportExportMessage> + Clone + 'static>(
             ImportExportState::Closed => "".into(),
         }
     };
-    let conflict_buttons = || -> Element<'a, Message> {
-        row![
-            Space::fill_width(),
-            btn_overwrite(Some(ImportExportMessage::Overwrite.into())),
-            btn_ignore(Some(ImportExportMessage::Ignore.into())),
-            Space::fill_width(),
+    let conflict_buttons = || {
+        vec![
+            dialog::neutral(
+                t!("btn-overwrite"),
+                Some(ImportExportMessage::Overwrite.into()),
+            ),
+            dialog::neutral(t!("btn-ignore"), Some(ImportExportMessage::Ignore.into())),
         ]
-        .spacing(HSpacing::M)
-        .into()
     };
-    let labels_btn = (t!("export-labels-conflict"), Some(conflict_buttons()));
-    let aliases_btn = (t!("export-aliases-conflict"), Some(conflict_buttons()));
-    let (msg, button) = match import_export_type {
+    let (msg, actions) = match import_export_type {
         ImportExportType::ImportBackup {
             overwrite_labels,
             overwrite_aliases,
             ..
         } => match (overwrite_labels, overwrite_aliases) {
-            (Some(_), _) => labels_btn,
-
-            (_, Some(_)) => aliases_btn,
-            _ => (msg, cancel),
+            (Some(_), _) => (t!("export-labels-conflict"), conflict_buttons()),
+            (_, Some(_)) => (t!("export-aliases-conflict"), conflict_buttons()),
+            _ => (msg, running),
         },
-        _ => (msg, cancel),
+        _ => (msg, running),
     };
-    let button = button.map(|b| row![Space::fill_width(), b, Space::fill_width()]);
 
     let mut p = match state {
         ImportExportState::Init => 0.0,
@@ -101,16 +96,14 @@ pub fn export_modal<'a, Message: From<ImportExportMessage> + Clone + 'static>(
         p += 2.5;
     }
     let mut progress = progress_bar(0.0..=100.0, p);
-    let mut msg = new::caption(msg);
+    let mut msg = new::caption(msg).style(theme::text::secondary);
     if error.is_some() {
         progress = progress.style(theme::progress_bar::error);
         msg = msg.style(theme::text::warning)
     }
-    let progress_bar_row = row![Space::with_width(30), progress, Space::with_width(30),];
-    let content = column![progress_bar_row, msg, button,]
-        .spacing(VSpacing::M)
-        .align_x(Alignment::Center)
+    let content = column![progress, msg]
+        .spacing(VSpacing::S)
         .width(Length::Fill);
 
-    modal_view(Some(title), None, close, ModalWidth::M, content)
+    dialog::dialog_with_body(title, Some(content.into()), actions)
 }

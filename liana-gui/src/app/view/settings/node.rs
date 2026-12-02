@@ -39,9 +39,9 @@ use crate::{
     },
     node::{
         bitcoind::{RpcAuthType, RpcAuthValues},
-        electrum::{self, validate_domain_checkbox},
+        electrum::validate_domain_checkbox,
     },
-    t,
+    t, talia_servers,
 };
 
 pub fn bitcoind_settings<'a>(
@@ -54,9 +54,7 @@ pub fn bitcoind_settings<'a>(
         Some(SectionKind::Node.title()),
         Some(SettingsMessage::EditBitcoindSettings.into()),
     );
-    let settings = Column::with_children(settings).spacing(VSpacing::L);
-
-    let content = column![header, settings].spacing(VSpacing::L);
+    let content = liana_ui::component::panels::setting::page(header, settings);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }
@@ -210,24 +208,51 @@ pub fn electrum_edit<'a>(
 ) -> Element<'a, SettingsEditMessage> {
     let node_info = node_info(is_configured_node_type, network, blockheight);
 
-    let checkbox = validate_domain_checkbox(addr, validate_domain, |b| {
-        SettingsEditMessage::ValidateDomainEdited(b)
+    // The public servers Talia lists for this network, picked with one click,
+    // beside typing a server of one's own (decided 2026-11-30). A listed
+    // server's certificate is always checked, so it has no checkbox.
+    let listed = talia_servers::listed(network, &addr.value);
+    let public_servers = talia_servers::has_servers(network).then(|| {
+        talia_servers::servers(network).iter().fold(
+            column![new::b3(t!("settings-public-servers"))].spacing(VSpacing::S),
+            |col, server| {
+                col.push(labelled_radio(
+                    talia_servers::host(server),
+                    listed == Some(*server),
+                    SettingsEditMessage::FieldEdited("public_server", server.to_string()),
+                ))
+            },
+        )
     });
+    let checkbox = listed
+        .is_none()
+        .then(|| {
+            validate_domain_checkbox(addr, validate_domain, |b| {
+                SettingsEditMessage::ValidateDomainEdited(b)
+            })
+        })
+        .flatten();
     let address_label = new::b3(t!("common-address-label"));
     let address_input = form::Form::new_trimmed("127.0.0.1:50001", addr, |value| {
         SettingsEditMessage::FieldEdited("address", value)
     })
     .warning(t!("settings-valid-address"));
-    let address_notes = new::small_caption(electrum::ADDRESS_NOTES).style(theme::text::secondary);
+    // The note on typing a server and the warning about a node one does not
+    // control are for a server of one's own: with one of Talia's public
+    // servers picked they would only confuse (decided 2026-11-30).
+    let own_server = listed.is_none();
+    let address_notes = own_server.then(|| {
+        new::small_caption(t!("installer-electrum-address-notes")).style(theme::text::secondary)
+    });
     let address = column![
         address_label,
         address_input,
         checkbox,
         address_notes,
-        third_party_node_warning()
+        own_server.then(third_party_node_warning)
     ]
     .spacing(VSpacing::XS);
-    let fields = column![node_info, address].spacing(VSpacing::L);
+    let fields = column![node_info, public_servers, address].spacing(VSpacing::L);
 
     let title = row![badge::tile(Tile::Bitcoin), new::h3_semi("Electrum")]
         .spacing(HSpacing::L)

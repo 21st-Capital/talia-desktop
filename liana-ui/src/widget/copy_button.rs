@@ -55,6 +55,13 @@ where
         }
     }
 
+    /// Talia: room around the content; none for a word at the end of a row
+    /// (decided 2026-12-01).
+    pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
+        self.padding = padding.into();
+        self
+    }
+
     pub fn on_press_maybe(mut self, on_press: Option<Message>) -> Self {
         self.on_press = on_press;
         self

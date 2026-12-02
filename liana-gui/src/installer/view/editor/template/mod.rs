@@ -13,13 +13,13 @@ use liana::miniscript::bitcoin::Network;
 use liana_ui::{
     component::{
         button::{self, btn_clear_all, btn_customize, btn_next},
-        list,
-        text::{new, H3_SIZE},
+        card, dialog, list,
+        text::{new, scale},
     },
     icon,
     spacing::HSpacing,
     theme,
-    widget::*,
+    widget::{modal::Modal, *},
 };
 
 use crate::installer::{
@@ -41,6 +41,13 @@ pub const FOOTER_SPACING: f32 = 10.0;
 /// Gap between the key legend items of the template introductions.
 pub const KEY_LEGEND_SPACING: f32 = 30.0;
 
+/// Talia: why the vault could not be built, above the footer of both
+/// editors, the reason itself behind it (decided 2026-12-01). Liana kept it
+/// and showed nothing: Next spun, then stayed.
+pub fn build_error<'a>(error: Option<&String>) -> Option<Element<'a, Message>> {
+    error.map(|e| card::error(t!("installer-descriptor-build-failed"), e.clone()).into())
+}
+
 pub fn template_footer<'a>(valid: bool, processing: bool, customize: bool) -> Row<'a, Message> {
     let clear_all = btn_clear_all(Some(Message::DefineDescriptor(
         message::DefineDescriptor::Reset,
@@ -59,7 +66,10 @@ pub fn template_footer<'a>(valid: bool, processing: bool, customize: bool) -> Ro
         .push(next)
 }
 
-pub fn choose_descriptor_template(network: Network) -> Element<'static, Message> {
+pub fn choose_descriptor_template(
+    network: Network,
+    asking: Option<context::DescriptorTemplate>,
+) -> Element<'static, Message> {
     let two_of_three = template_option(
         t!("installer-talia-multi-2-3"),
         t!("installer-talia-multi-2-3-description"),
@@ -70,28 +80,61 @@ pub fn choose_descriptor_template(network: Network) -> Element<'static, Message>
         t!("installer-talia-multi-2-2-description"),
         context::DescriptorTemplate::TwoOfTwo,
     );
-    let single = template_option(
-        t!("installer-talia-single"),
-        t!("installer-talia-single-description"),
-        context::DescriptorTemplate::SingleWithRescue,
-    );
+    // Talia: not where 21st Capital issues no Rescue Key (decided
+    // 2026-12-01): it could never be finished there.
+    let single = context::DescriptorTemplate::SingleWithRescue
+        .offered_on(network)
+        .then(|| {
+            template_option(
+                t!("installer-talia-single"),
+                t!("installer-talia-single-description"),
+                context::DescriptorTemplate::SingleWithRescue,
+            )
+        });
     let custom = template_option(
         t!("installer-build-your-own"),
         t!("installer-build-your-own-description"),
         context::DescriptorTemplate::Custom,
     );
-    let content = column![two_of_three, two_of_two, single, custom]
+    let content = column![two_of_three, two_of_two]
+        .push_maybe(single)
+        .push(custom)
         .align_x(Alignment::Center)
         .width(Length::Fill)
         .spacing(20);
 
-    layout(
+    let page = layout(
         (0, 0),
         network,
         None,
         t!("installer-choose-wallet-type"),
         content,
         Some(Message::Previous),
+    );
+    // Talia: another template drops the 21st Capital keys fetched for the
+    // one before: asked first (decided 2026-12-01).
+    match asking {
+        Some(template) => Modal::new(
+            page,
+            drop_our_keys(Message::SelectDescriptorTemplate(template)),
+        )
+        .on_blur(Some(Message::Close))
+        .into(),
+        None => page,
+    }
+}
+
+/// Talia: "Remove 21st Capital's keys?" (decided 2026-12-01): `remove`
+/// drops them, "Keep them" closes.
+pub fn drop_our_keys<'a>(remove: Message) -> Element<'a, Message> {
+    dialog::dialog_with_info(
+        t!("installer-talia-drop-keys-title"),
+        t!("installer-talia-drop-keys-info"),
+        None,
+        vec![
+            dialog::destructive(t!("installer-talia-drop-keys-remove"), Some(remove)),
+            dialog::neutral(t!("installer-talia-drop-keys-keep"), Some(Message::Close)),
+        ],
     )
 }
 
@@ -101,7 +144,7 @@ fn template_option(
     template: context::DescriptorTemplate,
 ) -> Element<'static, Message> {
     let content = column![
-        new::b1_bold(title),
+        new::b4_bold(title),
         new::caption(description).style(theme::text::secondary),
     ]
     .align_x(Alignment::Start)
@@ -122,7 +165,7 @@ pub fn key_legend<'a>(
     label: impl Display,
 ) -> Row<'a, Message> {
     row![
-        icon::round_key_icon().size(H3_SIZE).style(style),
+        icon::round_key_icon().size(scale::ICON_LARGE).style(style),
         new::b5_bold(label),
     ]
     .align_y(Alignment::Center)

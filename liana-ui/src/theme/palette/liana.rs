@@ -47,6 +47,9 @@ color!(BTN_SECONDARY_RIM, 0x3F534B);
 // colours, because a see-through card shows whatever Liana draws behind it.
 color!(CARD_BGD, 0x173029);
 color!(CARD_EDGE, 0x273E38);
+color!(CARD_HOVER_BGD, 0x1F3D34);
+color!(CARD_PRESSED_BGD, 0x24443A);
+color!(CARD_HOVER_EDGE, 0x44625A);
 // Text fields (option B2, picked 2026-11-19): a solid box clearly lighter than the cards
 // and the page, with a light edge, so every field shows wherever it sits.
 color!(FIELD_BGD, 0x35554B);
@@ -55,9 +58,8 @@ const FIELD_PLACEHOLDER: Color = TIMELINE_LOCKED_INK;
 const FIELD_TEXT: Color = BTN_SECONDARY_INK;
 // The sidebar and the top bar, and the sidebar's hovered and selected item.
 color!(MENU_BGD, 0x01120F);
-color!(MENU_HOVER_BGD, 0x12221E);
+color!(MENU_HOVER_BGD, 0x0B1F1A);
 color!(MENU_ACTIVE_BGD, 0x042F22);
-color!(MENU_ACTIVE_TEXT, 0x16C784);
 
 fn btn_action_disabled() -> Option<ButtonPalette> {
     Some(ButtonPalette {
@@ -84,7 +86,12 @@ impl Palette {
                 background: color::LIGHT_BLACK,
                 menu_background: MENU_BGD,
                 foreground: MENU_BGD,
-                scrollable: color::GREY_7,
+                // Talia: a scroll handle that can be seen and grabbed by
+                // whoever has no wheel: the fields' own edge, brighter under
+                // the pointer (decided 2026-11-30). It was GREY_7, nearly the
+                // page itself.
+                scrollable: FIELD_EDGE,
+                scrollable_hovered: color::GREY_3,
                 accent: color::GREEN,
                 form_field_background: FIELD_BGD,
             },
@@ -108,7 +115,9 @@ impl Palette {
                 blink_sats: color::GREY_2,
                 receive: color::SUCCESS_GREEN,
                 send: color::MINUS_RED,
-                refresh: color::BLUE,
+                // Talia: a refresh is neither money in nor out: the quiet text colour,
+                // no fourth hue (decided 2026-11-30).
+                refresh: color::GREY_2,
             },
             buttons: Buttons {
                 border_width: 1.0,
@@ -306,16 +315,19 @@ impl Palette {
                         border: CARD_EDGE.into(),
                         shadow: Default::default(),
                     },
+                    // Talia: calm states (decided 2026-11-30). A row under the
+                    // pointer lifts a little and its edge brightens; nothing
+                    // changes colour, so moving over a list never flickers.
                     hovered: ButtonPalette {
-                        background: CARD_BGD,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
+                        background: CARD_HOVER_BGD,
+                        text: color::GREY_2,
+                        border: CARD_HOVER_EDGE.into(),
                         shadow: Default::default(),
                     },
                     pressed: Some(ButtonPalette {
-                        background: BTN_SECONDARY_HOVER_BGD,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
+                        background: CARD_PRESSED_BGD,
+                        text: color::GREY_2,
+                        border: CARD_HOVER_EDGE.into(),
                         shadow: Default::default(),
                     }),
                     disabled: btn_disabled(),
@@ -364,22 +376,27 @@ impl Palette {
                     }),
                     disabled: btn_disabled(),
                 },
+                // Talia: the menu's states are close together (decided
+                // 2026-11-30): the label is off-white in every state and
+                // never changes weight; the pointer adds a faint ground, the
+                // selected row has its fill, and only its icon takes the
+                // accent (component::button::content_menu).
                 menu: Button {
                     active: ButtonPalette {
                         background: color::TRANSPARENT,
-                        text: color::WHITE,
+                        text: color::OFF_WHITE,
                         border: color::TRANSPARENT.into(),
                         shadow: Default::default(),
                     },
                     hovered: ButtonPalette {
                         background: MENU_HOVER_BGD,
-                        text: color::WHITE,
+                        text: color::OFF_WHITE,
                         border: color::TRANSPARENT.into(),
                         shadow: Default::default(),
                     },
                     pressed: Some(ButtonPalette {
                         background: MENU_ACTIVE_BGD,
-                        text: MENU_ACTIVE_TEXT,
+                        text: color::OFF_WHITE,
                         border: color::TRANSPARENT.into(),
                         shadow: Default::default(),
                     }),
@@ -387,67 +404,9 @@ impl Palette {
                         background: color::TRANSPARENT,
                         text: Color {
                             a: 0.5,
-                            ..color::WHITE
+                            ..color::OFF_WHITE
                         },
                         border: color::TRANSPARENT.into(),
-                        shadow: Default::default(),
-                    }),
-                },
-                tab_menu: Button {
-                    active: ButtonPalette {
-                        background: color::GREY_6,
-                        text: color::GREY_2,
-                        border: color::GREY_7.into(),
-                        shadow: Default::default(),
-                    },
-                    hovered: ButtonPalette {
-                        background: color::GREY_6,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
-                        shadow: Default::default(),
-                    },
-                    pressed: Some(ButtonPalette {
-                        background: color::GREY_6,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
-                        shadow: Default::default(),
-                    }),
-                    disabled: Some(ButtonPalette {
-                        background: color::GREY_6,
-                        text: Color {
-                            a: 0.5,
-                            ..color::GREY_2
-                        },
-                        border: color::GREY_7.into(),
-                        shadow: Default::default(),
-                    }),
-                },
-                tab: Button {
-                    active: ButtonPalette {
-                        background: color::GREY_6,
-                        text: color::GREY_2,
-                        border: color::GREY_7.into(),
-                        shadow: Default::default(),
-                    },
-                    hovered: ButtonPalette {
-                        background: color::GREY_6,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
-                        shadow: Default::default(),
-                    },
-                    pressed: Some(ButtonPalette {
-                        background: color::LIGHT_BLACK,
-                        text: color::GREEN,
-                        border: color::GREEN.into(),
-                        shadow: Default::default(),
-                    }),
-                    disabled: Some(ButtonPalette {
-                        background: color::GREY_6,
-                        text: Color {
-                            a: 0.5,
-                            ..color::GREY_2
-                        },
-                        border: color::GREY_7.into(),
                         shadow: Default::default(),
                     }),
                 },
@@ -630,7 +589,7 @@ impl Palette {
             },
             banners: Banners {
                 network: ContainerPalette {
-                    background: color::AMBER,
+                    background: color::ORANGE,
                     text: color::LIGHT_BLACK.into(),
                     border: None,
                 },
@@ -665,8 +624,11 @@ impl Palette {
             },
             tile_tones: Tiles {
                 background: color::GREY_5,
+                // Talia: icon tiles are gold, as on the iPhone's vault and
+                // menu rows (decided 2026-11-30). One token, so every tile
+                // in the app changes together.
                 accent: Tile {
-                    fg: color::GREEN,
+                    fg: color::ORANGE,
                     bg: None,
                 },
                 neutral: Tile {
@@ -694,14 +656,14 @@ impl Palette {
                     border: color::GREY_3.into(),
                 },
                 warning: ContainerPalette {
-                    background: color::AMBER,
+                    background: color::ORANGE,
                     text: color::DARK_TEXT_SECONDARY.into(),
-                    border: color::AMBER.into(),
+                    border: color::ORANGE.into(),
                 },
                 soft_warning: ContainerPalette {
                     background: color::TRANSPARENT,
-                    text: color::AMBER.into(),
-                    border: color::AMBER.into(),
+                    text: color::ORANGE.into(),
+                    border: color::ORANGE.into(),
                 },
                 role_manager: ContainerPalette {
                     background: color::GREY_5,
@@ -744,7 +706,7 @@ impl Palette {
                 inactive: color::GREY_2,
                 strip: color::GREY_7,
                 dot_ready: color::GREEN,
-                dot_pending: color::AMBER,
+                dot_pending: color::ORANGE,
             },
             notifications: Notifications {
                 pending: ContainerPalette {
@@ -798,6 +760,7 @@ impl Palette {
             },
             combobox: Combobox {
                 selected: color::FINGERPRINT_BACKGROUND,
+                selected_text: color::WHITE,
                 header: color::GREY_7,
             },
             checkboxes: Checkboxes {
@@ -809,7 +772,9 @@ impl Palette {
             radio_buttons: RadioButtons {
                 dot: color::GREEN,
                 text: color::GREY_2,
-                border: color::GREY_7,
+                // Talia: the ring of an unpicked choice shows on a card
+                // (decided 2026-11-30).
+                border: FIELD_EDGE,
             },
             sliders: Sliders {
                 background: color::GREEN,
@@ -895,6 +860,34 @@ impl Palette {
                     }),
                 },
                 badge_ink: color::LIGHT_BLACK,
+            },
+            glass: Glass {
+                hero: color::OFF_WHITE,
+                surface: color::GLASS_SURFACE,
+                surface_raised: color::GLASS_SURFACE_RAISED,
+                row_hover: CARD_HOVER_BGD,
+                row_pressed: CARD_PRESSED_BGD,
+                tx_in_tint: color::TX_IN_TINT,
+                tx_out_tint: color::TX_OUT_TINT,
+                tx_in_tint_card: color::TX_IN_TINT_CARD,
+                tx_out_tint_card: color::TX_OUT_TINT_CARD,
+                notice_fill: color::NOTICE_FILL,
+                notice_edge: color::NOTICE_EDGE,
+                dialog: color::DIALOG_PANEL,
+                dialog_edge: crate::theme::gloss::dark_edge(color::DIALOG_PANEL),
+                scrim: color::BLACK_80,
+                glow: crate::theme::gloss::GLOW,
+                light: crate::theme::gloss::LIGHT,
+                shade: crate::theme::gloss::SHADE,
+                page_glow: crate::theme::gloss::PAGE_GLOW,
+                on_accent: color::LIGHT_BLACK,
+                shadow: crate::theme::card::CARD_SHADOW,
+                shadow_raised: crate::theme::card::CARD_SHADOW_HOVER,
+                toggle: color::GREY_6,
+                toggle_lit: color::GREY_5,
+                toggle_rim: color::GREY_4,
+                gold: color::ORANGE,
+                tile_rim: color::TRANSPARENT,
             },
         }
     }

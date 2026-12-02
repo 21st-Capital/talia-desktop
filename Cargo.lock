@@ -3395,7 +3395,7 @@ dependencies = [
 
 [[package]]
 name = "liana-gui"
-version = "16.3.0"
+version = "16.4.0"
 dependencies = [
  "async-fd-lock",
  "async-hwi",
@@ -3409,14 +3409,18 @@ dependencies = [
  "chrono",
  "dirs",
  "dispatch2",
+ "electrum-client",
  "email_address",
  "flate2",
  "fs2",
  "hex",
+ "iana-time-zone",
  "iced",
  "iced_aw",
  "iced_runtime",
  "jsonrpc",
+ "ledger-apdu",
+ "ledger-transport-hidapi",
  "liana",
  "liana-connect",
  "liana-i18n",
@@ -3433,10 +3437,14 @@ dependencies = [
  "objc2-vision",
  "open",
  "qrcode",
+ "rand 0.8.5",
  "reqwest",
  "rfd",
+ "ring",
+ "rusqlite",
  "rust-ini",
  "rustls",
+ "security-framework",
  "serde",
  "serde_json",
  "tar",
@@ -3444,7 +3452,10 @@ dependencies = [
  "toml 0.5.11",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
+ "windows-sys 0.61.2",
  "winresource",
+ "zeroize",
  "zip",
 ]
 

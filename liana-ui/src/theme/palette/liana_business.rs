@@ -2,7 +2,7 @@ use iced::widget::canvas::LineDash;
 use iced::Color;
 
 use crate::{
-    color::{self, BUSINESS_BLUE, BUSINESS_BLUE_50, TRANSPARENT},
+    color::{self, TRANSPARENT},
     theme::card::{CARD_SHADOW, CARD_SHADOW_HOVER},
 };
 
@@ -62,6 +62,7 @@ impl Palette {
                 menu_background: color::WHITE,
                 foreground: color::LIGHT_BG_SECONDARY,
                 scrollable: color::LIGHT_BORDER,
+                scrollable_hovered: color::LIGHT_BORDER,
                 accent: color::BUSINESS_BLUE,
                 form_field_background: color::BUSINESS_LIGHT_BLUE,
             },
@@ -353,48 +354,6 @@ impl Palette {
                         text: color::WHITE,
                         border: color::BUSINESS_BLUE.into(),
                         shadow: Default::default(),
-                    }),
-                    disabled: btn_disabled(),
-                },
-                tab_menu: Button {
-                    active: ButtonPalette {
-                        background: color::WHITE,
-                        text: BTN_PRIMARY_BG,
-                        border: TRANSPARENT.into(),
-                        shadow: Default::default(),
-                    },
-                    hovered: ButtonPalette {
-                        background: color::WHITE,
-                        text: BUSINESS_BLUE,
-                        border: BUSINESS_BLUE.into(),
-                        shadow: Default::default(),
-                    },
-                    pressed: Some(ButtonPalette {
-                        background: color::WHITE,
-                        text: BUSINESS_BLUE_50,
-                        border: BUSINESS_BLUE_50.into(),
-                        shadow: Default::default(),
-                    }),
-                    disabled: btn_disabled(),
-                },
-                tab: Button {
-                    active: ButtonPalette {
-                        background: color::LIGHT_BG_SECONDARY,
-                        text: color::BUSINESS_BLACK,
-                        border: color::LIGHT_BORDER.into(),
-                        shadow: Default::default(),
-                    },
-                    hovered: ButtonPalette {
-                        background: color::LIGHT_BG_SECONDARY,
-                        text: color::BUSINESS_BLUE_DARK,
-                        border: color::BUSINESS_BLUE_DARK.into(),
-                        shadow: BTN_SHADOW,
-                    },
-                    pressed: Some(ButtonPalette {
-                        background: color::LIGHT_BG,
-                        text: color::BUSINESS_BLUE_DARK,
-                        border: color::BUSINESS_BLUE_DARK.into(),
-                        shadow: BTN_SHADOW,
                     }),
                     disabled: btn_disabled(),
                 },
@@ -740,6 +699,7 @@ impl Palette {
             },
             combobox: Combobox {
                 selected: LIGHT_BLUE_TINT,
+                selected_text: color::BLACK,
                 header: color::LIGHT_BORDER,
             },
             checkboxes: Checkboxes {
@@ -837,6 +797,36 @@ impl Palette {
                     }),
                 },
                 badge_ink: color::WHITE,
+            },
+            // Talia's own tokens, as Liana Business drew them before they
+            // were tokens (decided 2026-12-01).
+            glass: Glass {
+                hero: color::BUSINESS_BLACK,
+                surface: color::GLASS_SURFACE,
+                surface_raised: color::GLASS_SURFACE_RAISED,
+                row_hover: color::LIGHT_BG_SECONDARY,
+                row_pressed: color::LIGHT_BG_TERTIARY,
+                tx_in_tint: color::TX_IN_TINT,
+                tx_out_tint: color::TX_OUT_TINT,
+                tx_in_tint_card: color::TX_IN_TINT_CARD,
+                tx_out_tint_card: color::TX_OUT_TINT_CARD,
+                notice_fill: color::NOTICE_FILL,
+                notice_edge: color::NOTICE_EDGE,
+                dialog: color::WHITE,
+                dialog_edge: INPUT_BORDER,
+                scrim: color::BLACK_80,
+                glow: crate::theme::gloss::GLOW,
+                light: crate::theme::gloss::LIGHT,
+                shade: crate::theme::gloss::SHADE,
+                page_glow: crate::theme::gloss::PAGE_GLOW,
+                on_accent: color::LIGHT_BLACK,
+                shadow: CARD_SHADOW,
+                shadow_raised: CARD_SHADOW_HOVER,
+                toggle: color::GREY_6,
+                toggle_lit: color::GREY_5,
+                toggle_rim: color::GREY_4,
+                gold: color::ORANGE,
+                tile_rim: color::TRANSPARENT,
             },
         }
     }

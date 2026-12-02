@@ -122,6 +122,10 @@ impl CreateSpendPanel {
 }
 
 impl State for CreateSpendPanel {
+    fn page_key(&self) -> usize {
+        self.current
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         self.steps.get(self.current).unwrap().view(cache)
     }
@@ -132,6 +136,11 @@ impl State for CreateSpendPanel {
 
     fn interrupt(&mut self) {
         self.steps.get_mut(self.current).unwrap().interrupt();
+        // Talia: leaving Send ends the attempt: its draft stays in Drafts
+        // and is never replaced (app/talia_autosave, decided 2026-11-30).
+        for step in self.steps.iter_mut() {
+            step.end_attempt();
+        }
     }
 
     fn update(
@@ -156,6 +165,15 @@ impl State for CreateSpendPanel {
         }
 
         if matches!(message, Message::View(view::Message::Previous)) {
+            // Talia: the step's work would be lost behind it (decided
+            // 2026-12-01).
+            if self
+                .steps
+                .get(self.current)
+                .is_some_and(|step| step.holds_back())
+            {
+                return Task::none();
+            }
             let previous = self.current.saturating_sub(1);
             if let Some(step) = self.steps.get_mut(previous) {
                 self.current = previous;

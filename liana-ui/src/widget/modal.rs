@@ -6,14 +6,45 @@ use iced::advanced::widget::{self, Tree, Widget};
 use iced::advanced::{self, Clipboard, Shell};
 use iced::alignment::Alignment;
 use iced::mouse;
-use iced::{Color, Element, Event, Length, Point, Rectangle, Size, Vector};
+use iced::{window, Color, Element, Event, Length, Point, Rectangle, Size, Vector};
+use iced_core::time::Instant;
+
+use crate::motion;
+
+/// Talia: the dim a theme lays behind a dialog, dark in Light and Dark alike
+/// (decided 2026-12-01).
+pub trait Scrim {
+    fn scrim(&self) -> Color;
+
+    /// Talia: this theme drawing everything at `opacity`, for a panel that
+    /// fades in (decided 2026-12-01).
+    fn faded(&self, opacity: f32) -> Self;
+}
+
+impl Scrim for crate::theme::Theme {
+    fn scrim(&self) -> Color {
+        self.colors.glass.scrim
+    }
+
+    fn faded(&self, opacity: f32) -> Self {
+        crate::theme::Theme::faded(self, opacity)
+    }
+}
+
+/// Talia: when the dialog was first seen open, so it can fade in (see
+/// `motion`, decided 2026-12-01). `None` while there is none.
+#[derive(Debug, Default)]
+struct Opening {
+    opened: Option<Instant>,
+}
 
 /// A widget that centers a modal element over some base element
 pub struct Modal<'a, Message, Theme, Renderer> {
     base: Element<'a, Message, Theme, Renderer>,
     modal: Option<Element<'a, Message, Theme, Renderer>>,
     on_blur: Option<Message>,
-    backdrop: Color,
+    /// The theme's scrim unless set.
+    backdrop: Option<Color>,
 }
 
 impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
@@ -34,7 +65,7 @@ impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
             base: base.into(),
             modal: modal.map(Into::into),
             on_blur: None,
-            backdrop: crate::color::BLACK_80,
+            backdrop: None,
         }
     }
 
@@ -46,7 +77,10 @@ impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
 
     /// Sets the color used to dim the base element behind the modal.
     pub fn backdrop(self, backdrop: Color) -> Self {
-        Self { backdrop, ..self }
+        Self {
+            backdrop: Some(backdrop),
+            ..self
+        }
     }
 }
 
@@ -55,7 +89,16 @@ impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
 where
     Renderer: advanced::Renderer,
     Message: Clone,
+    Theme: Scrim,
 {
+    fn tag(&self) -> widget::tree::Tag {
+        widget::tree::Tag::of::<Opening>()
+    }
+
+    fn state(&self) -> widget::tree::State {
+        widget::tree::State::new(Opening::default())
+    }
+
     fn children(&self) -> Vec<Tree> {
         let mut children = vec![Tree::new(&self.base)];
         if let Some(modal) = &self.modal {
@@ -98,6 +141,26 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        // Talia: the dialog fades in from the first frame it is seen on, and
+        // tells the stage it is there, so its dim can lift when it closes
+        // (decided 2026-12-01).
+        if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
+            let opening = state.state.downcast_mut::<Opening>();
+            if self.modal.is_some() {
+                let opened = *opening.opened.get_or_insert_with(Instant::now);
+                let frame = motion::dialog_frame(Some(opened));
+                if frame.is_some() && !motion::pinned() {
+                    shell.request_redraw();
+                }
+                motion::dialog_seen(
+                    layout.bounds(),
+                    self.backdrop,
+                    frame.map_or(1.0, |frame| frame.opacity),
+                );
+            } else {
+                opening.opened = None;
+            }
+        }
         self.base.as_widget_mut().update(
             &mut state.children[0],
             event,
@@ -139,8 +202,12 @@ where
         viewport: &Rectangle,
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        if let Some(modal) = self.modal.as_mut() {
+        // Talia: in a picture of the closing the dialog is already gone.
+        let modal = self.modal.as_mut().filter(|_| !motion::closing_held());
+        if let Some(modal) = modal {
+            let opened = state.state.downcast_ref::<Opening>().opened;
             Some(overlay::Element::new(Box::new(Overlay {
+                arriving: motion::dialog_frame(opened),
                 position: layout.position() + translation,
                 content: modal,
                 tree: &mut state.children[1],
@@ -195,7 +262,9 @@ struct Overlay<'a, 'b, Message, Theme, Renderer> {
     tree: &'b mut Tree,
     size: Size,
     on_blur: Option<Message>,
-    backdrop: Color,
+    backdrop: Option<Color>,
+    /// Talia: the frame of the dialog's fade-in; `None` at rest.
+    arriving: Option<motion::Frame>,
 }
 
 impl<Message, Theme, Renderer> overlay::Overlay<Message, Theme, Renderer>
@@ -203,6 +272,7 @@ impl<Message, Theme, Renderer> overlay::Overlay<Message, Theme, Renderer>
 where
     Renderer: advanced::Renderer,
     Message: Clone,
+    Theme: Scrim,
 {
     fn layout(&mut self, renderer: &Renderer, _bounds: Size) -> layout::Node {
         let limits = layout::Limits::new(Size::ZERO, self.size)
@@ -267,12 +337,49 @@ where
         layout: Layout<'_>,
         cursor: mouse::Cursor,
     ) {
+        let backdrop = self.backdrop.unwrap_or_else(|| theme.scrim());
+
+        // Talia: opening, the dim fades in and the panel with it, a few
+        // pixels under its place (decided 2026-12-01). At rest the dialog
+        // is drawn as it always was, below.
+        if let Some(frame) = self.arriving {
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds: layout.bounds(),
+                    ..renderer::Quad::default()
+                },
+                backdrop.scale_alpha(frame.opacity),
+            );
+            // Nothing of the panel is there yet on the very first frame.
+            if frame.opacity <= 0.0 {
+                return;
+            }
+            let faded = theme.faded(frame.opacity);
+            let style = renderer::Style {
+                text_color: style.text_color.scale_alpha(frame.opacity),
+            };
+            renderer.with_layer(layout.bounds(), |renderer| {
+                renderer.with_translation(frame.offset, |renderer| {
+                    self.content.as_widget().draw(
+                        self.tree,
+                        renderer,
+                        &faded,
+                        &style,
+                        layout.children().next().unwrap(),
+                        cursor,
+                        &(layout.bounds() - frame.offset),
+                    );
+                });
+            });
+            return;
+        }
+
         renderer.fill_quad(
             renderer::Quad {
                 bounds: layout.bounds(),
                 ..renderer::Quad::default()
             },
-            self.backdrop,
+            backdrop,
         );
 
         self.content.as_widget().draw(
@@ -346,7 +453,7 @@ impl<'a, Message, Theme, Renderer> From<Modal<'a, Message, Theme, Renderer>>
 where
     Renderer: 'a + advanced::Renderer,
     Message: 'a + Clone,
-    Theme: 'a,
+    Theme: 'a + Scrim,
 {
     fn from(modal: Modal<'a, Message, Theme, Renderer>) -> Self {
         Element::new(modal)

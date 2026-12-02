@@ -73,6 +73,11 @@ fn build_bundle(locale: SupportedLocale, source: &str) -> Bundle {
     let resource = FluentResource::try_new(source.to_string())
         .unwrap_or_else(|(_, errors)| panic!("invalid {} locale: {errors:?}", locale.code()));
     let mut bundle = FluentBundle::new_concurrent(vec![locale.langid()]);
+    // Talia: no direction marks around the values put into a sentence
+    // (decided 2026-12-02). They only matter for right-to-left languages,
+    // and Talia speaks English and German; with them, a sentence holding a
+    // number could miss its line breaks and run past its box.
+    bundle.set_use_isolating(false);
     bundle
         .add_resource(resource)
         .unwrap_or_else(|errors| panic!("invalid {} locale bundle: {errors:?}", locale.code()));
@@ -247,7 +252,7 @@ mod tests {
 
         assert_eq!(signatures(0), Some("none".to_string()));
         assert_eq!(signatures(1), Some("one more".to_string()));
-        assert_eq!(signatures(2), Some("\u{2068}2\u{2069} more".to_string()));
+        assert_eq!(signatures(2), Some("2 more".to_string()));
     }
 
     #[test]
@@ -257,7 +262,7 @@ mod tests {
 
         assert_eq!(
             format_message(&bundle, "wallet", args),
-            Some("My Liana \u{2068}testnet\u{2069} wallet".to_string())
+            Some("My Liana testnet wallet".to_string())
         );
     }
 

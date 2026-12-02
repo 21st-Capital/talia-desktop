@@ -8,12 +8,6 @@ pub enum ConfigField {
     Address,
 }
 
-pub const ADDRESS_NOTES: &str = "Note: include \"ssl://\" as a prefix \
-    for SSL connections.";
-
-pub const VALID_SSL_DOMAIN_NOTES: &str = "Do not validate SSL Domain \
-    (check this only if you want to use a self-signed certificate)";
-
 impl fmt::Display for ConfigField {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -31,8 +25,9 @@ where
     F: 'a + Fn(bool) -> M,
     M: 'a,
 {
+    // Translated like the rest of Settings > Node (decided 2026-11-30).
     let checkbox = checkbox(!value)
-        .label(VALID_SSL_DOMAIN_NOTES)
+        .label(crate::t!("node-electrum-skip-certificate-check"))
         .on_toggle(move |b| closure(!b));
     if addr.valid && is_ssl(&addr.value) {
         Some(checkbox.into())

@@ -6,7 +6,10 @@ use liana::miniscript::{
 
 use crate::{
     app::settings::ProviderKey,
-    hw::{is_compatible_with_tapminiscript, min_taproot_version},
+    hw::{
+        is_compatible_with_tapminiscript, is_known_incompatible_with_tapminiscript,
+        min_taproot_version,
+    },
     t,
 };
 use liana_connect::keys::api::KeyKind;
@@ -58,8 +61,12 @@ impl KeySource {
         let KeySource::Device(device_kind, version) = self else {
             return None;
         };
-        if is_compatible_with_tapminiscript(device_kind, version.as_ref()) {
-            return None;
+        // Talia: said only of a device known not to (decided 2026-11-30).
+        if !is_known_incompatible_with_tapminiscript(device_kind, version.as_ref()) {
+            // Talia: a device whose version was not read is not taken for a
+            // Taproot vault either, and the slot says why (decided
+            // 2026-12-01): Next stayed off with no word.
+            return (!self.is_compatible_taproot()).then(|| t!("hw-taproot-version-unknown"));
         }
         Some(match min_taproot_version(device_kind) {
             Some(required) => t!(
@@ -71,14 +78,9 @@ impl KeySource {
     }
 
     /// For a key whose device we cannot inspect, the taproot support we have to
-    /// take on trust, as a note and the help page backing it.
-    pub fn taproot_note(&self) -> Option<(String, String)> {
-        matches!(self, KeySource::Manual).then(|| {
-            (
-                t!("installer-manual-xpub-taproot-note"),
-                crate::help::TAPROOT_COMPATIBLE_DEVICES_URL.to_string(),
-            )
-        })
+    /// take on trust, as a note.
+    pub fn taproot_note(&self) -> Option<String> {
+        matches!(self, KeySource::Manual).then(|| t!("installer-manual-xpub-taproot-note"))
     }
 
     pub fn is_manual(&self) -> bool {
@@ -143,6 +145,14 @@ pub struct Key {
     pub fingerprint: Fingerprint,
     pub key: DescriptorPublicKey,
     pub account: Option<ChildNumber>,
+}
+
+/// The fewest signatures a path of `keys` keys may ask for. It is 1, or 2 on
+/// a path holding 21st Capital's co-signer, which never signs alone (decided
+/// 2026-11-15), and never more than the path has keys.
+pub fn min_threshold(holds_our_cosigner: bool, keys: usize) -> usize {
+    let min = if holds_our_cosigner { 2 } else { 1 };
+    min.min(keys.max(1))
 }
 
 pub struct Path {

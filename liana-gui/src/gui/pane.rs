@@ -1,16 +1,14 @@
-use iced::{Length, Subscription, Task};
-use iced_aw::ContextMenu;
-use liana_ui::{component::text::*, icon::plus_icon, theme, widget::*};
+use iced::{widget::Id, Length, Subscription, Task};
+use liana_ui::{theme, widget::*};
 use std::marker::PhantomData;
 
 use crate::{
     app::{self, settings::SettingsTrait},
     gui::Config,
     installer::{self},
-    t,
 };
 
-use super::tab;
+use super::{tab, tab_strip};
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
@@ -43,6 +41,9 @@ where
 
     // used to generate tabs ids.
     tabs_created: usize,
+    /// The id of the strip's row of tabs, which scrolls when they no longer
+    /// fit.
+    strip: Id,
     _phantom: PhantomData<M>,
 }
 
@@ -59,28 +60,42 @@ where
                 tabs: vec![tab::Tab::new(1, state)],
                 focused_tab: 0,
                 tabs_created: 1,
+                strip: Id::unique(),
                 _phantom: PhantomData,
             },
             task.map(|msg| Message::Tab(1, msg)),
         )
     }
 
-    pub fn new_with_tab(s: tab::State<I, S, M>) -> Self {
+    /// Talia: the whole tab moves, its vault's lock with it (decided
+    /// 2026-12-01).
+    pub fn new_with_tab(mut tab: tab::Tab<I, S, M>) -> Self {
+        tab.id = 1;
+        tab.lock_moved();
         Self {
-            tabs: vec![tab::Tab::new(1, s)],
+            tabs: vec![tab],
             focused_tab: 0,
             tabs_created: 1,
+            strip: Id::unique(),
             _phantom: PhantomData,
         }
     }
 
     fn add_tab(&mut self, cfg: &Config) -> Task<Message<M>> {
         let (state, task) = tab::State::<I, S, M>::new(cfg.liana_directory.clone(), cfg.network);
+        if let Some(front) = self.tabs.get_mut(self.focused_tab) {
+            front.lock_hidden();
+        }
         self.tabs_created += 1;
         let id = self.tabs_created;
         self.tabs.push(tab::Tab::new(id, state));
         self.focused_tab = self.tabs.len() - 1;
-        task.map(move |msg| Message::Tab(id, msg))
+        // Talia: the new tab shows even when the strip scrolls (decided
+        // 2026-12-02).
+        Task::batch([
+            task.map(move |msg| Message::Tab(id, msg)),
+            iced::widget::operation::snap_to_end(self.strip.clone()),
+        ])
     }
 
     pub fn close_tab(&mut self, i: usize) {
@@ -107,11 +122,24 @@ where
             self.tabs_created += 1;
             let id = self.tabs_created;
             tab.id = id;
+            // Talia: answers to the old id are lost (decided 2026-12-01).
+            tab.lock_moved();
             self.tabs.push(tab);
         }
         if self.focused_tab + focused_tab + 1 < self.tabs.len() {
             self.focused_tab += focused_tab + 1;
         }
+    }
+
+    /// Talia: Talia's window or the Mac changed; only the tab in front may
+    /// ask for Touch ID (decided 2026-12-01).
+    pub fn on_lock_event(&mut self, event: crate::talia_lock::Event) -> Task<Message<M>> {
+        let focused = self.focused_tab;
+        Task::batch(self.tabs.iter_mut().enumerate().map(|(i, t)| {
+            let id = t.id;
+            t.on_lock_event(event, i == focused)
+                .map(move |msg| Message::Tab(id, msg))
+        }))
     }
 
     pub fn on_tick(&mut self) -> Task<Message<M>> {
@@ -143,8 +171,14 @@ where
                 .map(|t| t.update(msg).map(move |msg| Message::Tab(id, msg)))
                 .unwrap_or(Task::none()),
             Message::View(ViewMessage::FocusTab(i)) => {
-                if i < self.tabs.len() {
+                if i < self.tabs.len() && i != self.focused_tab {
+                    if let Some(behind) = self.tabs.get_mut(self.focused_tab) {
+                        behind.lock_hidden();
+                    }
                     self.focused_tab = i;
+                    let tab = &mut self.tabs[i];
+                    let id = tab.id;
+                    return tab.lock_shown().map(move |msg| Message::Tab(id, msg));
                 }
                 Task::none()
             }
@@ -175,65 +209,10 @@ where
         self.tabs.iter_mut().for_each(|t| t.stop());
     }
 
-    pub fn tabs_menu_view(&self) -> Element<'_, Message<M>> {
-        let mut menu = Row::new().spacing(3);
-        let tabs_len = self.tabs.len();
-        for (i, tab) in self.tabs.iter().enumerate() {
-            let title = tab.title();
-            let title_chars = title.chars().count();
-            menu = menu.push(ContextMenu::new(
-                Into::<Element<ViewMessage>>::into(
-                    Button::new(if title_chars < 20 {
-                        Row::new()
-                            .push(p1_medium(title))
-                            .push(p1_medium(" ".repeat(21 - title_chars)))
-                    } else {
-                        let title: String = title.chars().take(17).collect();
-                        Row::new().push(p1_medium(title)).push(p1_medium("..."))
-                    })
-                    .style(if i == self.focused_tab {
-                        theme::button::tab_active
-                    } else {
-                        theme::button::tab
-                    })
-                    .on_press(ViewMessage::FocusTab(i)),
-                ),
-                move || {
-                    let has_split = tabs_len > 1;
-                    let close_style = if has_split {
-                        theme::button::tab_menu
-                    } else {
-                        theme::button::tab_menu_bottom
-                    };
-                    let items = Column::new()
-                        .push(
-                            MenuButton::new(p1_regular(t!("btn-close-tab")))
-                                .style(close_style)
-                                .on_press(ViewMessage::CloseTab(i))
-                                .width(120),
-                        )
-                        .push_maybe(if has_split {
-                            Some(
-                                MenuButton::new(p1_regular(t!("btn-split-tab")))
-                                    .style(theme::button::tab_menu_bottom)
-                                    .on_press(ViewMessage::SplitTab(i))
-                                    .width(120),
-                            )
-                        } else {
-                            None
-                        });
-                    Container::new(items)
-                        .style(theme::container::tab_menu_panel)
-                        .into()
-                },
-            ));
-        }
-        menu = menu.push(
-            Button::new(plus_icon())
-                .style(theme::button::tab)
-                .on_press(ViewMessage::AddTab),
-        );
-        Into::<Element<ViewMessage>>::into(menu.wrap()).map(Message::View)
+    /// Talia: the pane's tab strip, look B (decided 2026-12-02).
+    pub fn tab_strip_view(&self) -> Element<'_, Message<M>> {
+        let titles = self.tabs.iter().map(|t| t.title()).collect();
+        tab_strip::view(titles, self.focused_tab, self.strip.clone()).map(Message::View)
     }
 
     pub fn view(&self) -> Element<'_, Message<M>> {

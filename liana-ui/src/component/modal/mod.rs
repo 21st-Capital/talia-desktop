@@ -18,7 +18,6 @@ use bitcoin::{
 use liana_i18n::t;
 
 use crate::{
-    color,
     component::{
         badge::{self, Tile},
         button,
@@ -194,16 +193,11 @@ where
 }
 
 /// The note under the label of a row importing an xpub: with taproot selected,
-/// the xpub has to come from a device able to sign taproot, listed behind the
-/// link.
-fn taproot_xpub_note<'a, Message: Clone + 'static>(link_message: Message) -> Element<'a, Message> {
-    row![
-        small_caption(t!("installer-xpub-taproot-note")).style(theme::text::secondary),
-        button::subtle_link_small(t!("installer-xpub-taproot-note-device"), Some(link_message)),
-    ]
-    .spacing(HSpacing::XS)
-    .align_y(Vertical::Center)
-    .into()
+/// the xpub has to come from a device able to sign taproot.
+fn taproot_xpub_note<'a, Message: Clone + 'static>() -> Element<'a, Message> {
+    small_caption(t!("installer-xpub-taproot-note"))
+        .style(theme::text::secondary)
+        .into()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -295,13 +289,15 @@ where
         form::Form::new_disabled(&input_placeholder, input_value)
     }
     .padding(10);
-    let paste = Button::new(icon::paste_icon().color(color::BLACK)).on_press(paste_message());
+    // Talia: the icon takes the button's own ink, so it reads on the white
+    // button and the black one (decided 2026-12-01).
+    let paste = Button::new(icon::paste_icon()).on_press(paste_message());
 
     let expanded = {
         let line = row![form, paste].spacing(H_SPACING);
         let check_box = CheckBox::new(ack).label(disclaimer).on_toggle(ack_message);
         let label = row![
-            caption(label.clone()).color(color::WHITE),
+            caption(label.clone()).style(theme::text::primary),
             Space::fill_width()
         ];
         let content = if ack {
@@ -345,6 +341,28 @@ pub fn key_entry<'a, M: 'a + Clone>(
     fingerprint: Option<String>,
     tooltip_str: Option<impl Into<String>>,
     error: Option<String>,
+    message: Option<String>,
+    on_press: Option<M>,
+) -> Element<'a, M> {
+    key_entry_marked(
+        badge::tile(kind.into()).into(),
+        name,
+        fingerprint,
+        tooltip_str,
+        error,
+        message,
+        on_press,
+    )
+}
+
+/// Talia: [`key_entry`] with the row's mark given: a signing device's own
+/// outline (`component::device::mark`; decided 2026-11-30).
+pub fn key_entry_marked<'a, M: 'a + Clone>(
+    mark: Element<'a, M>,
+    name: String,
+    fingerprint: Option<String>,
+    tooltip_str: Option<impl Into<String>>,
+    error: Option<String>,
     mut message: Option<String>,
     on_press: Option<M>,
 ) -> Element<'a, M> {
@@ -352,7 +370,7 @@ pub fn key_entry<'a, M: 'a + Clone>(
         message = None;
     }
     let message = message.map(caption);
-    let error = error.map(|e| caption(e).color(color::ORANGE));
+    let error = error.map(|e| caption(e).style(theme::text::warning));
     let tt = tooltip_str.map(|s| tooltip(s.into()));
 
     let designation = column![
@@ -361,17 +379,10 @@ pub fn key_entry<'a, M: 'a + Clone>(
     ]
     .align_x(Horizontal::Left)
     .width(list::KEY_ALIAS_WIDTH);
-    let row = row![
-        badge::tile(kind.into()),
-        designation,
-        message,
-        error,
-        Space::fill_width(),
-        tt
-    ]
-    .align_y(Vertical::Center)
-    .spacing(list::ENTRY_H_SPACING)
-    .width(Length::Fill);
+    let row = row![mark, designation, message, error, Space::fill_width(), tt]
+        .align_y(Vertical::Center)
+        .spacing(list::ENTRY_H_SPACING)
+        .width(Length::Fill);
     button::list_entry(row, None, button::EntryWidth::Standard, on_press)
 }
 
@@ -443,14 +454,33 @@ where
     K: Display + 'a,
     A: Display + 'a,
 {
-    let tile = device_tile(kind.is_some());
+    let mark = badge::tile(device_tile(kind.is_some())).into();
+    device_entry_marked(mark, fingerprint, kind, alias, status, on_press)
+}
+
+/// Talia: [`device_entry`] with the row's mark given: a signing device's own
+/// outline (`component::device::mark`; decided 2026-11-30).
+pub fn device_entry_marked<'a, M, F, K, A>(
+    mark: Element<'a, M>,
+    fingerprint: Option<F>,
+    kind: Option<K>,
+    alias: Option<A>,
+    status: DeviceStatus,
+    on_press: Option<M>,
+) -> Element<'a, M>
+where
+    M: 'static + Clone,
+    F: Display + 'a,
+    K: Display + 'a,
+    A: Display + 'a,
+{
     let designation = device_designation(kind, alias, fingerprint);
     let trailing = Option::<Element<'a, M>>::from(status).map(|status| {
         Container::new(status)
             .width(Length::Fill)
             .align_x(Horizontal::Right)
     });
-    let row = row![badge::tile(tile), designation, trailing]
+    let row = row![mark, designation, trailing]
         .align_y(Vertical::Center)
         .spacing(list::ENTRY_H_SPACING)
         .width(Length::Fill);
@@ -490,12 +520,30 @@ where
     K: Display + 'a,
     A: Display + 'a,
 {
+    let mark = badge::tile(device_tile(kind.is_some())).into();
+    account_device_entry_marked(mark, fingerprint, kind, alias, selected, on_press)
+}
+
+/// Talia: [`account_device_entry`] with the row's mark given (decided
+/// 2026-11-30).
+pub fn account_device_entry_marked<'a, M, K, A>(
+    mark: Element<'a, M>,
+    fingerprint: Fingerprint,
+    kind: Option<K>,
+    alias: Option<A>,
+    selected: Option<ChildNumber>,
+    on_press: Option<M>,
+) -> Element<'a, M>
+where
+    M: 'static + Clone + From<(Fingerprint, ChildNumber)>,
+    K: Display + 'a,
+    A: Display + 'a,
+{
     let picker = account_pick_list(fingerprint, selected, |a: Account| {
         (a.fingerprint, a.index).into()
     });
-    let tile = device_tile(kind.is_some());
     let designation = device_designation(kind, alias, Some(format!("#{fingerprint}")));
-    let row = row![badge::tile(tile), designation, Space::fill_width(), picker]
+    let row = row![mark, designation, Space::fill_width(), picker]
         .align_y(Vertical::Center)
         .spacing(list::ENTRY_H_SPACING)
         .width(Length::Fill);
@@ -540,7 +588,7 @@ where
     M: 'static + Fn() -> Message,
     Message: Clone + 'static,
 {
-    let error = error.map(|e| row![caption(e).color(color::ORANGE), Space::fill_width()]);
+    let error = error.map(|e| row![caption(e).style(theme::text::warning), Space::fill_width()]);
 
     let tt = tooltip_str.map(|s| tooltip(s.into()));
 
@@ -556,12 +604,11 @@ where
     button::list_entry(col, None, button::EntryWidth::Fill, msg)
 }
 
-/// Entry loading an extended public key from a file. `taproot_note` carries the
-/// message opening the list of taproot-compatible devices, and is set only when
-/// the descriptor being built is a taproot one.
+/// Entry loading an extended public key from a file. `taproot_note` is set
+/// only when the descriptor being built is a taproot one.
 pub fn import_xpub_entry<'a, Message, M>(
     error: Option<String>,
-    taproot_note: Option<Message>,
+    taproot_note: bool,
     on_press: Option<M>,
 ) -> Element<'a, Message>
 where
@@ -573,7 +620,7 @@ where
         t!("business-import-xpub-file"),
         None::<String>,
         error,
-        taproot_note.map(taproot_xpub_note),
+        taproot_note.then(taproot_xpub_note),
         on_press,
     )
 }
@@ -608,15 +655,14 @@ where
     button_entry(Tile::KeyInternal, label, Some(help), None, None, on_press)
 }
 
-/// Collapsible entry pasting an extended public key. `taproot_note` carries the
-/// message opening the list of taproot-compatible devices, and is set only when
-/// the descriptor being built is a taproot one.
+/// Collapsible entry pasting an extended public key. `taproot_note` is set
+/// only when the descriptor being built is a taproot one.
 #[allow(clippy::too_many_arguments)]
 pub fn paste_xpub_entry<'a, Message, Paste, Collapse, Input>(
     collapsed: bool,
     network: Network,
     input_value: &Value<String>,
-    taproot_note: Option<Message>,
+    taproot_note: bool,
     input_message: Option<Input>,
     paste_message: Option<Paste>,
     collapse_message: Collapse,
@@ -633,7 +679,7 @@ where
         t!("decrypt-paste-xpub"),
         example_xpub(network),
         input_value,
-        taproot_note.map(taproot_xpub_note),
+        taproot_note.then(taproot_xpub_note),
         input_message,
         paste_message,
         collapse_message,
@@ -756,12 +802,10 @@ fn example_xpub(network: Network) -> String {
     )
 }
 
+/// Talia: no signing device is connected: one grey line, as the signing
+/// window says it, and no large symbol (decided 2026-11-30).
 pub fn modal_no_devices_placeholder<'a, M: 'a>() -> Element<'a, M> {
-    column![
-        icon::usb_icon().size(100),
-        caption(t!("business-no-hardware-wallets")),
-    ]
-    .align_x(Horizontal::Center)
-    .spacing(20)
-    .into()
+    caption(t!("keys-connect-hint"))
+        .style(theme::text::secondary)
+        .into()
 }

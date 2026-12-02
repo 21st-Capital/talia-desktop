@@ -24,6 +24,7 @@ use crate::{
         menu::Menu,
         message::Message,
         state::{fiat_converter_for_wallet, label::LabelsEdited, State},
+        talia_statement::{self, StatementPage},
         view,
         wallet::Wallet,
     },
@@ -34,17 +35,13 @@ use crate::{
         },
         Daemon,
     },
-    export::{ImportExportMessage, ImportExportType},
     utils::now,
 };
-
-use super::export::ExportModal;
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum TransactionsModal {
     CreateRbf(CreateRbfModal),
-    Export(ExportModal),
     None,
 }
 
@@ -59,12 +56,16 @@ pub struct TransactionsPanel {
     is_last_page: bool,
     next_cursor: Option<HistoryCursor>,
     processing: bool,
+    /// Talia: the account statement's page, open over the list (decided
+    /// 2026-12-01).
+    statement: Option<StatementPage>,
 }
 
 impl TransactionsPanel {
     pub fn new(wallet: Arc<Wallet>) -> Self {
         Self {
             wallet,
+            statement: None,
             selected_tx: None,
             txs: Vec::new(),
             labels_edited: LabelsEdited::default(),
@@ -79,6 +80,7 @@ impl TransactionsPanel {
 
     pub fn preselect(&mut self, tx: HistoryTransaction) {
         self.selected_tx = Some(tx);
+        self.statement = None;
         self.rbf_check = None;
         self.warning = None;
         self.modal = TransactionsModal::None;
@@ -120,21 +122,47 @@ impl TransactionsPanel {
         }
     }
 
+    /// Talia: the prices of the days of the listed transactions, looked up
+    /// in the background (decided 2026-11-30).
+    fn fetch_prices(&self, cache: &Cache) -> Task<Message> {
+        view::fiat::fetch_prices(
+            super::fiat_converter_for_wallet(&self.wallet, cache).as_ref(),
+            &cache.datadir_path,
+            self.txs.iter().filter_map(|tx| tx.datetime()),
+        )
+    }
+
     fn list_view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
-        let content = view::dashboard(
+        if let Some(page) = &self.statement {
+            return view::statement::over(
+                page,
+                view::dashboard(
+                    &Menu::Transactions,
+                    cache,
+                    self.warning.as_ref(),
+                    view::statement::statement_page(page),
+                ),
+            );
+        }
+        view::dashboard(
             &Menu::Transactions,
             cache,
             self.warning.as_ref(),
-            view::transactions::transactions_view(&self.txs, self.is_last_page, self.processing),
-        );
-        match &self.modal {
-            TransactionsModal::Export(export) => export.view(content),
-            _ => content,
-        }
+            view::transactions::transactions_view(
+                &self.txs,
+                self.is_last_page,
+                self.processing,
+                super::fiat_converter_for_wallet(&self.wallet, cache),
+            ),
+        )
     }
 }
 
 impl State for TransactionsPanel {
+    fn page_key(&self) -> usize {
+        usize::from(self.selected_tx.is_some())
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         match &self.selected_tx {
             Some(tx) => self.tx_view(cache, tx),
@@ -156,6 +184,7 @@ impl State for TransactionsPanel {
                     self.txs = page.txs;
                     self.next_cursor = page.next_cursor;
                     self.is_last_page = page.next_cursor.is_none();
+                    return self.fetch_prices(_cache);
                 }
             },
             Message::HistoryTransactionsExtension(res) => match res {
@@ -182,6 +211,7 @@ impl State for TransactionsPanel {
                             self.txs.extend(txs);
                         }
                     }
+                    return self.fetch_prices(_cache);
                 }
             },
             Message::RbfModal(tx, is_cancel, res) => match res {
@@ -296,32 +326,32 @@ impl State for TransactionsPanel {
                     );
                 }
             }
-            Message::View(view::Message::ImportExport(ImportExportMessage::Open)) => {
-                if let TransactionsModal::None = &self.modal {
-                    self.modal = TransactionsModal::Export(ExportModal::new(
-                        Some(daemon),
-                        ImportExportType::Transactions,
-                    ));
-                    if let TransactionsModal::Export(m) = &self.modal {
-                        return m.launch(true);
+            Message::View(view::Message::TaliaStatement(talia_statement::Action::Open)) => {
+                if self.statement.is_none() {
+                    self.warning = None;
+                    self.statement = Some(StatementPage::new(&self.wallet, _cache.network));
+                    return StatementPage::load(daemon);
+                }
+            }
+            Message::View(view::Message::TaliaStatement(action)) => {
+                if let Some(page) = &mut self.statement {
+                    let (task, done) = page.update(action);
+                    if done {
+                        self.statement = None;
+                    }
+                    return task;
+                }
+            }
+            Message::TaliaStatement(event) => {
+                if let Some(page) = &mut self.statement {
+                    if let Some(e) = page.on_event(event) {
+                        self.warning = Some(e);
                     }
                 }
             }
-            Message::View(view::Message::ImportExport(ImportExportMessage::Close)) => {
-                if let TransactionsModal::Export(_) = &self.modal {
-                    self.modal = TransactionsModal::None;
-                }
-            }
-            ref msg => {
+            _ => {
                 return match &mut self.modal {
                     TransactionsModal::CreateRbf(modal) => modal.update(daemon, _cache, message),
-                    TransactionsModal::Export(modal) => {
-                        if let Message::View(view::Message::ImportExport(m)) = msg {
-                            modal.update::<Message>(m.clone())
-                        } else {
-                            Task::none()
-                        }
-                    }
                     TransactionsModal::None => Task::none(),
                 };
             }
@@ -335,6 +365,7 @@ impl State for TransactionsPanel {
         _wallet: Arc<Wallet>,
     ) -> Task<Message> {
         self.selected_tx = None;
+        self.statement = None;
         let now: u32 = now().as_secs().try_into().unwrap();
         Task::batch(vec![Task::perform(
             async move {
@@ -352,19 +383,6 @@ impl State for TransactionsPanel {
             Message::HistoryTransactions,
         )])
     }
-
-    fn subscription(&self) -> iced::Subscription<Message> {
-        if let TransactionsModal::Export(modal) = &self.modal {
-            if let Some(sub) = modal.subscription() {
-                return sub.map(|m| {
-                    Message::View(view::Message::ImportExport(ImportExportMessage::Progress(
-                        m,
-                    )))
-                });
-            }
-        }
-        iced::Subscription::none()
-    }
 }
 
 impl From<TransactionsPanel> for Box<dyn State> {
@@ -381,6 +399,10 @@ pub struct CreateRbfModal {
     is_cancel: bool,
     /// Min feerate required for RBF.
     min_feerate_vb: u64,
+    /// Talia: the rate the transaction pays now, and its size, for the
+    /// dialog's line under the new rate (decided 2026-12-01).
+    prev_feerate_vb: u64,
+    vsize: u64,
     /// IDs of any transactions from this wallet that are direct descendants of
     /// the transaction to be replaced.
     descendant_txids: HashSet<Txid>,
@@ -401,12 +423,13 @@ impl CreateRbfModal {
         is_cancel: bool,
         descendant_txids: HashSet<Txid>,
     ) -> Self {
+        let vsize: u64 = tx.tx.vsize().try_into().expect("vsize must fit in u64");
         let prev_feerate_vb = tx
             .wallet_tx
             .fee()
             .expect("rbf should only be used on a transaction with fee amount set")
             .to_sat()
-            .checked_div(tx.tx.vsize().try_into().expect("vsize must fit in u64"))
+            .checked_div(vsize)
             .expect("transaction vsize must be positive");
         let min_feerate_vb = prev_feerate_vb
             .checked_add(BITCOIN_CORE_INCREMENTAL_RELAY_FEERATE_VB)
@@ -415,6 +438,8 @@ impl CreateRbfModal {
             tx,
             is_cancel,
             min_feerate_vb,
+            prev_feerate_vb,
+            vsize,
             descendant_txids,
             feerate_val: form::Value {
                 valid: true,
@@ -430,6 +455,20 @@ impl CreateRbfModal {
             replacement_txid: None,
             warning: None,
             processing: false,
+        }
+    }
+
+    /// Talia: what Speed up says under its field (decided 2026-12-01): the
+    /// rate the transaction pays now, and the network fee at the rate typed,
+    /// about: the replacement may take another coin. A typo of 120 for 12
+    /// was only seen on the replacement draft's page.
+    fn rates(&self) -> view::transaction::RbfRates {
+        view::transaction::RbfRates {
+            now: self.prev_feerate_vb,
+            new_fee: self
+                .feerate_vb
+                .and_then(|rate| rate.checked_mul(self.vsize))
+                .map(liana::miniscript::bitcoin::Amount::from_sat),
         }
     }
 
@@ -487,6 +526,7 @@ impl CreateRbfModal {
                 self.replacement_txid,
                 self.warning.as_ref(),
                 self.processing,
+                self.rates(),
             ),
         );
         if self.processing {
@@ -555,4 +595,94 @@ async fn rbf(
 
     daemon.update_spend_tx(&psbt).await?;
     Ok(psbt.unsigned_tx.compute_txid())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::client::Lianad;
+    use crate::utils::mock::Daemon as MockDaemon;
+    use liana::miniscript::bitcoin::{
+        absolute::LockTime, transaction::Version, Address, Amount, Network, ScriptBuf, Sequence,
+        Transaction, TxIn, TxOut, Witness,
+    };
+    use std::{collections::BTreeMap, str::FromStr};
+
+    /// Talia: Speed up says the rate the transaction pays now and, for a
+    /// rate that can be used, the network fee at it (decided 2026-12-01).
+    #[test]
+    fn speed_up_says_the_rate_now_and_the_fee_at_the_new_one() {
+        let outpoint = OutPoint::from_str(
+            "fa5bf9974ae9ab08b64da24f17e80a5689540a7e73335faea05bbc563bfe31cd:1",
+        )
+        .unwrap();
+        let coin: model::Coin = serde_json::from_value(serde_json::json!({
+            "amount": 100_000,
+            "outpoint": outpoint.to_string(),
+            "address": "tb1qjeqflw8e3rn60mc6x6c2ece3ekufv4xeytjtu35hwpctrmgn4w0s3dcxh5",
+            "block_height": 900,
+            "derivation_index": 0,
+            "is_immature": false,
+            "is_change": false,
+            "is_from_self": false,
+        }))
+        .unwrap();
+        let to =
+            Address::from_str("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx")
+                .unwrap()
+                .assume_checked();
+        let tx = Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: vec![TxIn {
+                previous_output: outpoint,
+                script_sig: ScriptBuf::new(),
+                sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+                witness: Witness::new(),
+            }],
+            output: vec![TxOut {
+                value: Amount::from_sat(90_000),
+                script_pubkey: to.script_pubkey(),
+            }],
+        };
+        let vsize = tx.vsize() as u64;
+        let history = model::HistoryTransaction::new(
+            tx,
+            Some(1),
+            Some(1),
+            vec![coin],
+            BTreeMap::new(),
+            Network::Testnet,
+            liana::label::Label::None,
+        );
+        let mut modal = CreateRbfModal::new(history, false, HashSet::new());
+        let now = 10_000 / vsize;
+        // The rate typed at first is the least one that replaces it.
+        assert_eq!(modal.rates().now, now);
+        assert_eq!(
+            modal.rates().new_fee,
+            Some(Amount::from_sat((now + 1) * vsize))
+        );
+
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let cache = Cache::default();
+        let mut typed = |rate: &str| {
+            let _ = modal.update(
+                daemon.clone(),
+                &cache,
+                Message::View(view::Message::CreateRbf(
+                    view::CreateRbfMessage::FeerateEdited(rate.to_string()),
+                )),
+            );
+            modal.rates()
+        };
+        let rates = typed("1200");
+        assert_eq!(rates.new_fee, None);
+        assert_eq!(rates.now, now);
+        let rates = typed("900");
+        assert_eq!(rates.new_fee, Some(Amount::from_sat(900 * vsize)));
+        assert!(rates.line().contains(&now.to_string()));
+        assert_eq!(typed("12x").new_fee, None);
+    }
 }

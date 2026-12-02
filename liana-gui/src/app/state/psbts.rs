@@ -41,6 +41,10 @@ impl PsbtsPanel {
 }
 
 impl State for PsbtsPanel {
+    fn page_key(&self) -> usize {
+        usize::from(self.selected_tx.is_some())
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         if let Some(tx) = &self.selected_tx {
             tx.view(cache)
@@ -49,11 +53,13 @@ impl State for PsbtsPanel {
                 &Menu::PSBTs,
                 cache,
                 self.warning.as_ref(),
-                view::psbts::psbts_view(
-                    &self.spend_txs,
-                    self.hide_confirmed,
-                    cache.pane_size.get().width,
-                ),
+                view::psbts::psbts_view(&self.spend_txs, self.hide_confirmed, &|tx| {
+                    crate::app::talia_rescue::layer_word(
+                        tx.recovery_timelock(),
+                        &self.wallet.main_descriptor.policy(),
+                        crate::app::talia_rescue::rescue_keys().as_deref(),
+                    )
+                }),
             );
             if let Some(modal) = &self.modal {
                 modal.view(list_view)
@@ -123,6 +129,14 @@ impl State for PsbtsPanel {
                     return modal.update(m.clone());
                 }
             }
+            // Talia: a key's device just kept: the next draft opened knows
+            // it too (decided 2026-11-30).
+            Message::WalletUpdated(Ok(wallet)) if wallet.id() == self.wallet.id() => {
+                self.wallet = wallet.clone();
+                if let Some(tx) = &mut self.selected_tx {
+                    return tx.update(daemon, cache, Message::WalletUpdated(Ok(wallet)));
+                }
+            }
             Message::View(view::Message::ToggleHideConfirmedPsbts) => {
                 self.hide_confirmed = !self.hide_confirmed;
             }
@@ -132,6 +146,14 @@ impl State for PsbtsPanel {
                     let cmd = tx.load(daemon);
                     self.selected_tx = Some(tx);
                     return cmd;
+                }
+            }
+            // Talia: a key renamed in the signing window: the next draft
+            // opened names it so too (decided 2026-12-01).
+            Message::KeyRenamed(fingerprint, Ok(ref label)) => {
+                self.wallet = super::rename_key::renamed(&self.wallet, fingerprint, label);
+                if let Some(tx) = &mut self.selected_tx {
+                    return tx.update(daemon, cache, message);
                 }
             }
             _ => {

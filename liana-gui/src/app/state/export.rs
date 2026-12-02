@@ -54,6 +54,40 @@ impl app::state::psbt::Modal for ExportModal {
     }
 }
 
+/// Talia: the name a save or open dialog offers, each a Talia name
+/// (decided 2026-12-01). Opening a file reads what it holds, so a file
+/// saved under a Liana name still imports.
+fn default_file_name(kind: &ImportExportType, date: &str) -> String {
+    let checksum = |descriptor: &liana::descriptors::LianaDescriptor| {
+        descriptor
+            .to_string()
+            .split_once('#')
+            .map(|(_, checksum)| checksum.to_string())
+            .unwrap_or_default()
+    };
+    match kind {
+        ImportExportType::Transactions => format!("talia-transactions-{date}.csv"),
+        ImportExportType::ExportPsbt(_) => format!("talia-psbt-{date}.psbt"),
+        ImportExportType::ExportXpub(_) | ImportExportType::ImportXpub(_) => "talia.pub".into(),
+        ImportExportType::Descriptor(descriptor) => {
+            format!("talia-descriptor-{}.txt", checksum(descriptor))
+        }
+        ImportExportType::ExportEncryptedDescriptor { descriptor, .. } => {
+            match checksum(descriptor) {
+                checksum if checksum.is_empty() => "talia.bip138".into(),
+                checksum => format!("talia-{checksum}.bip138"),
+            }
+        }
+        ImportExportType::ImportPsbt(_) => "psbt.psbt".into(),
+        ImportExportType::ImportDescriptor(_) => "descriptor.txt".into(),
+        ImportExportType::ExportLabels => format!("talia-labels-{date}.jsonl"),
+        ImportExportType::ExportProcessBackup(..) => format!("talia-backup-{date}.json"),
+        ImportExportType::FromBackup(_) | ImportExportType::ImportBackup { .. } => {
+            "talia-backup.json".to_string()
+        }
+    }
+}
+
 impl ExportModal {
     #[allow(clippy::new_without_default)]
     pub fn new(
@@ -90,33 +124,8 @@ impl ExportModal {
     }
 
     pub fn default_filename(&self) -> String {
-        let date = chrono::Local::now().format("%Y-%m-%dT%H-%M-%S");
-        match &self.import_export_type {
-            ImportExportType::Transactions => {
-                format!("liana-txs-{date}.csv")
-            }
-            ImportExportType::ExportPsbt(_) => "psbt.psbt".into(),
-            ImportExportType::ExportXpub(_) | ImportExportType::ImportXpub(_) => "liana.pub".into(),
-            ImportExportType::Descriptor(descriptor) => {
-                let checksum = descriptor
-                    .to_string()
-                    .split_once('#')
-                    .map(|(_, checksum)| checksum)
-                    .expect("cannot fail")
-                    .to_string();
-                format!("liana-{checksum}.txt")
-            }
-            ImportExportType::ExportEncryptedDescriptor { .. } => "liana.bip138".into(),
-            ImportExportType::ImportPsbt(_) => "psbt.psbt".into(),
-            ImportExportType::ImportDescriptor(_) => "descriptor.txt".into(),
-            ImportExportType::ExportLabels => format!("liana-labels-{date}.jsonl"),
-            ImportExportType::ExportProcessBackup(..) => {
-                format!("liana-backup-{date}.json")
-            }
-            ImportExportType::FromBackup(_) | ImportExportType::ImportBackup { .. } => {
-                "liana-backup.json".to_string()
-            }
-        }
+        let date = chrono::Local::now().format("%Y-%m-%dT%H-%M-%S").to_string();
+        default_file_name(&self.import_export_type, &date)
     }
 
     pub fn launch<M: From<ImportExportMessage> + Send + 'static>(&self, write: bool) -> Task<M> {
@@ -172,6 +181,7 @@ impl ExportModal {
                     }
                 }
                 Progress::Error(e) => {
+                    tracing::warn!("Import or export: {e}");
                     self.error = Some(e.clone());
                 }
                 Progress::None => {}
@@ -335,5 +345,76 @@ impl ExportModal {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{str::FromStr, sync::Arc};
+
+    use liana::{descriptors::LianaDescriptor, miniscript::bitcoin::Network};
+
+    use super::default_file_name;
+    use crate::{app::wallet::Wallet, dir::LianaDirectory, export::ImportExportType};
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    /// Talia: every file the client saves is offered under a Talia name
+    /// (decided 2026-12-01).
+    #[test]
+    fn every_saved_file_has_a_talia_name() {
+        let date = "2026-12-01T12-05-38";
+        let descriptor = LianaDescriptor::from_str(DESC).unwrap();
+        let wallet = Arc::new(Wallet::new(descriptor.clone()));
+        let config = Arc::new(crate::app::config::Config {
+            log_level: None,
+            debug: None,
+            start_internal_bitcoind: false,
+        });
+        let name = |kind: ImportExportType| default_file_name(&kind, date);
+        assert_eq!(
+            name(ImportExportType::ExportProcessBackup(
+                LianaDirectory::new(std::env::temp_dir()),
+                Network::Testnet4,
+                config,
+                wallet,
+            )),
+            "talia-backup-2026-12-01T12-05-38.json"
+        );
+        assert_eq!(
+            name(ImportExportType::Transactions),
+            "talia-transactions-2026-12-01T12-05-38.csv"
+        );
+        assert_eq!(
+            name(ImportExportType::ExportPsbt(String::new())),
+            "talia-psbt-2026-12-01T12-05-38.psbt"
+        );
+        assert_eq!(
+            name(ImportExportType::ExportXpub(String::new())),
+            "talia.pub"
+        );
+        assert_eq!(
+            name(ImportExportType::ImportXpub(Network::Bitcoin)),
+            "talia.pub"
+        );
+        assert_eq!(
+            name(ImportExportType::Descriptor(descriptor.clone())),
+            "talia-descriptor-p9ax3xxp.txt"
+        );
+        assert_eq!(
+            name(ImportExportType::ExportEncryptedDescriptor {
+                descriptor: Box::new(descriptor),
+                store_common_paths: true,
+            }),
+            "talia-p9ax3xxp.bip138"
+        );
+        assert_eq!(
+            name(ImportExportType::ExportLabels),
+            "talia-labels-2026-12-01T12-05-38.jsonl"
+        );
+        assert_eq!(
+            name(ImportExportType::FromBackup(Network::Bitcoin)),
+            "talia-backup.json"
+        );
     }
 }

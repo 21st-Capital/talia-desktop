@@ -30,6 +30,8 @@ pub enum FileType {
     Json,
     /// Plain text, such as a descriptor.
     Text,
+    /// A transaction to sign, as a signing device reads it.
+    Psbt,
 }
 
 impl FileType {
@@ -37,6 +39,7 @@ impl FileType {
         match self {
             FileType::Json => 'J',
             FileType::Text => 'U',
+            FileType::Psbt => 'P',
         }
     }
 }

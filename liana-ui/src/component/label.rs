@@ -1,9 +1,6 @@
 use std::fmt::Display;
 
-use iced::{
-    widget::{column, row, Space},
-    Alignment,
-};
+use iced::{widget::row, Alignment};
 use liana::label::Label;
 use liana_i18n::t;
 
@@ -13,13 +10,13 @@ use crate::{
         tooltip::{help_text, tooltip_custom},
     },
     icon, theme,
-    widget::{Element, SpaceExt},
+    widget::Element,
 };
 
 use super::{
-    button::{btn_cancel, btn_generate, btn_icon_edit, btn_save},
+    button::btn_icon_edit,
+    dialog,
     form::{Form, Value},
-    modal::modal_view,
 };
 
 pub const LABEL_DISPLAY_MAX_CHARS: usize = 30;
@@ -59,6 +56,25 @@ pub fn display_label<'a, M: 'a>(
         .into()
 }
 
+/// Talia: a coin's name in a list, on the Coins page and in Coin Control:
+/// its note, or "Coin" in grey when it has none, never the "Add a note"
+/// invitation as its name (decided 2026-12-01).
+pub fn display_coin_label<'a, M: 'a>(
+    label: &Label,
+    spec: TextSpec,
+    max_len: Option<usize>,
+) -> Element<'a, M> {
+    match untitled_coin(label) {
+        Some(name) => apply(name, spec).style(theme::text::secondary).into(),
+        None => display_label(label, spec, max_len),
+    }
+}
+
+/// The name of a coin with no note at all; None when it has one.
+fn untitled_coin(label: &Label) -> Option<String> {
+    matches!(label, Label::None).then(|| t!("coins-untitled"))
+}
+
 pub fn editable_label<'a, M: 'a + Clone>(label: &Label, spec: TextSpec, msg: M) -> Element<'a, M> {
     let edit = btn_icon_edit(Some(msg));
     row![display_label(label, spec, None), edit]
@@ -89,23 +105,34 @@ where
         Some(c) => input.on_submit(c.clone()),
         None => input,
     };
-    let cancel = if is_new {
-        None
+    // Talia: the iPhone app's dialog (decided 2026-11-30): the white button
+    // saves, the neutral one backs out, stacked at full width, no close cross.
+    let forward = if is_new {
+        t!("btn-generate")
     } else {
-        Some(btn_cancel(Some(close.clone())))
+        t!("btn-save")
     };
-    let ok = if is_new {
-        btn_generate(confirm)
-    } else {
-        btn_save(confirm, true)
-    };
-    let btn_row = row![Space::fill_width(), cancel, ok].spacing(12);
-    let content = column![input, btn_row].spacing(28);
-    modal_view(
-        Some(title),
-        None,
-        Some(close),
-        super::modal::ModalWidth::M,
-        content,
+    dialog::dialog_with_body(
+        title,
+        Some(input.into()),
+        vec![
+            dialog::primary(forward, confirm),
+            dialog::neutral(t!("btn-cancel"), Some(close)),
+        ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_coin_without_a_note_is_named_coin() {
+        let name = untitled_coin(&Label::None).unwrap();
+        assert_eq!(name, t!("coins-untitled"));
+        assert_ne!(name, t!("common-no-label-parenthesized"));
+        // A note of its own, or one it inherits, is its name.
+        assert_eq!(untitled_coin(&Label::Own("Rent".to_string())), None);
+        assert_eq!(untitled_coin(&Label::Address("Savings".to_string())), None);
+    }
 }

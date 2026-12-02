@@ -20,6 +20,7 @@ use crate::{
     daemon::{model::*, FeerateEstimate},
     export::ImportExportMessage,
     hw::HardwareWalletMessage,
+    node::bitcoind::Bitcoind,
     services::fiat::{
         api::{ListCurrenciesResult, PriceApiError},
         PriceSource,
@@ -38,22 +39,37 @@ pub enum Message {
     TaliaFees(Option<FeerateEstimate>),
     /// Talia: sent to the open panel when the fee presets in the cache changed.
     FeePresetsUpdated,
+    /// Talia: a new payment's draft saved by itself (app/talia_autosave).
+    TaliaAutoSave(crate::app::talia_autosave::Event),
+    /// Talia: the 21st Capital account in Settings (app/talia_account).
+    TaliaAccount(crate::app::talia_account::Event),
     /// Talia: "Ask 21st Capital to co-sign" (app/talia_cosign).
     TaliaCosign(crate::app::talia_cosign::Event),
     /// Talia: a payment built again for a later layer (app/talia_layers).
     TaliaLayers(crate::app::talia_layers::Event),
     /// Talia: "Ask 21st Capital to rescue" (app/talia_rescue).
     TaliaRescue(crate::app::talia_rescue::Event),
+    /// Talia: Refresh Coins (app/talia_refresh).
+    TaliaRefresh(crate::app::talia_refresh::Event),
     /// Talia: the camera on Send (app/talia_send_scan).
     TaliaSendScan(crate::app::talia_send_scan::Event),
+    /// Talia: the account statement (app/talia_statement).
+    TaliaStatement(crate::app::talia_statement::Event),
     UpdatePanelCache(/* is current panel */ bool),
+    /// Talia: the node was tried again, with the managed node if it was started
+    /// again (decided 2026-11-30).
+    NodeReconnected(Option<Bitcoind>, Result<(), Error>),
     View(view::Message),
     LoadDaemonConfig(Box<DaemonConfig>),
     DaemonConfigLoaded(Result<(), Error>),
-    LoadWallet(Wallet),
+    LoadWallet(Box<Wallet>),
     Info(Result<GetInfoResult, Error>),
-    ReceiveAddress(Result<(Address, ChildNumber), Error>),
+    /// A new address, its index, and whether its note was saved.
+    ReceiveAddress(Result<(Address, ChildNumber, bool), Error>),
     /// Revealed addresses. The second element contains the start index used for the request.
+    /// Talia: every address the vault has given out, for the Addresses page
+    /// (decided 2026-11-30).
+    AddressList(Result<Vec<ListRevealedAddressesEntry>, Error>),
     RevealedAddresses(
         Result<ListRevealedAddressesResult, Error>,
         Option<ChildNumber>, // start_index
@@ -67,10 +83,32 @@ pub enum Message {
     RbfPsbt(Result<Txid, Error>),
     Recovery(Result<SpendTx, Error>),
     Signed(Fingerprint, Result<Psbt, Error>),
+    /// Talia: prices of past days arrived for the history's rows (decided
+    /// 2026-11-30): the rows are drawn again. `HistoricalPricesNone`: none.
+    HistoricalPrices,
+    HistoricalPricesNone,
+    /// Talia: a device registered the vault on its way to signing or to
+    /// showing an address (decided 2026-11-30).
+    RegisteredFirst(Fingerprint, Result<Arc<Wallet>, Error>),
+    /// Talia: ask the device again, while a Coldcard waits for the client to
+    /// confirm the vault it was just sent (decided 2026-12-01).
+    AskDeviceAgain(Fingerprint),
+    /// Talia: the device asked to sign or register has not answered this
+    /// ask, counted by the window, for minutes (decided 2026-12-01).
+    DeviceSilent(Fingerprint, u32),
+    /// Talia: a key's new label, saved from the "Rename this key?" dialog
+    /// (decided 2026-12-01).
+    KeyRenamed(Fingerprint, Result<String, Error>),
     WalletUpdated(Result<Arc<Wallet>, Error>),
+    /// Talia: whether a Coldcard that was sent the vault holds it now, the
+    /// vault with its name kept when it does (decided 2026-12-01).
+    VaultOnDevice(Fingerprint, Result<(Arc<Wallet>, bool), Error>),
     Updated(Result<(), Error>),
     Saved(Result<(), Error>),
-    Verified(Fingerprint, Result<(), Error>),
+    /// A device's answer to showing an address: the address it was asked to
+    /// show travels with it, so a late answer about another address is
+    /// never taken for this one (decided 2026-12-01).
+    Verified(Fingerprint, Address, Result<(), Error>),
     StartRescan(Result<(), Error>),
     HardwareWallets(HardwareWalletMessage),
     HistoryTransactionsExtension(Result<HistoryPage, Error>),

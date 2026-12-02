@@ -4,8 +4,8 @@ use iced::{widget::column, Alignment, Length};
 
 use liana_ui::{
     component::{
-        form,
-        label::{display_label, LABEL_DISPLAY_MAX_CHARS},
+        empty, form,
+        label::{display_coin_label, LABEL_DISPLAY_MAX_CHARS},
         panels::coins,
         text::new,
     },
@@ -35,6 +35,8 @@ pub fn coins_view<'a>(
     labels_editing: &'a HashMap<String, form::Value<String>>,
 ) -> Element<'a, Message> {
     let title = Container::new(new::d2(Menu::Coins.title())).width(Length::Fill);
+    // Talia: hidden with the Vault page's eye (decided 2026-12-02).
+    let hidden = liana_ui::component::amount::amounts_hidden();
 
     let list =
         coins
@@ -49,15 +51,22 @@ pub fn coins_view<'a>(
                     selected.contains(&i),
                     labels,
                     labels_editing,
+                    hidden,
                 ))
             });
 
-    column![title, list]
+    // A page with nothing on it says so in one grey line (decided 2026-11-30).
+    let empty = coins
+        .is_empty()
+        .then(|| empty::empty_state(crate::t!("coins-empty")));
+
+    column![title, list, empty]
         .align_x(Alignment::Center)
-        .spacing(VSpacing::XL)
+        .spacing(liana_ui::spacing::PAGE_TITLE_GAP)
         .into()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn coin_list_view<'a>(
     coin: &'a Coin,
     timelock: u16,
@@ -66,6 +75,7 @@ fn coin_list_view<'a>(
     expanded: bool,
     labels: &'a HashMap<String, String>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
+    hidden: bool,
 ) -> Element<'a, Message> {
     let outpoint = coin.outpoint.to_string();
     let address = coin.address.to_string();
@@ -84,7 +94,7 @@ fn coin_list_view<'a>(
             LabelSize::Entry,
         )
     } else {
-        display_label(
+        display_coin_label(
             &coin_label,
             LabelSize::Entry.spec(),
             Some(LABEL_DISPLAY_MAX_CHARS),
@@ -109,6 +119,7 @@ fn coin_list_view<'a>(
         Message::Menu(Menu::RefreshCoins(vec![coin.outpoint])),
         expanded,
         Message::Select(index),
+        hidden,
     )
 }
 
@@ -158,11 +169,11 @@ mod tests {
             (
                 61,
                 vec![
-                    "\u{2068}10\u{2069} hours".to_string(),
-                    "\u{2068}10\u{2069} minutes".to_string(),
+                    "10 hours".to_string(),
+                    "10 minutes".to_string(),
                 ],
             ),
-            (1112, vec!["\u{2068}7\u{2069} days".to_string()]),
+            (1112, vec!["7 days".to_string()]),
             (52600, vec!["1 year".to_string()]),
         ];
 

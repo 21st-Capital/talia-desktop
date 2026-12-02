@@ -22,9 +22,9 @@ pub const CARD_SHADOW_HOVER: Shadow = Shadow {
     blur_radius: 4.0,
 };
 
-fn card(palette: &ContainerPalette) -> Style {
+fn card(theme: &Theme, palette: &ContainerPalette) -> Style {
     Style {
-        background: Some(gloss::fill(palette.background, gloss::CARD)),
+        background: Some(gloss::fill(theme, palette.background, gloss::CARD)),
         text_color: palette.text,
         border: Border {
             radius: CARD_RADIUS.into(),
@@ -50,11 +50,11 @@ fn card_note(palette: &ContainerPalette) -> Style {
     }
 }
 
-fn card_with_shadow(palette: &ContainerPalette, btn: bool) -> Style {
+fn card_with_shadow(theme: &Theme, palette: &ContainerPalette, btn: bool) -> Style {
     let radius = if btn { BUTTON_RADIUS } else { CARD_RADIUS }.into();
-    let glass = gloss::is_glass(palette.background);
+    let glass = gloss::is_glass(theme, palette.background);
     Style {
-        background: Some(gloss::fill(palette.background, gloss::CARD)),
+        background: Some(gloss::fill(theme, palette.background, gloss::CARD)),
         text_color: palette.text,
         border: if let Some(color) = palette.border {
             Border {
@@ -62,7 +62,7 @@ fn card_with_shadow(palette: &ContainerPalette, btn: bool) -> Style {
                 width: 1.0,
                 // Talia: the pane's light edge replaces the hairline.
                 color: if glass {
-                    gloss::edge(palette.background)
+                    gloss::edge(theme, palette.background)
                 } else {
                     color
                 },
@@ -74,24 +74,34 @@ fn card_with_shadow(palette: &ContainerPalette, btn: bool) -> Style {
                 ..Default::default()
             }
         },
-        shadow: CARD_SHADOW,
+        shadow: theme.colors.glass.shadow,
         snap: false,
     }
 }
 
 pub fn simple(theme: &Theme) -> Style {
-    card_with_shadow(&theme.colors.cards.simple, false)
+    card_with_shadow(theme, &theme.colors.cards.simple, false)
+}
+
+/// Talia: the hairline that parts a card in two, or two groups on the page:
+/// the card's own edge colour, drawn as a one-pixel fill (decided
+/// 2026-11-30).
+pub fn hairline(theme: &Theme) -> Style {
+    Style {
+        background: theme.colors.cards.simple.border.map(Background::Color),
+        ..Default::default()
+    }
 }
 
 pub fn button_simple(theme: &Theme) -> Style {
-    card_with_shadow(&theme.colors.cards.simple, true)
+    card_with_shadow(theme, &theme.colors.cards.simple, true)
 }
 
 fn note_or_callout(theme: &Theme, palette: &ContainerPalette) -> Style {
     if theme.is_business() {
         card_note(palette)
     } else {
-        let mut c = card(palette);
+        let mut c = card(theme, palette);
         c.border.width = theme.button_border_width;
         c
     }
@@ -108,13 +118,63 @@ pub fn info(theme: &Theme) -> Style {
 pub fn success(theme: &Theme) -> Style {
     match theme.colors.cards.success {
         Some(palette) => card_note(&palette),
-        None => card_with_shadow(&theme.colors.cards.simple, false),
+        None => card_with_shadow(theme, &theme.colors.cards.simple, false),
     }
+}
+
+/// Talia: the gold-framed notice (component::notice), the iPhone app's
+/// NoticeBanner: gold at a tenth over the page, a darker gold frame
+/// (decided 2026-11-30).
+pub fn notice(theme: &Theme) -> Style {
+    Style {
+        background: Some(Background::Color(theme.colors.glass.notice_fill)),
+        border: Border {
+            radius: BUTTON_RADIUS.into(),
+            width: 1.0,
+            color: theme.colors.glass.notice_edge,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Talia: the panel of a dialog (component::dialog): the card's finish on a
+/// solid ground, the phone's larger corner and its light edge (decided
+/// 2026-11-30).
+pub const DIALOG_RADIUS: f32 = 20.0;
+
+pub fn dialog(theme: &Theme) -> Style {
+    if theme.is_business() {
+        return modal(theme);
+    }
+    let glass = &theme.colors.glass;
+    Style {
+        background: Some(gloss::fill(theme, glass.dialog, gloss::CARD)),
+        border: Border {
+            radius: DIALOG_RADIUS.into(),
+            width: 1.0,
+            color: glass.dialog_edge,
+            ..Default::default()
+        },
+        shadow: glass.shadow_raised,
+        ..Default::default()
+    }
+}
+
+/// Talia: the vault overview card of the vault builder
+/// (component::key_slot), the phone's Card: the card's glass at the phone's
+/// larger corner (decided 2026-12-01).
+pub const OVERVIEW_RADIUS: f32 = 20.0;
+
+pub fn overview(theme: &Theme) -> Style {
+    let mut style = card_with_shadow(theme, &theme.colors.cards.simple, false);
+    style.border.radius = OVERVIEW_RADIUS.into();
+    style
 }
 
 #[rustfmt::skip]
 styles!(
-    card,
+    themed card,
     cards,
     [
         transparent,

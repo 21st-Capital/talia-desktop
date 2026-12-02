@@ -1,6 +1,6 @@
 use iced::{widget::container::Style, Background, Border};
 
-use super::{card::CARD_SHADOW, palette::ContainerPalette, styles};
+use super::{palette::ContainerPalette, styles};
 
 fn builder(palette: &ContainerPalette) -> Style {
     Style {
@@ -45,7 +45,7 @@ pub fn fingerprint(theme: &crate::theme::Theme) -> ::iced::widget::container::St
             color: palette.border.unwrap_or_default(),
             ..Default::default()
         },
-        shadow: CARD_SHADOW,
+        shadow: theme.colors.glass.shadow,
         ..Default::default()
     }
 }

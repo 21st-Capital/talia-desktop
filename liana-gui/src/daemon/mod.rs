@@ -1,6 +1,7 @@
 pub mod client;
 pub mod embedded;
 pub mod model;
+pub mod stand_in;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::TryInto;
@@ -52,6 +53,9 @@ pub enum DaemonError {
     CoinSelectionError,
     /// Not implemented feature
     NotImplemented,
+    /// Talia: the vault is open without its node, which this needs (decided
+    /// 2026-11-30). Holds why the node cannot be reached.
+    NodeUnreachable(String),
 }
 
 impl std::fmt::Display for DaemonError {
@@ -67,6 +71,7 @@ impl std::fmt::Display for DaemonError {
             Self::ClientNotSupported => write!(f, "Daemon communication is not supported"),
             Self::CoinSelectionError => write!(f, "Coin selection error"),
             Self::NotImplemented => write!(f, "This feature is not implemented for this backend"),
+            Self::NodeUnreachable(e) => write!(f, "The node cannot be reached: {e}"),
         }
     }
 }
@@ -138,6 +143,29 @@ pub trait Daemon: Debug {
         network: Network,
     ) -> Result<(), DaemonError>;
     async fn stop(&self) -> Result<(), DaemonError>;
+
+    /// Talia: why the vault's node cannot be reached, while the vault is open
+    /// without it (decided 2026-11-30).
+    fn node_unreachable(&self) -> Option<String> {
+        None
+    }
+
+    /// Talia: whether the vault runs the node Talia Desktop starts itself.
+    fn managed_node(&self) -> bool {
+        false
+    }
+
+    /// Talia: check the node still answers, and open the vault without it when
+    /// it does not.
+    async fn check_node(&self) -> Result<(), DaemonError> {
+        Ok(())
+    }
+
+    /// Talia: try the node again, and open the vault with it once it answers.
+    async fn reconnect_node(&self) -> Result<(), DaemonError> {
+        Ok(())
+    }
+
     async fn get_info(&self) -> Result<model::GetInfoResult, DaemonError>;
     async fn get_new_address(&self) -> Result<model::GetAddressResult, DaemonError>;
     async fn list_revealed_addresses(
@@ -251,6 +279,17 @@ pub trait Daemon: Debug {
             .collect();
         let coins = self.list_coins(&[], &outpoints).await?.coins;
         for tx in txs {
+            // Talia: a draft saved before its signatures were checked as a
+            // whole is left out of the list and named in the log, never a
+            // crash of the app each time Drafts is listed (decided
+            // 2026-12-01).
+            if let Err(e) = info.descriptors.main.partial_spend_info(&tx.psbt) {
+                tracing::warn!(
+                    "Talia: the draft {} cannot be read and is left out: {e}",
+                    tx.psbt.unsigned_tx.compute_txid()
+                );
+                continue;
+            }
             let coins: Vec<model::Coin> = coins
                 .iter()
                 .filter(|coin| {

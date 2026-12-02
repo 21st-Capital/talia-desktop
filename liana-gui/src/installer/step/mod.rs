@@ -37,7 +37,11 @@ use crate::{
     app::settings::{ProviderKey, WalletSettings},
     backup::Backup,
     hw::HardwareWallets,
-    installer::{context::Context, message::Message, view},
+    installer::{
+        context::{Context, DescriptorTemplate},
+        message::Message,
+        view,
+    },
     node::bitcoind::Bitcoind,
     services::connect::client::BackendType,
 };
@@ -69,6 +73,21 @@ pub trait Step {
     }
     fn revert(&self, _ctx: &mut Context) {}
     fn stop(&mut self) {}
+    /// Talia: whether this step waits for 21st Capital's keys from the
+    /// website (decided 2026-12-01). Their answer reaches it whichever step
+    /// shows: the client may go back while the website is open.
+    fn waits_for_keys(&self) -> bool {
+        false
+    }
+    /// Talia: the template whose 21st Capital keys this step holds, fetched
+    /// from the website (decided 2026-12-01). Picking another template
+    /// drops them, and is asked first.
+    fn our_keys_template(&self) -> Option<DescriptorTemplate> {
+        None
+    }
+    /// Talia: told, before a template is picked, which template's 21st
+    /// Capital keys are held (decided 2026-12-01).
+    fn hold_our_keys_for(&mut self, _template: Option<DescriptorTemplate>) {}
 }
 
 pub struct Final {
@@ -170,7 +189,8 @@ impl Step for Final {
                 Err(e) => {
                     self.generating = false;
                     self.wallet_settings = None;
-                    self.warning = Some(e.to_string());
+                    tracing::warn!("The vault could not be installed: {e}");
+                    self.warning = Some(e.message());
                 }
                 Ok(wallet_settings) => {
                     self.wallet_settings = Some(wallet_settings);

@@ -18,6 +18,10 @@ pub enum Error {
     Wallet(WalletError),
     Daemon(DaemonError),
     Unexpected(String),
+    /// Talia: a sentence already in the client's words, shown as it is
+    /// (decided 2026-11-30). As `Unexpected` it read "Unknown error", the
+    /// sentence hidden behind "Learn more".
+    Message(String),
     HardwareWallet(async_hwi::Error),
     Desc(LianaDescError),
     Spend(SpendCreationError),
@@ -27,6 +31,7 @@ pub enum Error {
     NoAvailableCurrencies,
     SaveLanguage(String),
     SaveUpdateNotice(String),
+    SaveAppearance(String),
 }
 
 impl std::fmt::Display for Error {
@@ -63,8 +68,10 @@ impl std::fmt::Display for Error {
                 }
                 DaemonError::CoinSelectionError => write!(f, "{e}"),
                 DaemonError::NotImplemented => write!(f, "{e}"),
+                DaemonError::NodeUnreachable(e) => write!(f, "{e}"),
             },
             Self::Unexpected(e) => write!(f, "Unexpected error: {e}"),
+            Self::Message(message) => write!(f, "{message}"),
             Self::HardwareWallet(e) => write!(f, "error: {e}\nPlease check if the device is still connected and unlocked with the correct firmware open for the current network and no other application is accessing the device."),
             Self::Desc(e) => write!(f, "Liana descriptor error: {e}"),
             Self::ImportExport(e) => write!(f, "{e}"),
@@ -73,6 +80,7 @@ impl std::fmt::Display for Error {
             Self::NoAvailableCurrencies => write!(f, "No available currencies in the list."),
             Self::SaveLanguage(e) => write!(f, "Failed to save language setting: {e}"),
             Self::SaveUpdateNotice(e) => write!(f, "Failed to save new version setting: {e}"),
+            Self::SaveAppearance(e) => write!(f, "Failed to save the appearance: {e}"),
         }
     }
 }

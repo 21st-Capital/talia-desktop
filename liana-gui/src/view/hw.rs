@@ -11,7 +11,10 @@ use liana_ui::{
 };
 
 use crate::{
-    hw::{is_compatible_with_tapminiscript, HardwareWallet, UnsupportedReason},
+    hw::{
+        is_known_incompatible_with_tapminiscript, outdated_message, HardwareWallet,
+        UnsupportedReason,
+    },
     t,
 };
 
@@ -76,6 +79,7 @@ where
             signing,
             can_sign,
         } => signing_entry(
+            super::device::mark(hw),
             kind,
             fingerprint,
             alias.as_ref(),
@@ -92,6 +96,7 @@ where
             descriptor,
             device_must_support_taproot,
         } => registration_entry(
+            super::device::mark(hw),
             kind,
             version.as_ref(),
             fingerprint,
@@ -110,7 +115,23 @@ where
 /// Render an entry for a device that cannot be used as-is (unsupported, locked).
 /// Callers must have ruled out `Supported` already.
 pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element<'static, M> {
-    let (fingerprint, kind, status) = match hw {
+    let (fingerprint, kind, status) = unusable_status(hw);
+    device_list_row(
+        super::device::mark(hw),
+        fingerprint,
+        Some(kind),
+        None::<&str>,
+        status,
+        None,
+    )
+}
+
+/// What the row of a device that cannot be used as-is says. Talia: a
+/// device that is only not started says what to do, never "Connection
+/// error" (decided 2026-11-30): a locked device is locked, a Ledger whose
+/// app is closed is to open it.
+fn unusable_status(hw: &HardwareWallet) -> (Option<String>, String, DeviceStatus) {
+    match hw {
         HardwareWallet::Supported { .. } => {
             unreachable!("unusable_device_entry called with a Supported device")
         }
@@ -126,9 +147,24 @@ pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element
             } => (
                 None,
                 kind.to_string(),
-                DeviceStatus::OutdatedFirmware(minimal_supported_version.to_string()),
+                DeviceStatus::Note(outdated_message(kind, minimal_supported_version)),
             ),
-            _ => (None, kind.to_string(), DeviceStatus::ConnectionError),
+            UnsupportedReason::DeviceLocked => (None, kind.to_string(), DeviceStatus::Locked(None)),
+            UnsupportedReason::InUse => (
+                None,
+                kind.to_string(),
+                DeviceStatus::InUse(super::device::in_use_info(hw)),
+            ),
+            UnsupportedReason::AppIsNotOpen => (
+                None,
+                kind.to_string(),
+                DeviceStatus::Note(t!("device-open-app")),
+            ),
+            UnsupportedReason::Method(method) => (
+                None,
+                kind.to_string(),
+                DeviceStatus::Note(t!("installer-device-method-unsupported", method = *method)),
+            ),
         },
         HardwareWallet::Locked {
             kind, pairing_code, ..
@@ -137,12 +173,12 @@ pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element
             kind.to_string(),
             DeviceStatus::Locked(pairing_code.clone()),
         ),
-    };
-    device_list_row(fingerprint, Some(kind), None::<&str>, status, None)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn signing_entry<'a, M: Clone + 'static>(
+    mark: Element<'a, M>,
     kind: &'a DeviceKind,
     fingerprint: &'a Fingerprint,
     alias: Option<&'a String>,
@@ -168,6 +204,7 @@ fn signing_entry<'a, M: Clone + 'static>(
         (alias, DeviceStatus::None, select_msg)
     };
     device_list_row(
+        mark,
         Some(format!("#{fingerprint}")),
         Some(kind),
         alias,
@@ -178,6 +215,7 @@ fn signing_entry<'a, M: Clone + 'static>(
 
 #[allow(clippy::too_many_arguments)]
 fn registration_entry<'a, M: Clone + 'static>(
+    mark: Element<'a, M>,
     kind: &'a DeviceKind,
     version: Option<&'a Version>,
     fingerprint: &'a Fingerprint,
@@ -191,7 +229,7 @@ fn registration_entry<'a, M: Clone + 'static>(
     select_msg: Option<M>,
 ) -> Element<'a, M> {
     let not_tapminiscript =
-        device_must_support_taproot && !is_compatible_with_tapminiscript(kind, version);
+        device_must_support_taproot && is_known_incompatible_with_tapminiscript(kind, version);
     let (alias, status, on_press) = if unrelated {
         (None, DeviceStatus::Unrelated, None)
     } else if chosen && processing {
@@ -210,6 +248,7 @@ fn registration_entry<'a, M: Clone + 'static>(
         (alias, DeviceStatus::None, select_msg)
     };
     device_list_row(
+        mark,
         Some(format!("#{fingerprint}")),
         Some(kind),
         alias,
@@ -219,6 +258,7 @@ fn registration_entry<'a, M: Clone + 'static>(
 }
 
 fn device_list_row<'a, M, F, K, A>(
+    mark: Element<'a, M>,
     fingerprint: Option<F>,
     kind: Option<K>,
     alias: Option<A>,
@@ -243,5 +283,71 @@ where
         (None, None) => None,
     };
 
-    list::entry_device_list(title, subtitle, status, EntryWidth::Standard, on_press)
+    list::entry_device_list_marked(
+        mark,
+        title,
+        subtitle,
+        status,
+        EntryWidth::Standard,
+        on_press,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unsupported(kind: DeviceKind, reason: UnsupportedReason) -> HardwareWallet {
+        HardwareWallet::Unsupported {
+            id: "made-up".to_string(),
+            kind,
+            version: None,
+            reason,
+        }
+    }
+
+    /// Talia: a device that is only not started is never a "Connection
+    /// error" (decided 2026-11-30).
+    #[test]
+    fn a_device_not_started_says_what_to_do() {
+        let status = |hw| unusable_status(&hw).2;
+        assert_eq!(
+            status(unsupported(
+                DeviceKind::Ledger,
+                UnsupportedReason::DeviceLocked
+            )),
+            DeviceStatus::Locked(None)
+        );
+        assert_eq!(
+            status(unsupported(
+                DeviceKind::BitBox02,
+                UnsupportedReason::DeviceLocked
+            )),
+            DeviceStatus::Locked(None)
+        );
+        assert_eq!(
+            status(unsupported(
+                DeviceKind::Ledger,
+                UnsupportedReason::AppIsNotOpen
+            )),
+            DeviceStatus::Note(t!("device-open-app"))
+        );
+        // A Ledger's version is its Bitcoin app's.
+        assert_eq!(
+            status(unsupported(
+                DeviceKind::Ledger,
+                UnsupportedReason::Version {
+                    minimal_supported_version: "2.1.0".to_string()
+                }
+            )),
+            DeviceStatus::Note(t!("device-update-ledger-app", version = "2.1.0"))
+        );
+        assert_eq!(
+            status(unsupported(
+                DeviceKind::Jade,
+                UnsupportedReason::WrongNetwork
+            )),
+            DeviceStatus::WrongNetwork
+        );
+    }
 }

@@ -1,34 +1,53 @@
 pub mod address;
 pub mod amount;
 pub mod badge;
+/// Talia: booking a meeting with 21st Capital (decided 2026-11-30).
+pub mod booking;
 pub mod button;
 pub mod card;
 pub mod checkbox;
 pub mod collapse;
 pub mod combobox;
+pub mod device;
+pub mod dialog;
+pub mod empty;
+pub mod facts;
 pub mod form;
 pub mod installer;
+/// Talia: the vault overview card of the vault builder (decided 2026-12-01).
+pub mod key_slot;
+pub mod keys;
 pub mod label;
+pub mod ledger;
 pub mod list;
 pub mod loading;
 pub mod modal;
+pub mod notice;
 pub mod notification;
 pub mod panels;
 pub mod pick_list;
 pub mod pill;
+pub mod qr;
 pub mod scrollable;
+pub mod segmented;
 pub mod spinner;
+pub mod status;
 pub mod tab;
 pub mod text;
 pub mod timeline;
 pub mod toast;
 pub mod tooltip;
+/// Talia: the transaction diagram of Sparrow Wallet (decided 2026-12-01).
+pub mod tx_diagram;
 
 use bitcoin::Network;
 use liana_i18n::t;
 pub use tooltip::{tooltip, tooltip_custom};
 
-use iced::{widget::row, Alignment, Length, Padding};
+use iced::{
+    widget::{column, row},
+    Alignment, Length, Padding,
+};
 
 use crate::{icon, spacing::HSpacing, theme, widget::*};
 
@@ -71,8 +90,14 @@ pub fn network_banner<'a, T: 'a>(network: Network) -> Container<'a, T> {
 pub fn third_party_node_warning<'a, M: 'a>() -> Element<'a, M> {
     row![
         icon::warning_icon().style(theme::text::warning),
-        text::new::caption_semi(t!("node-third-party-warning-title")).style(theme::text::warning),
-        text::new::caption(t!("node-third-party-warning-body")).style(theme::text::warning),
+        // The sentence under its heading: side by side they squeeze each
+        // other in German (decided 2026-11-30).
+        column![
+            text::new::caption_semi(t!("node-third-party-warning-title"))
+                .style(theme::text::warning),
+            text::new::caption(t!("node-third-party-warning-body")).style(theme::text::warning),
+        ]
+        .width(Length::Fill),
     ]
     .spacing(HSpacing::XS)
     .align_y(Alignment::Center)

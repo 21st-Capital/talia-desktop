@@ -8,7 +8,7 @@ use bitcoin::Network;
 use liana_i18n::{self as i18n, t, SupportedLocale};
 
 use crate::{
-    component, icon, image,
+    component, icon, image, motion,
     spacing::{HSpacing, VSpacing},
     theme,
     widget::*,
@@ -25,6 +25,8 @@ const NAV_LEFT_SLOT_WIDTH: u32 = 200;
 const MAX_SCROLL_HEIGHT: u32 = 500;
 const HEADER_HEIGHT: u32 = 88;
 const CONTENT_TOP_SPACING: u32 = 72;
+/// The room under a step's last line, the app pages' own.
+const CONTENT_BOTTOM_SPACING: u32 = 40;
 const SCREEN_INTRO_SUB_WIDTH: u32 = 620;
 
 pub enum LayoutContent<'a, M> {
@@ -300,6 +302,28 @@ fn previous_slot<'a, M: Clone + 'a>(msg: Option<M>) -> Container<'a, M> {
     Container::new(content).center_x(NAV_LEFT_SLOT_WIDTH)
 }
 
+/// A network as the launcher's picker names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct NetworkChoice(Network);
+
+impl std::fmt::Display for NetworkChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(network_display_name(self.0))
+    }
+}
+
+/// The network's name as people write it: "Bitcoin", "Testnet4".
+pub fn network_display_name(network: Network) -> &'static str {
+    match network {
+        Network::Bitcoin => "Bitcoin",
+        Network::Testnet => "Testnet",
+        Network::Testnet4 => "Testnet4",
+        Network::Signet => "Signet",
+        Network::Regtest => "Regtest",
+        _ => "",
+    }
+}
+
 fn launcher_nav<'a, M: Clone + 'a>(
     previous_message: Option<M>,
     share_xpubs_message: Option<M>,
@@ -308,8 +332,15 @@ fn launcher_nav<'a, M: Clone + 'a>(
     on_network_selected: fn(Network) -> M,
     on_language_selected: Option<fn(SupportedLocale) -> M>,
 ) -> Element<'a, M> {
-    let network_picker =
-        pick_list::pick_list(networks, Some(selected_network), on_network_selected).padding(10);
+    // Talia: the network by its name, "Bitcoin", not by the engine's
+    // lowercase identifier (decided 2026-11-30).
+    let choices: Vec<NetworkChoice> = networks.iter().copied().map(NetworkChoice).collect();
+    let network_picker = pick_list::pick_list(
+        choices,
+        Some(NetworkChoice(selected_network)),
+        move |choice: NetworkChoice| on_network_selected(choice.0),
+    )
+    .padding(10);
 
     row![
         previous_slot(previous_message),
@@ -392,6 +423,9 @@ pub fn layout_inner<'a, M: 'static + Clone + 'a>(
             let content_body = Container::new(column![
                 Space::with_height(CONTENT_TOP_SPACING as f32),
                 Container::new(inner).center_x(Length::Fill),
+                // Talia: a step ends with room under its last button or
+                // card, as an app page does (decided 2026-11-30).
+                Space::with_height(CONTENT_BOTTOM_SPACING as f32),
             ])
             .width(Length::Fill);
 
@@ -430,13 +464,18 @@ pub fn layout_inner<'a, M: 'static + Clone + 'a>(
         }
     };
 
+    // Talia: a step arrives softly under the bars, which stay where they
+    // are (`motion`, decided 2026-12-01).
+    let body = motion::arrive(motion::Slot::Step, body);
     let content = column![top, body].width(Length::Fill).height(Length::Fill);
 
-    Container::new(content)
-        .center_x(Length::Fill)
-        .height(Length::Fill)
-        .style(theme::container::background)
-        .into()
+    motion::ground(
+        theme::container::background,
+        Container::new(content)
+            .center_x(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::container::background),
+    )
 }
 
 pub fn layout<'a, M: 'static + Clone + 'a>(

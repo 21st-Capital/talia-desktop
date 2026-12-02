@@ -47,6 +47,14 @@ pub enum Message {
     Close,
     Reload,
     Select(usize),
+    /// Talia: an answer in "Which device?" (decided 2026-11-30).
+    Device(crate::view::device::Message),
+    /// Talia: a step with a Krux, its code and the camera.
+    Krux(crate::talia_krux::Message),
+    /// Talia: a device's last word has shown long enough.
+    DeviceEnded,
+    /// Talia: the signing device a key was read from.
+    KeyDevice(Fingerprint, liana_ui::component::device::Model),
     UseHotSigner,
     Installed(settings::WalletId, Result<settings::WalletSettings, Error>),
     CreateTaprootDescriptor(bool),
@@ -61,7 +69,9 @@ pub enum Message {
     ImportXpub(Fingerprint, Result<DescriptorPublicKey, Error>),
     HardwareWallets(HardwareWalletMessage),
     HardwareWalletUpdate,
-    WalletRegistered(Result<(Fingerprint, Option<[u8; 32]>), Error>),
+    /// A device registered the vault: its token, and the name it holds the
+    /// vault under.
+    WalletRegistered(Result<(Fingerprint, Option<[u8; 32]>, String), Error>),
     MnemonicWord(usize, String),
     ImportMnemonic(bool),
     RedeemNextKey,
@@ -116,7 +126,11 @@ pub enum SelectBackend {
     EmailEdited(String),
     OTPEdited(String),
     ContinueWithLocalWallet(bool),
+    /// "Use a public server": look for one that answers (decided 2026-11-30).
+    UsePublicServer,
     // Commands messages
+    /// The first public server that answered, or `None` when none did.
+    PublicServerFound(Option<String>),
     OTPRequested(Result<(AuthClient, String), Error>),
     OTPResent(Result<(), Error>),
     ExistingConnectAccounts(Vec<String>),
@@ -202,6 +216,19 @@ pub enum DefineDescriptor {
     AliasEdited(Fingerprint, String /* alias*/),
     Compiled(Result<Box<LianaDescriptor>, String>),
     Talia(TaliaMessage),
+    /// Talia: the client agreed to remove 21st Capital's fetched keys, for
+    /// this (decided 2026-12-01).
+    DropOurKeys(DropOurKeys),
+}
+
+/// Talia: what removes 21st Capital's fetched keys, once the client agreed
+/// (decided 2026-12-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropOurKeys {
+    /// "Clear all".
+    ClearAll,
+    /// "Change the vault shape".
+    ChangeShape,
 }
 
 /// The choices of the iPhone app's vault shapes, and "Get my 21st Capital keys".
@@ -255,6 +282,8 @@ pub enum DefineKey {
 #[derive(Debug, Clone)]
 pub enum ThresholdSequenceModal {
     ThresholdEdited(usize),
+    /// An answer picked in one click: set and applied at once.
+    ThresholdChosen(usize),
     SequenceEdited(String),
     Confirm,
 }

@@ -15,7 +15,10 @@ use crate::{
 use super::text::new;
 
 const PILL_PADDING: [u16; 2] = [6, 15];
-const PILL_PADDING_COMPACT: [u16; 2] = [4, 6];
+// Talia: the small pills (a key's name on Rescue, a coin's time left in Coin
+// Control, the rescan progress) leave the text room on every side, as the
+// iPhone's chips do (decided 2026-11-30).
+const PILL_PADDING_COMPACT: [u16; 2] = [6, 12];
 const PILL_FONT_SIZE: u32 = new::B4_MEDIUM_SPEC.size.unwrap();
 const PILL_FONT_SIZE_COMPACT: u32 = new::CAPTION_SPEC.size.unwrap();
 const PILL_FONT: Font = new::B4_MEDIUM_SPEC.font;
@@ -566,6 +569,10 @@ fn coin_sequence_pill<'a, T: 'a>(sequence: u32, compact: bool) -> Container<'a, 
         }
     };
 
+    // Talia: every small pill of a list is one width, wide enough for the
+    // longest wait in German ("~1 J.,2 Mon.,29 T.") on one line (decided
+    // 2026-11-30): it used to break inside the pill.
+    let width = if compact { PillWidth::ML } else { width };
     let icon_size = if compact { 14 } else { 18 };
     pill_with_icon(
         Some(eta.clock().size(icon_size)),
@@ -642,12 +649,48 @@ fn expire_message_units(sequence: u32) -> Vec<String> {
         .collect()
 }
 
+/// Talia: a wait in words, its two largest units ("1 year, 5 months"), for a
+/// sentence (decided 2026-11-30).
+pub fn expire_words(sequence: u32) -> String {
+    let units = expire_message_units(sequence);
+    units[..units.len().min(2)].join(", ")
+}
+
 fn expire_compact_units(sequence: u32) -> String {
     let parts: Vec<String> = expire_units(sequence)
         .into_iter()
         .map(|(n, u)| u.compact(n))
         .collect();
     format!("~{}", parts.join(","))
+}
+
+/// The chip's width: an amount fits, and a column of chips lines the
+/// addresses up.
+const ADDRESS_CHIP_WIDTH: f32 = 124.0;
+const ADDRESS_CHIP_PADDING: [u16; 2] = [6 /* Top/Bottom */, 6 /* Left/Right */];
+const ADDRESS_CHIP_RADIUS: f32 = 8.0;
+
+/// Talia: the chip in front of an address in a list, as on the iPhone's
+/// Addresses page (decided 2026-11-30): what the address holds, "0 TX" for
+/// one never paid, "EMPTY" for a used one with no coins. `dimmed` is a used
+/// address's grey.
+pub fn address_chip<'a, T: 'a>(label: impl Display, dimmed: bool) -> Container<'a, T> {
+    let style = if dimmed {
+        theme::text::secondary
+    } else {
+        theme::text::hero
+    };
+    Container::new(new::small_caption(label).style(style))
+        .padding(ADDRESS_CHIP_PADDING)
+        .center_x(Length::Fixed(ADDRESS_CHIP_WIDTH))
+        .style(|theme: &crate::theme::Theme| Style {
+            background: Some(iced::Background::Color(theme.colors.glass.surface_raised)),
+            border: iced::Border {
+                radius: ADDRESS_CHIP_RADIUS.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
 }
 
 #[cfg(test)]
@@ -659,11 +702,11 @@ mod tests {
             (
                 61,
                 vec![
-                    "\u{2068}10\u{2069} hours".to_string(),
-                    "\u{2068}10\u{2069} minutes".to_string(),
+                    "10 hours".to_string(),
+                    "10 minutes".to_string(),
                 ],
             ),
-            (1112, vec!["\u{2068}7\u{2069} days".to_string()]),
+            (1112, vec!["7 days".to_string()]),
             (52600, vec!["1 year".to_string()]),
         ];
 

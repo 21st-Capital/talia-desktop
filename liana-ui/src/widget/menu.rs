@@ -14,7 +14,7 @@ use iced_core::text::{self, Text};
 use iced_core::touch;
 use iced_core::widget::Tree;
 use iced_core::{Element, Shell, Widget};
-use iced_core::{Length, Padding, Pixels, Point, Rectangle, Size, Vector};
+use iced_core::{Length, Padding, Pixels, Point, Rectangle, Size};
 use liana_i18n::t;
 
 #[derive(Clone)]
@@ -33,6 +33,19 @@ impl Display for Command {
 }
 
 pub const ALL_OPTIONS: [Command; 2] = [Command::Copy, Command::Paste];
+
+/// Talia: the right-click menu's width, room for the longest word in every
+/// language with its padding (decided 2026-11-30).
+pub const MENU_WIDTH: f32 = 168.0;
+/// Talia: the room around each word of the menu (decided 2026-11-30).
+pub const ROW_PADDING: Padding = Padding {
+    top: 8.0,
+    bottom: 8.0,
+    left: 14.0,
+    right: 14.0,
+};
+/// Talia: the gap between the pointer and the menu (decided 2026-11-30).
+const POINTER_GAP: f32 = 4.0;
 
 /// A list of selectable options.
 #[allow(missing_debug_implementations)]
@@ -101,6 +114,12 @@ where
     /// Sets the [`Padding`] of the [`Menu`].
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
+        self
+    }
+
+    /// Sets the text size of the [`Menu`].
+    pub fn text_size(mut self, text_size: impl Into<Pixels>) -> Self {
+        self.text_size = Some(text_size.into());
         self
     }
 
@@ -232,7 +251,7 @@ where
         let limits = layout::Limits::new(
             Size::ZERO,
             Size::new(
-                bounds.width - self.position.x,
+                bounds.width,
                 if space_below > space_above {
                     space_below
                 } else {
@@ -248,11 +267,19 @@ where
             .layout(self.state, renderer, &limits);
         let size = node.size();
 
-        node.move_to(if space_below > space_above {
-            self.position + Vector::new(0.0, self.target_height)
+        // Talia: the menu stays whole inside the window: near its right edge
+        // it opens to the left of the pointer (decided 2026-11-30).
+        let x = if self.position.x + POINTER_GAP + size.width > bounds.width {
+            (self.position.x - POINTER_GAP - size.width).max(0.0)
         } else {
-            self.position - Vector::new(0.0, size.height)
-        })
+            self.position.x + POINTER_GAP
+        };
+        let y = if space_below > space_above {
+            self.position.y + self.target_height + POINTER_GAP
+        } else {
+            self.position.y - POINTER_GAP - size.height
+        };
+        node.move_to(Point::new(x, y))
     }
 
     fn update(
@@ -302,6 +329,7 @@ where
             renderer::Quad {
                 bounds,
                 border: style.border,
+                shadow: style.shadow,
                 ..renderer::Quad::default()
             },
             style.background,

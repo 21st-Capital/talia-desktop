@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use iced::time::Instant;
+
 use iced::{
     futures::{SinkExt, Stream},
     stream::channel,
@@ -15,8 +17,15 @@ use tracing::{debug, info, warn};
 
 use liana::miniscript::bitcoin;
 use liana_ui::{
-    component::{button, loading, notification, panels::home::WalletOrigin, text::*},
-    icon, theme,
+    component::{
+        button::{self, BtnWidth},
+        loading::{self, Opening},
+        notification,
+        panels::home::WalletOrigin,
+        text::*,
+    },
+    spacing::{HSpacing, VSpacing},
+    theme,
     widget::*,
 };
 use lianad::{
@@ -36,7 +45,10 @@ use crate::{
         config::Config as GUIConfig,
         wallet::{Wallet, WalletError},
     },
-    daemon::{client, embedded::EmbeddedDaemon, model::*, Daemon, DaemonError},
+    daemon::{
+        client, embedded::EmbeddedDaemon, model::*, stand_in::vault_has_database, Daemon,
+        DaemonError,
+    },
     node::{
         bitcoind::{internal_bitcoind_debug_log_path, Bitcoind, StartInternalBitcoindError},
         NodeType,
@@ -54,8 +66,12 @@ type StartedResult = Result<
     Error,
 >;
 
-/// Progress bar value while connecting to or starting the daemon, the last step before the app.
+/// Progress bar value of the node upgrade screen while its daemon starts.
 pub const DAEMON_START_PROGRESS: f32 = 0.95;
+
+/// Talia: the width of the node's sync under the vault's name (decided
+/// 2026-12-02).
+const SYNC_WIDTH: f32 = 480.0;
 
 #[derive(Debug)]
 pub struct Loader {
@@ -68,6 +84,10 @@ pub struct Loader {
     pub backup: Option<Backup>,
     pub wallet_settings: WalletSettings,
     step: Step,
+    /// Talia: when the opening began and the clock's last tick: where the
+    /// arc around the mark stands (decided 2026-12-02).
+    opened_at: Instant,
+    now: Instant,
 }
 
 #[derive(Debug)]
@@ -117,6 +137,8 @@ pub enum Message {
     Loaded(Result<(Arc<dyn Daemon + Sync + Send>, GetInfoResult), Error>),
     BitcoindLog(Option<String>),
     Failure(DaemonError),
+    /// Talia: the clock of the arc around the mark.
+    Tick(Instant),
     None,
 }
 
@@ -135,6 +157,8 @@ impl Loader {
             .lianad_rpc_socket_path();
         (
             Loader {
+                opened_at: Instant::now(),
+                now: Instant::now(),
                 network,
                 datadir_path,
                 gui_config,
@@ -165,8 +189,12 @@ impl Loader {
         info: GetInfoResult,
     ) -> Task<Message> {
         // If the node is not Bitcoin Core or otherwise the wallet was previously synced (blockheight > 0),
-        // load the application directly.
-        if daemon.backend().node_type() != Some(NodeType::Bitcoind) || info.block_height > 0 {
+        // load the application directly. Talia: so is a vault open without its node,
+        // which has no sync to wait for (decided 2026-11-30).
+        if daemon.backend().node_type() != Some(NodeType::Bitcoind)
+            || info.block_height > 0
+            || daemon.node_unreachable().is_some()
+        {
             return Task::perform(
                 load_application(
                     self.wallet_settings.clone(),
@@ -336,23 +364,40 @@ impl Loader {
                 self.daemon_started = false;
                 Task::none()
             }
+            Message::Tick(now) => {
+                self.now = now;
+                Task::none()
+            }
             Message::None => Task::none(),
             _ => Task::none(),
         }
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        if self.internal_bitcoind.is_some() {
+        // Talia: the arc around the mark turns on the window's frames, only
+        // while it turns (decided 2026-12-02).
+        let clock = if matches!(ring(&self.step, 0.0), Opening::Turning(_)) {
+            iced::window::frames().map(Message::Tick)
+        } else {
+            Subscription::none()
+        };
+        let logs = if self.internal_bitcoind.is_some() {
             let log_path = internal_bitcoind_debug_log_path(&self.datadir_path, self.network);
             crate::utils::subscription::run_with_id("bitcoind_log", get_bitcoind_log(log_path))
                 .map(Message::BitcoindLog)
         } else {
             Subscription::none()
-        }
+        };
+        Subscription::batch([clock, logs])
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        view(&self.step).map(Message::View)
+        // Talia: the vault's name, as its tab and its lock say it (decided
+        // 2026-12-02).
+        let name =
+            crate::talia_lock::vault_name(self.wallet_settings.alias.as_deref(), self.network);
+        let turn = loading::turn(self.now.saturating_duration_since(self.opened_at));
+        view(&self.step, name, turn).map(Message::View)
     }
 }
 
@@ -441,6 +486,9 @@ pub async fn load_application(
     let coins = coins_to_cache(daemon.clone()).await.map(|res| res.coins)?;
 
     // Both last poll fields start with the same value.
+    let sidebar_collapsed = crate::app::settings::global::GlobalSettings::load_sidebar_collapsed(
+        &crate::app::settings::global::GlobalSettings::path(&datadir_path),
+    );
     let cache = Cache {
         variant: liana_ui::Variant::Liana,
         datadir_path,
@@ -451,11 +499,13 @@ pub async fn load_application(
             coins,
             sync_progress: info.sync,
             last_poll_timestamp: info.last_poll_timestamp,
+            node_unreachable: daemon.node_unreachable(),
             ..Default::default()
         },
         fiat_price: None,
         feerate_estimate: None,
         pane_size: std::cell::Cell::new(iced::window::Settings::default().size),
+        sidebar_collapsed,
     };
 
     Ok((Arc::new(wallet), cache, daemon, internal_bitcoind, backup))
@@ -467,67 +517,96 @@ pub enum ViewMessage {
     SwitchNetwork,
 }
 
-pub fn view(step: &Step) -> Element<'_, ViewMessage> {
-    match &step {
-        Step::StartingDaemon => {
-            loading::progress(t!("loader-starting-daemon"), DAEMON_START_PROGRESS, None)
-        }
+/// Talia: the ring around the mark (decided 2026-12-02). A quarter of it
+/// turns while the vault opens or connects, with no claim of progress. It
+/// stands still while the node syncs, whose own bar says how far it is, and
+/// on the failure's page.
+pub fn ring(step: &Step, turn: f32) -> Opening {
+    match step {
+        Step::Connecting | Step::StartingDaemon => Opening::Turning(turn),
+        Step::Syncing { .. } => Opening::Waiting,
+        Step::Error(_) => Opening::Failed,
+    }
+}
+
+/// Talia: the page of a vault that opens, the vault lock's family (decided
+/// 2026-12-02): the mark in its ring, the vault's `name`, one small line.
+/// `turn` is where the arc stands, 0 to 1 of a turn.
+pub fn view(step: &Step, name: String, turn: f32) -> Element<'_, ViewMessage> {
+    let ring = ring(step, turn);
+    match step {
+        Step::StartingDaemon => loading::opening(name, t!("loader-opening"), ring, None, None),
         Step::Connecting => {
-            loading::progress(t!("loader-connecting-daemon"), DAEMON_START_PROGRESS, None)
+            loading::opening(name, t!("common-connecting-ellipsis"), ring, None, None)
         }
         Step::Syncing {
             progress,
             bitcoind_logs,
             ..
-        } => loading::layout(
-            Column::new()
-                .width(Length::Fill)
-                .spacing(5)
-                .push(text(t!(
-                    "loader-progress",
-                    progress = format!("{:.2}", 100.0 * *progress)
-                )))
-                .push(ProgressBar::new(0.0..=1.0, *progress as f32).length(Length::Fill))
-                .push(text(if *progress > 0.98 {
-                    t!("loader-sync-progress-3")
-                } else if *progress > 0.9 {
-                    t!("loader-sync-progress-2")
-                } else {
-                    t!("loader-sync-progress-1")
-                }))
-                .push(p2_regular(bitcoind_logs).style(theme::text::secondary)),
+        } => loading::opening(
+            name,
+            t!(
+                "loader-progress",
+                progress = format!("{:.2}", 100.0 * *progress)
+            ),
+            ring,
+            Some(
+                Column::new()
+                    .width(SYNC_WIDTH)
+                    .spacing(VSpacing::SM)
+                    .align_x(Alignment::Center)
+                    .push(ProgressBar::new(0.0..=1.0, *progress as f32).length(Length::Fill))
+                    .push(
+                        new::caption(if *progress > 0.98 {
+                            t!("loader-sync-progress-3")
+                        } else if *progress > 0.9 {
+                            t!("loader-sync-progress-2")
+                        } else {
+                            t!("loader-sync-progress-1")
+                        })
+                        .style(theme::text::secondary)
+                        .align_x(iced::alignment::Horizontal::Center),
+                    )
+                    .push(
+                        // Bitcoin Core's last line, its block hash broken
+                        // where it must be to stay in the column.
+                        new::small_caption(bitcoind_logs)
+                            .style(theme::text::secondary)
+                            .align_x(iced::alignment::Horizontal::Center)
+                            .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+                    )
+                    .into(),
+            ),
             None,
         ),
-        Step::Error(error) => loading::layout(
-            Column::new()
-                .spacing(20)
-                .width(Length::Fill)
-                .align_x(Alignment::Center)
-                .push(icon::plug_icon().size(100).width(Length::Fixed(300.0)))
-                .push(
-                    if matches!(
-                        error.as_ref(),
-                        Error::Daemon(DaemonError::Start(StartupError::Bitcoind(_)))
-                    ) {
-                        text(t!("loader-failed-bitcoind"))
-                    } else {
-                        text(t!("loader-failed"))
-                    },
-                )
-                .push(
-                    Row::new()
-                        .spacing(10)
-                        .push(
-                            button::secondary(None, t!("btn-back"))
-                                .width(Length::Fixed(200.0))
-                                .on_press(ViewMessage::SwitchNetwork),
-                        )
-                        .push(
-                            button::primary(None, t!("btn-retry"))
-                                .width(Length::Fixed(200.0))
-                                .on_press(ViewMessage::Retry),
-                        ),
-                ),
+        Step::Error(error) => loading::opening(
+            name,
+            if matches!(
+                error.as_ref(),
+                Error::Daemon(DaemonError::Start(StartupError::Bitcoind(_)))
+            ) {
+                t!("loader-failed-bitcoind")
+            } else {
+                t!("loader-failed")
+            },
+            ring,
+            Some(
+                Row::new()
+                    .spacing(HSpacing::M)
+                    .push(button::btn_secondary(
+                        None,
+                        t!("btn-back"),
+                        BtnWidth::M,
+                        Some(ViewMessage::SwitchNetwork),
+                    ))
+                    .push(button::btn_primary(
+                        None,
+                        t!("btn-retry"),
+                        BtnWidth::M,
+                        Some(ViewMessage::Retry),
+                    ))
+                    .into(),
+            ),
             Some(
                 notification::warning(t!("loader-internal-daemon-error"), error.to_string()).into(),
             ),
@@ -562,21 +641,47 @@ pub async fn start_bitcoind_and_daemon(
         .to_path_buf();
     config_path.push("daemon.toml");
     let config = Config::from_file(Some(config_path)).map_err(Error::Config)?;
-    let bitcoind = match (start_internal_bitcoind, &config.bitcoin_backend) {
-        (true, Some(BitcoinBackend::Bitcoind(bitcoind_config))) => Some(
-            Bitcoind::maybe_start(
-                config.bitcoin_config.network,
-                bitcoind_config.clone(),
-                &liana_datadir_path,
-            )
-            .map_err(Error::Bitcoind)?,
-        ),
-        _ => None,
+    let managed_node = start_internal_bitcoind
+        && matches!(config.bitcoin_backend, Some(BitcoinBackend::Bitcoind(_)));
+    let (bitcoind, managed_node_error) = match (start_internal_bitcoind, &config.bitcoin_backend) {
+        (true, Some(BitcoinBackend::Bitcoind(bitcoind_config))) => match Bitcoind::maybe_start(
+            config.bitcoin_config.network,
+            bitcoind_config.clone(),
+            &liana_datadir_path,
+        ) {
+            Ok(bitcoind) => (Some(bitcoind), None),
+            Err(e) => (None, Some(e)),
+        },
+        _ => (None, None),
     };
 
     debug!("starting liana daemon");
 
-    let daemon = EmbeddedDaemon::start(config)?;
+    // Talia: a node that cannot be reached, the managed one included, leaves a vault
+    // that has its own data open without it, with a notice and a way to reconnect
+    // (decided 2026-11-30). Any other failure stops here as before. A Testnet4 vault
+    // on a listed public server first tries the next one of that list; Bitcoin
+    // never does (decided 2026-11-30).
+    let daemon = match managed_node_error {
+        Some(e) if vault_has_database(&config) => {
+            warn!(
+                "The managed node did not start, opening the vault without it: {}",
+                e
+            );
+            EmbeddedDaemon::start_offline(config, e.to_string()).map_err(|offline| {
+                warn!("Could not open the vault without its node: {}", offline);
+                Error::Bitcoind(e)
+            })?
+        }
+        Some(e) => return Err(Error::Bitcoind(e)),
+        None => {
+            crate::talia_servers::start_with_fallback(config.clone(), EmbeddedDaemon::start, |e| {
+                matches!(e, DaemonError::Start(StartupError::Electrum(_)))
+            })
+            .or_else(|e| EmbeddedDaemon::offline_after(config, e))?
+        }
+    }
+    .with_managed_node(managed_node);
     let info = daemon.get_info().await?;
 
     Ok((Arc::new(daemon), bitcoind, info))
@@ -631,5 +736,144 @@ impl From<ConfigError> for Error {
 impl From<DaemonError> for Error {
     fn from(error: DaemonError) -> Self {
         Error::Daemon(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use liana::temp_dir::TempDir;
+    use lianad::StartupError;
+
+    use super::*;
+    use crate::daemon::embedded::test_vault;
+
+    /// A vault in a Talia Desktop directory, its engine settings saved as the
+    /// installer saves them, opened with its node before if `synced_before`.
+    fn vault(
+        dir: &TempDir,
+        backend: BitcoinBackend,
+        synced_before: bool,
+    ) -> (LianaDirectory, WalletSettings) {
+        let liana_dir = LianaDirectory::new(dir.path().to_path_buf());
+        let settings = WalletSettings {
+            name: "Vault".to_string(),
+            alias: None,
+            descriptor_checksum: "jz5sm0xn".to_string(),
+            pinned_at: Some(1),
+            keys: Vec::new(),
+            hardware_wallets: Vec::new(),
+            remote_backend_auth: None,
+            start_internal_bitcoind: None,
+            fiat_price: None,
+            encrypted_backup_privacy_mode: false,
+            device_names: Vec::new(),
+            key_links: Vec::new(),
+            lock: None,
+        };
+        let data_dir = liana_dir
+            .network_directory(bitcoin::Network::Regtest)
+            .lianad_data_directory(&settings.wallet_id());
+        std::fs::create_dir_all(data_dir.path()).unwrap();
+        let config = test_vault::config(data_dir.path(), backend);
+        if synced_before {
+            test_vault::create(&config);
+        }
+        std::fs::write(
+            data_dir.path().join("daemon.toml"),
+            toml::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        (liana_dir, settings)
+    }
+
+    fn no_node(dir: &Path) -> BitcoinBackend {
+        test_vault::bitcoind_away(dir)
+    }
+
+    #[tokio::test]
+    async fn a_vault_whose_node_is_away_opens_without_it() {
+        for backend in ["electrum", "bitcoind"] {
+            let dir = TempDir::new();
+            let backend = match backend {
+                "electrum" => test_vault::electrum_away(),
+                _ => no_node(dir.path()),
+            };
+            let (liana_dir, settings) = vault(&dir, backend, true);
+            let (daemon, bitcoind, info) =
+                start_bitcoind_and_daemon(liana_dir, false, bitcoin::Network::Regtest, settings)
+                    .await
+                    .unwrap();
+            assert!(daemon.node_unreachable().is_some());
+            assert!(!daemon.managed_node());
+            assert!(bitcoind.is_none());
+            assert_eq!(info.block_height, test_vault::TIP_HEIGHT);
+            daemon.stop().await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_vault_whose_managed_node_did_not_start_opens_without_it() {
+        let dir = TempDir::new();
+        let (liana_dir, settings) = vault(&dir, no_node(dir.path()), true);
+        // No managed node is installed in the test directory, so it cannot start.
+        let (daemon, bitcoind, info) =
+            start_bitcoind_and_daemon(liana_dir, true, bitcoin::Network::Regtest, settings)
+                .await
+                .unwrap();
+        let reason = daemon.node_unreachable().unwrap();
+        assert!(reason.contains("not found"), "{}", reason);
+        assert!(daemon.managed_node());
+        assert!(bitcoind.is_none());
+        assert_eq!(info.block_height, test_vault::TIP_HEIGHT);
+        daemon.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_vault_that_never_opened_still_needs_its_node() {
+        let dir = TempDir::new();
+        let (liana_dir, settings) = vault(&dir, no_node(dir.path()), false);
+        assert!(matches!(
+            start_bitcoind_and_daemon(
+                liana_dir.clone(),
+                false,
+                bitcoin::Network::Regtest,
+                settings.clone()
+            )
+            .await,
+            Err(Error::Daemon(DaemonError::Start(StartupError::Bitcoind(_))))
+        ));
+        assert!(matches!(
+            start_bitcoind_and_daemon(liana_dir, true, bitcoin::Network::Regtest, settings).await,
+            Err(Error::Bitcoind(
+                StartInternalBitcoindError::ExecutableNotFound
+            ))
+        ));
+    }
+
+    /// Talia: the arc around the mark turns while the vault opens or
+    /// connects, and stands still while the node syncs and on the failure's
+    /// page (decided 2026-12-02).
+    #[tokio::test]
+    async fn the_arc_turns_only_while_the_vault_opens() {
+        assert_eq!(ring(&Step::Connecting, 0.3), Opening::Turning(0.3));
+        assert_eq!(ring(&Step::StartingDaemon, 0.7), Opening::Turning(0.7));
+        let failed = Step::Error(Box::new(Error::Daemon(DaemonError::NoAnswer)));
+        assert_eq!(ring(&failed, 0.3), Opening::Failed);
+
+        let dir = TempDir::new();
+        let (liana_dir, settings) = vault(&dir, test_vault::electrum_away(), true);
+        let (daemon, _, _) =
+            start_bitcoind_and_daemon(liana_dir, false, bitcoin::Network::Regtest, settings)
+                .await
+                .unwrap();
+        let syncing = Step::Syncing {
+            daemon: daemon.clone(),
+            progress: 0.4,
+            bitcoind_logs: String::new(),
+        };
+        assert_eq!(ring(&syncing, 0.3), Opening::Waiting);
+        daemon.stop().await.unwrap();
     }
 }

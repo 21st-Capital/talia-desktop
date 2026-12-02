@@ -26,7 +26,7 @@ use crate::{
     hw::HardwareWallets,
     installer::{
         context::{CompileInputs, DescriptorTemplate},
-        descriptor::{Key, Path, PathKind, PathSequence, PathWarning},
+        descriptor::{min_threshold, Key, Path, PathKind, PathSequence, PathWarning},
         message::{self, Message},
         step::{Context, Step},
         view,
@@ -103,9 +103,60 @@ pub struct DefineDescriptor {
     custom_asked: Option<talia_keys::VaultShape>,
     /// Build your own: what the keys in the reserved slots were fetched for.
     custom_fetched: Option<talia_keys::VaultShape>,
+    /// The signing device each key was read from, where the builder knows
+    /// its model: a device that was plugged in, or a Krux whose code was
+    /// scanned (decided 2026-11-30).
+    key_models: HashMap<Fingerprint, liana_ui::component::device::Model>,
+    /// Talia: 21st Capital's co-signers and Rescue Keys as this computer
+    /// knows them, read as the step shows (decided 2026-12-01).
+    ours: Option<(Vec<Fingerprint>, Option<Vec<Fingerprint>>)>,
 }
 
 impl DefineDescriptor {
+    /// What Talia's settings keep for a key's device: the model the builder
+    /// learnt, or the brand of the device it was read from.
+    fn key_device(
+        &self,
+        fingerprint: &Fingerprint,
+        key: &Key,
+    ) -> Option<crate::app::settings::KeyDevice> {
+        use liana_ui::component::device::Model;
+        self.key_models
+            .get(fingerprint)
+            .copied()
+            .or_else(|| {
+                key.source
+                    .device_kind()
+                    .and_then(|kind| Model::of_kind(&kind.to_string()))
+                    // A BitBox of unknown model is not one or the other.
+                    .filter(|model| *model != Model::BitBox02)
+            })
+            .map(crate::app::settings::KeyDevice::of)
+    }
+
+    /// A key on a device that is never plugged in (a Krux): the vault is
+    /// shown to it too.
+    fn is_by_qr(&self, fingerprint: &Fingerprint) -> bool {
+        self.key_models
+            .get(fingerprint)
+            .is_some_and(|model| model.by_qr())
+    }
+
+    /// Talia: whether a key is on a signing device of the client's that
+    /// may register the vault (decided 2026-12-01): one read from a device
+    /// or a Krux, and one pasted or loaded from a file that is not 21st
+    /// Capital's. A vault of pasted keys skipped the step that registers it.
+    fn on_client_device(&self, fingerprint: &Fingerprint, key: &Key) -> bool {
+        use crate::installer::descriptor::KeySourceKind;
+        let ours = self.our_keys.contains(fingerprint)
+            || self.ours.as_ref().is_some_and(|ours| {
+                crate::app::talia_cosign::our_key_in(ours, *fingerprint).is_some()
+            });
+        key.source.device_kind().is_some()
+            || self.is_by_qr(fingerprint)
+            || (key.source.kind() == KeySourceKind::Manual && !ours)
+    }
+
     pub fn new(network: Network, signer: Arc<Mutex<Signer>>) -> Self {
         Self {
             network,
@@ -127,10 +178,25 @@ impl DefineDescriptor {
             our_keys: Vec::new(),
             custom_cosigner: Vec::new(),
             custom_cosigner_key: None,
+            key_models: HashMap::new(),
             custom_rescue: false,
             custom_asked: None,
             custom_fetched: None,
+            ours: None,
         }
+    }
+
+    /// Talia: whether a key is 21st Capital's co-signer (decided
+    /// 2026-12-01): the one fetched for this vault, or one this computer
+    /// knows as ours.
+    fn is_our_cosigner(&self, fingerprint: Fingerprint) -> bool {
+        use crate::app::talia_cosign::{our_key_in, OurKey};
+        self.custom_cosigner_key == Some(fingerprint)
+            || self
+                .ours
+                .as_ref()
+                .and_then(|ours| our_key_in(ours, fingerprint))
+                == Some(OurKey::Cosigner)
     }
 
     fn check_for_warning(&mut self) {
@@ -173,6 +239,26 @@ impl DefineDescriptor {
                     }
                 }
             }
+        }
+        // Talia: and wherever it sits, put in by hand too (decided
+        // 2026-12-01): the rule held only for the slot reserved for it.
+        let alone: Vec<usize> = self
+            .paths
+            .iter()
+            .enumerate()
+            .filter(|(_, path)| {
+                path.warning.is_none()
+                    && path.threshold < 2
+                    && path
+                        .keys
+                        .iter()
+                        .flatten()
+                        .any(|key| self.is_our_cosigner(key.fingerprint))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        for i in alone {
+            self.paths[i].warning = Some(PathWarning::OurCosignerAlone);
         }
     }
 
@@ -393,6 +479,12 @@ impl DefineDescriptor {
                         Err(e) => KeysFlow::Failed(e.message()),
                     };
                 }
+            }
+            // Talia: asked first while our keys are in (decided 2026-12-01).
+            TaliaMessage::ChangeShape if !self.our_keys.is_empty() => {
+                self.modal = Some(Box::new(DropOurKeysModal(
+                    message::DropOurKeys::ChangeShape,
+                )));
             }
             TaliaMessage::ChangeShape => self.remove_talia_keys(hws),
             _ => {}
@@ -997,6 +1089,9 @@ impl DefineDescriptor {
                     }
                 }
             }
+            Message::KeyDevice(fingerprint, model) => {
+                self.key_models.insert(fingerprint, model);
+            }
             Message::DefineDescriptor(message::DefineDescriptor::KeysEdit(
                 path_kind,
                 coordinates,
@@ -1023,12 +1118,28 @@ impl DefineDescriptor {
                 }
                 self.modal = None;
             }
-            Message::DefineDescriptor(message::DefineDescriptor::Reset) => {
+            // Talia: "Clear all" asks first while 21st Capital's fetched
+            // keys are in (decided 2026-12-01): they went without a word.
+            Message::DefineDescriptor(message::DefineDescriptor::Reset)
+                if !self.our_keys.is_empty() =>
+            {
+                self.modal = Some(Box::new(DropOurKeysModal(message::DropOurKeys::ClearAll)));
+            }
+            Message::DefineDescriptor(message::DefineDescriptor::Reset)
+            | Message::DefineDescriptor(message::DefineDescriptor::DropOurKeys(
+                message::DropOurKeys::ClearAll,
+            )) => {
                 hws.aliases.clear();
                 self.keys.clear();
                 self.paths.clear();
                 self.load_template(self.descriptor_template);
                 self.modal = None;
+            }
+            Message::DefineDescriptor(message::DefineDescriptor::DropOurKeys(
+                message::DropOurKeys::ChangeShape,
+            )) => {
+                self.modal = None;
+                self.remove_talia_keys(hws);
             }
             Message::DefineDescriptor(message::DefineDescriptor::Talia(msg)) => {
                 return self.update_talia(hws, msg);
@@ -1062,6 +1173,10 @@ impl DefineDescriptor {
                             self.modal = Some(Box::new(EditThresholdModal::new(
                                 i,
                                 (path.threshold, path.keys.len()),
+                                min_threshold(
+                                    self.custom_cosigner_slot(i).is_some(),
+                                    path.keys.len(),
+                                ),
                             )));
                         }
                     }
@@ -1195,6 +1310,7 @@ impl DefineDescriptor {
 
 impl Step for DefineDescriptor {
     fn load_context(&mut self, ctx: &Context) {
+        self.ours = crate::app::talia_cosign::our_keys_or_kept(None);
         self.load_template(ctx.descriptor_template);
         // Drop any transient state from a previous visit (failed compile,
         // in-flight task we navigated away from, stale mailbox).
@@ -1217,6 +1333,14 @@ impl Step for DefineDescriptor {
         } else {
             Subscription::none()
         }
+    }
+
+    fn waits_for_keys(&self) -> bool {
+        self.keys_flow.is_waiting()
+    }
+
+    fn our_keys_template(&self) -> Option<DescriptorTemplate> {
+        (!self.our_keys.is_empty()).then_some(self.descriptor_template)
     }
 
     fn apply(&mut self, ctx: &mut Context) -> bool {
@@ -1246,9 +1370,10 @@ impl Step for DefineDescriptor {
                             master_fingerprint,
                             name: key.name.clone(),
                             provider_key: key.source.provider_key(),
+                            device: self.key_device(&master_fingerprint, key),
                         },
                     );
-                    if key.source.device_kind().is_some() {
+                    if self.on_client_device(&master_fingerprint, key) {
                         hw_is_used = true;
                     }
                 }
@@ -1282,9 +1407,10 @@ impl Step for DefineDescriptor {
                                 master_fingerprint,
                                 name: key.name.clone(),
                                 provider_key: key.source.provider_key(),
+                                device: self.key_device(&master_fingerprint, key),
                             },
                         );
-                        if key.source.device_kind().is_some() {
+                        if self.on_client_device(&master_fingerprint, key) {
                             hw_is_used = true;
                         }
                     }
@@ -1353,6 +1479,7 @@ impl Step for DefineDescriptor {
                     editing_descriptor_type: self.editing_descriptor_type,
                     valid: self.valid(),
                     processing: self.processing,
+                    error: self.error.as_ref(),
                 },
             ),
             (None, _) => view::editor::template::custom::custom_template(
@@ -1383,6 +1510,7 @@ impl Step for DefineDescriptor {
                     flow: &self.keys_flow,
                     keys_available: talia_keys::contract_network(self.network).is_some(),
                 },
+                self.error.as_ref(),
             ),
         };
         let modal: Option<Element<'a, Message>> = if self.processing {
@@ -1399,22 +1527,32 @@ impl Step for DefineDescriptor {
             .flatten()
             .and_then(|modal| (!modal.processing()).then_some(Message::Close));
 
-        let backdrop = if self.processing {
-            liana_ui::color::BLACK_60
+        // Talia: a lighter dim while it works, on the dark ground; on paper
+        // the theme's own dim (decided 2026-12-01).
+        let modal = Modal::with_optional(content, modal).on_blur(on_blur);
+        if self.processing && !liana_ui::theme::appearance::is_light() {
+            modal.backdrop(liana_ui::color::BLACK_60).into()
         } else {
-            liana_ui::color::BLACK_80
-        };
-
-        Modal::with_optional(content, modal)
-            .on_blur(on_blur)
-            .backdrop(backdrop)
-            .into()
+            modal.into()
+        }
     }
 }
 
 impl From<DefineDescriptor> for Box<dyn Step> {
     fn from(s: DefineDescriptor) -> Box<dyn Step> {
         Box::new(s)
+    }
+}
+
+/// Talia: "Remove 21st Capital's keys?" before a step that drops them
+/// (decided 2026-12-01).
+pub struct DropOurKeysModal(message::DropOurKeys);
+
+impl DescriptorEditModal for DropOurKeysModal {
+    fn view<'a>(&'a self, _hws: &'a HardwareWallets) -> Element<'a, Message> {
+        view::editor::template::drop_our_keys(Message::DefineDescriptor(
+            message::DefineDescriptor::DropOurKeys(self.0),
+        ))
     }
 }
 
@@ -1483,16 +1621,48 @@ impl DescriptorEditModal for EditSequenceModal {
 }
 
 pub struct EditThresholdModal {
+    /// Signatures asked for, out of the path's keys.
     threshold: (usize, usize),
+    /// The fewest the path may ask for (see `min_threshold`).
+    min: usize,
     path_index: usize,
 }
 
 impl EditThresholdModal {
-    pub fn new(path_index: usize, threshold: (usize, usize)) -> Self {
+    /// Opens on the path's own number, lifted to `min` when it is under it.
+    pub fn new(path_index: usize, threshold: (usize, usize), min: usize) -> Self {
+        let max = threshold.1.max(1);
+        let min = min.clamp(1, max);
         Self {
-            threshold,
+            threshold: (threshold.0.clamp(min, max), threshold.1),
+            min,
             path_index,
         }
+    }
+
+    /// Takes `threshold` when the path allows it.
+    fn set(&mut self, threshold: usize) -> bool {
+        let allowed = (self.min..=self.threshold.1).contains(&threshold);
+        if allowed {
+            self.threshold.0 = threshold;
+        }
+        allowed
+    }
+
+    /// Hands the number to the path, which closes the window.
+    fn confirm(&self) -> Task<Message> {
+        let path_index = self.path_index;
+        let threshold = self.threshold.0;
+        Task::perform(
+            async move { (path_index, threshold) },
+            |(path_index, threshold)| {
+                message::DefineDescriptor::Path(
+                    path_index,
+                    message::DefinePath::ThresholdEdited(threshold),
+                )
+            },
+        )
+        .map(Message::DefineDescriptor)
     }
 }
 
@@ -1507,24 +1677,14 @@ impl DescriptorEditModal for EditThresholdModal {
         {
             match msg {
                 message::ThresholdSequenceModal::ThresholdEdited(threshold) => {
-                    if threshold <= self.threshold.1 {
-                        self.threshold.0 = threshold;
+                    self.set(threshold);
+                }
+                message::ThresholdSequenceModal::ThresholdChosen(threshold) => {
+                    if self.set(threshold) {
+                        return self.confirm();
                     }
                 }
-                message::ThresholdSequenceModal::Confirm => {
-                    let path_index = self.path_index;
-                    let threshold = self.threshold.0;
-                    return Task::perform(
-                        async move { (path_index, threshold) },
-                        |(path_index, threshold)| {
-                            message::DefineDescriptor::Path(
-                                path_index,
-                                message::DefinePath::ThresholdEdited(threshold),
-                            )
-                        },
-                    )
-                    .map(Message::DefineDescriptor);
-                }
+                message::ThresholdSequenceModal::Confirm => return self.confirm(),
                 _ => {}
             }
         }
@@ -1532,7 +1692,7 @@ impl DescriptorEditModal for EditThresholdModal {
     }
 
     fn view(&self, _hws: &HardwareWallets) -> Element<'_, Message> {
-        view::editor::edit_threshold_modal(self.threshold)
+        view::editor::edit_threshold_modal(self.threshold, self.min)
     }
 }
 
@@ -1547,6 +1707,81 @@ mod tests {
     use crate::installer::step::descriptor::editor::key::{SelectKeySource, SelectedKey};
     use crate::{dir::LianaDirectory, installer::descriptor::KeySource};
     use liana::descriptors::LianaPolicy;
+
+    #[test]
+    fn threshold_rules() {
+        // 1 at the least, 2 on a path holding our co-signer, never more
+        // than the path has keys.
+        assert_eq!(min_threshold(false, 3), 1);
+        assert_eq!(min_threshold(true, 3), 2);
+        assert_eq!(min_threshold(true, 2), 2);
+        assert_eq!(min_threshold(true, 1), 1);
+        assert_eq!(min_threshold(false, 0), 1);
+
+        // The window takes 1 to the number of keys.
+        let mut modal = EditThresholdModal::new(0, (3, 3), 1);
+        assert!(!modal.set(0));
+        assert!(!modal.set(4));
+        assert_eq!(modal.threshold, (3, 3));
+        assert!(modal.set(1));
+        assert_eq!(modal.threshold, (1, 3));
+
+        // With our co-signer it stops at 2, and opens there when the path
+        // asked for 1.
+        let mut modal = EditThresholdModal::new(0, (1, 3), 2);
+        assert_eq!(modal.threshold, (2, 3));
+        assert!(!modal.set(1));
+        assert_eq!(modal.threshold, (2, 3));
+        assert!(modal.set(3));
+        assert_eq!(modal.threshold, (3, 3));
+    }
+
+    #[tokio::test]
+    async fn threshold_window_keeps_cosigner_rule() {
+        let mut hws = HardwareWallets::new(
+            LianaDirectory::new(PathBuf::from_str("/").unwrap()),
+            Network::Bitcoin,
+        );
+        let modal_msg =
+            |msg| Message::DefineDescriptor(message::DefineDescriptor::ThresholdSequenceModal(msg));
+        // What the window hands to the path, if anything.
+        async fn sent(task: Task<Message>) -> Option<usize> {
+            let mut stream = into_stream(task)?;
+            while let Some(action) = stream.next().await {
+                if let Action::Output(Message::DefineDescriptor(message::DefineDescriptor::Path(
+                    _,
+                    message::DefinePath::ThresholdEdited(t),
+                ))) = action
+                {
+                    return Some(t);
+                }
+            }
+            None
+        }
+        let mut modal = EditThresholdModal::new(0, (3, 3), 2);
+        // An answer the path cannot take is not handed over.
+        let task = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::ThresholdChosen(1)),
+        );
+        assert_eq!(sent(task).await, None);
+        // One it can take is set and handed over in one go.
+        let task = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::ThresholdChosen(2)),
+        );
+        assert_eq!(sent(task).await, Some(2));
+        // The stepper cannot go under 2 either, and Apply hands over its number.
+        let _ = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::ThresholdEdited(1)),
+        );
+        let task = modal.update(
+            &mut hws,
+            modal_msg(message::ThresholdSequenceModal::Confirm),
+        );
+        assert_eq!(sent(task).await, Some(2));
+    }
 
     pub struct Sandbox<S: Step> {
         step: Arc<Mutex<S>>,
@@ -1789,7 +2024,9 @@ mod tests {
             .await;
         sandbox.check(|step| assert!(step.modal.is_none()));
         assert!(run_apply(&sandbox, &mut ctx).await);
-        assert!(!ctx.hw_is_used);
+        // Talia: the pasted recovery key is on a device of the client's,
+        // which registers the vault too (decided 2026-12-01).
+        assert!(ctx.hw_is_used);
 
         // Now edit the recovery key to use Specter device
         sandbox
@@ -1829,6 +2066,11 @@ mod tests {
 
     fn talia_message(msg: TaliaMessage) -> Message {
         Message::DefineDescriptor(message::DefineDescriptor::Talia(msg))
+    }
+
+    /// The client's "Remove" in "Remove 21st Capital's keys?".
+    fn drop_our_keys(then: message::DropOurKeys) -> Message {
+        Message::DefineDescriptor(message::DefineDescriptor::DropOurKeys(then))
     }
 
     fn set_key(path: usize, index: usize, key: &Key) -> Message {
@@ -1996,6 +2238,9 @@ mod tests {
         });
         sandbox
             .update(talia_message(TaliaMessage::ChangeShape))
+            .await;
+        sandbox
+            .update(drop_our_keys(message::DropOurKeys::ChangeShape))
             .await;
         sandbox.check(|step| {
             assert!(!step.talia_keys_placed());
@@ -2677,7 +2922,11 @@ mod tests {
         // of two other devices of the client's and the same co-signer key.
         let (mut ctx, sandbox) = talia_sandbox(DescriptorTemplate::TwoOfTwo);
         sandbox.load(&ctx).await;
-        let (a, c, d) = (test_key(1, "Mine A"), test_key(2, "Mine C"), test_key(3, "Mine D"));
+        let (a, c, d) = (
+            test_key(1, "Mine A"),
+            test_key(2, "Mine C"),
+            test_key(3, "Mine D"),
+        );
         let cosigner = test_key(4, "21st Capital co-signer");
         for msg in [
             TaliaMessage::Backup(true),
@@ -2793,10 +3042,339 @@ mod tests {
         sandbox
             .update(talia_message(TaliaMessage::ChangeShape))
             .await;
+        sandbox
+            .update(drop_our_keys(message::DropOurKeys::ChangeShape))
+            .await;
         sandbox.check(|step| {
             assert!(step.paths[1].keys[2].is_none());
             assert!(step.our_keys.is_empty());
             assert!(!step.talia_locked());
         });
+    }
+
+    /// The define step inside an installer, still read by the test.
+    struct Shared(Arc<Mutex<DefineDescriptor>>);
+
+    impl Step for Shared {
+        fn update(&mut self, hws: &mut HardwareWallets, message: Message) -> Task<Message> {
+            self.0.lock().unwrap().update(hws, message)
+        }
+        fn waits_for_keys(&self) -> bool {
+            self.0.lock().unwrap().waits_for_keys()
+        }
+        fn our_keys_template(&self) -> Option<DescriptorTemplate> {
+            self.0.lock().unwrap().our_keys_template()
+        }
+        fn view<'a>(
+            &'a self,
+            _hws: &'a HardwareWallets,
+            _progress: (usize, usize),
+            _network: Network,
+            _email: Option<&'a str>,
+        ) -> Element<'a, Message> {
+            unreachable!("not drawn here")
+        }
+    }
+
+    /// Talia: 21st Capital's keys reach the step that asked for them while
+    /// the client is on another step (decided 2026-12-01): back on it, the
+    /// keys are in and Next is on. They were dropped, and the step waited
+    /// for ever.
+    #[tokio::test]
+    async fn our_keys_reach_the_step_that_asked_while_another_shows() {
+        use crate::installer::step::{ChooseDescriptorTemplate, DescriptorTemplateDescription};
+        let (ctx, sandbox) = talia_sandbox(DescriptorTemplate::SingleWithRescue);
+        sandbox.load(&ctx).await;
+        let rescue = test_key(5, "21st Capital Rescue Key");
+        sandbox.update(set_key(0, 0, &test_key(1, "Mine"))).await;
+        sandbox.check(|step| waiting(step, 1));
+        // Previous: the introduction shows while the website is open.
+        let mut installer = crate::installer::LianaInstaller {
+            network: Network::Testnet4,
+            datadir: LianaDirectory::new(PathBuf::from_str("/").unwrap()),
+            current: 1,
+            steps: vec![
+                ChooseDescriptorTemplate::default().into(),
+                DescriptorTemplateDescription::default().into(),
+                Box::new(Shared(sandbox.step.clone())),
+            ],
+            hws: HardwareWallets::new(
+                LianaDirectory::new(PathBuf::from_str("/").unwrap()),
+                Network::Testnet4,
+            ),
+            signer: Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
+            context: ctx.clone(),
+        };
+        let _ = installer.update_internal(fetched(None, Some(&rescue)));
+        // Next: the step shows again.
+        sandbox.load(&ctx).await;
+        sandbox.check(|step| {
+            assert!(matches!(step.keys_flow, KeysFlow::Done));
+            assert!(step
+                .paths
+                .iter()
+                .any(|path| path.keys.contains(&Some(rescue.clone()))));
+            assert!(step.valid());
+        });
+        // An answer while no step waits goes to the step on screen, as
+        // before.
+        let _ = installer.update_internal(fetched(None, Some(&rescue)));
+        assert_eq!(installer.current, 1);
+    }
+
+    /// Talia: a key from a signing device whose version could not be read
+    /// keeps Next off on a Taproot vault, and its slot says why (decided
+    /// 2026-12-01). A device known to sign Taproot says nothing.
+    #[tokio::test]
+    async fn a_device_of_unknown_version_says_why_next_is_off() {
+        let (_ctx, sandbox) = build_your_own(Network::Testnet4).await;
+        let mut ledger = test_key(1, "My Ledger");
+        ledger.source = KeySource::Device(async_hwi::DeviceKind::Ledger, None);
+        sandbox.update(set_key(0, 0, &ledger)).await;
+        sandbox
+            .update(set_key(1, 0, &test_key(2, "Recovery")))
+            .await;
+        sandbox.check(|step| {
+            assert!(step.use_taproot);
+            assert!(!step.valid());
+        });
+        assert_eq!(
+            ledger.source.taproot_warning(),
+            Some(t!("hw-taproot-version-unknown"))
+        );
+        let read = KeySource::Device(
+            async_hwi::DeviceKind::Ledger,
+            Some(async_hwi::Version {
+                major: 2,
+                minor: 4,
+                patch: 1,
+                prerelease: None,
+            }),
+        );
+        assert_eq!(read.taproot_warning(), None);
+        assert!(read.is_compatible_taproot());
+    }
+
+    /// Talia: a vault Liana refuses to build says why, above Next, in both
+    /// editors (decided 2026-12-01): Next spun, then nothing showed.
+    #[tokio::test]
+    async fn a_vault_that_cannot_be_built_says_why() {
+        let (mut ctx, sandbox) = build_your_own(Network::Testnet4).await;
+        // One extended key under two fingerprints, past the key window,
+        // which now refuses it.
+        let a = test_key(1, "A");
+        let mut b = test_key(1, "B");
+        let text = a
+            .key
+            .to_string()
+            .replace(&a.fingerprint.to_string(), "deadbeef");
+        b.key = DescriptorPublicKey::from_str(&text).unwrap();
+        b.fingerprint = b.key.master_fingerprint();
+        sandbox.update(add_key(0)).await;
+        sandbox.update(set_key(0, 0, &a)).await;
+        sandbox.update(set_key(0, 1, &b)).await;
+        sandbox
+            .update(set_key(1, 0, &test_key(2, "Recovery")))
+            .await;
+        assert!(!sandbox.check_apply(&mut ctx));
+        let inputs = ctx.pending_compile.take().unwrap();
+        let err = LianaPolicy::new(inputs.primary, inputs.recovery)
+            .expect_err("Liana refuses one key twice")
+            .to_string();
+        sandbox
+            .update(Message::DefineDescriptor(
+                message::DefineDescriptor::Compiled(Err(err.clone())),
+            ))
+            .await;
+        sandbox.check(|step| {
+            assert!(!step.processing);
+            assert_eq!(step.error.as_deref(), Some(err.as_str()));
+            assert!(view::editor::template::build_error(step.error.as_ref()).is_some());
+        });
+        // The next change takes it away.
+        sandbox.update(threshold(0, 1)).await;
+        sandbox.check(|step| {
+            assert!(step.error.is_none());
+            assert!(view::editor::template::build_error(step.error.as_ref()).is_none());
+        });
+    }
+
+    /// Talia: "Clear all" and "Change the vault shape" ask before they take
+    /// 21st Capital's fetched keys out, and "Keep them" keeps them (decided
+    /// 2026-12-01): they went without a word, and new ones are a new request.
+    #[tokio::test]
+    async fn our_keys_are_dropped_only_once_the_client_agrees() {
+        let (ctx, sandbox) = talia_sandbox(DescriptorTemplate::TwoOfTwo);
+        sandbox.load(&ctx).await;
+        let (cosigner, rescue) = (test_key(4, "co"), test_key(5, "rescue"));
+        sandbox.check(|step| waiting(step, 1));
+        sandbox
+            .update(fetched(Some(&cosigner), Some(&rescue)))
+            .await;
+        sandbox.check(|step| {
+            assert!(step.talia_keys_placed());
+            assert_eq!(step.our_keys_template(), Some(DescriptorTemplate::TwoOfTwo));
+        });
+        let reset = || Message::DefineDescriptor(message::DefineDescriptor::Reset);
+        for ask in [reset(), talia_message(TaliaMessage::ChangeShape)] {
+            sandbox.update(ask).await;
+            sandbox.check(|step| {
+                assert!(step.modal.is_some());
+                assert!(step.talia_keys_placed());
+            });
+            // "Keep them", or a click beside the dialog.
+            sandbox.update(Message::Close).await;
+            sandbox.check(|step| {
+                assert!(step.modal.is_none());
+                assert!(step.talia_keys_placed());
+                assert!(step.keys.contains_key(&rescue.fingerprint));
+            });
+        }
+        // "Remove": cleared.
+        sandbox.update(reset()).await;
+        sandbox
+            .update(drop_our_keys(message::DropOurKeys::ClearAll))
+            .await;
+        sandbox.check(|step| {
+            assert!(step.modal.is_none());
+            assert!(!step.talia_keys_placed());
+            assert!(step.our_keys.is_empty());
+            assert!(step.keys.is_empty());
+            assert_eq!(step.our_keys_template(), None);
+        });
+        // Without our keys, "Clear all" clears at once.
+        sandbox.update(set_key(0, 0, &test_key(1, "Mine"))).await;
+        sandbox.update(reset()).await;
+        sandbox.check(|step| {
+            assert!(step.modal.is_none());
+            assert!(step.keys.is_empty());
+        });
+    }
+
+    /// Talia: another template, picked while 21st Capital's keys for this
+    /// one are in, is asked about first (decided 2026-12-01). The installer
+    /// tells the chooser which template's keys are held.
+    #[tokio::test]
+    async fn another_template_asks_before_our_keys_go() {
+        use crate::installer::step::{ChooseDescriptorTemplate, DescriptorTemplateDescription};
+        let (ctx, sandbox) = talia_sandbox(DescriptorTemplate::TwoOfTwo);
+        sandbox.load(&ctx).await;
+        sandbox.check(|step| waiting(step, 1));
+        sandbox
+            .update(fetched(
+                Some(&test_key(4, "co")),
+                Some(&test_key(5, "rescue")),
+            ))
+            .await;
+        let installer = |ctx: &Context| crate::installer::LianaInstaller {
+            network: Network::Testnet4,
+            datadir: LianaDirectory::new(PathBuf::from_str("/").unwrap()),
+            current: 0,
+            steps: vec![
+                ChooseDescriptorTemplate::default().into(),
+                DescriptorTemplateDescription::default().into(),
+                Box::new(Shared(sandbox.step.clone())),
+            ],
+            hws: HardwareWallets::new(
+                LianaDirectory::new(PathBuf::from_str("/").unwrap()),
+                Network::Testnet4,
+            ),
+            signer: Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
+            context: ctx.clone(),
+        };
+        let pick = |t| Message::SelectDescriptorTemplate(t);
+        let moves_on = |task: Task<Message>| iced_runtime::task::into_stream(task).is_some();
+        let mut back = installer(&ctx);
+        // The same template goes on.
+        assert!(moves_on(
+            back.update_internal(pick(DescriptorTemplate::TwoOfTwo))
+        ));
+        // Another one asks; "Keep them" stays; "Remove" picks it again.
+        let mut back = installer(&ctx);
+        assert!(!moves_on(
+            back.update_internal(pick(DescriptorTemplate::TwoOfThree))
+        ));
+        let _ = back.update_internal(Message::Close);
+        assert!(!moves_on(
+            back.update_internal(pick(DescriptorTemplate::TwoOfThree))
+        ));
+        assert!(moves_on(
+            back.update_internal(pick(DescriptorTemplate::TwoOfThree))
+        ));
+        // With no keys of ours held, any template goes on.
+        sandbox.check(|step| step.our_keys.clear());
+        let mut back = installer(&ctx);
+        assert!(moves_on(
+            back.update_internal(pick(DescriptorTemplate::SingleWithRescue))
+        ));
+    }
+
+    /// Talia: a vault whose keys were all pasted or loaded from a file
+    /// shows the step that registers it on the client's signing devices
+    /// (decided 2026-12-01); one whose only such keys are 21st Capital's
+    /// does not.
+    #[tokio::test]
+    async fn pasted_keys_are_registered_too() {
+        let (mut ctx, sandbox) = build_your_own(Network::Testnet4).await;
+        let (a, b) = (test_key(1, "Coldcard by file"), test_key(2, "Pasted"));
+        sandbox.update(set_key(0, 0, &a)).await;
+        sandbox.update(set_key(1, 0, &b)).await;
+        assert!(run_apply(&sandbox, &mut ctx).await);
+        assert!(ctx.hw_is_used);
+        // Both 21st Capital's, as this computer knows them.
+        sandbox.check(|step| {
+            step.ours = Some((Vec::new(), Some(vec![a.fingerprint, b.fingerprint])));
+        });
+        assert!(run_apply(&sandbox, &mut ctx).await);
+        assert!(!ctx.hw_is_used);
+        // A key fetched for this vault is ours too.
+        sandbox.check(|step| {
+            step.ours = None;
+            step.our_keys = vec![a.fingerprint];
+            assert!(!step.on_client_device(&a.fingerprint, &a));
+            assert!(step.on_client_device(&b.fingerprint, &b));
+        });
+    }
+
+    /// Talia: 21st Capital's co-signer never signs alone, wherever it sits
+    /// (decided 2026-12-01): put in by hand on a layer of 1 signature, or
+    /// alone in an heir's slot, the path says so and Next stays off.
+    #[tokio::test]
+    async fn our_cosigner_by_hand_is_held_to_two_signatures() {
+        let cosigner = test_key(4, "21st Capital co-signer");
+        let ours = Some((vec![cosigner.fingerprint], None));
+
+        // Build your own, a layer of the client's.
+        let (_ctx, sandbox) = build_your_own(Network::Testnet4).await;
+        sandbox.check(|step| step.ours = ours.clone());
+        sandbox.update(add_key(0)).await;
+        sandbox.update(set_key(0, 0, &test_key(1, "Mine"))).await;
+        sandbox.update(set_key(0, 1, &cosigner)).await;
+        sandbox.update(threshold(0, 1)).await;
+        sandbox
+            .update(set_key(1, 0, &test_key(2, "Recovery")))
+            .await;
+        sandbox.check(|step| {
+            assert_eq!(step.paths[0].warning, Some(PathWarning::OurCosignerAlone));
+            assert!(!step.valid());
+        });
+        sandbox.update(threshold(0, 2)).await;
+        sandbox.check(|step| {
+            assert_eq!(step.paths[0].warning, None);
+            assert!(step.valid());
+        });
+
+        // A Talia vault, alone in an heir's slot.
+        let (ctx, sandbox) = talia_sandbox(DescriptorTemplate::TwoOfThree);
+        sandbox.load(&ctx).await;
+        sandbox.check(|step| step.ours = ours.clone());
+        sandbox.update(talia_message(TaliaMessage::AddHeir)).await;
+        sandbox.update(set_key(1, 0, &cosigner)).await;
+        sandbox.check(|step| {
+            assert_eq!(step.paths[1].warning, Some(PathWarning::OurCosignerAlone));
+        });
+        // A key of the client's there is no matter.
+        sandbox.update(set_key(1, 0, &test_key(3, "Heir"))).await;
+        sandbox.check(|step| assert_eq!(step.paths[1].warning, None));
     }
 }

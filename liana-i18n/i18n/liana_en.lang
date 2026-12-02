@@ -3,15 +3,585 @@
 # Format: id => "English"
 # Use \n for line breaks
 
+account-active => "Active"
+
+account-back => "Back"
+
+account-booking-as
+=> "Booked as {$first} {$last} ({$email}). You'll get a confirmation email with the meeting link.";;
+
+account-booking-book => "Book this meeting"
+
+account-booking-booked => "Meeting booked"
+
+account-booking-booked-line
+=> "{$date}. A confirmation email is on its way to {$email}.";;
+
+account-booking-booking => "Booking…"
+
+account-booking-confirm => "Confirm"
+
+account-booking-day-full => "That day just filled up. Pick another."
+
+account-booking-loading => "Loading…"
+
+account-booking-no-days
+=> "No free days in the next month. Please email recovery@21stcapital.com.";;
+
+account-booking-pick-day => "Pick a day"
+
+account-booking-pick-time => "Pick a time · {$zone}"
+
+account-booking-sign-in-again => "Please sign in again to book this meeting."
+
+account-booking-support-line => "Pick a time and we'll send you the meeting link."
+
+account-booking-support-title => "Talk to 21st Capital"
+
+account-check-email => "Check your email"
+
+account-code-label => "Enter the code we emailed you"
+
+account-code-sent-to => "We emailed a 6-digit code to {$email}."
+
+account-continue => "Continue"
+
+account-continue-browser => "Continue in your browser"
+
+account-country => "Country"
+
+account-country-placeholder => "Start typing, e.g. Germany"
+
+account-delete => "Delete account"
+
+account-delete-body
+=> "This deletes your account, your plan and your Estate Plan. Your coins are not touched.";;
+
+account-delete-consent
+=> "I understand my account, plan and Estate Plan are deleted, not my coins.";;
+
+account-delete-info
+=> "Deleting the account removes your plan, your Estate Plan and your 21st Capital services. It does not touch your coins: your vaults are on-chain, not in the account, and they stay in this app.";;
+
+account-delete-keep => "Keep my account"
+
+account-delete-line => "Confirmed by email. Your coins are unaffected."
+
+account-delete-link
+=> "We email you a link. The deletion happens only when you open it, and the link expires in 24 hours.";;
+
+account-delete-send => "Send confirmation email"
+
+account-delete-sent => "Confirmation email sent"
+
+account-delete-sent-info
+=> "Check your inbox and open the link to finish deleting your account. The link expires in 24 hours. If you change your mind, just ignore it.";;
+
+account-delete-title => "Delete your 21st Capital account"
+
+account-done => "Done"
+
+account-elite => "Elite Services"
+
+account-elite-limits => "Co-signing limits"
+
+account-elite-limits-line => "What we co-sign per month and year"
+
+account-elite-list => "{$list} and {$last}"
+
+account-elite-meeting => "Setup meeting"
+
+account-elite-meeting-line => "Book the meeting for the vault that is yours"
+
+account-elite-owners => "Vault owners"
+
+account-elite-owners-line => "Who each vault in your plan is for"
+
+account-email => "Email"
+
+account-email-fixed => "Account email (cannot be changed)"
+
+account-email-placeholder => "you@example.com"
+
+account-ended => "Ended {$date}"
+
+account-error-assign => "Could not assign the vault ({$status})."
+
+account-error-book => "Could not book the meeting."
+
+account-error-cancel-change => "Could not cancel the change ({$status})."
+
+account-error-change-limits => "Could not change your limits ({$status})."
+
+account-error-check-estate => "Could not check your Estate Plans ({$status})."
+
+account-error-check-plan => "Could not check your plan ({$status})."
+
+account-error-invalid-code => "That code is wrong or has expired."
+
+account-error-load-days => "Could not load available days."
+
+account-error-load-estate => "Could not load your Estate Plan ({$status})."
+
+account-error-load-limits => "Could not load your limits ({$status})."
+
+account-error-load-owners => "Could not load the vaults of your plan ({$status})."
+
+account-error-load-profile => "Could not load your profile ({$status})."
+
+account-error-load-times => "Could not load times for that day."
+
+account-error-login => "Login failed ({$status})"
+
+account-error-mfa-no-token => "The two-factor step could not start. Try again."
+
+account-error-no-access-token => "The login could not finish. Try again."
+
+account-error-recover => "The recovery code could not be checked ({$status})."
+
+account-error-renewal => "Could not open the renewal ({$status})."
+
+account-error-request-code => "Could not request a code ({$status})"
+
+account-error-save-details => "Could not save your details ({$status})."
+
+account-error-save-file => "The file could not be saved."
+
+account-error-save-name => "Could not save your name ({$status})."
+
+account-error-send-code => "Could not send the email code ({$status})."
+
+account-error-start-deletion => "Could not start account deletion ({$status})."
+
+account-error-store => "Your sign-in could not be kept on this computer."
+
+account-error-too-many => "Too many attempts. Please try again later."
+
+account-error-unreachable
+=> "Could not reach 21st Capital. Check the connection and try again.";;
+
+account-error-upgrade => "Could not start the upgrade ({$status})."
+
+account-error-upgrade-offer => "Could not load the upgrade ({$status})."
+
+account-error-verify => "The authenticator code could not be checked ({$status})."
+
+account-error-wrong-authenticator
+=> "That code is not right. Check your authenticator and try again.";;
+
+account-error-wrong-recovery => "That recovery code is not valid."
+
+account-estate => "Estate Plan"
+
+account-estate-account => "Account {$account}"
+
+account-estate-all => "Estate Plan for all vaults"
+
+account-estate-change => "Change my Estate Plan"
+
+account-estate-covered => "Covered by your plan for all vaults"
+
+account-estate-empty
+=> "Your Estate Plan is written for a vault secured with 21st Capital keys. Set that vault up first.";;
+
+account-estate-filed => "Estate Plan filed. Click to read"
+
+account-estate-held
+=> "For {$name}, who files its Estate Plan from their own account";;
+
+account-estate-line => "Set up, read or export your plan"
+
+account-estate-loading => "Loading your services…"
+
+account-estate-none => "No plan yet. Click to file one"
+
+account-estate-plans => "Estate Plans"
+
+account-estate-read => "Read your Estate Plan"
+
+account-estate-set-up => "Set up my Estate Plan"
+
+account-estate-waiting => "Waiting for 21st Capital"
+
+account-expired => "Your session has expired. Please log in again."
+
+account-first-name => "First name"
+
+account-last-name => "Last name"
+
+account-lifetime => "Lifetime membership"
+
+account-limits-amount-in => "Amount in {$unit}"
+
+account-limits-authenticator-line
+=> "Not the emailed one. Enter the 6-digit code your authenticator app shows right now.";;
+
+account-limits-cancel-change => "Cancel this change"
+
+account-limits-cancel-failed => "Could not cancel the change"
+
+account-limits-cancelled => "The change is cancelled"
+
+account-limits-change => "Change"
+
+account-limits-change-failed => "Could not change the limits"
+
+account-limits-changed => "Your limits are changed"
+
+account-limits-code-failed => "Could not send the email code"
+
+account-limits-code-sent => "We emailed you a 6-digit code."
+
+account-limits-custom => "Custom amount"
+
+account-limits-elite-only => "Co-signing limits come with an Elite plan."
+
+account-limits-example => "e.g. 0.75"
+
+account-limits-from => "From {$when}"
+
+account-limits-in-24h => "Your new limits take effect in 24 hours"
+
+account-limits-intro
+=> "Each vault has its own limit. Raising one takes 24 hours, and we email you.";;
+
+account-limits-loading => "Loading…"
+
+account-limits-monthly => "Monthly {$limit}"
+
+account-limits-monthly-label => "Monthly co-signing limit"
+
+account-limits-new-code => "Send a new code"
+
+account-limits-no-limit => "No limit"
+
+account-limits-no-vault
+=> "You have no vault with us yet. A limit belongs to a vault, so one appears here for each vault you build.";;
+
+account-limits-none-lower => "no limit"
+
+account-limits-order => "The yearly limit cannot be lower than the monthly limit."
+
+account-limits-sending-code => "Sending the code…"
+
+account-limits-until
+=> "Until {$when} the current limits apply. We emailed you; you can cancel the change here until then.";;
+
+account-limits-yearly => "Yearly {$limit}"
+
+account-limits-yearly-label => "Yearly co-signing limit"
+
+account-link-emailed => "We also emailed you the link."
+
+account-log-in => "Log in to 21st Capital"
+
+account-log-in-line => "Co-signing, rescue, inheritance & support"
+
+account-log-out => "Log out"
+
+account-log-out-line => "Your vaults stay on this computer"
+
+account-log-out-title => "Log out?"
+
+account-meeting => "Schedule a meeting"
+
+account-meeting-booked-for => "Setup meeting booked for {$when}"
+
+account-meeting-line => "Pick a time that suits you"
+
+account-meeting-subtitle => "We set your vault up together, step by step."
+
+account-membership => "Membership"
+
+account-membership-line => "Your 21st Capital plan"
+
+account-mfa-info => "Not the emailed one. This account has two-factor sign-in."
+
+account-mfa-label => "Code from your authenticator app"
+
+account-mfa-line => "Enter the 6-digit code your authenticator app shows right now."
+
+account-mfa-title => "Now a different code"
+
+account-month-short-1 => "Jan"
+
+account-month-short-10 => "Oct"
+
+account-month-short-11 => "Nov"
+
+account-month-short-12 => "Dec"
+
+account-month-short-2 => "Feb"
+
+account-month-short-3 => "Mar"
+
+account-month-short-4 => "Apr"
+
+account-month-short-5 => "May"
+
+account-month-short-6 => "Jun"
+
+account-month-short-7 => "Jul"
+
+account-month-short-8 => "Aug"
+
+account-month-short-9 => "Sep"
+
+account-no-end => "No end date"
+
+account-no-plan => "No plan on this account."
+
+account-not-active => "Not active"
+
+account-owners-assign => "Assign"
+
+account-owners-assign-action => "Assign to someone else"
+
+account-owners-assign-failed => "Could not assign the vault"
+
+account-owners-built => "Built"
+
+account-owners-card => "The vaults in your plan"
+
+account-owners-confirm => "Vault {$n} is for {$email}?"
+
+account-owners-intro
+=> "A vault in your plan can be for someone else: a family member with their own 21st Capital account and their own keys. They build it, ask us to co-sign, write its Estate Plan and set its limits themselves. Your plan pays for it.";;
+
+account-owners-loading => "Loading…"
+
+account-owners-no-slots => "Your plan has no vault yet."
+
+account-owners-not-signed-in => "Not signed in yet"
+
+account-owners-set-up-two-factor => "Set up two-factor"
+
+account-owners-signed-in => "Signed in"
+
+account-owners-team-only => "Only our team can change this."
+
+account-owners-their-email => "Their email"
+
+account-owners-two-factor => "Two-factor is required"
+
+account-owners-two-factor-info
+=> "Turn on two-factor authentication in your 21st Capital account first.";;
+
+account-owners-vault-free => "Vault {$n}: not assigned"
+
+account-owners-vault-of => "Vault {$n}: {$name}"
+
+account-owners-vault-you => "Vault {$n}: you"
+
+account-paid-by => "Paid for by {$name}"
+
+account-phone => "Phone"
+
+account-plan-fallback => "21st Capital plan"
+
+account-plan-vault => "Vault {$n}"
+
+account-plans-loading => "Loading your plans…"
+
+account-price-year => "${$amount} / year"
+
+account-profile => "Profile"
+
+account-profile-line => "Name, phone, country"
+
+account-profile-loading => "Loading your profile…"
+
+account-recovery-label => "Recovery code"
+
+account-recovery-line => "Enter one of your saved recovery codes."
+
+account-renew => "Renew your plan"
+
+account-renew-not-available => "This plan cannot be renewed here right now."
+
+account-renewal-bitcoin
+=> "Paid with Bitcoin. We email you a renewal link before it ends.";;
+
+account-renewal-opened => "Your renewal page is open in your browser."
+
+account-renews => "Renews {$date}"
+
+account-rescue => "Rescue"
+
+account-rescue-line => "Recover a vault via its rescue key"
+
+account-resend => "Resend code"
+
+account-save-changes => "Save changes"
+
+account-saved => "Saved."
+
+account-saving => "Saving…"
+
+account-section => "21st Capital"
+
+account-sending => "Sending…"
+
+account-sending-code => "Sending code…"
+
+account-sign-in-info => "No password. We email you a 6-digit code."
+
+account-sign-in-title => "Sign in to 21st Capital"
+
+account-status-cancelled => "Cancelled"
+
+account-status-expired => "Expired"
+
+account-status-failed => "Failed"
+
+account-status-pending => "Pending"
+
+account-support => "Support"
+
+account-support-booked
+=> "Your meeting is booked for {$date}. You'll get a confirmation by email.";;
+
+account-support-footnote
+=> "Talia is self-custodial. 21st Capital can help you use the app, but we never hold your keys or your vault’s descriptor, so we cannot move your coins. Only a rescue you request, sharing the descriptor with us, lets us help move them.";;
+
+account-support-line => "Get help from the 21st Capital team"
+
+account-support-subtitle => "Talk to a real person at 21st Capital."
+
+account-support-title => "We're here to help"
+
+account-test-network => "{$name} (test network)"
+
+account-try-again => "Try again"
+
+account-until => "Until {$date}"
+
+account-upgrade => "Upgrade to Elite"
+
+account-upgrade-due => "{$due} due now"
+
+account-upgrade-due-credit
+=> "{$due} due now, after a {$credit} credit for unused Premium time";;
+
+account-upgrade-not-available => "Upgrade to Elite is not available for this plan."
+
+account-upgrade-opened => "The Elite checkout is open in your browser."
+
+account-upgrade-title => "Upgrade to Elite?"
+
+account-use-authenticator => "Use my authenticator instead"
+
+account-use-recovery => "Use a recovery code"
+
+account-verify-sign-in => "Verify & sign in"
+
+account-verifying => "Verifying…"
+
+account-weekday-long-0 => "Sunday"
+
+account-weekday-long-1 => "Monday"
+
+account-weekday-long-2 => "Tuesday"
+
+account-weekday-long-3 => "Wednesday"
+
+account-weekday-long-4 => "Thursday"
+
+account-weekday-long-5 => "Friday"
+
+account-weekday-long-6 => "Saturday"
+
+account-weekday-short-0 => "Sun"
+
+account-weekday-short-1 => "Mon"
+
+account-weekday-short-2 => "Tue"
+
+account-weekday-short-3 => "Wed"
+
+account-weekday-short-4 => "Thu"
+
+account-weekday-short-5 => "Fri"
+
+account-weekday-short-6 => "Sat"
+
+account-when-long => "{$weekday}, {$day} {$month} at {$time}"
+
+account-when-short => "{$day} {$month}, {$time}"
+
+account-your-plan => "Your plan"
+
+address-book-add-address => "Add address"
+
+address-book-already-saved => "This address is already saved"
+
+address-book-edit-address => "Edit address"
+
+address-book-empty => "No saved addresses yet"
+
+address-book-empty-network => "No saved addresses for {$network} yet"
+
+address-book-exchange => "Exchange Address"
+
+address-book-has-spent => "Has spent coins before"
+
+address-book-name => "Name"
+
+address-book-name-limit => "Up to {$n} characters"
+
+address-book-not-saved => "The address book could not be saved"
+
+address-book-private => "Private Address"
+
+address-book-remove => "Remove"
+
+address-book-remove-title => "Remove {$name}?"
+
+address-book-save-address => "Save address"
+
+address-book-saved-as => "Saved as {$name}"
+
+address-book-spent-notice
+=> "This address has spent coins before. Ask for a new one.";;
+
+address-book-title => "Address book"
+
+address-book-unreadable => "The address book could not be read"
+
+addresses-chip-empty => "EMPTY"
+
+addresses-chip-tx => "{$count} TX"
+
+addresses-empty-search => "No address matches your search."
+
+addresses-empty-unused => "No unused address. Create one on Receive."
+
+addresses-empty-used
+=> "No used addresses yet. An address appears here once it has received coins.";;
+
+addresses-loading => "Loading addresses ..."
+
+addresses-search => "Search"
+
+addresses-unused => "Unused"
+
+addresses-used => "Used"
+
+addresses-used-hint
+=> "This address has already received coins. Use a fresh address for the next payment.";;
+
+balances-hide => "Hide balances"
+
+balances-show => "Show balances"
+
 bitcoind-upgrade-hint => "Updating your Talia Desktop managed Bitcoin node."
 
 bitcoind-upgrade-title => "Upgrading Bitcoin Core to {$version}"
 
-bitcoind-upgrade-verified
-=> "The downloaded binary is verified before it is installed.";;
+bitcoind-upgrade-verified => "The download is checked before it is installed."
 
 bitcoind-upgrade-waiting
-=> "Waiting for another wallet to finish the Bitcoin Core upgrade";;
+=> "Waiting for another vault to finish the Bitcoin Core upgrade";;
 
 btn-accept => "Accept"
 
@@ -19,13 +589,15 @@ btn-add-key => "Add a key"
 
 btn-add-payment => "Add payment"
 
-btn-add-recovery-option => "Add recovery path"
+btn-add-recovery-option => "Add later layer"
 
 btn-add-recovery-path => "Add recovery path"
 
 btn-add-safety-net => "Add Rescue Key"
 
-btn-add-wallet => "Add wallet"
+btn-add-wallet => "Add vault"
+
+btn-all-addresses => "All addresses"
 
 btn-apply => "Apply"
 
@@ -37,9 +609,9 @@ btn-back-up-descriptor => "Back up descriptor"
 
 btn-backup-encrypted-descriptor => "Back up encrypted descriptor"
 
-btn-broadcast => "Broadcast"
+btn-broadcast => "Send"
 
-btn-bump-fee => "Bump fee"
+btn-bump-fee => "Speed up"
 
 btn-cancel => "Cancel"
 
@@ -63,7 +635,7 @@ btn-customize => "Customize"
 
 btn-delete => "Delete"
 
-btn-delete-wallet => "Delete wallet"
+btn-delete-wallet => "Delete vault"
 
 btn-dismiss => "Dismiss"
 
@@ -75,7 +647,7 @@ btn-email-wizardsardine => "Email WS"
 
 btn-export => "Export"
 
-btn-fee-level-high => "High"
+btn-fee-level-high => "Fast"
 
 btn-fee-level-low => "Slow"
 
@@ -83,11 +655,11 @@ btn-fee-level-medium => "Medium"
 
 btn-generate => "Generate"
 
-btn-generate-address => "Generate address"
+btn-generate-address => "New address"
 
 btn-go-back => "Go back"
 
-btn-go-back-to-psbts => "Go back to PSBTs"
+btn-go-back-to-psbts => "Back to drafts"
 
 btn-go-to-replacement => "Go to replacement"
 
@@ -99,15 +671,15 @@ btn-import => "Import"
 
 btn-keep-my-changes => "Keep my changes"
 
-btn-login => "Login"
+btn-login => "Sign in"
 
 btn-manage-keys => "Manage keys"
 
 btn-mark-keys-ready => "Mark keys as ready"
 
-btn-more-backend-node-info => "More information about backend and node options"
-
 btn-new => "New"
+
+btn-new-address => "New address"
 
 btn-next => "Next"
 
@@ -117,11 +689,15 @@ btn-ok => "OK"
 
 btn-overwrite => "Overwrite"
 
-btn-previous => "Previous"
+btn-previous => "Back"
 
-btn-previous-arrow => "< Previous"
+btn-previous-arrow => "< Back"
 
 btn-processing => "Processing..."
+
+btn-reconnect => "Reconnect"
+
+btn-reconnecting => "Reconnecting…"
 
 btn-register-on-device => "Register on device"
 
@@ -129,9 +705,9 @@ btn-reload => "Reload"
 
 btn-replace => "Replace"
 
-btn-resend-token => "Resend token"
+btn-resend-token => "Resend code"
 
-btn-reset-timelock => "Reset timelock"
+btn-reset-timelock => "Refresh"
 
 btn-retry => "Retry"
 
@@ -145,13 +721,13 @@ btn-send-for-approval => "Send for approval"
 
 btn-send-invitation => "Send invitation"
 
-btn-send-token => "Send token"
+btn-send-token => "Send code"
 
 btn-set => "Set"
 
 btn-set-keys => "Set keys"
 
-btn-share-xpubs => "Share xpubs"
+btn-share-xpubs => "Share my public keys"
 
 btn-show-qr => "Show QR code"
 
@@ -168,6 +744,8 @@ btn-start-rescan => "Start rescan"
 btn-starting-rescan => "Starting rescan..."
 
 btn-template-help => "Something’s wrong with this template?"
+
+btn-try-again => "Try again"
 
 btn-try-other-paths => "Try other derivation paths"
 
@@ -479,7 +1057,7 @@ business-service-token-help
 business-service-token-placeholder => "e.g. 42-absent-cake-eagle"
 
 business-service-unavailable
-=> "The service is temporarily unavailable. Your wallet data and funds are not affected.";;
+=> "The service is temporarily unavailable. Your vault's data and coins are not affected.";;
 
 business-set-keys => "Set keys"
 
@@ -533,7 +1111,7 @@ business-wallet-count-label
 
 business-wallets => "Wallets"
 
-business-wrong-network-device => "Wrong network in device settings"
+business-wrong-network-device => "This device is set to another network"
 
 business-xpub-empty => "Extended public key cannot be empty."
 
@@ -546,34 +1124,56 @@ business-xpub-replace-existing-help
 
 business-your-keys => "Your keys"
 
-coins-address-label => "Address label:"
+coins-address-label => "Address note"
 
-coins-block-height => "Block height:"
+coins-block-height => "Block"
 
-coins-first-recovery-in-blocks
-=> "First recovery path will be available in {$blocks} blocks";;
+coins-empty => "No coins yet. Receive some to start."
 
-coins-not-in-block => "Not in a block"
+coins-first-recovery-in-blocks => "A later layer opens in about {$units}"
 
-coins-outpoint => "Outpoint:"
+coins-not-in-block => "Waiting for confirmation"
 
-coins-recovery-active => "Recovery path is active"
+coins-outpoint => "Coin ID"
 
-coins-spend-block-height => "Spend block height:"
+coins-recovery-active => "A later layer is open"
 
-coins-spend-txid => "Spend txid:"
+coins-spend-block-height => "Spent in block"
+
+coins-spend-txid => "Spent in transaction"
+
+coins-untitled => "Coin"
+
+coldcard-qr-register-done => "Saved, go on to sign"
+
+coldcard-qr-register-reminder
+=> "If it says “Duplicate wallet”, it holds this vault already: press CANCEL and go on here.";;
+
+coldcard-qr-register-step-check
+=> "It asks “Create new miniscript wallet?” with the name {$name}. Check it, then press ENTER.";;
+
+coldcard-qr-register-step-saved
+=> "It shows “Saved.”: the Coldcard now holds this vault.";;
+
+coldcard-qr-show-vault => "Show the vault to the Coldcard"
+
+coldcard-qr-sign-reminder => "The Coldcard must hold this vault to sign it."
+
+coldcard-qr-sign-step-check
+=> "It shows “OK TO SEND?” with the amount, the address and the fee. Check them, then press ENTER.";;
+
+coldcard-qr-sign-step-scan
+=> "It then shows the signed transaction as a QR. Press Scan the signed QR and show it to this computer’s camera.";;
+
+coldcard-qr-step-scan => "On the Coldcard: press the QR key. Scan this QR."
 
 combobox-already-signer => "already a signer"
 
 common-address => "Address"
 
-common-address-label => "Address:"
+common-address-label => "Address"
 
 common-and => "and"
-
-common-approx-feerate-value => "(~{$rate} sats/vbyte)"
-
-common-are-you-sure => "Are you sure?"
 
 common-blocks => "blocks"
 
@@ -585,7 +1185,7 @@ common-copy => "Copy"
 
 common-descriptor => "Descriptor"
 
-common-descriptor-label => "Descriptor:"
+common-descriptor-label => "Descriptor"
 
 common-email => "Email"
 
@@ -593,21 +1193,19 @@ common-error => "Error"
 
 common-error-with-detail => "{$message} ({$error})"
 
-common-feerate => "Feerate"
-
-common-feerate-value => "({$rate} sats/vbyte)"
-
 common-fetching => "Fetching ..."
+
+common-later-layer => "Later layer"
 
 common-learn-more => "Learn more"
 
 common-loading => "Loading..."
 
-common-login => "Login"
+common-login => "Sign in"
 
-common-no-label => "No label"
+common-no-label => "No note"
 
-common-no-label-parenthesized => "(No label)"
+common-no-label-parenthesized => "Add a note"
 
 common-not-available => "N/A"
 
@@ -619,7 +1217,7 @@ common-processing => "Processing..."
 
 common-ready => "Ready"
 
-common-recovery => "Recovery"
+common-recovery => "Rescue"
 
 common-register => "Register"
 
@@ -627,13 +1225,13 @@ common-see-more => "See more"
 
 common-select-account => "Select an account to continue"
 
-common-self-transfer => "Self-transfer"
+common-self-transfer => "To this vault"
 
-common-something-wrong => "Something wrong happened"
+common-something-wrong => "Something went wrong"
 
-common-token => "Token"
+common-token => "Code"
 
-common-wallet => "Wallet"
+common-wallet => "Vault"
 
 connect-account-missing-from-cache => "Account must be in cache"
 
@@ -641,43 +1239,68 @@ connect-cache-update-failed => "Failed to update cache: {$error}"
 
 connect-remote-servers-unresponsive => "Remote servers are unresponsive"
 
+date-month-1 => "January"
+
+date-month-10 => "October"
+
+date-month-11 => "November"
+
+date-month-12 => "December"
+
+date-month-2 => "February"
+
+date-month-3 => "March"
+
+date-month-4 => "April"
+
+date-month-5 => "May"
+
+date-month-6 => "June"
+
+date-month-7 => "July"
+
+date-month-8 => "August"
+
+date-month-9 => "September"
+
 decrypt-airgap-help
 => "Using an air-gapped device? Export the extended public key from your device, then use the upload or paste option. If you don’t know the correct derivation path, try with the following:";;
 
 decrypt-backup-file => "Decrypt backup file"
 
 decrypt-device-description
-=> "Plug in and unlock a signing device belonging to this setup to automatically decrypt the backup";;
+=> "Plug in and unlock a signing device of this vault to open the backup";;
 
-decrypt-device-failed => "Failed to decrypt file with this device"
+decrypt-device-failed => "This device could not open this backup"
 
-decrypt-enter-mnemonic-unsafe => "UNSAFE: Enter the seed phrase of one of the keys"
+decrypt-enter-mnemonic-unsafe => "UNSAFE: Enter the seed words of one of the keys"
 
 decrypt-enter-mnemonic-warning
-=> "This option is not secure. I understand that entering a seed phrase on a computer may result in theft of my funds.";;
+=> "This option is not secure. I understand that entering seed words on a computer may lead to my coins being stolen.";;
 
 decrypt-invalid-descriptor
-=> "The file has been decrypted but the descriptor is not a valid Liana descriptor.";;
+=> "The file opened, but it holds no vault Talia Desktop can use.";;
 
 decrypt-invalid-encoding
-=> "The file cannot be decoded properly, it seems not to be an encrypted backup.";;
+=> "The file cannot be read. It does not seem to be an encrypted backup.";;
 
-decrypt-invalid-mnemonic => "Invalid seed phrase"
+decrypt-invalid-mnemonic => "These seed words are not valid"
 
 decrypt-invalid-type
-=> "The file has been decrypted but the content type is not supported.";;
+=> "The file opened, but Talia Desktop cannot use what it holds.";;
 
-decrypt-invalid-xpub => "Invalid extended public key"
+decrypt-invalid-xpub => "This key is not valid"
 
-decrypt-mnemonic-cannot-decrypt => "Seed phrase is valid but cannot decrypt the file"
+decrypt-mnemonic-cannot-decrypt
+=> "These seed words are valid but do not open this file";;
 
-decrypt-mnemonic-source => "Seed phrase"
+decrypt-mnemonic-source => "Seed words"
 
 decrypt-other-paths-confirm-on-device
 => "You will have to accept some of these derivation paths on the device.";;
 
 decrypt-other-paths-hint
-=> "{$device} could not decrypt the backup with the derivation paths Talia Desktop uses. Other common derivation paths can be tried with it, but it is very unlikely to work as Talia Desktop does not use them.";;
+=> "{$device} could not open the backup with the derivation paths Talia Desktop uses. Other common ones can be tried, but that very rarely works.";;
 
 decrypt-other-paths-title => "Try other derivation paths?"
 
@@ -685,36 +1308,39 @@ decrypt-pairing-code => "Pairing code: {$code}"
 
 decrypt-paste-xpub => "Paste an extended public key (xpub)"
 
-decrypt-provide-xpub
-=> "Provide one of the extended public keys used in this wallet.";;
+decrypt-provide-xpub => "Provide one of the extended public keys of this vault."
 
 decrypt-try-device => "Try to decrypt with this device..."
 
-decrypt-unlock-device => "Please unlock or open app on the device"
+decrypt-unlock-device => "Unlock the device, and open its Bitcoin app if it has one"
 
-decrypt-xpub-cannot-decrypt
-=> "Extended public key is valid but cannot decrypt this file";;
+decrypt-xpub-cannot-decrypt => "This key is valid but does not open this file"
 
 device-already-used => "Already used"
 
 device-check-device => "Please check your device"
 
-device-enter-cosigner-token => "Enter a Cosigner token"
+device-enter-cosigner-token => "Enter a Cosigner code"
 
-device-enter-safety-net-token => "Enter a Safety Net token"
+device-enter-safety-net-token => "Enter a Safety Net code"
 
-device-generate-hot-key => "Generate hot key stored on this computer"
+device-generate-hot-key => "Create a key kept on this computer"
 
 device-hot-key-test-only => "We recommend using this option only for test purposes"
 
+device-in-use => "In use by another app"
+
+device-in-use-info
+=> "Close the other app using your {$device} (for example Ledger Live, the BitBoxApp or Sparrow), then it appears here.";;
+
 device-install-firmware-version-or-later
-=> "Install firmware version {$version} \nor later";;
+=> "Update the device to version {$version} \nor later";;
 
 device-locked => "Locked"
 
-device-locked-check-code => "Locked, check code: {$code}"
+device-locked-check-code => "Confirm code {$code} on the device"
 
-device-open-app => "Please open the app on device"
+device-open-app => "Open the Bitcoin app on the device"
 
 device-processing-check-device => "Processing, please check your device"
 
@@ -724,13 +1350,160 @@ device-signed => "Signed"
 
 device-unlock => "Please unlock the device"
 
-device-unrelated-wallet
-=> "This signing device is not related to this Talia Desktop wallet.";;
+device-unrelated-wallet => "This signing device is not part of this vault."
 
-device-version-unsupported
-=> "Device version not supported, upgrade to version > {$version}";;
+device-update-ledger-app => "Update the Ledger's Bitcoin app to {$version} or later"
 
-download-stalled => "Download failed, check your internet connection"
+device-version-unsupported => "Update this device to version {$version} or later"
+
+devices-address-info
+=> "Check the address on the {$device} against the one above and confirm it there.";;
+
+devices-address-info-bitbox
+=> "Check the address on the {$device} against the one above, swiping along its lower edge to see the rest, then tap the top right edge.";;
+
+devices-address-info-nano
+=> "Check the address on the {$device} against the one above, then press both buttons on “Confirm”.";;
+
+devices-address-info-touch
+=> "Check the address on the {$device} against the one above, then tap Confirm.";;
+
+devices-another => "Another device"
+
+devices-hint-choose => "Choose"
+
+devices-hint-hold => "Hold"
+
+devices-hint-hold-both => "Hold both"
+
+devices-hint-press => "Press"
+
+devices-hint-press-both => "Press both"
+
+devices-hint-scroll => "Scroll"
+
+devices-hint-swipe => "Swipe"
+
+devices-hint-tap => "Tap"
+
+devices-job-address => "Verify the address"
+
+devices-job-address-coldcard => "Compare the address on the Coldcard with this one"
+
+devices-job-register => "Register the vault"
+
+devices-job-register-coldcard
+=> "Check the vault’s name on the Coldcard, then press {$key}";;
+
+devices-job-sign => "Sign the transaction"
+
+devices-job-sign-coldcard
+=> "Check the transaction on the Coldcard, then press {$key}";;
+
+devices-link-qr => "QR codes"
+
+devices-link-qr-line => "Its camera and screen, no cable"
+
+devices-link-question => "How do you want to sign?"
+
+devices-link-usb => "USB cable"
+
+devices-link-usb-line => "Plugged into this computer"
+
+devices-link-use-qr => "Sign with QR codes instead"
+
+devices-link-use-usb => "Sign with the USB cable instead"
+
+devices-not-connected => "Not connected yet"
+
+devices-password-info
+=> "If the {$device} is already unlocked, this takes just a moment.";;
+
+devices-pin-info-coldcard
+=> "Use a cable that carries data, not one made for charging only.";;
+
+devices-pin-info-touch
+=> "Press the side button if it is off. The keys change places each time.";;
+
+devices-plug => "Plug the {$device} in first."
+
+devices-plug-bitbox => "Plug the {$device} in first."
+
+devices-register-info => "Check each key on the {$device} and approve it there."
+
+devices-register-info-bitbox
+=> "Check the vault page by page on the {$device}. On its last page, hold the top right edge, then the bottom right edge too.";;
+
+devices-register-info-coldcard
+=> "It asks “Create new miniscript wallet?” and shows the vault’s name.";;
+
+devices-register-info-nano
+=> "Check the vault page by page on the {$device}, then press both buttons on “Register account”.";;
+
+devices-register-info-touch
+=> "Check the vault page by page on the {$device}, then tap Approve.";;
+
+devices-replace => "Replace device"
+
+devices-sign-info
+=> "Move through the pages on the {$device}. Approve on the last page.";;
+
+devices-sign-info-bitbox
+=> "Tap the top right edge to move through its pages. Swipe along the lower edge to see the whole address. On the Total page, hold the top right edge, then the bottom right edge too.";;
+
+devices-sign-info-coldcard
+=> "It shows “OK TO SEND?” with the amount, the address and the fee.";;
+
+devices-sign-info-nano
+=> "Press the right button to move through the pages. On “Sign transaction”, press both buttons.";;
+
+devices-sign-info-touch
+=> "Tap the arrow at the bottom to move through the pages. On the last page, hold to sign.";;
+
+devices-step-app => "Open the {$app} app"
+
+devices-step-password => "Enter your password"
+
+devices-step-pin => "Enter your PIN on the {$device}"
+
+devices-step-pin-coldcard => "Plug in the Coldcard, then enter its PIN"
+
+devices-step-side => "Tap the side facing you"
+
+devices-step-usb => "Turn on USB: Settings > Hardware On/Off > USB Port"
+
+devices-usb-info
+=> "Choose Default On. A new Coldcard keeps its USB port off, and this computer cannot see it until it is on.";;
+
+devices-which-add => "Which device will hold this key?"
+
+devices-which-key => "Which device holds your key?"
+
+devices-which-using => "Which device are you using?"
+
+diagram-change-of => "Change of {$amount} to {$address}"
+
+diagram-consolidate => "Consolidate {$amount} to {$address}"
+
+diagram-fee => "Fee"
+
+diagram-fee-of => "Fee of {$amount} ({$percent}%)"
+
+diagram-high-fee => "High fee"
+
+diagram-more => "{$count} more…"
+
+diagram-pay => "Pay {$amount} to {$address}"
+
+diagram-pay-more => "Pay {$amount} to:"
+
+diagram-spending => "Spending {$amount}"
+
+diagram-spending-from => "Spending {$amount} from:"
+
+diagram-transaction => "Transaction"
+
+download-stalled => "The download stopped. Check your internet connection."
 
 duration-days => "{ $count ->\n    [one] 1 day\n   *[other] {$count} days\n}"
 
@@ -759,7 +1532,7 @@ duration-years-compact => "{$count}y"
 
 error-unknown => "Unknown error occurred"
 
-export-aliases-conflict => "Aliases conflict, what do you want to do?"
+export-aliases-conflict => "The key names differ. What do you want to do?"
 
 export-canceled => "Export canceled"
 
@@ -772,7 +1545,40 @@ export-encrypted-descriptor-include-paths => "Include derivation paths"
 export-encrypted-descriptor-include-paths-tooltip
 => "Including them makes recovery faster. Leaving them out is more private, but recovering from this file can take several minutes on some signing devices.";;
 
-export-labels-conflict => "Labels conflict, what do you want to do?"
+export-error-backup-network => "This backup is for another network."
+
+export-error-backup-not-imported
+=> "The backup could not be imported completely. Please try again.";;
+
+export-error-backup-other-vault => "This backup is of another vault."
+
+export-error-backup-several
+=> "This backup holds several vaults. Only a backup of one vault can be imported.";;
+
+export-error-backup-unreadable => "This backup file could not be read."
+
+export-error-encryption => "The backup could not be encrypted."
+
+export-error-file => "The file could not be read or saved."
+
+export-error-format => "Talia Desktop does not know the format of this file."
+
+export-error-key-network => "This key is for another network."
+
+export-error-key-unreadable => "The key in this file could not be read."
+
+export-error-not-this-vault
+=> "This transaction is not of this vault, or its coins are already spent.";;
+
+export-error-other => "This did not finish. Please try again."
+
+export-error-other-transaction => "This file holds another transaction."
+
+export-error-psbt => "This file is not a transaction Talia Desktop can read."
+
+export-error-vault-unreadable => "The vault in this file could not be read."
+
+export-labels-conflict => "The labels differ. What do you want to do?"
 
 export-progress => "Progress: {$progress}%"
 
@@ -782,7 +1588,7 @@ export-starting => "Starting export..."
 
 export-success => "Export successful!"
 
-export-timeout => "Export failed: timeout"
+export-timeout => "This took too long and was stopped. Try again."
 
 export-title-export-backup => "Export backup"
 
@@ -792,15 +1598,15 @@ export-title-export-encrypted-descriptor => "Export encrypted descriptor"
 
 export-title-export-labels => "Export labels"
 
-export-title-export-psbt => "Export PSBT"
+export-title-export-psbt => "Export the transaction"
 
 export-title-export-xpub => "Export extended public key (xpub)"
 
 export-title-import-descriptor => "Import descriptor"
 
-export-title-import-psbt => "Import PSBT"
+export-title-import-psbt => "Import a signed transaction"
 
-export-title-import-wallet-backup => "Import existing wallet from backup"
+export-title-import-wallet-backup => "Add an existing vault from a backup"
 
 export-title-import-xpub => "Import extended public key (xpub)"
 
@@ -824,58 +1630,99 @@ fiat-price-positive => "Price per BTC must be positive"
 
 fiat-source => "Source: {$source}"
 
-fiat-source-timestamp
-=> "Default price at the time the transaction has been confirmed";;
+fiat-source-timestamp => "Default price at the time the transaction was confirmed"
 
-fiat-source-user => "Price you have filled yourself"
+fiat-source-user => "Price you entered yourself"
 
 fiat-source-wizardsardine
-=> "Price automatically processed by WS when you crafted the transaction";;
-
-home-balance => "Balance"
+=> "Price set automatically by WS when you created the transaction";;
 
 home-checking-transactions => "Checking for new transactions"
 
-home-payment-history => "Payment history"
+home-layer-only => "The later layer"
 
-home-recovery-left => "≈ {$units} left before first recovery path becomes available."
+home-layer-rescue => "The Rescue Key"
+
+home-no-transactions => "No transactions yet. Receive some coins to start."
+
+home-recovery-left => "{$layer} opens in about {$units}. Nothing to do now."
 
 home-recovery-warning
-=> "Recovery path is or will soon be available for {$count} coin(s).";;
+=> "{ $count ->\n    [one] {$layer} is open, or opens soon, for 1 coin.\n   *[other] {$layer} is open, or opens soon, for {$count} coins.\n}";;
 
 home-rescan-warning-backup
-=> "As this wallet was restored from a backup, you may need to rescan the blockchain to see past transactions.";;
+=> "This vault was restored from a backup. To see its past transactions, you may need to rescan the blockchain.";;
 
 home-rescan-warning-descriptor
-=> "As this wallet was imported from a descriptor, you may need to rescan the blockchain to see past transactions.";;
+=> "This vault was imported from a descriptor. To see its past transactions, you may need to rescan the blockchain.";;
 
 home-syncing => "Syncing"
 
-home-syncing-blockchain => "Syncing blockchain ({$progress}%)"
+home-syncing-blockchain => "Syncing the blockchain ({$progress}%)"
+
+home-unconfirmed-amount => "{$amount} waiting for confirmation"
 
 hw-descriptor-not-registered
-=> "The wallet descriptor is not registered on the device.\n You can register it in the settings.";;
+=> "This vault is not registered on the device.\n You can register it in Settings.";;
 
 hw-display-address-unavailable
-=> "Talia Desktop cannot request the device to display the address. \n Verify it with the QR code in the options below.";;
+=> "This device cannot show the address. \n Check it with the QR code in the options below.";;
+
+hw-error-busy
+=> "The signing device is waiting for an answer on its screen. Answer it there, then try again.";;
+
+hw-error-did-not-sign => "The signing device did not sign."
+
+hw-error-disconnected
+=> "The signing device was disconnected. Connect it and try again.";;
+
+hw-error-in-use
+=> "Another app is using the signing device. Close it (for example Ledger Live, the BitBoxApp or Sparrow), then try again.";;
+
+hw-error-not-available => "This signing device cannot do this."
+
+hw-error-other
+=> "The signing device could not finish. Check that it is connected and unlocked, then try again.";;
+
+hw-error-refused => "You declined on the signing device."
+
+hw-error-update => "The signing device needs an update. Update it and try again."
+
+hw-error-vault-name => "The signing device did not accept the vault's name."
+
+hw-error-vault-not-confirmed
+=> "The vault was not confirmed on the signing device in time. Try again, and confirm it there.";;
+
+hw-error-vault-not-on-device
+=> "This signing device does not hold this vault yet. Register the vault on it, then try again.";;
+
+hw-error-vault-not-saved
+=> "The signing device did not save the vault. Try again, and confirm it there.";;
+
+hw-error-wrong-network
+=> "The signing device is set to another network than this vault. Switch its network, then try again.";;
 
 hw-no-taproot-miniscript
-=> "This device doesn't support Taproot. Switch to Segwit or use another device.";;
+=> "This device cannot sign Taproot vaults. Use another device, or a Segwit vault.";;
 
-hw-not-in-spending-path => "This signing device is not part of this spending path."
+hw-not-in-spending-path => "This device's key cannot sign this transaction."
 
 hw-taproot-firmware-outdated
-=> "Update firmware to {$version} or later to use Taproot.";;
+=> "Update this device to version {$version} or later to use Taproot.";;
+
+hw-taproot-version-unknown
+=> "Talia could not read this signing device's version: unlock it and add its key again.";;
 
 import-success => "Import successful"
 
-installer-able-to-move-any-time => "Able to move the funds at any time."
+installer-able-to-move-any-time => "Can move the coins at any time."
 
-installer-accept-invitation-for => "Accept invitation for wallet:"
+installer-accept-invitation-for => "Accept invitation for vault:"
 
-installer-accepted-wallet-not-found => "Wallet of accepted invitation not found"
+installer-accepted-wallet-not-found
+=> "The vault of the accepted invitation was not found";;
 
-installer-add-key => "Add key"
+installer-add-another-key => "Add another key"
 
 installer-add-safety-net-key => "Add Safety Net key"
 
@@ -883,64 +1730,64 @@ installer-already-have-node => "I already have a node"
 
 installer-already-used-sources => "Already used sources"
 
-installer-auth-token-emailed-to => "An authentication token has been emailed to"
+installer-auth-token-emailed-to => "A sign-in code was emailed to"
 
 installer-auto-install-node
 => "I want Talia Desktop to automatically install a Bitcoin node on my device";;
 
 installer-available-after-inactivity => "Available after inactivity of ~"
 
-installer-available-port-failed => "Could not get available port: {$error}."
+installer-available-port-failed
+=> "Bitcoin Core could not get a free network port: {$error}";;
 
 installer-available-ports-failed
-=> "Could not get available ports: {$error1}; {$error2}.";;
+=> "Bitcoin Core could not get free network ports: {$error1}; {$error2}";;
 
 installer-backed-up-descriptor-checkbox => "I have backed up my descriptor"
 
-installer-backed-up-mnemonic-checkbox => "I have backed up my seed phrase"
+installer-backed-up-mnemonic-checkbox => "I have backed up my seed words"
 
 installer-backed-up-mnemonic-show-xpub
-=> "I have backed up the seed phrase, show the extended public key";;
+=> "I have backed up the seed words, show the extended public key";;
 
 installer-backup-descriptor-help
-=> "In Bitcoin, to spend from a wallet that isn't a standard single-key setup, you need both your private keys (usually stored as seed phrases) to sign transactions, and your wallet descriptor to locate your coins - like a map of your addresses.\nWithout the descriptor, your wallet may not find your coins - even if you still have the keys.\nWhen you click \"Back up descriptor\", Talia Desktop creates an encrypted file that can only be decrypted using one of your wallet's extended public keys.\nTalia Desktop handles this automatically during the restore of a wallet process by asking you to connect a device or enter a key.\nThis file is safer and more private than copying the descriptor manually.";;
+=> "In Bitcoin, to spend from a vault with more than one key, you need two things: your private keys (usually kept as seed words) to sign transactions, and your descriptor to find your coins. The descriptor is like a map of your addresses.\nWithout the descriptor, your coins may not be found, even if you still have the keys.\nWhen you click \"Back up descriptor\", Talia Desktop creates an encrypted file that can only be decrypted with one of your vault's extended public keys.\nWhen you restore a vault, Talia Desktop handles this for you by asking you to connect a device or enter a key.\nThis file is safer and more private than copying the descriptor by hand.";;
 
 installer-backup-descriptor-message
-=> "This backup is required to recover your funds.\nClick \"Back up descriptor\" to download an encrypted file of your wallet configuration and store it in safe, accessible places.\nYou can also copy the plain-text descriptor string, but it's less private.\nWARNING: This file does not include your seed phrase(s). Back those up separately.";;
+=> "You need this backup to recover your coins.\nClick \"Back up descriptor\" to save an encrypted file of your vault configuration, and keep it in safe places you can reach.\nYou can also copy the descriptor as plain text, but that is less private.\nWARNING: This file does not include your seed words. Back those up separately.";;
 
-installer-backup-descriptor-missing => "Backup imported but descriptor missing!"
+installer-backup-descriptor-missing => "This backup holds no vault."
 
-installer-backup-descriptor-title => "Back up your wallet configuration (descriptor)"
+installer-backup-descriptor-title => "Back up your vault configuration (descriptor)"
 
 installer-backup-imported => "Backup successfully imported!"
 
-installer-backup-mnemonic-title => "Back up your seed phrase"
+installer-backup-mnemonic-title => "Back up your seed words"
 
 installer-backup-mnemonic-warning
-=> "Beware to back up the seed phrase as it will NOT be stored on the computer.";;
+=> "Back up the seed words: they are NOT stored on this computer.";;
 
-installer-backup-network-mismatch
-=> "The backup network does not match the selected network.";;
+installer-backup-network-mismatch => "This backup is for another network."
 
 installer-bitcoin-node-management => "Bitcoin node management"
 
 installer-bitcoind-already-installed
-=> "Talia Desktop managed bitcoind already installed";;
+=> "The Bitcoin Core managed by Talia Desktop is already installed";;
 
 installer-bitcoind-canonicalize-datadir-error
-=> "Failed to canonicalize datadir: {$error}";;
+=> "The data folder could not be found: {$error}";;
 
-installer-bitcoind-command-error
-=> "Command to start bitcoind returned an error: {$error}";;
+installer-bitcoind-command-error => "Bitcoin Core could not be started: {$error}"
 
-installer-bitcoind-connection-error => "bitcoind connection check failed: {$error}"
+installer-bitcoind-connection-error
+=> "Talia Desktop could not connect to Bitcoin Core: {$error}";;
 
-installer-bitcoind-executable-not-found => "bitcoind executable not found."
+installer-bitcoind-executable-not-found => "The Bitcoin Core program was not found."
 
-installer-bitcoind-lock-error => "lock file error: {$error}"
+installer-bitcoind-lock-error
+=> "Talia Desktop could not write to the Bitcoin Core folder: {$error}";;
 
-installer-bitcoind-process-exited
-=> "bitcoind process exited with status '{$status}'.";;
+installer-bitcoind-process-exited => "Bitcoin Core stopped unexpectedly ({$status})."
 
 installer-build-your-own => "Build your own"
 
@@ -948,19 +1795,18 @@ installer-build-your-own-description
 => "Create a custom setup that fits all your needs.";;
 
 installer-canonicalize-cookie-failed
-=> "Failed to canonicalize cookie path: {$error}";;
+=> "The cookie path could not be found: {$error}";;
 
 installer-canonicalize-datadir-failed
-=> "Failed to canonicalize datadir path: {$error}";;
+=> "The data folder could not be found: {$error}";;
 
-installer-change-alias-later
-=> "You will be able to change it later in Settings > Wallet";;
+installer-change-alias-later => "You can change it later in Settings > Vault"
 
 installer-checking-connection => "Checking connection..."
 
-installer-choose-backend => "Choose backend"
+installer-choose-backend => "Choose how to connect"
 
-installer-choose-wallet-type => "Choose wallet type"
+installer-choose-wallet-type => "Which vault are you building?"
 
 installer-connected-to => "Connected to"
 
@@ -968,162 +1814,167 @@ installer-connection-checked => "Connection checked"
 
 installer-cookie-path => "Cookie path"
 
-installer-cosigner-token-disallowed
-=> "Cosigner tokens are not allowed for this path";;
+installer-cosigner-token-disallowed => "Cosigner codes are not allowed for this path"
 
-installer-create-datadir-path-failed => "Failed to create datadir path: {$error}"
+installer-create-datadir-path-failed
+=> "The data folder could not be created: {$error}";;
 
 installer-create-random-key => "Or create a new random key:"
 
 installer-custom-template-description-1
-=> "For this setup you will need to define your primary and recovery spending paths. For security reasons, we suggest you use a separate signing device for each key belonging to them.";;
+=> "For this setup you choose your primary path and your later layers. For safety, we suggest a separate signing device for each key.";;
 
 installer-custom-template-description-2
-=> "The keys belonging to your primary path can always spend. Those belonging to the recovery paths will be able to spend only after a defined time of wallet inactivity, allowing for secure recovery and advanced spending policies.";;
+=> "The keys of your primary path can always spend. The keys of a later layer can spend only coins that have not moved for a set time. That allows a safe recovery.";;
+
+installer-descriptor-build-failed => "Talia could not build this vault."
 
 installer-descriptor-generating
-=> "Generating and validating your wallet descriptor. This can take a few seconds.";;
+=> "Building and checking your vault. This can take a few seconds.";;
 
 installer-descriptor-invalid
-=> "Either descriptor is invalid or incompatible with network";;
+=> "The descriptor is not valid or is for another network";;
 
 installer-descriptor-missing => "Descriptor missing"
 
-installer-descriptor-read-failed => "Failed to read the descriptor"
+installer-descriptor-read-failed => "The descriptor could not be read"
 
 installer-descriptor-template => "Descriptor template"
 
-installer-descriptor-type => "Descriptor type"
+installer-descriptor-type => "Address type"
 
 installer-descriptor-type-segwit => "Segwit"
 
 installer-descriptor-type-taproot => "Taproot (recommended)"
 
 installer-descriptor-type-tooltip
-=> "The type of addresses your wallet uses. Taproot lowers fees and improves privacy when spending.";;
+=> "The type of addresses your vault uses. Taproot lowers fees and improves privacy when spending.";;
 
 installer-descriptor-wrong-network => "The descriptor is for another network"
 
 installer-detected-hardware => "Detected devices"
 
+installer-device-key-in-vault => "Already in this vault as {$name}"
+
 installer-device-method-unsupported => "Device not supported, method: {$method}"
 
-installer-device-wrong-network => "The device is configured on the wrong network"
+installer-device-wrong-network => "This device is set to another network"
 
 installer-distinct-ports-unavailable
-=> "Could not get distinct ports. Please try again.";;
+=> "Bitcoin Core could not get two free network ports. Try again.";;
 
 installer-download-complete => "Download complete"
 
-installer-download-failed => "Download failed: '{$error}'."
+installer-download-failed => "Bitcoin Core could not be downloaded: {$error}"
 
 installer-downloading-bitcoin-core-progress
 => "Downloading Bitcoin Core {$version}... {$progress}%";;
 
-installer-duplicate-token => "Duplicate token"
+installer-duplicate-token => "Duplicate code"
 
 installer-electrum-address-notes
 => "Note: include \"ssl://\" as a prefix for SSL connections.";;
 
 installer-email-invalid => "Email is not valid"
 
-installer-enter-correct-address => "Please enter correct address"
+installer-enter-correct-address => "Please enter a valid address"
 
 installer-enter-correct-electrum-address
-=> "Please enter correct address (including port), optionally prefixed with tcp:// or ssl://";;
+=> "Please enter a valid address (with its port), optionally starting with tcp:// or ssl://";;
 
-installer-enter-correct-password => "Please enter correct password"
+installer-enter-correct-password => "Please enter a valid password"
 
-installer-enter-correct-path => "Please enter correct path"
+installer-enter-correct-path => "Please enter a valid path"
 
-installer-enter-correct-user => "Please enter correct user"
+installer-enter-correct-user => "Please enter a valid user"
+
+installer-error-files
+=> "Talia Desktop could not save the vault's files on this computer.";;
 
 installer-existing-node-description
 => "Select this option if you already have a Bitcoin node running locally or remotely. Talia Desktop will connect to it.";;
 
-installer-export-backup-failed => "Failed to export backup"
+installer-export-backup-failed => "The backup could not be exported"
 
-installer-finalize-installation => "Finalize installation"
+installer-finalize-installation => "Finish setup"
 
-installer-generate-mnemonic => "Generate a new seed phrase"
+installer-generate-mnemonic => "Create new seed words"
 
-installer-give-wallet-alias => "Give your wallet an alias"
+installer-give-wallet-alias => "Name your vault"
 
-installer-hot-signer => "Hot signer"
+installer-hot-signer => "This computer"
 
 installer-import-backup => "Import a backup"
 
 installer-import-descriptor => "Import a descriptor"
 
-installer-import-mnemonic => "Import seed phrase"
+installer-import-mnemonic => "Import seed words"
 
-installer-import-mnemonic-title => "Import seed phrase"
+installer-import-mnemonic-title => "Import seed words"
 
 installer-import-wallet-rescan-help
-=> "If you are using a Bitcoin Core node, you will need to perform a rescan of the blockchain after creating the wallet in order to see your coins and past transactions. This can be done in Settings > Node.";;
+=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Node.";;
 
-installer-import-wallet-title => "Import the wallet"
+installer-import-wallet-title => "Import the vault"
 
 installer-import-xpub-device
 => "Import an extended public key by selecting a signing device:";;
 
-installer-imported-key-already-used => "Imported key already used"
+installer-imported-key-already-used => "This key is already in this vault"
 
 installer-installation-complete => "Installation complete"
 
-installer-installation-failed => "Installation failed: '{$error}'."
+installer-installation-failed => "Bitcoin Core could not be installed: {$error}"
 
 installer-installed => "Installed"
 
 installer-installing => "Installing..."
 
-installer-installing-bitcoind => "Installing bitcoind..."
+installer-installing-bitcoind => "Installing Bitcoin Core..."
 
 installer-introduction => "Introduction"
 
-installer-invalid-descriptor => "Invalid descriptor"
+installer-invalid-descriptor => "The vault could not be imported"
 
-installer-invalid-token => "Invalid token!"
+installer-invalid-token => "Invalid code"
 
-installer-invitation-invalid => "Invitation token is invalid or expired"
+installer-invitation-invalid => "The invitation code is not valid or has expired"
 
-installer-invitation-token => "Invitation token"
+installer-invitation-token => "Invitation code"
 
-installer-invitation-token-help => "Type the invitation token you received by email"
+installer-invitation-token-help => "Type the invitation code you received by email"
 
-installer-key-alias-already-used => "This alias is already used for another key"
+installer-key-alias-already-used => "This name is already used for another key"
 
 installer-key-alias-placeholder => "E.g. My signing device"
 
-installer-key-already-in-wallet
-=> "Fetched key has already been added to the wallet.";;
+installer-key-already-in-wallet => "This key is already in the vault."
 
-installer-key-already-used => "Key already used"
+installer-key-already-used => "This key is already in this vault"
 
 installer-key-already-used-in-path => "Key already used in this path"
 
 installer-key-fetch-wrong-network
-=> "Failed to fetch key. Switch network on device and retry";;
+=> "This device is set to another network. Change that on the device, then try again.";;
 
 installer-key-index => "Key @{$index}:"
 
-installer-key-name-alias => "Key name (alias):"
+installer-key-name-alias => "Key name"
 
-installer-key-name-help
-=> "Give this key a friendly name. It will help you identify it later:";;
+installer-key-name-help => "Give this key a name you will recognise later:"
 
-installer-key-path-account => "Key path account:"
+installer-key-path-account => "Key path account"
 
-installer-key-wrong-network => "Fetched key does not have the correct network"
+installer-key-wrong-network => "This key is for another network"
 
-installer-keys-inactivity => "Keys can move the funds after inactivity of:"
+installer-keys-inactivity => "Keys can move the coins after inactivity of:"
 
-installer-load-previous-wallet => "Load a previously used wallet"
+installer-load-previous-wallet => "Load a vault used before"
 
-installer-load-shared-wallet => "Load a shared wallet"
+installer-load-shared-wallet => "Load a shared vault"
 
 installer-local-wallet-description
-=> "Use your already existing Bitcoin node or automatically install one. The Talia Desktop wallet will not connect to any external server.\n\nThis is the most private option, but the data is locally stored on this computer, only. You must perform your own backups, and share the descriptor with other people you want to be able to access the wallet.";;
+=> "Use your own Bitcoin node or let Talia Desktop install one. Talia Desktop will not connect to any outside server.\n\nThis is the most private option, but the data is kept on this computer only. You must make your own backups, and share the descriptor with the people you want to be able to open the vault.";;
 
 installer-managed-node-description
 => "Talia Desktop will install a pruned node on your computer. You won't need to do anything except have some disk space available (~30GB required on mainnet) and wait for the initial synchronization with the network (it can take some days depending on your internet connection speed).";;
@@ -1131,26 +1982,26 @@ installer-managed-node-description
 installer-manual-xpub-taproot-note => "Use with a Taproot-compatible device"
 
 installer-mnemonic-backup-help
-=> "A hot key generated on this computer was used for creating this wallet. Its seed phrase needs to be backed up. \n Keep it in a safe place. Never share it with anyone.";;
+=> "A key created on this computer was used for this vault. Its seed words need to be backed up. \n Keep them in a safe place. Never share them with anyone.";;
 
 installer-mnemonic-recovery-help
-=> "If you were using a hot key (a key stored on the computer) in your wallet, you will need to recover it from its seed phrase to be able to sign transactions again. Otherwise you can directly go the next step.";;
+=> "If your vault used a key stored on this computer, restore it from its seed words to sign transactions again. Otherwise go straight to the next step.";;
 
-installer-no-current-wallets => "You have no current wallets"
+installer-no-current-wallets => "You have no vaults yet"
 
 installer-node-setup-title => "Set up connection to the Bitcoin node"
 
-installer-node-type => "Node type:"
+installer-node-type => "Node type"
 
 installer-password => "Password"
 
 installer-paste-descriptor => "Paste a descriptor"
 
 installer-paste-descriptor-description
-=> "Creates a new wallet from the pasted descriptor";;
+=> "Creates a new vault from the pasted descriptor";;
 
 installer-path-duplicate-sequence
-=> "No two recovery paths may become available at the very same date.";;
+=> "No two later layers may become available at the very same date.";;
 
 installer-path-key-source-disallowed
 => "Path contains a key that is disallowed for this kind of path.";;
@@ -1159,89 +2010,94 @@ installer-path-only-cosigner-keys => "A path cannot contain only cosigner keys."
 
 installer-port-attempts-exhausted => "Exhausted attempts"
 
-installer-primary-key => "Primary key"
+installer-primary-spending-option => "Primary spending path"
 
-installer-primary-spending-option => "Primary spending path:"
+installer-public-server-description
+=> "Ready at once, with no node of your own. The public server sees this vault's addresses and transactions. You can switch to your own node later in Settings.";;
 
-installer-read-cookie-file-failed => "Failed to read cookie file: {$error}"
+installer-public-server-finding => "Finding a server…"
 
-installer-recovery-key => "Recovery key"
+installer-public-server-none-answered
+=> "No public server answered. Try again, or choose another way to connect.";;
 
-installer-recovery-option => "Recovery path #{$number}:"
+installer-read-cookie-file-failed => "The cookie file could not be read: {$error}"
 
-installer-register-descriptor-failed => "Failed to register descriptor"
+installer-recovery-option => "Later layer {$number}"
+
+installer-register-descriptor-failed => "The vault could not be registered"
 
 installer-register-descriptor-help
-=> "To be used with the wallet, a signing device needs the descriptor. If the descriptor contains one or more keys imported from an external signing device, the descriptor must be registered on it. Registration confirms that the device is able to handle the policy. Registration on a device is not a substitute for backing up the descriptor.";;
+=> "A signing device needs to know the vault before it can sign for it. If the vault has one or more keys from a signing device, register the vault on that device. Registering confirms that the device can handle this vault. It does not replace backing up the descriptor.";;
 
 installer-register-descriptor-optional
 => "This step is only necessary if you are using a signing device.";;
 
-installer-register-descriptor-title => "Register descriptor"
+installer-register-descriptor-title => "Register on your signing device"
 
 installer-registered-descriptor-checkbox
-=> "I have registered the descriptor on my device(s)";;
+=> "I have registered the vault on my signing devices";;
 
 installer-remote-backend-description
-=> "Use our service to instantly be ready to transact. Wizardsardine runs the infrastructure, allowing multiple computers or participants to connect and synchronize.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You are still in control of your keys, and Wizardsardine does not have any control over your funds, but it will be able to see your wallet's information, associated to an email address. Privacy focused users should run their own infrastructure instead.";;
+=> "Use Wizardsardine's Liana Connect to be ready to transact at once. Wizardsardine, a company separate from 21st Capital, runs the infrastructure, so several computers or participants can connect and stay in sync.\n\nThis is a simpler and safer option for people who want Wizardsardine to keep a backup of their descriptor. You stay in control of your keys, and Wizardsardine has no control over your coins, but it can see your vault's information, tied to an email address. If privacy matters most to you, run your own infrastructure instead.";;
 
 installer-remote-bitcoin-node-warning
-=> "Connection to a remote Bitcoin node is not supported. Insert an IP address bound to the same machine running Talia Desktop (ignore this warning if that's already the case)";;
+=> "Talia Desktop supports only a Bitcoin node on this computer. Enter an address of this computer, or ignore this if it already is one.";;
 
-installer-rpc-auth => "RPC authentication:"
+installer-rpc-auth => "RPC authentication"
 
 installer-rpc-user-password => "User and password"
 
-installer-safety-net => "Rescue:"
+installer-safety-net => "Rescue"
 
 installer-safety-net-description
-=> "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for 15 months.";;
-
-installer-safety-net-key => "21st Capital Rescue Key"
+=> "Adds the 21st Capital Rescue Key. It can recover coins that have not moved for about 15 months.";;
 
 installer-safety-net-token-disallowed
-=> "Safety Net tokens are not allowed for this path";;
+=> "Safety Net codes are not allowed for this path";;
 
-installer-seed-key-not-in-descriptor
-=> "The descriptor does not use a key derived from this seed phrase";;
+installer-seed-key-not-in-descriptor => "These seed words hold no key of this vault"
 
 installer-select-device-register
-=> "Select signing device to register descriptor on:";;
+=> "Pick the signing device to register the vault on:";;
 
 installer-select-device-register-if-needed
-=> "If necessary, please select the signing device to register descriptor on:";;
+=> "If needed, pick the signing device to register the vault on:";;
 
 installer-select-key-source => "Select key source"
 
-installer-sequence-value-warning
-=> "Value must be greater than 0 and lower than 65535";;
+installer-sequence-value-warning => "Enter a whole number of blocks from 1 to 65535"
 
 installer-serialize-daemon-config-failed
-=> "Failed to serialize daemon config: {$error}";;
+=> "The vault's settings could not be saved: {$error}";;
 
-installer-serialize-gui-config-failed => "Failed to serialize GUI config: {$error}"
+installer-serialize-gui-config-failed
+=> "The app's settings could not be saved: {$error}";;
 
-installer-share-xpubs-title => "Share your extended public keys (xpubs)"
+installer-share-xpubs-title => "Share your public keys (xpubs)"
 
 installer-shared-wallet-help
-=> "If you received an invitation to join a shared wallet";;
+=> "If you received an invitation to join a shared vault";;
 
 installer-start-bitcoin-node => "Start Bitcoin full node"
 
-installer-start-daemon-failed => "Failed to start Liana daemon: {$error}"
+installer-start-daemon-failed => "The vault could not be opened: {$error}"
 
 installer-started => "Started"
 
 installer-starting => "Starting..."
 
-installer-stop-daemon-failed => "Failed to stop Liana daemon: {$error}"
+installer-stop-daemon-failed => "The vault could not be closed: {$error}"
 
-installer-store-mnemonic-failed => "Failed to store seed phrase: {$error}"
+installer-store-mnemonic-failed => "The seed words could not be stored: {$error}"
 
 installer-switch-account-help
 => "Switch account if you already use the same device in other configurations";;
 
 installer-talia-add-heir => "Add an heir"
+
+installer-talia-add-key => "Add key"
+
+installer-talia-added-at-creation => "added at creation"
 
 installer-talia-backup => "What happens if you lose one of your two keys?"
 
@@ -1253,14 +2109,10 @@ installer-talia-backup-expand-help
 installer-talia-backup-help
 => "A 2 of 2 needs both keys for every transaction, so losing either one locks the vault permanently. You can add an optional backup way in that only opens after a waiting period. The waiting period counts from your last transaction, and any spend from your normal path resets it.";;
 
-installer-talia-backup-key => "Backup key"
-
-installer-talia-backup-key-number => "Backup key {$number}"
-
 installer-talia-backup-no => "No, keep it 2 of 2 only"
 
 installer-talia-backup-order
-=> "This path opens after {$months} months of inactivity. Your heirs' keys always come after it, from {$floor} months at the earliest, and the 21st Capital Rescue Key stays at the very end, at {$rescue} months.";;
+=> "This path opens after {$months} months of inactivity. Your heirs' keys always come after it, from {$floor} months at the earliest, and the 21st Capital Rescue Key stays at the very end, at about {$rescue} months.";;
 
 installer-talia-backup-path => "Backup way in"
 
@@ -1284,18 +2136,27 @@ installer-talia-cosigner => "21st Capital co-signer"
 installer-talia-cosigner-alone
 => "21st Capital's co-signer never signs alone. Require at least 2 signatures here.";;
 
-installer-talia-event-heir => "After 8 to 15 months*"
+installer-talia-drop-keys-info
+=> "They were issued for this vault shape. You can get new ones afterwards.";;
 
-installer-talia-event-rescue => "After 15 months*"
+installer-talia-drop-keys-keep => "Keep them"
+
+installer-talia-drop-keys-remove => "Remove them"
+
+installer-talia-drop-keys-title => "Remove 21st Capital's keys?"
+
+installer-talia-event-heir => "After 8 to about 15 months*"
+
+installer-talia-event-rescue => "After about 15 months*"
 
 installer-talia-explain-2-2
 => "Both keys are needed to spend, so losing one would lock your coins. A way back gets them back: a backup way in after a few months, an heir's key or the 21st Capital Rescue Key. Every vault needs at least one.";;
 
 installer-talia-explain-multi
-=> "You can add heirs, each with their own key that works after 8 to 15 months, and the 21st Capital Rescue Key, which works after 15 months. Every vault needs at least one of them as a backup.";;
+=> "You can add heirs, each with their own key that works after 8 to about 15 months, and the 21st Capital Rescue Key, which works after about 15 months. Every vault needs at least one of them as a backup.";;
 
 installer-talia-explain-single
-=> "The Rescue Key works after 15 months. You can also add heirs, each with their own key that works after 8 to 15 months.";;
+=> "The Rescue Key works after about 15 months. You can also add heirs, each with their own key that works after 8 to about 15 months.";;
 
 installer-talia-footnote-multi
 => "*Counted for each coin from the day it last moved. Heirs and the Rescue Key are chosen in the next step.";;
@@ -1306,8 +2167,6 @@ installer-talia-footnote-single
 installer-talia-get-keys => "Get my 21st Capital keys"
 
 installer-talia-heir-key => "Heir key"
-
-installer-talia-heir-key-number => "Heir {$number} key"
 
 installer-talia-heir-number => "Heir {$number}"
 
@@ -1377,7 +2236,7 @@ installer-talia-keys-waiting
 => "Finish on the 21st Capital website. Talia Desktop is waiting for your keys.";;
 
 installer-talia-keys-wrong-network
-=> "These keys are for {$theirs}, but this wallet is on {$ours}.";;
+=> "These keys are for {$theirs}, but this vault is on {$ours}.";;
 
 installer-talia-lane-heir => "Heir"
 
@@ -1406,7 +2265,19 @@ installer-talia-multi-2-3-description
 installer-talia-our-key-help
 => "Sign in on our website and the key comes back to Talia Desktop.";;
 
-installer-talia-primary-keys => "Primary keys"
+installer-talia-ours-by-hand
+=> "This is a 21st Capital key. Add it with Get my 21st Capital keys, which checks it.";;
+
+installer-talia-overview => "VAULT OVERVIEW"
+
+installer-talia-overview-help
+=> "A row drawn as an outline holds no key yet. 21st Capital keys are added when the vault is created.";;
+
+installer-talia-overview-primary-key => "Primary Key 1/1:"
+
+installer-talia-overview-primary-keys => "Primary Keys {$threshold}/{$total}:"
+
+installer-talia-overview-rescue => "Rescue Key"
 
 installer-talia-rescue-caption
 => "21st Capital holds the Rescue Key. We can use it only when you ask for a rescue and send us your vault's backup file.";;
@@ -1416,7 +2287,7 @@ installer-talia-rescue-key => "21st Capital Rescue Key"
 installer-talia-rescue-no => "No, skip the Rescue Key"
 
 installer-talia-rescue-opens
-=> "It works only for coins you have not moved for {$months} months.";;
+=> "It works only for coins you have not moved for about {$months} months.";;
 
 installer-talia-rescue-required => "Rescue Key required"
 
@@ -1434,15 +2305,11 @@ installer-talia-rescue-yes => "Yes, include the Rescue Key"
 installer-talia-single => "Single Signature with rescue"
 
 installer-talia-single-description
-=> "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for 15 months.";;
-
-installer-talia-slot-pending => "Comes with Get my 21st Capital keys"
+=> "Your one key spends on its own. If you lose it, the 21st Capital Rescue Key gets your coins back. It works only for coins you have not moved for about 15 months.";;
 
 installer-talia-who-holds-second => "Who holds the second key?"
 
 installer-talia-who-holds-third => "Who holds the third key?"
-
-installer-talia-your-extra-key => "Your extra key"
 
 installer-talia-your-key => "Your key"
 
@@ -1450,147 +2317,291 @@ installer-talia-your-key-number => "Your key {$number}"
 
 installer-template-custom-primary => "Primary keys"
 
-installer-template-custom-recovery => "Recovery keys"
+installer-template-custom-recovery => "Later layer keys"
 
-installer-template-event-receipt => "Receipt of funds"
+installer-template-event-receipt => "Coins received"
 
-installer-template-event-timelock => "After some time* of wallet inactivity"
+installer-template-event-timelock => "After some time* with no coins moved"
 
 installer-template-footnote
-=> "*The time range (timelock) for the activation of keys can be configured in the next step.";;
+=> "*The waiting time (timelock) before the keys work is set in the next step.";;
 
 installer-template-policy-primary => "Primary spending path"
 
-installer-template-policy-recovery => "Recovery spending path"
+installer-template-policy-recovery => "Later layer"
 
 installer-the-descriptor => "The descriptor"
 
-installer-the-descriptor-label => "The descriptor:"
+installer-the-descriptor-label => "The descriptor"
 
-installer-threshold => "Threshold:"
+installer-threshold-cosigner-min
+=> "21st Capital's co-signer never signs alone, so this path needs at least 2 signatures.";;
 
-installer-threshold-keys
-=> "{ $total ->\n    [one] {$threshold} out of 1 key\n   *[other] {$threshold} out of {$total} keys\n}";;
+installer-threshold-means-all => "All {$total} keys must sign to move the coins."
 
-installer-token-type-disallowed => "Token type not allowed in this path"
+installer-threshold-means-any
+=> "{ $threshold ->\n    [one] Any 1 of these {$total} keys can move the coins alone.\n   *[other] Any {$threshold} of these {$total} keys together can move the coins.\n}";;
+
+installer-threshold-of => "{$threshold} of {$total}"
+
+installer-threshold-of-keys
+=> "{ $total ->\n    [one] of 1 key\n   *[other] of {$total} keys\n}";;
+
+installer-threshold-title => "Signatures needed"
+
+installer-token-type-disallowed => "This kind of code is not allowed in this path"
 
 installer-use-liana-connect => "Use Liana Connect"
 
 installer-use-own-node => "Use your own node"
 
+installer-use-public-server => "Use a public server"
+
 installer-user => "User"
 
-installer-wallet-alias => "Wallet alias"
+installer-wallet-alias => "Vault name"
 
-installer-wallet-alias-too-long => "Wallet alias is too long."
+installer-wallet-alias-too-long => "The vault name is too long."
 
-installer-xpub-invalid => "Invalid extended public key"
+installer-xpub-invalid => "This key is not valid"
 
-installer-xpub-origin-missing => "Origin missing"
+installer-xpub-origin-mismatch => "The path in brackets does not fit this key"
 
-installer-xpub-taproot-note => "Taproot selected. Use an xpub from a compatible"
+installer-xpub-origin-missing
+=> "The key must start with its device fingerprint and path, like [a1b2c3d4/48'/0'/0'/2']";;
 
-installer-xpub-taproot-note-device => "device"
+installer-xpub-taproot-note
+=> "Taproot selected. Use a key from a device that supports Taproot.";;
 
-installer-xpub-wrong-derivation-path => "Wrong derivation path"
+installer-xpub-wrong-derivation-path => "Remove the path after the key, such as /0/*"
 
-installer-xpub-wrong-network => "Wrong network"
+installer-xpub-wrong-network => "This key is for another network"
 
-label-edit => "Edit label"
+keys-check-device => "Check your signing device"
 
-label-external-output => "(External output)"
+keys-connect-hint
+=> "No signing device connected? Plug it in and unlock it. It shows up here.";;
+
+keys-connected => "connected"
+
+keys-line-enough
+=> "{ $count ->\n    [one] 1 signature. This spend needs no more.\n   *[other] {$count} signatures. This spend needs no more.\n}";;
+
+keys-line-ours-next => "21st Capital signs next."
+
+keys-line-pick-first => "Pick the key you want to sign with."
+
+keys-line-so-far-ours
+=> "{ $count ->\n    [one] 1 signature so far. 21st Capital signs next.\n   *[other] {$count} signatures so far. 21st Capital signs next.\n}";;
+
+keys-line-so-far-pick
+=> "{ $count ->\n    [one] 1 signature so far. Pick which key signs next.\n   *[other] {$count} signatures so far. Pick which key signs next.\n}";;
+
+keys-other-devices => "Other connected devices"
+
+keys-ours-name => "21st Capital"
+
+keys-ours-request-online => "21st Capital · request online"
+
+keys-ours-requested => "Requested · the signed file comes by email"
+
+keys-ours-rescue-online => "21st Capital · rescue request online"
+
+keys-ours-sign-first => "21st Capital · sign your own key first"
+
+keys-registers-first => "Registers this vault first"
+
+keys-sign-qr => "Sign with QR"
+
+keys-this-computer => "This computer"
+
+keys-title-enough => "Enough signatures collected"
+
+keys-title-first => "Sign with your device"
+
+keys-title-next => "Sign with the next key"
+
+keys-vault-key => "Vault key"
+
+keys-waiting => "Waiting"
+
+krux-address-step-check
+=> "The Krux shows the address. To “Check that address belongs to this wallet?” answer yes.";;
+
+krux-address-step-result
+=> "It ends with “is a valid address!” when the address is this vault’s, or “was NOT FOUND” when it is not.";;
+
+krux-address-step-scan
+=> "On the Krux: Address, then Scan Address, then Receive. Scan this QR.";;
+
+krux-key-step-scan
+=> "Open Extended Public Key, then {$qr}. Press Scan the Krux’s key and show it to this computer’s camera.";;
+
+krux-key-step-seed
+=> "On the Krux, load your seed, then open Wallet and Customize. To “Proceed?” answer yes.";;
+
+krux-key-step-settings => "{$settings}, then go back."
+
+krux-load-reminder
+=> "If the Krux was switched off since, load the vault first: Wallet, Wallet Descriptor, answer “Load?” with yes, then Load from SD card.";;
+
+krux-load-step-camera
+=> "On the Krux: Wallet, then Wallet Descriptor. It shows “Wallet output descriptor not found.” To “Load?” answer yes, then choose Load from camera.";;
+
+krux-load-step-scan
+=> "Scan this descriptor QR. If the Krux shows “Wallet mismatch”, answer “Change wallet?” with yes. It then shows the vault: to “Load?” answer yes.";;
+
+krux-not-a-key
+=> "That is not a key from a Krux. On the Krux: Extended Public Key, then XPUB - QR Code (TPUB - QR Code on testnet).";;
+
+krux-not-signed => "That is not the signed QR of this transaction."
+
+krux-save-to-card
+=> "Once loaded, the Krux goes back to its Wallet menu. To keep the vault on its memory card: Wallet Descriptor, then Plaintext, step past the vault’s QR, and to “Save to SD card?” answer yes. It asks only with a memory card in.";;
+
+krux-scan-key => "Scan the Krux’s key"
+
+krux-scan-signed => "Scan the signed QR"
+
+krux-settings-segwit
+=> "Set Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH";;
+
+krux-settings-segwit-test
+=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH";;
+
+krux-settings-taproot
+=> "Set Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR";;
+
+krux-settings-taproot-test
+=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR";;
+
+krux-sign-step-check
+=> "The Krux shows Inputs, Spend, Self-transfer or Change and Fee, then each address. Check them, then choose Sign to QR code.";;
+
+krux-sign-step-load
+=> "On the Krux: Sign, then PSBT, then Load from camera. Scan this QR.";;
+
+krux-sign-step-scan
+=> "Press Scan the signed QR and show this computer’s camera the Signed PSBT on the Krux. Then answer “Done?” on the Krux with yes.";;
+
+label-edit => "Edit note"
+
+label-external-output => "(Outside this vault)"
 
 label-inherited-address
-=> "This label was inherited from the one assigned to its address. You can change it anytime.";;
+=> "This note comes from its address. You can change it anytime.";;
 
 label-inherited-funding
-=> "This label was inherited from the coin spent to create it. You can change it anytime.";;
+=> "This note comes from the coin that was spent to create it. You can change it anytime.";;
 
 label-inherited-payment
-=> "This label was inherited from the one assigned to its payment. You can change it anytime.";;
+=> "This note comes from its payment. You can change it anytime.";;
 
 label-inherited-transaction
-=> "This label was inherited from the transaction that created this change. You can change it anytime.";;
+=> "This note comes from the transaction that created this change. You can change it anytime.";;
 
-label-invalid-length => "Invalid label length, must be 80 bytes or less"
+label-invalid-length => "The note is too long. Shorten it."
 
-label-label => "Label"
+label-label => "Note"
 
-launcher-add-existing-wallet => "Add an existing Talia Desktop wallet"
+launcher-add-a-vault => "Add a vault"
+
+launcher-add-existing-wallet => "Add an existing vault"
+
+launcher-add-existing-wallet-line
+=> "From a backup file, or from Talia on your iPhone.";;
 
 launcher-config-descriptor-origin-error
-=> "There is an issue with the configuration for this network. You most likely use a descriptor containing one or more extended public key(s) without origin. Liana v0.2 and later only support extended public keys with origins. Please migrate your funds using Liana v0.1.";;
+=> "This vault cannot be opened: some of its keys lack details Talia Desktop needs. It was most likely made with Liana v0.1. Move its coins to a new vault with that version.";;
 
-launcher-create-new-wallet => "Create a new Talia Desktop wallet"
+launcher-create-new-wallet => "Set up a new vault"
 
-launcher-default-wallet-name => "My Talia Desktop {$network} wallet"
+launcher-create-new-wallet-line
+=> "Choose how many keys protect it, then connect your signing device.";;
+
+launcher-default-wallet-name => "My {$network} vault"
 
 launcher-delete-all-data-confirmation
-=> "Are you sure you want to delete the configuration and all associated data for the wallet {$wallet}?";;
+=> "This deletes the vault's configuration and all its data on this computer.";;
+
+launcher-delete-coins-stay
+=> "The coins stay on the blockchain. To open this vault again, you need its backup file.";;
 
 launcher-delete-connect-all-members
-=> "Also permanently delete this wallet from Liana Connect (for all members).";;
+=> "Also permanently delete this vault from Liana Connect (for all members).";;
 
 launcher-delete-connect-disassociate
-=> "Also disassociate {$email} from this Liana Connect wallet.";;
+=> "Also remove {$email} from this vault on Liana Connect.";;
 
 launcher-delete-local-config-confirmation
-=> "Are you sure you want to delete locally the configuration for the wallet {$wallet}?";;
+=> "This deletes the vault's configuration on this computer.";;
 
 launcher-delete-node-not-affected
-=> "(If you are using a Talia Desktop managed Bitcoin node, it will not be affected by this action.)";;
+=> "A Bitcoin node managed by Talia Desktop is not affected.";;
 
 launcher-delete-node-not-affected-this-network
-=> "(The Talia Desktop managed Bitcoin node for this network will not be affected by this action.)";;
+=> "The Bitcoin node Talia Desktop manages for this network is not affected.";;
 
-launcher-delete-title => "Delete configuration for Liana-{$checksum}"
+launcher-delete-title-alias => "Delete {$alias} from this computer?"
 
-launcher-delete-title-alias
-=> "Delete configuration for {$alias} (Liana-{$checksum})";;
+launcher-delete-warning-irreversible => "This cannot be undone."
 
-launcher-delete-warning-irreversible => "WARNING: This cannot be undone."
+launcher-footer
+=> "Talia never holds your keys. Signing happens on your signing device.";;
 
 launcher-read-daemon-config-failed
-=> "Failed to read daemon configuration file in the directory: {$path}";;
+=> "The vault's settings file could not be read in this folder: {$path}";;
 
 launcher-read-gui-config-failed
-=> "Failed to read GUI configuration file in the directory: {$path}";;
+=> "The app's settings file could not be read in this folder: {$path}";;
 
-launcher-unexpected-error => "Unexpected {$error}"
+launcher-unexpected-error => "Something went wrong: {$error}"
 
-launcher-wallet-deleted => "Wallet successfully deleted"
+launcher-vault-keys => "{ $count ->\n    [one] 1 key\n   *[other] {$count} keys\n}"
 
-launcher-wallet-id-not-found => "Wallet {$wallet_id} not found"
+launcher-wallet-deleted => "Vault deleted"
 
-launcher-wallet-not-found => "Wallet not found"
+launcher-wallet-id-not-found => "Vault {$wallet_id} not found"
+
+launcher-wallet-not-found => "Vault not found"
 
 launcher-welcome => "Welcome"
 
-launcher-welcome-back => "Welcome back"
+launcher-your-vaults => "Your vaults"
 
-lianalite-auth-sent => "An authentication was sent to your email:"
+ledger-day => "{$day} {$month} {$year}"
 
-lianalite-token-expired => "Token is expired or is invalid"
+ledger-draft => "Draft"
 
-lianalite-token-has-expired-or-invalid => "Token has expired or is invalid"
+ledger-pending => "Pending"
 
-lianalite-token-invalid => "Token is not valid"
+ledger-received => "Received"
+
+ledger-sent => "Sent"
+
+ledger-waiting => "Waiting for confirmation"
+
+lianalite-auth-sent => "A sign-in code was sent to your email:"
+
+lianalite-token-expired => "The code has expired or is not valid"
+
+lianalite-token-has-expired-or-invalid => "The code has expired or is not valid"
+
+lianalite-token-invalid => "The code is not valid"
 
 lianalite-wallet-deleted
-=> "This wallet was deleted by its creator for all participants and cannot be opened. To access it again, restore it using a backup file or the wallet descriptor.";;
+=> "This vault was deleted by its creator for all participants and cannot be opened. To open it again, restore it from a backup file or its descriptor.";;
 
-loader-connecting-daemon => "Connecting to daemon..."
-
-loader-failed => "Talia Desktop failed to start"
+loader-failed => "This vault could not be opened"
 
 loader-failed-bitcoind
-=> "Talia Desktop failed to start, please check if bitcoind is running";;
+=> "This vault could not be opened. Check that Bitcoin Core is running.";;
 
-loader-internal-daemon-error => "Error while starting the internal daemon"
+loader-internal-daemon-error => "Talia Desktop could not open the vault"
+
+loader-opening => "Opening..."
 
 loader-progress => "Progress {$progress}%"
-
-loader-starting-daemon => "Starting daemon..."
 
 loader-sync-progress-1
 => "Bitcoin Core is synchronising the blockchain. A full synchronisation typically takes a few days and is resource-intensive. Once the initial synchronisation is done, the next ones will be much faster.";;
@@ -1601,17 +2612,99 @@ loader-sync-progress-2
 loader-sync-progress-3
 => "Bitcoin Core is synchronising the blockchain. This may take a few minutes, depending on the last time it was done, your internet connection, and your computer performance.";;
 
-menu-coins-utxos => "Coins/UTXOs"
+lock-after-at-once => "At once"
 
-menu-dashboard => "Dashboard"
+lock-after-minutes => "{$minutes} min"
 
-menu-drafts-approvals => "Drafts & approvals"
+lock-again-after => "Lock again after"
+
+lock-cannot-change => "The lock cannot be changed now."
+
+lock-change-password => "Change password"
+
+lock-continue => "Continue"
+
+lock-could-not-check => "Could not check the password"
+
+lock-current-password => "Current password"
+
+lock-forgot-line
+=> "Remove the vault from this Mac, then add it again from its backup file. The coins are never touched.";;
+
+lock-forgot-password => "Forgot password?"
+
+lock-locked => "Locked"
+
+lock-newer => "This lock needs a newer version of Talia."
+
+lock-no-touch-id => "Touch ID is not available on this Mac now."
+
+lock-not-now => "Not now"
+
+lock-not-saved => "Could not save the lock"
+
+lock-not-turned-on => "The lock was not turned on."
+
+lock-off => "Off"
+
+lock-offer-title => "Lock this vault?"
+
+lock-password => "Password"
+
+lock-password-again => "Same password again"
+
+lock-password-too-short => "At least 8 characters"
+
+lock-passwords-differ => "The passwords are not the same"
+
+lock-reason-change => "change the lock of the vault “{$name}”"
+
+lock-reason-open => "open the vault “{$name}”"
+
+lock-reason-turn-on => "use Touch ID for the vault “{$name}”"
+
+lock-set-password => "Set a password"
+
+lock-setting => "Lock"
+
+lock-setting-tooltip
+=> "Keeps others out of this vault in Talia on this Mac. It does not encrypt the vault's files.";;
+
+lock-touch-id => "Touch ID"
+
+lock-try-again-minutes => "Try again in {$minutes} min"
+
+lock-try-again-seconds => "Try again in {$seconds} s"
+
+lock-unlock => "Unlock"
+
+lock-unlock-touch-id => "Unlock with Touch ID"
+
+lock-unreadable => "This vault's settings cannot be read."
+
+lock-wrong-password => "Wrong password"
+
+menu-addresses => "Addresses"
+
+menu-coins-utxos => "Coins"
+
+menu-dashboard => "Vault"
+
+menu-drafts-approvals => "Drafts"
+
+menu-hide => "Collapse menu"
 
 menu-receive => "Receive"
 
+menu-refresh-coins => "Refresh Coins"
+
 menu-send => "Send"
 
+menu-services => "Services"
+
 menu-settings => "Settings"
+
+menu-show => "Expand menu"
 
 menu-transactions => "Transactions"
 
@@ -1621,7 +2714,36 @@ network-no-value => "NO VALUE"
 
 network-this-is-a => "THIS IS A{ \" \" }"
 
-network-wallet => "{$network} WALLET"
+network-wallet => "{$network} VAULT"
+
+node-electrum-skip-certificate-check
+=> "Skip the certificate check (self-signed certificate only)";;
+
+node-offline-notice
+=> "Connection to your node is lost. Coins and history may be out of date.";;
+
+node-reason-address => "The node's address could not be found. Check the address."
+
+node-reason-certificate => "The node's security certificate could not be verified."
+
+node-reason-closing
+=> "The last connection to the node is still closing. Try again in a moment.";;
+
+node-reason-cookie
+=> "The node's sign-in file could not be read. Check that the node is running.";;
+
+node-reason-login => "The node refused the sign-in. Check its user and password."
+
+node-reason-network => "The node is on another Bitcoin network."
+
+node-reason-offline
+=> "The node cannot be reached from this computer. Check the internet connection.";;
+
+node-reason-other => "The node did not answer."
+
+node-reason-refused => "The node refused the connection. Check that it is running."
+
+node-reason-timeout => "The node did not answer in time."
 
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions.";;
@@ -1638,22 +2760,21 @@ pill-available-compact => "Avail."
 
 pill-batch => "Batch"
 
-pill-batch-tooltip => "This transaction contains multiple payments"
+pill-batch-tooltip => "This transaction holds several payments"
 
 pill-confirmed => "Confirmed"
 
-pill-confirmed-tooltip => "This transaction has been included in a block"
+pill-confirmed-tooltip => "This transaction is in a block"
 
-pill-deprecated => "Deprecated"
+pill-deprecated => "Dropped"
 
-pill-deprecated-tooltip
-=> "This transaction cannot be included in the blockchain anymore.";;
+pill-deprecated-tooltip => "This transaction can no longer confirm."
 
 pill-draft => "Draft"
 
-pill-first-recovery-in => "First recovery path available in {$units}"
+pill-first-recovery-in => "A later layer opens in {$units}"
 
-pill-first-recovery-today => "First recovery path available today"
+pill-first-recovery-today => "A later layer opens today"
 
 pill-key-cosigner => "Cosigner"
 
@@ -1676,26 +2797,26 @@ pill-not-in-policy => "Not in policy yet"
 pill-payjoin => "Payjoin"
 
 pill-payjoin-tooltip
-=> "This transaction also spends coins that are not from this wallet";;
+=> "This transaction also spends coins that are not from this vault";;
 
-pill-recovery-available-tooltip => "Recovery path(s) already available"
+pill-recovery-available-tooltip => "A later layer is already open"
 
 pill-recovery-tooltip => "This transaction is using a recovery path"
 
 pill-rescan-progress => "Rescan... {$progress}%"
 
-pill-signed => "To broadcast"
+pill-signed => "Ready to send"
 
-pill-signed-tooltip => "This transaction is signed & ready to broadcast"
+pill-signed-tooltip => "This transaction is signed and ready to send"
 
 pill-spent => "Spent"
 
-pill-spent-tooltip => "The transaction was included in the blockchain."
+pill-spent-tooltip => "The transaction is confirmed."
 
 pill-timelocked => "Timelocked"
 
 pill-timelocked-tooltip
-=> "This recovery transaction is signed but can't be broadcast before its timelock expires";;
+=> "This recovery transaction is signed but cannot be sent before its timelock ends";;
 
 pill-to-approve => "To approve"
 
@@ -1703,11 +2824,11 @@ pill-today => "Today"
 
 pill-unconfirmed => "Unconfirmed"
 
-pill-unconfirmed-tooltip => "Do not treat this as a payment until it is confirmed"
+pill-unconfirmed-tooltip => "Do not treat this as paid until it is confirmed"
 
 pill-unsigned => "Unsigned"
 
-pill-unsigned-tooltip => "This transaction is missing signature(s)"
+pill-unsigned-tooltip => "This transaction still needs signatures"
 
 pill-used-in-spending-paths
 => "{ $count ->\n    [one] Used in 1 spending path\n   *[other] Used in {$count} spending paths\n}";;
@@ -1718,73 +2839,88 @@ pill-xpub-not-set => "Not set"
 
 pill-xpub-set => "✓ Set"
 
-policy-block-duration => "{$blocks} blocks (~{$duration})"
+policy-block-duration => "about {$duration}"
 
 policy-by => "by"
 
-policy-inactive-for => "can spend coins inactive for"
+policy-graph-after => "After {$wait}*"
+
+policy-graph-after-months => "After {$months} months*"
+
+policy-graph-footnote => "*Counted for each coin from the day it last moved."
+
+policy-inactive-for => "can spend coins that have not moved for"
+
+policy-lane-always => "can spend at any time"
+
+policy-lane-open-now => "Open now for at least one coin."
+
+policy-lane-opens-after => "opens for a coin that has not moved for about {$wait}"
+
+policy-lane-opens-after-months
+=> "opens for a coin that has not moved for about {$months} months";;
+
+policy-later-layer-number => "Later layer {$number}"
 
 policy-out-of-by => "out of {$count} by"
 
-policy-primary-path => "can always spend this wallet's funds (primary path)"
+policy-primary-path => "can always spend this vault's coins (primary path)"
 
-policy-recovery-path => "(recovery path #{$number})"
+policy-recovery-path => "(later layer {$number})"
 
-policy-safety-net-path => "(Rescue Key path)"
+policy-safety-net-path => "(Rescue)"
 
 policy-signatures
 => "{ $count ->\n    [one] 1 signature\n   *[other] {$count} signatures\n}";;
 
-policy-wallet-policy => "The wallet policy:"
+policy-wallet-policy => "Spending Policy"
 
-psbt-already-signed-by => ", already signed by"
+psbt-autosave-failed => "Not saved to Drafts"
+
+psbt-autosave-saved => "Saved to Drafts"
+
+psbt-autosave-saving => "Saving to Drafts"
 
 psbt-broadcast-conflicts-one
-=> "The following transaction is spending one or more inputs from the transaction to be broadcast and will be dropped, along with any other transactions that depend on it:";;
+=> "This transaction spends the same coins and will be dropped, with any that depend on it.";;
 
 psbt-broadcast-conflicts-some
-=> "The following transactions are spending one or more inputs from the transaction to be broadcast and will be dropped, along with any other transactions that depend on them:";;
+=> "These transactions spend the same coins and will be dropped, with any that depend on them.";;
+
+psbt-broadcast-fee-high
+=> "The network fee of {$fee} is unusually high for this payment.";;
 
 psbt-broadcast-invalidates-one
-=> "WARNING: Broadcasting this transaction will invalidate a pending payment.";;
+=> "Sending this transaction undoes a waiting payment.";;
 
 psbt-broadcast-invalidates-some
-=> "WARNING: Broadcasting this transaction will invalidate some pending payments.";;
+=> "Sending this transaction undoes waiting payments.";;
 
-psbt-broadcast-transaction => "Broadcast the transaction"
+psbt-broadcast-transaction => "Send this transaction?"
 
 psbt-change => "Change"
 
-psbt-coins-spent
-=> "{ $count ->\n    [one] 1 coin spent\n   *[other] {$count} coins spent\n}";;
+psbt-close-anyway => "Close anyway"
 
-psbt-delete-success => "Successfully deleted this transaction."
+psbt-delete-success => "Draft deleted"
 
-psbt-delete-this => "Delete this PSBT"
+psbt-delete-this => "Delete this draft?"
 
-psbt-device-sign-failed => "Device failed to sign"
+psbt-device-sign-failed => "The device could not sign"
 
-psbt-fully-signed-by => "Signed by"
+psbt-device-silent
+=> "No answer from the signing device. Cancel on it first, if you can.";;
 
 psbt-payments => "{ $count ->\n    [one] 1 payment\n   *[other] {$count} payments\n}"
 
-psbt-requires-signatures
-=> "{ $count ->\n    [one] Requires 1 more signature from\n   *[other] Requires {$count} more signatures from\n}";;
+psbt-sign-save-before-export => "Sign or save the transaction first to export it"
 
-psbt-save-transaction => "Save this transaction"
-
-psbt-select-signing-device => "Select signing device to sign with:"
-
-psbt-sign-save-before-export => "Sign or save the transaction first to enable export"
+psbt-signature-not-saved => "The signature could not be saved."
 
 psbt-signatures => "Signatures"
 
-psbt-signatures-count => "{$count} of {$threshold}"
-
-psbt-talia-cosign-ask => "Ask 21st Capital to co-sign"
-
 psbt-talia-cosign-by-email
-=> "Our signed file comes by email. Open it here with Import, then press Broadcast.";;
+=> "Our signed file comes by email. Open it here with Import file, then press Send.";;
 
 psbt-talia-cosign-client-not-signed
 => "Sign the transaction with your own signing device first, then ask us to co-sign it.";;
@@ -1835,22 +2971,21 @@ psbt-talia-layers-rescue-only => "Only signs in a rescue"
 
 psbt-talia-layers-title => "Timelocked layers"
 
-psbt-talia-layers-use => "Use this layer"
+psbt-talia-rescue-already-open
+=> "This vault already has a rescue request with us. Book a meeting to change or withdraw it.";;
 
-psbt-talia-rescue-already-open => "This vault already has a rescue request with us."
-
-psbt-talia-rescue-ask => "Ask 21st Capital to rescue"
+psbt-talia-rescue-book-meeting => "Book a meeting"
 
 psbt-talia-rescue-by-email
-=> "Finish the request on our website. Once our recovery team has signed it, the signed rescue comes by email. Open it here with Import, then press Broadcast.";;
+=> "Finish the request on our website. The signed rescue comes by email: open it here with Import file, then press Send.";;
 
 psbt-talia-rescue-continue => "Continue in your browser"
 
 psbt-talia-rescue-not-a-rescue
-=> "This transaction is not a rescue to one address. Start it again from Recovery.";;
+=> "This transaction is not a rescue to one address. Start it again from Rescue.";;
 
 psbt-talia-rescue-not-on
-=> "Rescue mode is not switched on for this vault. Book a meeting with our recovery team: they switch it on with you.";;
+=> "Rescue mode is not switched on for this vault. Book a meeting with our rescue team: they switch it on with you.";;
 
 psbt-talia-rescue-not-ours
 => "This vault holds no 21st Capital Rescue Key we can find.";;
@@ -1861,36 +2996,54 @@ psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..."
 
 psbt-talia-rescue-title => "Rescue by 21st Capital"
 
-psbt-transaction-broadcast => "Transaction is broadcast"
+psbt-transaction-broadcast => "Transaction sent"
 
-psbt-transaction-saved => "Transaction is saved"
+psbts-empty
+=> "No drafts. A transaction you create waits here until it is signed and sent.";;
 
 psbts-hide-confirmed => "Hide confirmed transactions"
 
 psbts-signatures-collected
-=> "{ $threshold ->\n    [one] {$count}/{$threshold} signature collected\n   *[other] {$count}/{$threshold} signatures collected\n}";;
+=> "{ $threshold ->\n    [one] {$count} of {$threshold} signature\n   *[other] {$count} of {$threshold} signatures\n}";;
 
-receive-address-label-placeholder => "Enter an address label"
+qr-sign-by-file => "Sign by file instead: Export file, under the key on the draft."
 
-receive-derivation-index => "Derivation index:"
+qr-too-large => "This transaction is too large for QR codes."
 
-receive-generate-new-address-help
-=> "Always generate a new address for each deposit.";;
+receive-add-note => "Add a note"
+
+receive-address-label-placeholder => "Enter a note for this address"
+
+receive-derivation-index => "Address number {$index}"
+
+receive-empty => "No address is waiting for coins. Create one to receive."
+
+receive-fresh-address-hint => "A fresh address for each payer improves your privacy."
 
 receive-generating-address => "Generating address ..."
 
 receive-generating-address-title => "Generating address"
 
-receive-previous-addresses => "Previously generated addresses still awaiting deposit"
+receive-note-not-saved => "The note could not be saved."
 
-receive-select-device => "Select device to verify address on:"
+receive-other-addresses => "Other addresses still waiting for coins"
+
+receive-previous-addresses => "Earlier addresses still waiting for coins"
+
+receive-select-device
+=> "Pick the signing device. Then compare its screen with this address.";;
 
 receive-specter-diy-tooltip => "For Specter DIY devices"
 
-receive-verify-address => "Verify address"
+receive-verified-generic-device => "signing device"
+
+receive-verified-on
+=> "Shown on your {$device}. If it showed the same address, this address belongs to your vault and is safe to use.";;
+
+receive-your-address => "YOUR ADDRESS"
 
 recovery-coins-total
-=> "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}";;
+=> "{ $count ->\n    [one] Can rescue 1 coin totalling\n   *[other] Can rescue {$count} coins totalling\n}";;
 
 recovery-signatures-from
 => "{ $count ->\n    [one] 1 signature from\n   *[other] {$count} signatures from\n}";;
@@ -1898,7 +3051,7 @@ recovery-signatures-from
 recovery-talia-info => "Ask 21st Capital to rescue this vault with its Rescue Key."
 
 recovery-talia-keys-unknown
-=> "21st Capital could not be reached. Check your connection and open Recovery again.";;
+=> "21st Capital could not be reached. Check your connection and try again.";;
 
 recovery-talia-no-rescue-key => "This vault has no 21st Capital Rescue Key."
 
@@ -1906,43 +3059,328 @@ recovery-talia-rescue-not-yet => "The Rescue Key is not open yet for any coin."
 
 recovery-talia-rescue-open => "The Rescue Key is open"
 
-settings-alias => "Alias"
+recovery-talia-rescue-when => "It opens about 15 months after the coins last moved."
 
-settings-alias-too-long => "Please enter alias that is not too long"
+refresh-all-coins => "Refresh all coins"
+
+refresh-all-signed => "All {$n} transactions are signed"
+
+refresh-another-key-line
+=> "Another key of this vault can sign here. Nothing is sent to us and there is nothing to wait for.";;
+
+refresh-ask-cosign => "Ask 21st Capital to co-sign"
+
+refresh-cancel-confirm => "Cancel session"
+
+refresh-cancel-line
+=> "Every request of this refresh session is withdrawn. Nothing has been sent and your coins are untouched. You can start the refresh again any time.";;
+
+refresh-cancel-session => "Cancel the session"
+
+refresh-cancel-signed-title => "Cancel the session? Signed ones can still be sent."
+
+refresh-cancel-title => "Cancel the whole session?"
+
+refresh-checking => "Checking the signatures…"
+
+refresh-coin-n => "Coin {$n}"
+
+refresh-coins => "Coins"
+
+refresh-cosign-not-prepared
+=> "The co-sign requests could not be prepared for this vault. Go back and sign the session again. Contact us if it keeps happening.";;
+
+refresh-cosign-not-submitted => "Could not submit the requests."
+
+refresh-cosign-session => "Refresh session"
+
+refresh-cosign-title => "Request 21st Capital co-signature"
+
+refresh-cosigned-other => "21st Capital's answer does not match this transaction."
+
+refresh-device-gone
+=> "The signing device is no longer connected. Connect it and press its key again: the transactions already approved are kept.";;
+
+refresh-device-info-text
+=> "Your signing device recognizes each of these as a transfer back to this vault, so it shows only the network fee. It verifies every destination itself. If the connection drops, press the key again: the transactions already approved are kept, and nothing has been sent.";;
+
+refresh-device-info-title => "What your device shows"
+
+refresh-device-warning
+=> "Approve only if the device shows no payment to anyone: only the network fee leaves the vault. Otherwise, do not approve.";;
+
+refresh-done => "Done"
+
+refresh-email-label => "Code from your email"
+
+refresh-email-line
+=> "Open the link we emailed you and confirm the address check. The page then shows your 6-digit code.";;
+
+refresh-email-link => "Email me the confirmation link"
+
+refresh-email-title => "The code from the confirmation page"
+
+refresh-failures-title => "Could not send"
+
+refresh-fee-each => "{$count} × {$fee}"
+
+refresh-fee-high => "The network fee is unusually high: {$fee}"
+
+refresh-fee-too-low
+=> "The network server refused the fee rate as too low. Start the refresh again and choose a higher priority.";;
+
+refresh-info-text
+=> "The selected coins move to new addresses of this same vault. Only the network fee leaves it. Each coin’s clock starts again once its transaction confirms.";;
+
+refresh-info-title => "What a refresh does"
+
+refresh-keep => "Keep it"
+
+refresh-kept-in-drafts
+=> "{ $n ->\n    [one] The transaction stays in Drafts\n   *[other] The {$n} transactions stay in Drafts\n}";;
+
+refresh-key-already-signed
+=> "This key has already signed this refresh. Connect the other key of this vault.";;
+
+refresh-krux-in-drafts
+=> "Sign each transaction in Drafts with your Krux, then come back here.";;
+
+refresh-log-in-to-check => "Please log in"
+
+refresh-more => "More signatures to go"
+
+refresh-more-many => "{$n} more signatures to go"
+
+refresh-more-one => "One more signature to go"
+
+refresh-n-coins => "{$n} coins"
+
+refresh-no-coins => "No coins to refresh"
+
+refresh-none-can => "None of these coins can be refreshed right now:"
+
+refresh-not-assembled => "could not be assembled for sending"
+
+refresh-not-cosigned-yet => "not co-signed yet"
+
+refresh-not-recorded
+=> "The requests could not be recorded on this computer, though 21st Capital has all of them. Do NOT start this refresh again. Contact us and we will finish those coins with you.";;
+
+refresh-not-sent-all
+=> "None of the {$total} went out. Each is listed below with what the network said.";;
+
+refresh-not-sent-one => "It did not go out. What the network said is below."
+
+refresh-not-sent-title => "Not sent"
+
+refresh-not-withdrawn => "Could not withdraw every request"
+
+refresh-one-coin => "1 coin"
+
+refresh-only-cosign-line
+=> "This vault holds no other key of yours on its primary path, so the next signature comes from us. We co-sign and email you, and you send the refresh afterwards.";;
+
+refresh-or-cosign-line
+=> "Or ask us to co-sign. We co-sign and email you, and you send the refresh afterwards.";;
+
+refresh-over-limit => "Over your co-signing limit."
+
+refresh-over-limit-own
+=> "A co-sign round covers up to {$max} transactions, and this refresh has {$n}. Sign with another of your own keys instead.";;
+
+refresh-over-limit-stuck
+=> "One co-sign round covers up to {$max} transactions and this refresh has {$n}. Go back and pick fewer coins, then refresh the rest afterwards.";;
+
+refresh-own-keys-line
+=> "Your own keys have signed every transaction. Nothing goes to 21st Capital.";;
+
+refresh-partly-line
+=> "{$sent} of {$total} went out. The rest are listed above with what the network said.";;
+
+refresh-partly-title => "Partly sent"
+
+refresh-preparing => "Preparing the session…"
+
+refresh-ready-all => "All co-signed · ready to refresh"
+
+refresh-ready-some
+=> "{$ready} of {$total} co-signed. We'll email you when the rest are ready.";;
+
+refresh-ready-title => "Ready to send"
+
+refresh-refreshing => "Refreshing"
+
+refresh-refreshing-n => "Refreshing {$done} of {$total}…"
+
+refresh-rejected-title => "The session was rejected"
+
+refresh-requests-not-loaded => "Could not load co-sign requests."
+
+refresh-resend => "Resend the email"
+
+refresh-select-all => "Select all"
+
+refresh-send-all => "Send all {$n}"
+
+refresh-send-anyway => "Send anyway"
+
+refresh-sending => "Sending…"
+
+refresh-sent-all
+=> "All {$total} transactions are on their way. Each coin’s clock starts again once its transaction confirms.";;
+
+refresh-sent-one
+=> "On its way. The coin’s clock starts again once its transaction confirms.";;
+
+refresh-sent-title => "Refresh sent"
+
+refresh-session-line
+=> "Your device signs all of them in one go. If this vault needs more signatures after that, the next step shows what it takes.";;
+
+refresh-session-many => "Refresh {$n} coins in one session"
+
+refresh-session-one => "Refresh 1 coin in one session"
+
+refresh-sign => "Sign refresh"
+
+refresh-sign-all => "Sign all on your device"
+
+refresh-sign-another => "Sign with another key"
+
+refresh-sign-title => "Sign the whole session on one device"
+
+refresh-signed-missing => "A signed transaction is missing. Please try again."
+
+refresh-skip-not-built => "could not be built as a refresh"
+
+refresh-skip-too-small => "{$coin}: too small to pay its own network fee"
+
+refresh-skipped-continue => "Continue with the other {$n}?"
+
+refresh-skipped-line
+=> "{$skipped} of {$total} coins can't get their own transaction right now:";;
+
+refresh-skipped-title => "Some coins were skipped"
+
+refresh-state-cosigned => "Co-signed"
+
+refresh-state-failed => "Failed"
+
+refresh-state-refreshed => "Refreshed"
+
+refresh-state-rejected => "Rejected"
+
+refresh-state-waiting => "Waiting…"
+
+refresh-step-authenticator => "STEP 2 OF 2 · AUTHENTICATOR"
+
+refresh-step-email => "STEP 1 OF 2 · EMAIL"
+
+refresh-stuck
+=> "This vault needs a signature that is not available on this computer.";;
+
+refresh-title => "Refresh"
+
+refresh-to-one => "a new address of this vault"
+
+refresh-to-separate => "{$count} separate transactions, all back to this vault"
+
+refresh-total => "Total"
+
+refresh-total-fees => "Total fees"
+
+refresh-total-refreshed => "Total refreshed"
+
+refresh-transactions => "Transactions"
+
+refresh-try-rest => "Try the rest again"
+
+refresh-two-codes => "Two codes confirm all {$n} transactions."
+
+refresh-tx-back-many => "{$n} transactions back to this vault"
+
+refresh-tx-back-one => "1 transaction back to this vault"
+
+refresh-tx-count
+=> "{ $count ->\n    [one] 1 transaction to sign\n   *[other] {$count} transactions to sign\n}";;
+
+refresh-tx-n-of => "Transaction {$n} of {$count}"
+
+refresh-tx-signed-of => "{$n} of {$count} transactions signed"
+
+refresh-unreachable
+=> "We could not reach 21st Capital. Check your connection and try again.";;
+
+refresh-what-now-text
+=> "Each coin is its own transaction, so they are sent one after another. If one is refused, the others still go.";;
+
+refresh-what-now-title => "What happens now"
+
+refresh-what-we-send-text
+=> "We send 21st Capital only what it needs to co-sign: the amount and the destination. It never sees your whole vault.\n\n1. We email you a link.\n2. The link asks you to confirm that you checked the receiving addresses yourself.\n3. The page then shows your first code.\n4. Your authenticator app gives the second code.\n\nOne round of codes covers the whole refresh.";;
+
+refresh-what-we-send-title => "What we send"
+
+refresh-why-more-text
+=> "This refresh needs more than one signature, and the ones given so far are not enough yet.";;
+
+refresh-why-more-title => "Why more than one signature"
+
+refresh-why-separate-text
+=> "Each coin gets its own small transaction back to a fresh address of this vault. Sending them separately means nothing on the public chain ties your coins together.";;
+
+refresh-why-separate-title => "Why one transaction per coin"
+
+refresh-with-us-line
+=> "All {$n} requests are submitted. We'll email you when they are co-signed, and you then send the whole refresh from this page.";;
+
+refresh-with-us-title => "The session is with 21st Capital"
+
+register-which-key => "Register on which key?"
+
+rename-key-keep => "Keep name"
+
+rename-key-title => "Rename this key?"
+
+replace-device-keep => "Keep {$device}"
+
+replace-device-line => "Replace {$old} with {$new}?"
+
+replace-device-title => "This key is on a {$device}"
+
+settings-alias => "Name"
+
+settings-alias-too-long => "Please enter a shorter name"
 
 settings-backup-encrypted-descriptor-tooltip
 => "An encrypted descriptor file (.bip138) you can store anywhere. To decrypt it, you need one of your signing devices or extended public keys.";;
 
-settings-block-height => "Block height:"
+settings-block-height => "Block height"
 
 settings-blockchain-rescan => "Blockchain rescan"
 
-settings-change-node-or-connect => "I want to change node type or use Liana Connect"
-
-settings-connect-own-node => "I want to connect to my own node"
-
 settings-cookie-file-path => "Cookie file path"
 
-settings-correct-alias => "Please enter correct alias"
+settings-correct-alias => "Please enter a valid name"
 
-settings-currency => "Currency:"
+settings-currency => "Currency"
 
 settings-date-before-prune => "Provided date earlier than the node prune height"
 
 settings-date-future => "Provided date is in the future"
 
-settings-date-invalid => "Provided date is invalid"
+settings-date-invalid => "This date is not valid"
 
-settings-day => "Day:"
+settings-day => "Day"
 
 settings-email-invalid => "Email is invalid"
 
-settings-exchange-rate-source => "Exchange rate source:"
+settings-exchange-rate-source => "Exchange rate source"
 
-settings-export-descriptor => "Descriptor only - plain-text"
+settings-export-descriptor => "Vault descriptor, plain text"
 
 settings-export-descriptor-description
-=> "Plain-text (not encrypted) descriptor file only, to use with other wallets.";;
+=> "The vault descriptor as a plain-text file (not encrypted), to watch the vault in other wallets.";;
 
 settings-export-encrypted-descriptor => "Encrypted descriptor"
 
@@ -1952,47 +3390,71 @@ settings-export-encrypted-descriptor-description
 settings-export-labels => "BIP 329 labels"
 
 settings-export-labels-description
-=> "BIP 329 label export, compatible with other wallets.";;
+=> "Labels in BIP 329 format, which other wallets can read.";;
+
+settings-export-statement => "Account statement"
+
+settings-export-statement-description
+=> "PDF or CSV (spreadsheet) of the transactions in a period you choose.";;
 
 settings-export-transactions => "Transactions table"
 
 settings-export-transactions-description
-=> ".CSV file of past transactions, for accounting purposes.";;
+=> ".CSV file of past transactions, for your accounts.";;
 
-settings-export-wallet => "Export wallet"
+settings-export-wallet => "Export vault"
 
 settings-export-wallet-description
-=> "File (not encrypted) with wallet info useful to sync labels and data on other devices.";;
+=> "File (not encrypted) with the vault's details, to bring notes and data to other devices.";;
 
-settings-fiat-price => "Fiat price:"
+settings-fiat-currency => "Fiat currency"
+
+settings-fiat-currency-off => "Bitcoin Only: amounts in BTC and sats only."
+
+settings-fiat-currency-on => "The currency Send uses, with BTC one click away."
+
+settings-fiat-price => "Fiat price"
 
 settings-fiat-price-tooltip
 => "Fiat price data is provided by third-party services. Availability and accuracy are not guaranteed.";;
 
-settings-fingerprint-aliases => "Fingerprint aliases:"
+settings-fingerprint-aliases => "Key names"
 
-settings-grant-wallet-access => "Grant access to wallet to another user"
+settings-grant-wallet-access => "Give another user access to this vault"
 
 settings-import-export-description
-=> "A collection of the export and import functions present in Talia Desktop.";;
+=> "Everything Talia Desktop can export and import, in one place.";;
 
-settings-import-wallet => "Import wallet"
+settings-import-wallet => "Import vault"
 
-settings-import-wallet-description => "Upload a backup file to update wallet info."
+settings-import-wallet-description
+=> "Open a backup file to update this vault's details.";;
 
 settings-invitation-sent => "Invitation was sent"
+
+settings-key-device => "Device"
+
+settings-key-device-choose => "Choose"
+
+settings-key-device-not-set => "Not set"
+
+settings-key-fingerprint => "Fingerprint"
+
+settings-key-label => "Key label"
 
 settings-language => "Language"
 
 settings-language-description => "Choose the language used by the application."
 
-settings-month => "Month:"
+settings-month => "Month"
 
-settings-network => "Network:"
+settings-network => "Network"
 
 settings-not-running => "Not running"
 
 settings-other-formats => "Other formats"
+
+settings-public-servers => "Public servers"
 
 settings-rescan-success => "Successfully rescanned the blockchain"
 
@@ -2002,17 +3464,27 @@ settings-running => "Running"
 
 settings-section-about => "About"
 
-settings-section-backend => "Backend"
+settings-section-backend => "Connection"
 
 settings-section-general => "General"
 
 settings-section-import-export => "Import/export"
 
+settings-section-lock => "Lock"
+
 settings-section-node => "Node"
 
-settings-select-device => "Select device:"
+settings-select-device => "Pick the signing device"
 
-settings-socket-address => "Socket address:"
+settings-socket-address => "Socket address"
+
+settings-theme => "Theme"
+
+settings-theme-dark => "Dark"
+
+settings-theme-light => "Light"
+
+settings-theme-system => "System"
 
 settings-update-notice => "Tell me about new versions"
 
@@ -2025,7 +3497,7 @@ settings-user-email => "User email"
 
 settings-valid-address => "Please enter a valid address"
 
-settings-valid-filesystem-path => "Please enter a valid filesystem path"
+settings-valid-filesystem-path => "Please enter a valid file path"
 
 settings-valid-password => "Please enter a valid password"
 
@@ -2033,99 +3505,213 @@ settings-valid-user => "Please enter a valid user"
 
 settings-version => "Version"
 
-settings-wallet-alias => "Wallet alias:"
+settings-wallet-alias => "Vault name"
 
-settings-wallet-descriptor => "Wallet descriptor:"
+settings-wallet-descriptor => "Descriptor"
 
-settings-year => "Year:"
+settings-year => "Year"
 
-spend-amount-btc => "Amount (BTC)"
+spend-add-another-payment => "Add another payment"
+
+spend-amount-title => "Amount you would like to send"
 
 spend-amount-truncated => "Amount has been truncated to 8 decimal places"
 
-spend-btc-placeholder => "0.001 (in BTC)"
+spend-batch-label-placeholder => "e.g. November salaries"
 
-spend-coins-selection => "Coins selection"
+spend-batch-label-title => "Batch label"
+
+spend-coin-control => "Coin Control"
+
+spend-confirm => "Confirm"
+
+spend-confirm-sending => "Sending"
+
+spend-confirm-to => "To"
 
 spend-could-not-convert-btc => "Could not convert to BTC"
 
 spend-duplicate-addresses => "Two payment addresses are the same"
 
 spend-dust-add-funds
-=> "Minimum amount is 0.00 000 500 BTC. Add funds to your wallet to spend the coin(s).";;
+=> "The smallest amount is 0.000005 BTC. Add coins to your vault to spend these.";;
 
 spend-dust-select-more-coins
-=> "Minimum amount is 0.00 000 500 BTC. Select more coins to continue.";;
+=> "The smallest amount is 0.000005 BTC. Select more coins to continue.";;
 
-spend-fee => "Fee:"
+spend-equivalent-value => "Equivalent value"
 
 spend-fee-level-rate => "{$rate} sat/vB"
 
-spend-fee-manual => "Manual"
+spend-fee-no-figures
+=> "Live fee figures are not available right now. Enter a rate, or try again in a minute.";;
 
-spend-fee-rate => "Fee ({$feerate} sat/vB):"
-
-spend-fee-smart-select => "Smart select"
-
-spend-fee-smart-select-tooltip
-=> "Pick a preset feerate instead of entering one manually.";;
-
-spend-feerate => "Feerate:"
+spend-fee-sats => "{$sats} sats"
 
 spend-feerate-example => "e.g. 5 (in sat/vB)"
 
 spend-feerate-max-warning
-=> "Feerate must be an integer less than or equal to {$max_feerate} sats/vbyte";;
+=> "The fee rate must be a whole number, at most {$max_feerate} sat/vB";;
 
-spend-feerate-missing-invalid => "The feerate is missing or invalid"
+spend-feerate-missing-invalid => "The fee rate is missing or not valid"
 
-spend-fiat-placeholder => "Enter amount in {$currency}"
+spend-from-vault => "From: {$name}"
 
-spend-invalid-address => "Invalid address (maybe it is for another network?)"
+spend-invalid-address => "This address is not valid, or it is for another network"
 
-spend-invalid-amount
-=> "Invalid amount. (Note amounts lower than 0.000005 BTC are invalid.)";;
+spend-invalid-amount => "Not a valid amount. The smallest is 0.000005 BTC."
 
 spend-left-to-select => "left to select"
 
-spend-max => "MAX"
+spend-n-payments => "{$n} payments"
 
-spend-max-tooltip
-=> "Total amount remaining after paying fee and any other recipients";;
+spend-network-fee => "Network fee"
 
-spend-payment-description => "Description of the payment"
+spend-note => "Note to Self"
 
-spend-payment-description-invalid => "Payment description is missing or invalid"
+spend-payment-description-invalid => "A payment's note is too long"
 
-spend-payment-label => "Payment label"
+spend-payment-n => "Payment {$n}"
 
-spend-recipient-address-invalid => "A recipient address is missing or invalid"
+spend-priority-custom => "Custom"
 
-spend-recipient-amount-invalid => "A recipient amount is missing or invalid"
+spend-priority-line => "{$priority} · {$rate} sat/vB"
+
+spend-priority-own-line => "Your own rate · {$rate} sat/vB"
+
+spend-priority-time-high => "about 10 minutes"
+
+spend-priority-time-low => "about an hour"
+
+spend-priority-time-medium => "about 30 minutes"
+
+spend-recipient-address-invalid => "A recipient's address is missing or not valid"
+
+spend-recipient-amount-invalid => "A recipient's amount is missing or not valid"
 
 spend-select-coins-to-cover-amount => "Select coins to cover the amount"
 
 spend-select-one-coin => "Select at least one coin."
 
-spend-select-or-add-funds => "Select or add more funds."
+spend-select-or-add-funds => "Select or add more coins."
 
 spend-self-transfer-info
-=> "Send funds to another address of this wallet, to refresh timelocks or consolidate coins. The selected coins are merged into a single new coin.";;
+=> "Send coins to another address of this vault, to refresh timelocks or bring coins together. The selected coins become one new coin.";;
 
-spend-tx-description => "Description of the transaction"
+spend-send-to => "Send to"
 
-spend-tx-label => "Transaction label"
+spend-sign-transaction => "Sign transaction"
+
+spend-to-this-vault => "This vault"
+
+spend-tx-description => "Note for this transaction"
+
+spend-use-all => "Use all"
+
+spend-use-all-amount => "Use all {$amount}"
+
+spend-using-all => "Using all"
+
+spend-verify-address => "Verify address"
 
 spend-warning-recovery-own-address
-=> "Recovery address belongs to the same wallet. If you can no longer spend with the primary path, use an address from a different wallet instead.";;
+=> "This address is in this same vault. If you have lost the keys that can always spend, send the coins to another vault instead.";;
 
-tab-installer => "Installer"
+statement-count
+=> "{ $count ->\n    [one] {$count} transaction in this period.\n   *[other] {$count} transactions in this period.\n}";;
 
-tab-launcher => "Launcher"
+statement-count-none => "No transactions in this period."
+
+statement-csv => "CSV (spreadsheet)"
+
+statement-date => "{$day}/{$month}/{$year}"
+
+statement-date-placeholder => "DD/MM/YYYY"
+
+statement-end-date => "End date"
+
+statement-every-refresh => "Every refresh"
+
+statement-file-type => "File type"
+
+statement-generate => "Generate"
+
+statement-language => "Language"
+
+statement-language-hint => "The document, not the app."
+
+statement-missing => "Missing history"
+
+statement-missing-info
+=> "Every transaction added together should equal what the vault holds today. Here it does not, which means this computer has not stored the whole history yet.\n\nA sync or a rescan fetches it again. Until then a statement would show balances that do not match your vault, so Generate stays switched off.";;
+
+statement-missing-line
+=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Node, then come back.";;
+
+statement-not-saved => "The statement could not be saved."
+
+statement-one-line-per-day => "One line per day"
+
+statement-period => "Statement period"
+
+statement-period-info
+=> "The statement covers the days you pick, and opens with the balance the vault already held on the first day. Coins that arrived earlier are not lost: they are the opening balance.\n\nA period that ends today also includes transactions that have not confirmed yet.";;
+
+statement-picker-day => "Day in {$month} {$year}"
+
+statement-picker-month => "Month in {$year}"
+
+statement-picker-year => "Year"
+
+statement-preparing => "Preparing…"
+
+statement-preset-all => "All time"
+
+statement-preset-last-month => "Last month"
+
+statement-preset-last-quarter => "Last quarter"
+
+statement-preset-last-year => "Last year"
+
+statement-preset-today => "Today"
+
+statement-preset-yesterday => "Yesterday"
+
+statement-range-invalid => "The start date is after the end date."
+
+statement-reading => "Reading this vault’s history…"
+
+statement-refresh-fees => "Refresh fees"
+
+statement-refresh-fees-info
+=> "A refresh moves coins to new addresses of the same vault. Only the network fee leaves the vault. Each coin’s clock starts again once its transaction confirms.\n\nA vault that refreshes often can produce dozens of these lines a day, so by default each day is shown as a single line with the fees added up. Choose the other option when your accountant wants every one.";;
+
+statement-saved => "Statement saved"
+
+statement-start-date => "Start date"
+
+statement-title => "Create a statement"
+
+statement-window => "{$start} to {$end}"
+
+statement-window-all => "Every transaction this vault has ever had."
+
+statement-window-from => "{$start} to today"
+
+statement-window-until => "From the beginning to {$end}"
+
+tab-close => "Close tab"
+
+tab-installer => "New vault"
+
+tab-launcher => "Vaults"
 
 tab-pending => "Pending"
 
 talia-address-paste => "Paste from the clipboard"
+
+talia-address-paste-only
+=> "Paste the address instead of typing it. Pasting is safer.";;
 
 talia-address-placeholder => "Paste or scan the address"
 
@@ -2148,7 +3734,7 @@ talia-scan-again => "Scan again"
 
 talia-scan-asking => "Allow the camera when your Mac asks."
 
-talia-scan-denied => "Talia Desktop may not use the camera."
+talia-scan-denied => "Talia Desktop is not allowed to use the camera."
 
 talia-scan-no-camera => "No camera found."
 
@@ -2186,81 +3772,172 @@ time-weeks-ago
 => "{ $count ->\n    [one] 1 week ago\n   *[other] {$count} weeks ago\n}";;
 
 transactions-cancel-tooltip
-=> "Best effort attempt at double spending an unconfirmed outgoing transaction";;
+=> "Tries to replace a waiting payment with one that sends the coins back to your vault";;
 
-transactions-date => "Date:"
-
-transactions-date-unconfirmed => "not included in a block yet"
-
-transactions-miner-fee => "Miner fee:"
+transactions-empty => "No transactions yet."
 
 transactions-rbf-bump-help
-=> "Replace the transaction with one paying a higher feerate to incentivize faster confirmation. New inputs may be used for the replacement transaction.";;
+=> "A speed-up replaces the transaction with one that pays a higher fee, so it confirms sooner. It is a new draft and is signed again. It may use more coins.";;
+
+transactions-rbf-bump-title => "Speed up this transaction?"
 
 transactions-rbf-cancel-help
-=> "Replace the transaction with one paying a higher feerate that sends the coins back to your wallet. There is no guarantee the original transaction won't get mined first. New inputs may be used for the replacement transaction.";;
+=> "A cancel replaces the transaction with one that pays a higher fee and sends the coins back to your vault. It is a new draft and is signed again. If the first transaction confirms before it, nothing is cancelled. It may use more coins.";;
 
-transactions-rbf-created
-=> "Replacement PSBT created successfully and ready to be signed";;
+transactions-rbf-cancel-title => "Cancel this transaction?"
+
+transactions-rbf-created => "Replacement draft created"
 
 transactions-rbf-descendants-one
-=> "The following transaction is spending one or more outputs from the transaction to be replaced and will be dropped when the replacement is broadcast, along with any other transactions that depend on it:";;
+=> "This transaction spends coins of the one being replaced and will be dropped, with any that depend on it.";;
 
 transactions-rbf-descendants-some
-=> "The following transactions are spending one or more outputs from the transaction to be replaced and will be dropped when the replacement is broadcast, along with any other transactions that depend on them:";;
+=> "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them.";;
 
 transactions-rbf-disabled-body
-=> "Its signatures don't match your coins, so the node you are connected to may be providing false data. Connect to a different node, ideally your own, in Settings > Node and check your payment.";;
+=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment.";;
 
-transactions-rbf-disabled-title => "This transaction can't be bumped or cancelled."
+transactions-rbf-disabled-title => "This transaction cannot be sped up or cancelled."
+
+transactions-rbf-feerate => "New fee rate (sat/vB)"
 
 transactions-rbf-feerate-warning
-=> "Feerate must be greater than previous value and less than or equal to 1000 sats/vbyte";;
+=> "The fee rate must be higher than the current one, and at most 1000 sat/vB";;
 
 transactions-rbf-invalidates-one
-=> "WARNING: Replacing this transaction will invalidate a later payment.";;
+=> "Replacing this transaction undoes a later payment.";;
 
 transactions-rbf-invalidates-some
-=> "WARNING: Replacing this transaction will invalidate some later payments.";;
+=> "Replacing this transaction undoes later payments.";;
 
-transactions-replacement => "Transaction replacement"
+transactions-rbf-keep => "Keep it"
 
-transactions-transaction => "Transaction"
+transactions-rbf-rate-and-fee
+=> "Now {$rate} sat/vB. Network fee at the new rate: about {$fee}.";;
 
-transactions-txid => "Tx ID:"
+transactions-rbf-rate-now => "Now {$rate} sat/vB"
+
+tx-adv-bytes => "{$count} B"
+
+tx-adv-bytes-approx => "about {$count} B"
+
+tx-adv-coins-created => "Coins created ({$count})"
+
+tx-adv-coins-spent => "Coins spent ({$count})"
+
+tx-adv-copied => "Copied"
+
+tx-adv-fee-rate => "Fee rate"
+
+tx-adv-hex => "Tx Hex"
+
+tx-adv-rate => "{$rate} sat/vB"
+
+tx-adv-rate-approx => "about {$rate} sat/vB"
+
+tx-adv-size => "Size"
+
+tx-adv-vbytes => "{$count} vB"
+
+tx-adv-vbytes-approx => "about {$count} vB"
+
+tx-adv-vsize => "Virtual size"
+
+tx-advanced => "Advanced"
+
+tx-date => "Date"
+
+tx-details => "Details"
+
+tx-export-file => "Export file"
+
+tx-fee-rate => "{$rate} sat/vB"
+
+tx-fee-rate-approx => "about {$rate} sat/vB"
+
+tx-id => "ID"
+
+tx-import-file => "Import file"
+
+tx-network-fee => "Network fee"
+
+tx-note => "Note"
+
+tx-note-add => "add"
+
+tx-note-edit => "edit"
+
+tx-to => "To"
+
+tx-unrecognised-destination => "Unrecognised destination"
 
 update-notice-available => "Talia Desktop {$version} available"
 
-warning-coin-selection => "Error when selecting coins for spend"
+verify-which-key => "Check with which key?"
 
-warning-daemon-communication => "Communication with Daemon failed"
+warning-already-sent => "This transaction was already sent."
 
-warning-daemon-start => "Daemon failed to start"
+warning-amount-too-small => "An amount is too small to send."
 
-warning-daemon-stopped => "Daemon stopped"
+warning-broadcast-failed => "The transaction could not be sent to the network."
 
-warning-daemon-unsupported => "Daemon client is not supported"
+warning-coin-selection => "The coins for this transaction could not be selected"
 
-warning-descriptor-analysis => "Descriptor analysis error: '{$error}'."
+warning-coins-already-spent => "Some of these coins are already spent."
 
-warning-fiat-price => "Fiat price error: {$error}"
+warning-daemon-communication
+=> "This vault stopped responding. Restart Talia Desktop.";;
 
-warning-hardware-wallet-error => "Signing device error"
+warning-daemon-start => "The vault could not be opened"
 
-warning-http-error => "HTTP error: {$error}"
+warning-daemon-stopped => "The vault was closed"
 
-warning-http-error-code => "HTTP error {$code}: {$error}"
+warning-daemon-unsupported => "This kind of connection is not supported"
 
-warning-internal-error => "Internal error"
+warning-descriptor-analysis
+=> "The transaction could not be prepared for signing: {$error}";;
+
+warning-fee-rate-at-least => "Choose a fee rate of at least {$feerate} sat/vB."
+
+warning-fee-rate-invalid => "This fee rate cannot be used. Choose at least 1 sat/vB."
+
+warning-fee-too-high => "The fee is unusually high. Lower it and try again."
+
+warning-fee-too-low => "The fee is too low for the network. Raise it and try again."
+
+warning-hardware-wallet-error => "The signing device could not finish"
+
+warning-http-error => "The server connection failed: {$error}"
+
+warning-http-error-code => "The server answered with an error ({$code}): {$error}"
+
+warning-internal-error => "Something went wrong in Talia Desktop. Try again."
 
 warning-invalid-fields => "Some fields are invalid"
 
-warning-not-implemented => "Feature not implemented for this backend"
+warning-layer-not-open => "No coins can use this later layer yet."
 
-warning-restore-backup => "Failed to restore backup: {$error}"
+warning-node-unreachable
+=> "Talia Desktop cannot reach the node. Check that it is running and that its address is right.";;
 
-warning-spend-creation => "Spend creation error: '{$error}'."
+warning-not-enough-coins => "Not enough coins to pay this amount and its fee."
 
-warning-unknown-error => "Unknown error"
+warning-not-fully-signed => "This transaction is not fully signed yet."
 
-warning-wallet-error => "Wallet error"
+warning-not-implemented => "This is not available with this connection"
+
+warning-not-replaceable => "This transaction cannot be replaced."
+
+warning-prices-unavailable => "Prices could not be loaded. Please try again later."
+
+warning-rescan-running => "A rescan is already running. Wait for it to finish."
+
+warning-restore-backup => "The backup could not be restored: {$error}"
+
+warning-spend-failed => "The transaction could not be created."
+
+warning-unknown-error => "Something went wrong"
+
+warning-wait-not-over => "This transaction cannot be sent yet: its wait is not over."
+
+warning-wallet-error => "Something went wrong with this vault"

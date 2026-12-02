@@ -23,6 +23,9 @@ use liana::{
 use crate::daemon::FeerateEstimate;
 
 const TIMEOUT: Duration = Duration::from_secs(6);
+/// Talia: the largest answer taken; mempool.space's is a hundred bytes
+/// (decided 2026-12-01).
+const MAX_ANSWER_BYTES: usize = 64 * 1024;
 
 fn base_url(network: Network) -> Option<&'static str> {
     match network {
@@ -73,8 +76,20 @@ async fn get(client: &reqwest::Client, url: &str) -> Option<FeerateEstimate> {
     if !response.status().is_success() {
         return None;
     }
-    let json: serde_json::Value = response.json().await.ok()?;
+    let json: serde_json::Value =
+        crate::services::http::json_capped(response, MAX_ANSWER_BYTES).await?;
     estimate_from_json(&json)
+}
+
+/// Talia: mempool.space's own https address only, never a redirect
+/// elsewhere (decided 2026-12-01).
+fn client() -> Option<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()
 }
 
 /// Fetches the presets: the precise figures first, mempool.space's rounded
@@ -82,7 +97,7 @@ async fn get(client: &reqwest::Client, url: &str) -> Option<FeerateEstimate> {
 /// empty for the user to fill, as in Liana.
 pub async fn fetch(network: Network) -> Option<FeerateEstimate> {
     let base = base_url(network)?;
-    let client = reqwest::Client::builder().timeout(TIMEOUT).build().ok()?;
+    let client = client()?;
     if let Some(est) = get(&client, &format!("{base}/precise")).await {
         return Some(est);
     }
@@ -163,6 +178,19 @@ mod tests {
             );
         }
         assert!(fetch(Network::Regtest).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_plain_http_address_is_never_asked() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        // Refused before anything is sent, as a redirect to http would be.
+        let err = client()
+            .unwrap()
+            .get("http://127.0.0.1:9/")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(err.is_builder(), "{}", err);
     }
 
     #[test]

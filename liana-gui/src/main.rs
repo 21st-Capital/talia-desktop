@@ -43,6 +43,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     i18n::init(
         GlobalSettings::load_locale(&GlobalSettings::path(&config.liana_directory)).offered(),
     );
+    // Talia: Light, Dark or the computer's own appearance (decided
+    // 2026-12-01), known before the first frame.
+    theme::appearance::set(GlobalSettings::load_appearance(&GlobalSettings::path(
+        &config.liana_directory,
+    )));
+    if let Some(scheme) = liana_gui::window::system_scheme() {
+        theme::appearance::set_system(scheme);
+    }
+    // Talia: balances hidden as they were left (decided 2026-12-02).
+    liana_ui::component::amount::set_amounts_hidden(GlobalSettings::load_amounts_hidden(
+        &GlobalSettings::path(&config.liana_directory),
+    ));
 
     setup_panic_hook(&config.liana_directory);
 
@@ -62,7 +74,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         LianaGUI::view,
     )
     .title(LianaGUI::title)
-    .theme(|_: &_| theme::Theme::default())
+    .theme(|_: &_| theme::Theme::current())
     .scale_factor(LianaGUI::scale_factor)
     .subscription(LianaGUI::subscription)
     .settings(settings)
@@ -83,6 +95,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn setup_panic_hook(liana_directory: &LianaDirectory) {
     let bitcoind_dir = liana_directory.bitcoind_directory();
     std::panic::set_hook(Box::new(move |panic_info| {
+        // Talia: the poller of an engine the app already let go of, when its node
+        // went away, ends on its own; the vault is open without the node
+        // (decided 2026-11-30).
+        if liana_gui::daemon::embedded::is_retired_poller() {
+            error!(
+                "The poller of a stopped engine gave up on its node: {}",
+                panic_info
+            );
+            return;
+        }
         error!("Panic occurred");
         if let Err(e) = delete_all_bitcoind_locks_for_process(bitcoind_dir.clone()) {
             error!("Failed to delete internal bitcoind locks: {}", e);

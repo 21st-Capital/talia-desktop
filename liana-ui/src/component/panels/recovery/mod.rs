@@ -13,6 +13,7 @@ use liana_i18n::t;
 use crate::{
     component::{
         amount::amount,
+        badge::{tile, Tile},
         button::EntryWidth,
         checkbox::checkbox_button,
         list::{self, EntryAccent},
@@ -46,24 +47,25 @@ pub fn path_entry<'a, M: Clone + 'static>(
     );
     let signatures = scrollable::horizontal_thin(
         row![
-            new::h2(t!("recovery-signatures-from", count = threshold)),
+            new::h3_semi(t!("recovery-signatures-from", count = threshold)),
             keys
         ]
         .align_y(Alignment::Center)
         .spacing(HSpacing::M),
     );
     let coins = row![
-        new::b4(t!("recovery-coins-total", count = number_of_coins)).style(theme::text::secondary),
+        new::caption(t!("recovery-coins-total", count = number_of_coins))
+            .style(theme::text::secondary),
         amount(&total_amount)
     ]
     .align_y(Alignment::Center)
     .spacing(HSpacing::S);
-    let description = column![signatures, coins].spacing(VSpacing::M);
+    let description = column![signatures, coins].spacing(VSpacing::S);
 
     let accent = selected.then_some(list::entry_accent(EntryAccent::Success));
 
     list::list_entry_row(
-        None,
+        Some(tile(Tile::Rescue).into()),
         description,
         Some(select.into()),
         accent,

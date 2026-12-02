@@ -1,8 +1,5 @@
-use iced::{widget::column, Length};
-
 use liana_ui::{
-    component::panels::setting::{header, version_card, SectionKind},
-    spacing::VSpacing,
+    component::panels::setting::{header, page, version_card, SectionKind},
     widget::Element,
 };
 
@@ -38,9 +35,7 @@ pub fn about_section<'a>(
     .collect();
     let version_card = version_card(versions);
 
-    let content = column![header, version_card]
-        .spacing(VSpacing::L)
-        .width(Length::Fill);
+    let content = page(header, vec![version_card.into()]);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }

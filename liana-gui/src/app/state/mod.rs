@@ -1,12 +1,24 @@
+pub mod addresses;
 mod coins;
 pub mod export;
+pub mod key_pick;
 mod label;
 mod psbt;
 mod psbts;
 mod receive;
+pub mod rename_key;
 pub mod settings;
 mod spend;
 mod transactions;
+
+/// Talia: the sign window and the address window, for the device
+/// simulators' test benches only (decided 2026-12-01). They drive them as
+/// the app does, with their own device poll.
+#[cfg(feature = "device-sim")]
+pub mod sim {
+    pub use super::psbt::{Modal, SignModal};
+    pub use super::receive::VerifyAddressModal;
+}
 
 use std::convert::TryInto;
 use std::sync::Arc;
@@ -23,7 +35,7 @@ use super::{
     menu::Menu,
     message::Message,
     view,
-    wallet::{sync_status, SyncStatus, Wallet},
+    wallet::{SyncStatus, Wallet},
 };
 
 pub const HISTORY_EVENT_PAGE_SIZE: u64 = 20;
@@ -36,8 +48,12 @@ use crate::daemon::{
     Daemon,
 };
 use crate::utils::now;
+pub use addresses::AddressesPanel;
 pub use coins::CoinsPanel;
 use label::LabelsEdited;
+// Talia: Refresh Coins signs with the same two calls, and merges what a
+// device signed as a draft's page does (app/talia_refresh).
+pub(crate) use psbt::{merge_signatures, sign_psbt, sign_psbt_with_hot_signer};
 pub use psbts::PsbtsPanel;
 pub use receive::ReceivePanel;
 pub use settings::{LianaSettingsUI, SettingsState};
@@ -58,6 +74,13 @@ pub trait State {
         Subscription::none()
     }
     fn interrupt(&mut self) {}
+    /// Talia: which of its pages the panel shows, for a panel with more
+    /// than one (its list, and the page of one entry). The app lets a page
+    /// arrive softly when this changes (`liana_ui::motion`, decided
+    /// 2026-12-01). It decides nothing else.
+    fn page_key(&self) -> usize {
+        0
+    }
     fn reload(
         &mut self,
         _daemon: Arc<dyn Daemon + Sync + Send>,
@@ -162,6 +185,16 @@ pub struct Home {
 }
 
 impl Home {
+    /// Talia: the prices of the days of the listed payments, looked up in
+    /// the background (decided 2026-11-30).
+    fn fetch_prices(&self, cache: &Cache) -> Task<Message> {
+        view::fiat::fetch_prices(
+            fiat_converter_for_wallet(&self.wallet, cache).as_ref(),
+            &cache.datadir_path,
+            self.payments.list.iter().filter_map(|payment| payment.time),
+        )
+    }
+
     pub fn new(
         wallet: Arc<Wallet>,
         coins: &[Coin],
@@ -194,6 +227,10 @@ impl Home {
 }
 
 impl State for Home {
+    fn page_key(&self) -> usize {
+        usize::from(self.selected_event.is_some())
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         let converter = fiat_converter_for_wallet(&self.wallet, cache);
         if let Some((tx, output_index)) = &self.selected_event {
@@ -211,11 +248,21 @@ impl State for Home {
                 cache,
                 None,
                 view::home::home_view(
+                    // The vault's own name; a vault never named reads "Vault".
+                    self.wallet
+                        .alias
+                        .clone()
+                        .filter(|alias| !alias.trim().is_empty())
+                        .unwrap_or_else(|| Menu::Home.title()),
                     &self.balance,
                     &self.unconfirmed_balance,
                     &self.remaining_sequence,
                     converter,
                     &self.expiring_coins,
+                    crate::app::talia_rescue::opening_layer(
+                        &self.wallet.main_descriptor.policy(),
+                        crate::app::talia_rescue::rescue_keys().as_deref(),
+                    ),
                     &self.payments.list,
                     self.payments.is_last_page,
                     self.processing,
@@ -268,6 +315,7 @@ impl State for Home {
                     self.payments.loaded_page_count = 1;
                     self.payments.next_cursor = page.next_cursor;
                     self.payments.is_last_page = page.next_cursor.is_none();
+                    return self.fetch_prices(cache);
                 }
             },
             Message::PaymentsExtension(res) => match res {
@@ -299,17 +347,12 @@ impl State for Home {
                             self.payments.list.extend(events);
                         }
                     }
+                    return self.fetch_prices(cache);
                 }
             },
             Message::UpdatePanelCache(is_current) => {
                 let wallet_was_syncing = !self.sync_status.is_synced();
-                self.sync_status = sync_status(
-                    daemon.backend(),
-                    cache.blockheight(),
-                    cache.sync_progress(),
-                    cache.last_poll_timestamp(),
-                    cache.last_poll_at_startup,
-                );
+                self.sync_status = cache.sync_status(daemon.backend());
                 // If this is the current panel, reload it if wallet is no longer syncing.
                 if is_current && wallet_was_syncing && self.sync_status.is_synced() {
                     return self.reload(daemon, self.wallet.clone());

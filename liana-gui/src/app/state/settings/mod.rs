@@ -140,6 +140,12 @@ impl SettingsUI<Message> for LianaSettingsUI {
                 );
                 Task::none()
             }
+            Message::View(view::Message::Settings(view::SettingsMessage::LockSection)) => {
+                self.setting = Some(
+                    crate::talia_lock::settings::LockSettingsState::new(cache, &self.wallet).into(),
+                );
+                Task::none()
+            }
             Message::View(view::Message::Settings(view::SettingsMessage::AboutSection)) => {
                 self.setting = Some(AboutSettingsState::default().into());
                 let wallet = self.wallet.clone();
@@ -165,6 +171,13 @@ impl SettingsUI<Message> for LianaSettingsUI {
             }
             Message::WalletUpdated(Ok(wallet)) => {
                 self.wallet = wallet.clone();
+                self.setting
+                    .as_mut()
+                    .map(|s| s.update(daemon, cache, message))
+                    .unwrap_or_else(Task::none)
+            }
+            Message::KeyRenamed(fingerprint, Ok(label)) => {
+                self.wallet = super::rename_key::renamed(&self.wallet, *fingerprint, label);
                 self.setting
                     .as_mut()
                     .map(|s| s.update(daemon, cache, message))
@@ -208,6 +221,10 @@ impl SettingsUI<Message> for LianaSettingsUI {
 
 // Keep the State trait implementation for backward compatibility with existing code
 impl State for LianaSettingsUI {
+    fn page_key(&self) -> usize {
+        usize::from(self.setting.is_some())
+    }
+
     fn update(
         &mut self,
         daemon: Arc<dyn Daemon + Sync + Send>,

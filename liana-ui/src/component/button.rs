@@ -4,16 +4,17 @@ use super::{
     modal::BTN_W,
     text::{
         new::{
-            button_text, button_text_compact, caption, d2, small_caption, BUTTON_TEXT_COMPACT_SPEC,
+            button_text, button_text_compact, button_text_wide, caption, d2, small_caption,
+            BUTTON_TEXT_COMPACT_SPEC,
         },
-        text,
+        scale, text,
     },
     tooltip,
 };
 use crate::{
     component::list::STANDARD_ENTRY_WIDTH,
-    font::{BOLD, MANROPE_SEMIBOLD, MEDIUM},
-    icon::{self, ICON_SIZE_L},
+    font::{MANROPE_SEMIBOLD, MEDIUM},
+    icon,
     theme::{self, button::round_icon_btn, Theme},
     widget::*,
 };
@@ -29,10 +30,47 @@ use iced::{
 };
 use liana_i18n::t;
 
-const MENU_BTN_PADDING: [u16; 2] = [9 /* Top/Bottom */, 22 /* Left/Right */];
-const MENU_TEXT_SIZE: u32 = 22;
-const MENU_TEXT_COMPACT_SIZE: u32 = 18;
-const MENU_ICON_SIZE: u32 = ICON_SIZE_L as u32;
+// Talia: the menu is navigation, not content (decided 2026-11-30). Its
+// numbers come from the type scale. An entry is a tile (the icon over its
+// label, as the iPhone's tab bar sets them) or a row (the icon beside its
+// label); without a label it is the collapsed rail's icon.
+const MENU_BTN_PADDING: [u16; 2] = [8 /* Top/Bottom */, 12 /* Left/Right */];
+/// Talia: the menu's words one step up the scale from the pages' body,
+/// and its icons with them (decided 2026-11-30): at BODY they read small
+/// beside the pages.
+const MENU_TEXT_SIZE: u32 = scale::HEADING;
+const MENU_ICON_SIZE: u32 = 22;
+const MENU_ICON_GAP: u32 = 10;
+/// A tile's label is the small step: the icon over it carries the entry.
+const MENU_TILE_TEXT_SIZE: u32 = scale::SMALL;
+const MENU_TILE_ICON_SIZE: u32 = 22;
+const MENU_TILE_GAP: u32 = 6;
+/// The room a tile keeps at each side of its label.
+pub const MENU_TILE_PADDING: f32 = 6.0;
+/// The height of a menu row: its line and its padding.
+pub const MENU_ROW_HEIGHT: f32 = 44.0;
+/// What a menu row needs beside its label: its padding at both ends, the
+/// icon and the gap after it.
+pub const MENU_ROW_CHROME: f32 =
+    2.0 * MENU_BTN_PADDING[1] as f32 + MENU_ICON_SIZE as f32 + MENU_ICON_GAP as f32;
+
+/// How one entry of the menu is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuShape {
+    /// The icon over its label, the tile as tall as the menu gives it.
+    Tile,
+    /// The icon beside its label, in a row of one height.
+    Row,
+}
+
+/// The width a menu label takes in this shape.
+pub fn menu_label_width(label: &str, shape: MenuShape) -> f32 {
+    let size = match shape {
+        MenuShape::Tile => MENU_TILE_TEXT_SIZE,
+        MenuShape::Row => MENU_TEXT_SIZE,
+    };
+    super::text::width(label, MEDIUM, size as f32)
+}
 const AUXILIARY_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
 pub(crate) const LIST_ENTRY_ACCENT_WIDTH: f32 = 4.0;
 pub const LIST_ENTRY_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
@@ -47,72 +85,132 @@ const BTN_PADDING_COMPACT: [u16; 2] = [7 /* Top/Bottom */, 12 /* Left/Right */];
 pub type ListEntryAccent = fn(&Theme) -> Color;
 pub type ButtonStyle = fn(&theme::Theme, Status) -> Style;
 
-pub fn menu<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display, compact: bool) -> Button<'a, T> {
-    Button::new(
-        content_menu(
-            icon.map(|i| i.style(theme::text::secondary)),
-            t,
-            false,
-            compact,
-        )
-        .padding(MENU_BTN_PADDING),
-    )
-    .style(theme::button::menu)
-    .padding(0)
-}
-
-pub fn menu_active<'a, T: 'a>(
-    icon: Option<Text<'a>>,
-    t: impl Display,
-    compact: bool,
+/// Talia: one entry of the menu (decided 2026-11-30). Its states are calm:
+/// one weight and the button's own off-white in every state, so a label
+/// never changes width; the pointer adds a faint ground, the selected entry
+/// has its fill, and only its icon takes the accent. `label` is None on the
+/// collapsed rail, where the icon stands alone.
+pub fn menu_item<'a, T: 'a>(
+    icon: Text<'a>,
+    label: Option<String>,
+    shape: MenuShape,
+    selected: bool,
 ) -> Button<'a, T> {
-    Button::new(content_menu(icon, t, true, compact).padding(MENU_BTN_PADDING))
-        .style(theme::button::menu_pressed)
-        .padding(0)
-}
-
-pub fn menu_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(
-        container(icon.size(MENU_ICON_SIZE).style(theme::text::secondary))
-            .padding(MENU_BTN_PADDING)
-            .align_x(Horizontal::Center),
-    )
-    .style(theme::button::menu)
-    .padding(0)
-}
-
-pub fn menu_active_small<'a, T: 'a>(icon: Text<'a>) -> Button<'a, T> {
-    Button::new(
-        container(icon.size(MENU_ICON_SIZE))
-            .padding(MENU_BTN_PADDING)
-            .align_x(Horizontal::Center),
-    )
-    .style(theme::button::menu_pressed)
-    .padding(0)
-}
-
-fn content_menu<'a, T: 'a>(
-    icon: Option<Text<'a>>,
-    t: impl Display,
-    active: bool,
-    compact: bool,
-) -> Container<'a, T> {
-    let t = match (active, compact) {
-        (true, false) => text(t).size(MENU_TEXT_SIZE).font(BOLD),
-        (false, false) => text(t).size(MENU_TEXT_SIZE).font(MEDIUM),
-        (true, true) => text(t).size(MENU_TEXT_COMPACT_SIZE).font(BOLD),
-        (false, true) => text(t).size(MENU_TEXT_COMPACT_SIZE).font(MEDIUM),
+    let icon = if selected {
+        icon.style(theme::text::accent)
+    } else {
+        icon
     };
-
-    match icon {
-        None => container(t),
-        Some(i) => container(
-            row![i.size(MENU_ICON_SIZE), t]
-                .spacing(16)
-                .align_y(Vertical::Center),
-        ),
-    }
+    let label = |size: u32| {
+        label.clone().map(|label| {
+            text(label)
+                .size(size)
+                .font(MEDIUM)
+                .wrapping(iced::widget::text::Wrapping::None)
+        })
+    };
+    let content: Container<'a, T> = match shape {
+        MenuShape::Tile => container(
+            iced::widget::column![icon.size(MENU_TILE_ICON_SIZE), label(MENU_TILE_TEXT_SIZE)]
+                .spacing(MENU_TILE_GAP)
+                .align_x(Horizontal::Center),
+        )
+        .center(Length::Fill),
+        MenuShape::Row => {
+            let row = container(
+                row![icon.size(MENU_ICON_SIZE), label(MENU_TEXT_SIZE)]
+                    .spacing(MENU_ICON_GAP)
+                    .align_y(Vertical::Center),
+            )
+            .height(MENU_ROW_HEIGHT)
+            .align_y(Vertical::Center);
+            if label(0).is_some() {
+                row.padding([0, MENU_BTN_PADDING[1]]).width(Length::Fill)
+            } else {
+                row.center_x(Length::Fill)
+            }
+        }
+    };
+    Button::new(content)
+        .style(if selected {
+            theme::button::menu_pressed
+        } else {
+            theme::button::menu
+        })
+        .padding(0)
+        .width(Length::Fill)
 }
+
+/// Talia: the small round arrow on the menu's edge that collapses the menu
+/// to its icons and opens it again (decided 2026-11-30). `collapsed` is the
+/// menu's state: the arrow points to where the menu's edge will go.
+pub fn menu_toggle<'a, T: Clone + 'static>(collapsed: bool, msg: T) -> Element<'a, T> {
+    let (arrow, help) = if collapsed {
+        (icon::chevron_right(), t!("menu-show"))
+    } else {
+        (icon::previous_icon(), t!("menu-hide"))
+    };
+    let button = Button::new(
+        container(
+            arrow
+                .size(MENU_TOGGLE_ICON_SIZE)
+                .width(Length::Shrink)
+                .line_height(iced::widget::text::LineHeight::Relative(1.0)),
+        )
+        .center(MENU_TOGGLE_SIZE),
+    )
+    .padding(0)
+    .style(theme::button::menu_toggle)
+    .on_press(msg);
+    iced::widget::tooltip::Tooltip::new(
+        button,
+        container(small_caption(help)).padding([4, 8]),
+        Position::Right,
+    )
+    .gap(6)
+    .style(theme::card::simple)
+    .into()
+}
+
+/// The name of a rail's icon, shown beside it under the pointer.
+pub fn menu_item_tooltip<'a, T: 'a>(
+    item: impl Into<Element<'a, T>>,
+    label: impl Display,
+) -> Element<'a, T> {
+    iced::widget::tooltip::Tooltip::new(
+        item,
+        container(small_caption(label)).padding([4, 8]),
+        Position::Right,
+    )
+    .gap(6)
+    .style(theme::card::simple)
+    .into()
+}
+
+/// Talia: the "!" beside a title (decided 2026-11-30): pressing it opens what
+/// the title needs explained, so the page itself stays a title and buttons.
+/// A small round mark, as calm as the menu's arrow.
+pub fn btn_info_mark<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    Button::new(
+        container(
+            text("!")
+                .size(scale::SMALL)
+                .font(MANROPE_SEMIBOLD)
+                .line_height(iced::widget::text::LineHeight::Relative(1.0)),
+        )
+        .center(INFO_MARK_SIZE),
+    )
+    .padding(0)
+    .style(theme::button::menu_toggle)
+    .on_press_maybe(msg)
+}
+
+/// The info mark's diameter.
+pub const INFO_MARK_SIZE: f32 = 24.0;
+
+/// The menu toggle's diameter.
+pub const MENU_TOGGLE_SIZE: f32 = 22.0;
+const MENU_TOGGLE_ICON_SIZE: u32 = scale::CAPTION;
 
 pub fn button_with_theme<'a, T: 'a>(
     icon: Option<Text<'a>>,
@@ -189,6 +287,19 @@ pub fn breadcrumb<'a, T: 'a>(t: impl Display) -> Button<'a, T> {
         .style(theme::button::breadcrumb)
         .padding(0)
 }
+
+/// Talia: the arrow between two parts of a breadcrumb. It takes the title's
+/// own line, so a breadcrumb is as tall as a page's plain title and every
+/// page's content starts at the same height (decided 2026-11-30).
+pub fn breadcrumb_chevron() -> iced::widget::Text<'static, theme::Theme> {
+    icon::chevron_right()
+        .size(BREADCRUMB_CHEVRON_SIZE)
+        .line_height(iced::widget::text::LineHeight::Absolute(
+            (crate::component::text::scale::TITLE as f32 * 1.3).into(),
+        ))
+}
+
+const BREADCRUMB_CHEVRON_SIZE: u32 = 30;
 
 pub fn list_entry<'a, M: 'a + Clone, T: Into<Element<'a, M>>>(
     content: T,
@@ -310,9 +421,11 @@ fn content<'a, T: 'a>(icon: Option<Text<'a>>, text: Text<'a>, compact: bool) -> 
 }
 
 fn auxiliary_content<'a, T: 'a>(icon: Option<Text<'a>>, t: impl Display) -> Container<'a, T> {
-    let text = Text::new(t.to_string()).size(16).font(MANROPE_SEMIBOLD);
+    let text = Text::new(t.to_string())
+        .size(scale::BODY)
+        .font(MANROPE_SEMIBOLD);
     container(
-        row![icon.map(|icon| icon.size(16)), text]
+        row![icon.map(|icon| icon.size(scale::BODY)), text]
             .spacing(10)
             .align_y(Vertical::Center),
     )
@@ -662,6 +775,12 @@ pub fn btn_retry<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_primary(None, t!("btn-retry"), BtnWidth::M, msg)
 }
 
+/// Talia: "Try again" on a page whose white button is another step (a draft
+/// that could not save itself): neutral (decided 2026-11-30).
+pub fn btn_try_again<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    btn_secondary(None, t!("btn-try-again"), BtnWidth::L, msg)
+}
+
 pub fn btn_try_other_paths<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_primary(None, t!("btn-try-other-paths"), BtnWidth::Auto, msg)
 }
@@ -743,7 +862,7 @@ pub fn subtle_link<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> El
 
 /// A [`subtle_link`] sized to sit inline in a small caption.
 pub fn subtle_link_small<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Element<'a, T> {
-    subtle_link_with_size(label, 13.0, msg)
+    subtle_link_with_size(label, scale::SMALL as f32, msg)
 }
 
 fn subtle_link_with_size<'a, T: Clone + 'a>(
@@ -809,6 +928,70 @@ pub fn btn_generate_address<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> 
     let icon = Some(icon::plus_icon());
     let label = t!("btn-generate-address");
     btn_primary(icon, label, BtnWidth::Auto, msg)
+}
+
+/// Talia: a button of a stack, as in the iPhone app and in
+/// `dialog::dialog` (decided 2026-11-30): the width of its column, its
+/// label centred, taller than a button in a row.
+const STACKED_BTN_PADDING: [u16; 2] = [13 /* Top/Bottom */, 24 /* Left/Right */];
+
+fn stacked<'a, T: Clone + 'a>(
+    label: impl Display,
+    style: fn(&Theme, Status) -> Style,
+    msg: Option<T>,
+) -> Button<'a, T> {
+    Button::new(
+        container(button_text_wide(label))
+            .padding(STACKED_BTN_PADDING)
+            .center_x(Length::Fill),
+    )
+    .padding(0)
+    .width(Length::Fill)
+    .style(style)
+    .on_press_maybe(msg)
+}
+
+/// Talia: Receive's forward button (decided 2026-11-30): the address is
+/// shown on a signing device to be compared. White, the width of its column.
+pub fn btn_verify_address<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    stacked(t!("btn-verify-on-device"), theme::button::primary, msg)
+}
+
+/// Talia: Receive's second button, a fresh address (decided 2026-11-30).
+/// Neutral under the white one, or white and on its own when it is the only
+/// thing the page offers.
+pub fn btn_new_address<'a, T: Clone + 'a>(msg: Option<T>, primary: bool) -> Button<'a, T> {
+    if primary {
+        btn_primary(None, t!("btn-new-address"), BtnWidth::XL, msg)
+    } else {
+        stacked(t!("btn-new-address"), theme::button::secondary, msg)
+    }
+}
+
+/// Talia: from a page back to the list it was opened from, named by the
+/// list (decided 2026-11-30). At the page's left edge, above its title.
+pub fn btn_back_to<'a, T: Clone + 'a>(list: impl Display, msg: Option<T>) -> Button<'a, T> {
+    // Talia: it has no ground of its own, so no room is kept at its left:
+    // the arrow stands on the page's left edge, over the title's first
+    // letter (decided 2026-11-30).
+    let arrow = icon::previous_icon()
+        .size(BUTTON_TEXT_COMPACT_SPEC.size.expect("size"))
+        .width(Length::Shrink);
+    let face = row![arrow, button_text(list)]
+        .spacing(10)
+        .align_y(Vertical::Center);
+    Button::new(container(face).padding(Padding {
+        left: 0.0,
+        ..Padding::from(BTN_PADDING)
+    }))
+    .style(theme::button::transparent)
+    .padding(0)
+    .on_press_maybe(msg)
+}
+
+/// Talia: from a short list to the whole one (decided 2026-11-30).
+pub fn btn_all_addresses<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    btn_secondary(None, t!("btn-all-addresses"), BtnWidth::Auto, msg)
 }
 
 pub fn btn_add_key<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
@@ -946,11 +1129,13 @@ pub fn btn_backup_encrypt_descriptor<'a, T: Clone + 'a>(msg: T) -> Button<'a, T>
     )
 }
 
+/// Talia: the form's forward step, so it is the white button at Save's
+/// width, and keeps that width while it works (decided 2026-11-30).
 pub fn btn_update<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     if let Some(msg) = msg {
-        btn_tertiary(None, t!("btn-update"), BtnWidth::L, Some(msg))
+        btn_primary(None, t!("btn-update"), BtnWidth::M, Some(msg))
     } else {
-        btn_tertiary(None, t!("btn-updating"), BtnWidth::M, None)
+        btn_primary(None, t!("btn-updating"), BtnWidth::M, None)
     }
 }
 
@@ -987,7 +1172,8 @@ pub fn btn_select<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
 }
 
 pub fn btn_share_xpubs<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_tertiary(None, t!("btn-share-xpubs"), BtnWidth::XL, msg)
+    // Wide enough for the German line (decided 2026-11-30).
+    btn_tertiary(None, t!("btn-share-xpubs"), BtnWidth::XXL, msg)
 }
 
 pub fn btn_add_wallet<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
@@ -1041,6 +1227,14 @@ pub fn btn_copy<'a, T: Clone + 'a>(msg: Option<T>) -> BistateButton<'a, T> {
 
 pub fn btn_icon_edit<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     clickable_icon_with_size(icon::edit_icon(), msg, CLICKABLE_ICON_SIZE)
+}
+
+/// Talia: the small bin at the right of a row that can be removed (the
+/// address book's cards). It only asks; the dialog's red button removes.
+pub fn btn_icon_remove<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    Button::new(icon::trash_icon().size(CLICKABLE_ICON_SIZE))
+        .on_press_maybe(msg)
+        .style(theme::button::transparent)
 }
 
 pub fn btn_remove<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
@@ -1106,10 +1300,6 @@ pub fn btn_check_connection<'a, T: Clone + 'a>(msg: Option<T>, primary: bool) ->
     } else {
         btn_secondary(None, label, width, msg)
     }
-}
-
-pub fn btn_backend_options_help<T: Clone + 'static>(msg: T) -> Button<'static, T> {
-    btn_help_link(t!("btn-more-backend-node-info"), Some(msg))
 }
 
 pub fn btn_accept<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
@@ -1189,4 +1379,57 @@ pub fn btn_help_link<T: Clone + 'static>(
     msg: Option<T>,
 ) -> Button<'static, T> {
     link(Some(icon::link_icon()), label).on_press_maybe(msg)
+}
+
+/// Talia: the page's one forward button, as on the iPhone (decided
+/// 2026-11-30): white, at the full width of its column. `None` draws it
+/// greyed out.
+const WIDE_BTN_PADDING: [u16; 2] = [14 /* Top/Bottom */, 24 /* Left/Right */];
+
+fn wide<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    Button::new(
+        container(button_text_wide(label))
+            .padding(WIDE_BTN_PADDING)
+            .center_x(Length::Fill),
+    )
+    .padding(0)
+    .width(Length::Fill)
+    .on_press_maybe(msg)
+}
+
+pub fn btn_forward<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    wide(label, msg).style(theme::button::primary)
+}
+
+/// Talia: the red button at the same width, for the one action that deletes
+/// (decided 2026-11-30).
+pub fn btn_wide_destructive<'a, T: Clone + 'a>(
+    label: impl Display,
+    msg: Option<T>,
+) -> Button<'a, T> {
+    wide(label, msg).style(theme::button::destructive)
+}
+
+/// Talia: the quiet second button under [`btn_forward`], at the same width.
+pub fn btn_beside_forward<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    wide(label, msg).style(theme::button::secondary)
+}
+
+/// Talia: the one action of a small window (a scanner's "Scan again" or
+/// "Open Settings"): the white button at the right end, as a dialog's action
+/// is (decided 2026-11-30).
+pub fn btn_window_action<'a, T: Clone + 'a>(label: impl Display, msg: T) -> Row<'a, T> {
+    row![
+        Space::fill_width(),
+        btn_primary(None, label, BtnWidth::Auto, Some(msg)),
+    ]
+}
+
+/// Talia: a link in the accent green with no box ("Use all", "See all",
+/// "Save address"), as the iPhone app writes them (decided 2026-11-30).
+pub fn btn_text_link<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Button<'a, T> {
+    Button::new(caption(label).font(crate::font::MEDIUM))
+        .padding(0)
+        .style(theme::button::field_control)
+        .on_press_maybe(msg)
 }

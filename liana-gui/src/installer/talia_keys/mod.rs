@@ -520,7 +520,13 @@ pub async fn exchange(api: &str, code: &str, verifier: &str) -> Result<String, H
         tracing::warn!("Key exchange answered {status}");
         return Err(HandoffError::Unreachable);
     }
-    response.text().await.map_err(|_| HandoffError::Unreachable)
+    // Talia: an answer larger than any key exchange is no answer (decided
+    // 2026-12-01).
+    let body =
+        crate::services::http::read_capped(response, crate::services::http::MAX_ANSWER_BYTES)
+            .await
+            .map_err(|_| HandoffError::Unreachable)?;
+    String::from_utf8(body).map_err(|_| HandoffError::Unreachable)
 }
 
 /// One handoff, started: the page to open, and the wait for the keys. Dropping
@@ -538,11 +544,20 @@ pub struct Endpoints {
 }
 
 impl Endpoints {
-    /// The real website and backend, or their overrides.
+    /// The real website and backend, or their overrides. Talia: a release
+    /// build talks to 21st Capital's own website and backend only; the
+    /// overrides are for development builds (decided 2026-12-01).
     pub fn from_env() -> Result<Self, HandoffError> {
+        let read = |name: &str| {
+            if cfg!(debug_assertions) {
+                std::env::var(name).ok()
+            } else {
+                None
+            }
+        };
         Ok(Self {
-            site: endpoint(SITE_ENV, std::env::var(SITE_ENV).ok(), DEFAULT_SITE)?,
-            api: endpoint(API_ENV, std::env::var(API_ENV).ok(), DEFAULT_API)?,
+            site: endpoint(SITE_ENV, read(SITE_ENV), DEFAULT_SITE)?,
+            api: endpoint(API_ENV, read(API_ENV), DEFAULT_API)?,
             wait: WAIT,
         })
     }
@@ -1182,6 +1197,27 @@ mod tests {
         assert_eq!(
             exchange(&format!("http://127.0.0.1:{port}"), "code", "verifier").await,
             Err(HandoffError::InvalidCode)
+        );
+    }
+
+    #[tokio::test]
+    async fn an_answer_larger_than_any_exchange_is_no_answer() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+            crate::services::http::MAX_ANSWER_BYTES + 1
+        );
+        let api = crate::services::http::answer_once(head, Vec::new()).await;
+        assert_eq!(
+            exchange(&api, "code", "verifier").await,
+            Err(HandoffError::Unreachable)
+        );
+        let body = br#"{"keys": []}"#.to_vec();
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+        let api = crate::services::http::answer_once(head, body).await;
+        assert_eq!(
+            exchange(&api, "code", "verifier").await.as_deref(),
+            Ok(r#"{"keys": []}"#)
         );
     }
 

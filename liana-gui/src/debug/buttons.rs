@@ -78,10 +78,12 @@ const THEMES_1: &[(&str, StyleFn)] = &[
 
 #[rustfmt::skip]
 const THEMES_2: &[(&str, StyleFn)] = &[
-    ("liana_ui::theme::button::tab_menu",                     theme::button::tab_menu),
-    ("liana_ui::theme::button::tab_menu_bottom",              theme::button::tab_menu_bottom),
     ("liana_ui::theme::button::tab",                          theme::button::tab),
     ("liana_ui::theme::button::tab_active",                   theme::button::tab_active),
+    ("liana_ui::theme::button::tab_close",                    theme::button::tab_close),
+    ("liana_ui::theme::button::tab_close_quiet",              theme::button::tab_close_quiet),
+    ("liana_ui::theme::button::tab_add",                      theme::button::tab_add),
+    ("liana_ui::theme::button::tab_split",                    theme::button::tab_split),
     ("liana_ui::theme::button::transparent",                  theme::button::transparent),
     ("liana_ui::theme::button::transparent_primary_text",     theme::button::transparent_primary_text),
     ("liana_ui::theme::button::transparent_border",           theme::button::transparent_border),
@@ -197,12 +199,10 @@ fn constructors_table(entries: Vec<Entry>) -> Column<'static, DebugMessage> {
 #[rustfmt::skip]
 fn themed_1() -> Vec<Entry> {
     vec![
-        opt("menu(None, \"Item\", false)",                              |m| btn::menu(None, "Item", false).on_press_maybe(m)),
-        opt("menu(Some(icon), \"Item\", true)",                         |m| btn::menu(Some(icon::wallet_icon()), "Item", true).on_press_maybe(m)),
-        opt("menu_active(None, \"Item\", false)",                       |m| btn::menu_active(None, "Item", false).on_press_maybe(m)),
-        opt("menu_active(Some(icon), \"Item\", true)",                  |m| btn::menu_active(Some(icon::wallet_icon()), "Item", true).on_press_maybe(m)),
-        opt("menu_small(icon)",                                         |m| btn::menu_small(icon::wallet_icon()).on_press_maybe(m)),
-        opt("menu_active_small(icon)",                                  |m| btn::menu_active_small(icon::wallet_icon()).on_press_maybe(m)),
+        opt("menu_item(icon, Some(label), Row, false)",                 |m| btn::menu_item(icon::wallet_icon(), Some("Item".to_string()), btn::MenuShape::Row, false).on_press_maybe(m)),
+        opt("menu_item(icon, Some(label), Row, true)",                  |m| btn::menu_item(icon::wallet_icon(), Some("Item".to_string()), btn::MenuShape::Row, true).on_press_maybe(m)),
+        opt("menu_item(icon, Some(label), Tile, true)",                 |m| btn::menu_item(icon::wallet_icon(), Some("Item".to_string()), btn::MenuShape::Tile, true).on_press_maybe(m)),
+        opt("menu_item(icon, None, Row, false)",                        |m| btn::menu_item(icon::wallet_icon(), None, btn::MenuShape::Row, false).on_press_maybe(m)),
         opt("button_with_theme(None, \"Sample\", primary, false)",      |m| btn::button_with_theme(None, "Sample", theme::button::primary, false).on_press_maybe(m)),
         opt("button_with_theme(Some(icon), \"Sample\", primary, true)", |m| btn::button_with_theme(Some(icon::plus_icon()), "Sample", theme::button::primary, true).on_press_maybe(m)),
         opt("button_compact(\"Sample\", secondary, msg)",               |m| btn::button_compact("Sample", theme::button::secondary, m)),
@@ -258,7 +258,6 @@ fn feerate_links() -> Vec<Entry> {
         opt("subtle_link(\"Sample\", msg)",       |m| btn::subtle_link("Sample", m)),
         opt("subtle_link_small(\"Sample\", msg)", |m| btn::subtle_link_small("Sample", m)),
         opt("btn_help_link(\"Sample\", msg)",     |m| btn::btn_help_link("Sample", m)),
-        req("btn_backend_options_help(msg)",      || btn::btn_backend_options_help(())),
         opt("btn_template_help(msg)",             btn::btn_template_help),
     ]
 }

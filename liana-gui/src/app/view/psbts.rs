@@ -6,6 +6,7 @@ use iced::{
 use liana_ui::{
     component::{
         button::{btn_import, btn_new},
+        empty::empty_state,
         panels::psbts::{self, PsbtSigs},
         text::new,
     },
@@ -18,11 +19,14 @@ use crate::{
     daemon::model::{SpendStatus, SpendTx},
 };
 
-pub fn psbts_view(
-    spend_txs: &[SpendTx],
+/// `layer_word` names the later layer a draft spends through, if it does:
+/// "Rescue" for the Rescue Key's, "Later layer" for any other
+/// (`talia_rescue::layer_word`).
+pub fn psbts_view<'a>(
+    spend_txs: &'a [SpendTx],
     hide_confirmed: bool,
-    available_width: f32,
-) -> Element<'_, Message> {
+    layer_word: &dyn Fn(&SpendTx) -> Option<String>,
+) -> Element<'a, Message> {
     let title = Container::new(new::d2(Menu::PSBTs.title())).width(Length::Fill);
     let import = btn_import(Some(Message::ImportPsbt));
     let new_tx = btn_new(Some(Message::Menu(Menu::CreateSpendTx)));
@@ -36,21 +40,31 @@ pub fn psbts_view(
     let filter = has_confirmed
         .then(|| psbts::hide_confirmed_row(hide_confirmed, Message::ToggleHideConfirmedPsbts));
 
-    let list = spend_txs
+    // Talia: the shared history row with the draft's own state; an empty
+    // page says so (decided 2026-11-30).
+    let shown: Vec<(usize, &SpendTx)> = spend_txs
         .iter()
         .enumerate()
         .filter(|(_, tx)| !(hide_confirmed && tx.status == SpendStatus::Confirmed))
-        .fold(Column::new().spacing(VSpacing::M), |col, (i, tx)| {
-            col.push(psbt_list_entry(i, tx, available_width))
-        });
+        .collect();
+    let list: Element<'_, Message> = if shown.is_empty() {
+        empty_state(crate::t!("psbts-empty")).into()
+    } else {
+        shown
+            .into_iter()
+            .fold(Column::new().spacing(VSpacing::S), |col, (i, tx)| {
+                col.push(psbt_list_entry(i, tx, layer_word(tx)))
+            })
+            .into()
+    };
 
-    column![header, filter, list]
+    let page = column![header, filter, list]
         .align_x(Alignment::Center)
-        .spacing(VSpacing::XL)
-        .into()
+        .spacing(VSpacing::XL);
+    Container::new(page).center_x(Length::Fill).into()
 }
 
-fn psbt_list_entry(i: usize, tx: &SpendTx, available_width: f32) -> Element<'_, Message> {
+fn psbt_list_entry(i: usize, tx: &SpendTx, layer: Option<String>) -> Element<'_, Message> {
     let info = if tx.sigs.recovery_paths().is_empty() {
         tx.sigs.primary_path()
     } else {
@@ -69,12 +83,11 @@ fn psbt_list_entry(i: usize, tx: &SpendTx, available_width: f32) -> Element<'_, 
         &tx.label(),
         tx.is_send_to_self(),
         tx.is_batch(),
-        !tx.sigs.recovery_paths().is_empty(),
+        layer,
         tx.status,
         sigs,
         tx.moved_amount(),
         None,
-        available_width,
         Some(Message::Select(i)),
     )
 }

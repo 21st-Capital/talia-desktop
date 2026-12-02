@@ -3,6 +3,7 @@ use iced::Shadow;
 
 pub mod liana;
 pub mod liana_business;
+pub mod talia_light;
 
 #[derive(Debug, Copy, Clone)]
 pub struct Palette {
@@ -29,6 +30,60 @@ pub struct Palette {
     pub menus: Menus,
     pub spinner: Spinner,
     pub timeline: Timeline,
+    pub glass: Glass,
+}
+
+/// Talia: the iPhone app's own tokens that Liana's palette has no field for,
+/// one set per scheme (decided 2026-12-01). A new widget reads these, or the
+/// fields above, and never a `crate::color` constant, so it follows Light and
+/// Dark.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct Glass {
+    /// Every balance and headline (the phone's `offWhite`).
+    pub hero: iced::Color,
+    /// A flat row's lift under the pointer, and pressed (the phone's
+    /// `surface` and `surfaceRaised`). See-through, so they lift whatever
+    /// they sit on.
+    pub surface: iced::Color,
+    pub surface_raised: iced::Color,
+    /// A history row under the pointer, and pressed, inside its day's card:
+    /// solid lifts of the card's own ground.
+    pub row_hover: iced::Color,
+    pub row_pressed: iced::Color,
+    /// The round marks of the history: money in, money out, on the page.
+    pub tx_in_tint: iced::Color,
+    pub tx_out_tint: iced::Color,
+    /// The same marks inside a card, stronger so they show on its ground.
+    pub tx_in_tint_card: iced::Color,
+    pub tx_out_tint_card: iced::Color,
+    /// The gold-framed notice: its fill and its frame.
+    pub notice_fill: iced::Color,
+    pub notice_edge: iced::Color,
+    /// A dialog's panel, and its edge.
+    pub dialog: iced::Color,
+    pub dialog_edge: iced::Color,
+    /// The dim behind every dialog (the phone's `scrim`): dark in both
+    /// schemes, or it cannot dim.
+    pub scrim: iced::Color,
+    /// The glass finish: the brand glow, the light that catches it, the
+    /// shade it falls into, and the glow at the top of a page.
+    pub glow: iced::Color,
+    pub light: iced::Color,
+    pub shade: iced::Color,
+    pub page_glow: iced::Color,
+    /// Ink on the accent green (the phone's `accentInk`).
+    pub on_accent: iced::Color,
+    /// A card's shadow, and a raised panel's (dialogs, an open card).
+    pub shadow: Shadow,
+    pub shadow_raised: Shadow,
+    /// The round arrow on the menu's edge: its ground, lit, and its rim.
+    pub toggle: iced::Color,
+    pub toggle_lit: iced::Color,
+    pub toggle_rim: iced::Color,
+    /// The brand gold (the phone's `gold`): the logo's dot, icon tiles.
+    pub gold: iced::Color,
+    /// The rim of a white tile (a QR code) on this ground.
+    pub tile_rim: iced::Color,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -65,6 +120,9 @@ pub struct General {
     pub menu_background: iced::Color,
     pub foreground: iced::Color,
     pub scrollable: iced::Color,
+    /// Talia: the scroll handle under the pointer or being dragged
+    /// (decided 2026-11-30).
+    pub scrollable_hovered: iced::Color,
     pub accent: iced::Color,
     pub form_field_background: iced::Color,
 }
@@ -88,8 +146,6 @@ pub struct Buttons {
     pub container: Button,
     pub container_border: Button,
     pub menu: Button,
-    pub tab_menu: Button,
-    pub tab: Button,
     pub link: Button,
     pub link_subtle: Button,
     pub pick_list: Button,
@@ -267,6 +323,9 @@ pub struct TextInputPalette {
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct Combobox {
     pub selected: iced::Color,
+    /// Talia: the words on the row under the pointer (decided 2026-11-30):
+    /// light on Talia's dark `selected`, never the pick list's black.
+    pub selected_text: iced::Color,
     pub header: iced::Color,
 }
 

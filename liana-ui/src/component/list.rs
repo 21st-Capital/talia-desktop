@@ -9,7 +9,6 @@ use iced::{
 use liana_i18n::t;
 
 use crate::{
-    color,
     component::{
         badge::{self, Tile},
         button::{self, EntryWidth, ListEntryAccent},
@@ -76,7 +75,7 @@ pub enum EntryRegisterStatus {
 }
 
 /// The trailing status shown on a hardware-device entry.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceStatus {
     None,
     AlreadyUsed,
@@ -89,6 +88,13 @@ pub enum DeviceStatus {
     ConnectionError,
     Locked(Option<String>),
     OutdatedFirmware(String),
+    /// Talia: a line the caller words, for a state the others do not name
+    /// (decided 2026-11-30): a Ledger whose app is closed, or whose Bitcoin
+    /// app is too old.
+    Note(String),
+    /// Talia: another program holds the device (decided 2026-12-01): a
+    /// quiet line, the reason behind an info dot.
+    InUse(String),
     Signed,
     Registered,
     Selected,
@@ -112,10 +118,14 @@ impl<'a, M: 'static> From<DeviceStatus> for Option<Element<'a, M>> {
         match status {
             DeviceStatus::None => None,
             DeviceStatus::AlreadyUsed => Some(secondary(t!("device-already-used"))),
-            DeviceStatus::Fingerprint(fp) => Some(secondary(format!("#{fp}"))),
+            DeviceStatus::Fingerprint(fp) => Some(
+                text::new::mono_small(format!("#{fp}"))
+                    .style(theme::text::secondary)
+                    .into(),
+            ),
             DeviceStatus::Selectable(fp) => Some(
                 row![
-                    text::new::small_caption(format!("#{fp}")).style(theme::text::secondary),
+                    text::new::mono_small(format!("#{fp}")).style(theme::text::secondary),
                     icon::chevron_right().size(16).style(theme::text::secondary)
                 ]
                 .spacing(6)
@@ -146,6 +156,20 @@ impl<'a, M: 'static> From<DeviceStatus> for Option<Element<'a, M>> {
                     "device-install-firmware-version-or-later",
                     version = version
                 ))
+                .into(),
+            ),
+            DeviceStatus::Note(note) => Some(text::new::b5_medium(note).into()),
+            DeviceStatus::InUse(info) => Some(
+                row![
+                    secondary(t!("device-in-use")),
+                    tooltip::tooltip_custom(
+                        tooltip::help_text(info),
+                        icon::tooltip_icon().size(16).style(theme::text::secondary),
+                        iced::widget::tooltip::Position::Bottom,
+                    )
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center)
                 .into(),
             ),
             DeviceStatus::Signed => Some(device_success_mark(Some(t!("device-signed")))),
@@ -192,6 +216,15 @@ pub fn right_chevron<'a, M: 'a>() -> Element<'a, M> {
 
 pub fn down_chevron<'a, M: 'a>() -> Element<'a, M> {
     icon::collapsed_icon()
+        .size(CHEVRON_SIZE)
+        .style(theme::text::secondary)
+        .into()
+}
+
+/// Talia: the chevron of an open "Advanced" card, as on the iPhone
+/// (decided 2026-12-01).
+pub fn up_chevron<'a, M: 'a>() -> Element<'a, M> {
+    icon::up_icon()
         .size(CHEVRON_SIZE)
         .style(theme::text::secondary)
         .into()
@@ -410,6 +443,24 @@ fn with_delete_button<'a, M: Clone + 'a>(
     .into()
 }
 
+/// Talia: the iPhone app's menu row (decided 2026-11-30): an icon tile, a
+/// title, one grey line under it and a chevron, on a card. The launcher's
+/// vault rows and its "Set up a new vault" rows are this; use it wherever a
+/// row leads somewhere.
+pub fn entry_titled<'a, M: Clone + 'a>(
+    tile: Tile,
+    title: impl Display,
+    line: Option<String>,
+    width: EntryWidth,
+    msg: Option<M>,
+) -> Element<'a, M> {
+    let line = line.map(|line| caption(line).style(theme::text::secondary));
+    let body = column![text::new::h3_semi(title).style(theme::text::hero), line]
+        .spacing(2)
+        .width(Length::Fill);
+    list_entry_chevron(Some(badge::tile(tile).into()), body, None, None, width, msg)
+}
+
 pub fn entry_wallet<'a, M: Clone + 'a>(
     accent: Option<EntryAccent>,
     title: impl Display,
@@ -589,10 +640,24 @@ pub fn entry_device_list<'a, M: Clone + 'static>(
     width: EntryWidth,
     msg: Option<M>,
 ) -> Element<'a, M> {
+    let mark = badge::tile(Tile::Device).into();
+    entry_device_list_marked(mark, title, subtitle, trailing, width, msg)
+}
+
+/// Talia: [`entry_device_list`] with the row's mark given: a signing
+/// device's own outline (`component::device::mark`; decided 2026-11-30).
+pub fn entry_device_list_marked<'a, M: Clone + 'static>(
+    mark: Element<'a, M>,
+    title: impl Display,
+    subtitle: Option<impl Display>,
+    trailing: DeviceStatus,
+    width: EntryWidth,
+    msg: Option<M>,
+) -> Element<'a, M> {
     let designation = Container::new(item_body(title, subtitle)).width(KEY_ALIAS_WIDTH);
     let trailing: Option<Element<'a, M>> = trailing.into();
     let trailing = trailing.map(|status| row![Space::fill_width(), status]);
-    let content = row![badge::tile(Tile::Device), designation, trailing]
+    let content = row![mark, designation, trailing]
         .spacing(ENTRY_H_SPACING)
         .align_y(Alignment::Center)
         .width(Length::Fill);
@@ -787,7 +852,8 @@ pub fn entry_accent(status: EntryAccent) -> ListEntryAccent {
                 .unwrap_or(theme.colors.text.success)
         },
         EntryAccent::Bitcoin => |t| t.colors.general.accent,
-        EntryAccent::Testnet => |_| color::BLUE,
+        // Talia: a test network is a notice: the one gold (decided 2026-11-30).
+        EntryAccent::Testnet => |t| t.colors.text.warning,
     }
 }
 

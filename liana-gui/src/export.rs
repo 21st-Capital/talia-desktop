@@ -164,6 +164,56 @@ impl Display for Error {
     }
 }
 
+impl Error {
+    /// Talia: what the client reads (decided 2026-11-30). The words above
+    /// are for the log: "ImportExport: fail to parse PSBT", "Encryption
+    /// failed, please contact Wizarsardine team." and the like showed word
+    /// for word.
+    pub fn message(&self) -> String {
+        match self {
+            Error::Io(_) | Error::NoParentDir => crate::t!("export-error-file"),
+            Error::ParsePsbt | Error::InsanePsbt => crate::t!("export-error-psbt"),
+            Error::TxidNotMatch => crate::t!("export-error-other-transaction"),
+            Error::OutpointNotOwned => crate::t!("export-error-not-this-vault"),
+            Error::ParseDescriptor => crate::t!("export-error-vault-unreadable"),
+            Error::ParseXpub => crate::t!("export-error-key-unreadable"),
+            Error::XpubNetwork => crate::t!("export-error-key-network"),
+            Error::UnknownFormat => crate::t!("export-error-format"),
+            Error::EncryptionFailed | Error::EncryptedBackup(_) => {
+                crate::t!("export-error-encryption")
+            }
+            Error::Backup(_) => crate::t!("export-error-backup-unreadable"),
+            Error::BackupImport(said) => backup_import_message(said),
+            Error::HandleLost
+            | Error::UnexpectedEnd
+            | Error::JoinError(_)
+            | Error::ChannelLost
+            | Error::Daemon(_)
+            | Error::DaemonMissing
+            | Error::Bip329Export(_) => crate::t!("export-error-other"),
+        }
+    }
+}
+
+/// A backup not imported, by what `import_backup` and the descriptor import
+/// said about it.
+fn backup_import_message(said: &str) -> String {
+    let said = said.to_lowercase();
+    if said.contains("wrong network") || said.contains("network of the backup") {
+        crate::t!("export-error-backup-network")
+    } else if said.contains("do not match this wallet") {
+        crate::t!("export-error-backup-other-vault")
+    } else if said.contains("several accounts") {
+        crate::t!("export-error-backup-several")
+    } else if said.starts_with("failed to") {
+        crate::t!("export-error-backup-not-imported")
+    } else if said.contains("liana-connect") {
+        crate::t!("export-error-other")
+    } else {
+        crate::t!("export-error-backup-unreadable")
+    }
+}
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum ImportExportType {
@@ -662,6 +712,31 @@ pub async fn import_psbt(
             return Err(Error::TxidNotMatch);
         }
     }
+
+    // Talia: the draft as the vault keeps it once this file is in, its
+    // signatures added to the draft already saved, is checked before it is
+    // saved (decided 2026-12-01). The file alone passed with signatures on
+    // some coins only and no key paths; the vault merged them into its
+    // draft, and the app closed on it then, and every time Drafts was
+    // listed.
+    let file_txid = psbt.unsigned_tx.compute_txid();
+    let saved = daemon
+        .list_spend_txs()
+        .await?
+        .spend_txs
+        .into_iter()
+        .find(|entry| entry.psbt.unsigned_tx.compute_txid() == file_txid)
+        .map(|entry| entry.psbt);
+    let psbt = match saved {
+        Some(mut saved) => {
+            crate::app::state::merge_signatures(&mut saved, &psbt);
+            saved
+        }
+        None => psbt,
+    };
+    descr
+        .partial_spend_info(&psbt)
+        .map_err(|_| Error::InsanePsbt)?;
 
     let e = daemon.update_spend_tx(&psbt).await;
     if let (None, Err(error)) = (txid, &e) {
@@ -1706,5 +1781,36 @@ pub mod tests {
                 .set_encrypted_payload(&test_asset(name))
                 .is_err());
         }
+    }
+
+    /// Talia: an import or export that failed says why in plain words
+    /// (decided 2026-11-30).
+    #[test]
+    fn a_failed_import_says_why_plainly() {
+        use super::Error;
+        assert_eq!(
+            Error::TxidNotMatch.message(),
+            crate::t!("export-error-other-transaction")
+        );
+        assert_eq!(
+            Error::EncryptionFailed.message(),
+            crate::t!("export-error-encryption")
+        );
+        assert_eq!(
+            Error::BackupImport("The backup descriptor do not match this wallet!".into()).message(),
+            crate::t!("export-error-backup-other-vault")
+        );
+        assert_eq!(
+            Error::BackupImport("Descriptor is for wrong network".into()).message(),
+            crate::t!("export-error-backup-network")
+        );
+        assert_eq!(
+            Error::BackupImport("Failed to import labels".into()).message(),
+            crate::t!("export-error-backup-not-imported")
+        );
+        assert_eq!(
+            Error::BackupImport("Error(\"expected value\", line: 1, column: 1)".into()).message(),
+            crate::t!("export-error-backup-unreadable")
+        );
     }
 }

@@ -12,6 +12,14 @@ use liana::{
 
 use crate::dir::{LianaDirectory, NetworkDirectory};
 
+/// Talia: a key kept on this computer, generated here or restored from its
+/// seed words, is for the test network only (decided 2026-12-01). A Bitcoin
+/// vault's keys live on signing devices: nothing on mainnet offers to create
+/// one or asks for seed words. Keys already on this computer still sign.
+pub fn hot_keys_allowed(network: Network) -> bool {
+    network != Network::Bitcoin
+}
+
 pub struct Signer {
     curve: secp256k1::Secp256k1<secp256k1::All>,
     key: HotSigner,
@@ -111,4 +119,15 @@ pub fn delete_wallet_mnemonics(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod hot_key_tests {
+    use super::*;
+
+    #[test]
+    fn keys_on_this_computer_only_on_the_test_network() {
+        assert!(!hot_keys_allowed(Network::Bitcoin));
+        assert!(hot_keys_allowed(Network::Testnet4));
+    }
 }

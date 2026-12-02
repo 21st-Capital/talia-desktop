@@ -71,6 +71,17 @@ pub enum DescriptorTemplate {
     Custom,
 }
 
+impl DescriptorTemplate {
+    /// Talia: whether this shape is offered on the network (decided
+    /// 2026-12-01). The single key vault always needs 21st Capital's Rescue
+    /// Key, issued on Bitcoin and Testnet4 only: elsewhere it could never
+    /// be finished.
+    pub fn offered_on(self, network: bitcoin::Network) -> bool {
+        self != Self::SingleWithRescue
+            || crate::installer::talia_keys::contract_network(network).is_some()
+    }
+}
+
 #[derive(Clone)]
 pub struct Context {
     pub bitcoin_config: BitcoinConfig,
@@ -89,10 +100,20 @@ pub struct Context {
     pub internal_bitcoind_config: Option<InternalBitcoindConfig>,
     pub internal_bitcoind: Option<Bitcoind>,
     pub remote_backend: RemoteBackend,
+    /// The vault connects through a public Electrum server found at setup
+    /// (`bitcoin_backend` holds it), so the own-node steps are skipped
+    /// (decided 2026-11-30).
+    pub public_server: bool,
     pub backup: Option<Backup>,
     pub wallet_alias: String,
     pub pending_compile: Option<CompileInputs>,
     pub encrypted_backup_privacy_mode: bool,
+    /// Talia: the name each signing device registered the vault under at
+    /// this setup (decided 2026-12-01), kept in the vault's settings.
+    pub device_names: Vec<crate::app::settings::DeviceName>,
+    /// Talia: the saved name of the remote backend's vault being imported
+    /// (decided 2026-12-01): its devices are registered under it.
+    pub remote_wallet_name: Option<String>,
 }
 
 impl Context {
@@ -119,10 +140,25 @@ impl Context {
             internal_bitcoind_config: None,
             internal_bitcoind: None,
             remote_backend,
+            public_server: false,
             wallet_alias: String::new(),
             backup: None,
             pending_compile: None,
             encrypted_backup_privacy_mode: false,
+            device_names: Vec::new(),
+            remote_wallet_name: None,
+        }
+    }
+
+    /// Talia: the vault's name on its signing devices (decided 2026-12-01):
+    /// the saved name of a remote backend's vault being imported, which the
+    /// app talks to its devices with; otherwise the name the client chose,
+    /// which a vault made now is saved under, on this computer or on the
+    /// remote backend.
+    pub fn vault_device_name(&self) -> String {
+        match (&self.remote_backend, &self.remote_wallet_name) {
+            (RemoteBackend::WithWallet(_), Some(name)) => name.clone(),
+            _ => crate::app::wallet::device_name(&self.wallet_alias),
         }
     }
 }

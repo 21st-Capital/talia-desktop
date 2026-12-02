@@ -1,10 +1,7 @@
 use std::num::ParseFloatError;
 
 pub use bitcoin::Amount;
-use iced::{
-    widget::{row, Space},
-    Alignment,
-};
+use iced::{widget::row, Alignment};
 use liana_i18n::t;
 
 use crate::{component::text::*, theme::amount, widget::*};
@@ -19,26 +16,97 @@ impl DisplayAmount for Amount {
     }
 }
 
+/// Talia: an amount as the iPhone app writes it where it is the thing to
+/// read, the balance and the history: every digit in one weight and colour,
+/// no grouping, no trailing zeros (decided 2026-11-30). "0.43999604 BTC",
+/// "0.0015 BTC", "2 BTC".
+pub fn btc_plain(a: &Amount) -> String {
+    let exact = btc_exact(a);
+    let figure = exact.trim_end_matches(" BTC");
+    let figure = figure.trim_end_matches('0').trim_end_matches('.');
+    format!("{figure} BTC")
+}
+
+/// Talia: an amount with all eight decimals, "0.00150000 BTC", where the
+/// figure is compared digit by digit with a signing device or is the text of
+/// an amount field: the Confirm card and a draft being signed, as on the
+/// iPhone (decided 2026-11-30). Everywhere else use [`btc_plain`].
+pub fn btc_exact(a: &Amount) -> String {
+    let sats = a.to_sat();
+    format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
+}
+
+/// Talia: a small amount in sats, as the iPhone app writes a network fee:
+/// "1,830 sats" (decided 2026-11-30).
+pub fn sats_plain(a: &Amount) -> String {
+    let digits = a.to_sat().to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    format!("{grouped} sats")
+}
+
+/// Talia: what stands for an amount while balances are hidden, as the
+/// iPhone app writes it (decided 2026-12-02): five dots for an amount, its
+/// unit too, and four for its value in money or a network fee.
+pub const HIDDEN: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+/// See [`HIDDEN`].
+pub const HIDDEN_SMALL: &str = "\u{2022}\u{2022}\u{2022}\u{2022}";
+
+static AMOUNTS_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Talia: balances are hidden, with the eye beside the Vault page's balance
+/// (decided 2026-12-02). One switch for every open vault, kept in the global
+/// settings, as the iPhone app keeps it. Read once by each page that hides
+/// its amounts (Vault, Transactions, a transaction, Coins, Addresses) and
+/// passed down; Send, Drafts, Refresh and Rescue never read it, so a vault
+/// is still used in full while its balances are hidden, as in Sparrow
+/// Wallet.
+pub fn amounts_hidden() -> bool {
+    AMOUNTS_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_amounts_hidden(hidden: bool) {
+    AMOUNTS_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `shown`, or [`HIDDEN`] while `hidden`.
+pub fn or_hidden(shown: String, hidden: bool) -> String {
+    if hidden {
+        HIDDEN.to_string()
+    } else {
+        shown
+    }
+}
+
+/// A value in money or a fee: `shown`, or [`HIDDEN_SMALL`] while `hidden`.
+pub fn or_hidden_small(shown: String, hidden: bool) -> String {
+    if hidden {
+        HIDDEN_SMALL.to_string()
+    } else {
+        shown
+    }
+}
+
 /// Amount with default size and colors.
 pub fn amount<'a, T: 'a>(a: &Amount) -> Row<'a, T> {
     amount_with_font(a, crate::component::text::legacy::P1_REGULAR_SPEC)
 }
 
-/// Amount with default colors.
+/// Amount with default colors. Talia: written as the iPhone app writes it,
+/// every digit in one weight and colour and no trailing zeros
+/// ([`btc_plain`]), on every page (decided 2026-11-30).
 pub fn amount_with_font<'a, T: 'a>(a: &Amount, font: TextSpec) -> Row<'a, T> {
-    render_amount(a.to_formatted_string(), font, false)
+    render_amount(a, font, false)
 }
 
-/// Amount with the given size and colors.
-///
-/// `color_before` is the color to use before the first non-zero
-/// value in `a`.
-///
-/// `color_after` is the color to use from the first non-zero
-/// value in `a` onwards. If `None`, the default theme value
-/// will be used.
+/// The same amount, pulsing while the vault syncs.
 pub fn amount_with_font_blink<'a, T: 'a>(a: &Amount, font: TextSpec) -> Row<'a, T> {
-    render_amount(a.to_formatted_string(), font, true)
+    render_amount(a, font, true)
 }
 
 //
@@ -97,41 +165,9 @@ fn format_amount_number_part(s: &str, sep: &str) -> String {
     part.join(sep)
 }
 
-// Helper functions split a string at the first occurrence of a non-zero integer (where
-// the amount starts).
-fn split_at_first_non_zero(s: String) -> Option<(String, String)> {
-    for (index, c) in s.char_indices() {
-        if c.is_ascii_digit() && c != '0' {
-            let (before, after) = s.split_at(index);
-            return Some((before.to_string(), after.to_string()));
-        }
-    }
-    None
-}
-
-// Build the rendering elements for displaying a Bitcoin amount.
-// The text should be bolded beginning where the BTC amount is non-zero.
-fn render_amount<'a, T: 'a>(amount: String, font: TextSpec, blink: bool) -> Row<'a, T> {
-    let size = font.size.unwrap_or(P1_SIZE);
-    let spacing = btc_spacing(size);
-
-    let (zeroes, after) = match split_at_first_non_zero(amount) {
-        Some((b, a)) => (b, a),
-        None => (String::from("0.00 000 000"), String::from("")),
-    };
-
-    let sats = apply(after, font).style(move |theme| amount::sats(theme, blink));
-    let zeroes = apply(zeroes, font).style(move |theme| amount::zeroes(theme, blink));
-    let btc = apply("BTC", font).style(move |theme| amount::zeroes(theme, blink));
-    row![zeroes, sats, Space::with_width(spacing), btc].align_y(iced::Alignment::Center)
-}
-
-fn btc_spacing(size: u32) -> u32 {
-    if size > P1_SIZE {
-        10
-    } else {
-        5
-    }
+fn render_amount<'a, T: 'a>(a: &Amount, font: TextSpec, blink: bool) -> Row<'a, T> {
+    row![apply(btc_plain(a), font).style(move |theme| amount::sats(theme, blink))]
+        .align_y(iced::Alignment::Center)
 }
 
 macro_rules! currency_enum {
@@ -227,6 +263,21 @@ currency_enum!(Currency {
 });
 
 impl Currency {
+    /// Talia: the sign Send's amount chip shows for the currency, the
+    /// iPhone's where it has one (decided 2026-11-30); the code otherwise.
+    pub fn sign(&self) -> String {
+        match self {
+            Currency::USD => "$",
+            Currency::EUR => "€",
+            Currency::GBP => "£",
+            Currency::JPY | Currency::CNY => "¥",
+            Currency::CAD => "C$",
+            Currency::AUD => "A$",
+            _ => return self.to_string(),
+        }
+        .to_string()
+    }
+
     /// Returns the number of decimals required for the minor unit.
     pub fn decimals(&self) -> usize {
         match self {
@@ -340,10 +391,8 @@ impl AmountSize {
 pub fn amount_column_width(size: AmountSize) -> f32 {
     let spec = size.amount_spec();
     let font_size = spec.size.unwrap_or(P1_SIZE);
-    let widest = Amount::from_sat(9_999_999_999_999).to_formatted_string();
+    let widest = btc_exact(&Amount::from_sat(9_999_999_999_999));
     crate::component::text::width(&widest, spec.font, font_size)
-        + btc_spacing(font_size) as f32
-        + crate::component::text::width("BTC", spec.font, font_size)
 }
 
 /// A BTC amount with an optional fiat value beside it and an optional trailing
@@ -359,10 +408,29 @@ pub fn amount_with_fiat_tooltip<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
     approximate: bool,
     tooltip: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let btc = amount_with_font(a, size.amount_spec());
+    amount_with_fiat_or_hidden(a, to_fiat, size, approximate, tooltip, false)
+}
+
+/// [`amount_with_fiat_tooltip`], with the dots in place of both figures
+/// while balances are `hidden` (see [`amounts_hidden`]).
+pub fn amount_with_fiat_or_hidden<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
+    a: &Amount,
+    to_fiat: Option<F>,
+    size: AmountSize,
+    approximate: bool,
+    tooltip: Option<Element<'a, M>>,
+    hidden: bool,
+) -> Element<'a, M> {
+    let btc = if hidden {
+        row![apply(HIDDEN.to_string(), size.amount_spec())
+            .style(move |theme| amount::sats(theme, false))]
+        .align_y(Alignment::Center)
+    } else {
+        amount_with_font(a, size.amount_spec())
+    };
     let fiat = to_fiat.map(|to_fiat| {
         apply(
-            to_fiat(*a).to_display_string_approx(approximate),
+            or_hidden_small(to_fiat(*a).to_display_string_approx(approximate), hidden),
             size.fiat_spec(),
         )
         .style(|t| amount::zeroes(t, false))
@@ -386,8 +454,57 @@ pub fn amount_with_fiat<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
 }
 
 #[cfg(test)]
+mod plain_tests {
+    use super::*;
+
+    #[test]
+    fn a_hidden_amount_is_dots_its_unit_too() {
+        assert_eq!(or_hidden("0.0015 BTC".into(), true), "\u{2022}".repeat(5));
+        assert_eq!(or_hidden("0.0015 BTC".into(), false), "0.0015 BTC");
+        assert_eq!(or_hidden_small("~$150.00".into(), true), "\u{2022}".repeat(4));
+        assert_eq!(or_hidden_small("1,830 sats".into(), false), "1,830 sats");
+    }
+
+    #[test]
+    fn plain_amounts_keep_eight_decimals_and_no_grouping() {
+        assert_eq!(btc_plain(&Amount::from_sat(43_999_604)), "0.43999604 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(0)), "0 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(150_000)), "0.0015 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(586_410)), "0.0058641 BTC");
+        assert_eq!(btc_plain(&Amount::from_sat(1_000_000_000)), "10 BTC");
+        assert_eq!(btc_exact(&Amount::from_sat(150_000)), "0.00150000 BTC");
+        assert_eq!(btc_exact(&Amount::from_sat(0)), "0.00000000 BTC");
+        assert_eq!(
+            btc_plain(&Amount::from_sat(2_100_000_000_000_000)),
+            "21000000 BTC"
+        );
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Send's chip shows the iPhone's sign for a currency it has one for,
+    /// the code for the others.
+    #[test]
+    fn a_currency_shows_the_iphones_sign_or_its_code() {
+        assert_eq!(Currency::USD.sign(), "$");
+        assert_eq!(Currency::EUR.sign(), "€");
+        assert_eq!(Currency::GBP.sign(), "£");
+        assert_eq!(Currency::CAD.sign(), "C$");
+        assert_eq!(Currency::CHF.sign(), "CHF");
+        assert_eq!(Currency::AED.sign(), "AED");
+    }
+
+    #[test]
+    fn a_fee_in_sats_groups_its_thousands() {
+        assert_eq!(sats_plain(&Amount::from_sat(0)), "0 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(120)), "120 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(1_830)), "1,830 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(123_456)), "123,456 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(1_234_567)), "1,234,567 sats");
+    }
 
     #[test]
     fn test_new_fiat_amount() {

@@ -303,7 +303,7 @@ impl SelectBitcoindTypeStep {
 
 impl Step for SelectBitcoindTypeStep {
     fn skip(&self, ctx: &Context) -> bool {
-        ctx.remote_backend.is_some()
+        ctx.remote_backend.is_some() || ctx.public_server
     }
     fn update(&mut self, _hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         if let Message::SelectBitcoindType(msg) = message {
@@ -603,8 +603,7 @@ impl Step for InternalBitcoindStep {
                             (Ok(rpc_port), Ok(p2p_port)) => {
                                 // In case ports are the same, user will need to click button again for another attempt.
                                 if rpc_port == p2p_port {
-                                    self.error =
-                                        Some("installer-distinct-ports-unavailable".to_string());
+                                    self.error = Some(t!("installer-distinct-ports-unavailable"));
                                     return Task::none();
                                 }
                                 (rpc_port, p2p_port)
@@ -811,7 +810,7 @@ impl Step for InternalBitcoindStep {
     }
 
     fn skip(&self, ctx: &Context) -> bool {
-        ctx.bitcoind_is_external || ctx.remote_backend.is_some()
+        ctx.bitcoind_is_external || ctx.remote_backend.is_some() || ctx.public_server
     }
 }
 

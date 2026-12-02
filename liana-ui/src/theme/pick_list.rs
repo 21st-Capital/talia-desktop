@@ -17,7 +17,7 @@ impl Catalog for Theme {
     }
 
     fn style(&self, class: &<Self as Catalog>::Class<'_>, status: Status) -> Style {
-        class(self, status)
+        self.fade_pick_list(class(self, status))
     }
 }
 
@@ -30,7 +30,7 @@ pub fn primary(theme: &Theme, status: Status) -> Style {
     Style {
         text_color: style.text,
         placeholder_color: style.text,
-        background: super::gloss::fill(style.background, super::gloss::BUTTON),
+        background: super::gloss::fill(theme, style.background, super::gloss::BUTTON),
         border: if let Some(color) = style.border {
             Border {
                 radius: PICK_LIST_RADIUS.into(),

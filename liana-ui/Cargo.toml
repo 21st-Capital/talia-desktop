@@ -15,3 +15,8 @@ bitcoin = { workspace = true }
 liana = { path = "../liana" }
 chrono = { workspace = true }
 liana-i18n = { workspace = true }
+
+[features]
+# Talia: the render rig pins the motion clock from TALIA_MOTION_PIN to draw
+# a moment of a transition (decided 2026-12-01). Never in the app.
+motion-pin = []

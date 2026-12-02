@@ -9,15 +9,15 @@ use liana_ui::{
     component::{
         card,
         checkbox::{toggler_button, TogglerSize},
-        panels::setting::{setting_row, SectionKind},
-        pick_list,
+        panels::setting::{page, setting_row, SectionKind},
+        pick_list, segmented,
         text::new,
         tooltip::help_text,
         tooltip_custom,
     },
     icon,
     spacing::VSpacing,
-    theme,
+    theme::{self, Appearance},
     widget::*,
 };
 
@@ -45,10 +45,14 @@ pub fn general_section<'a>(
     );
 
     let language = language();
+    let appearance = appearance();
     let fiat_price = fiat_price(new_price_setting, currencies_list);
     let update_notice = update_notice();
 
-    let content = column![header, language, fiat_price, update_notice].spacing(VSpacing::L);
+    let content = page(
+        header,
+        vec![language, appearance, fiat_price, update_notice],
+    );
 
     dashboard(&Menu::Settings, cache, warning, content)
 }
@@ -69,6 +73,29 @@ pub fn language<'a>() -> Element<'a, Message> {
         .into()
 }
 
+/// Talia: the iPhone's Theme choice, under the language as on the phone's
+/// General page: System, Light or Dark (decided 2026-12-01). It changes the
+/// app at once.
+pub fn appearance<'a>() -> Element<'a, Message> {
+    let options: Vec<(Appearance, String)> = Appearance::ALL
+        .iter()
+        .map(|&a| {
+            let label = match a {
+                Appearance::System => t!("settings-theme-system"),
+                Appearance::Light => t!("settings-theme-light"),
+                Appearance::Dark => t!("settings-theme-dark"),
+            };
+            (a, label)
+        })
+        .collect();
+    let choice = segmented::segmented(&options, &theme::appearance::get(), |a| {
+        SettingsMessage::AppearanceEdited(*a).into()
+    });
+    card::simple(setting_row(t!("settings-theme"), None, choice))
+        .width(Length::Fill)
+        .into()
+}
+
 /// The signed "new version" notice, on unless switched off (decided 2026-11-30).
 pub fn update_notice<'a>() -> Element<'a, Message> {
     let help = tooltip_custom(
@@ -85,6 +112,9 @@ pub fn update_notice<'a>() -> Element<'a, Message> {
     card::simple(row).width(Length::Fill).into()
 }
 
+/// Talia: the currency Send uses, or Bitcoin Only, as the iPhone's "Fiat
+/// currency" offers it (decided 2026-11-30). On by default, in US dollars;
+/// off, Send and the fee lines show BTC and sats only.
 pub fn fiat_price<'a>(
     new_price_setting: &'a PriceSetting,
     currencies_list: &'a [Currency],
@@ -100,10 +130,16 @@ pub fn fiat_price<'a>(
         |enabled| FiatMessage::Enable(enabled).into(),
     );
     let fiat = setting_row(
-        t!("settings-fiat-price"),
+        t!("settings-fiat-currency"),
         Some(fiat_tooltip.into()),
         toggler,
     );
+    let line = new::caption(if new_price_setting.is_enabled {
+        t!("settings-fiat-currency-on")
+    } else {
+        t!("settings-fiat-currency-off")
+    })
+    .style(theme::text::secondary);
 
     let source_picker = pick_list::pick_list(
         &ALL_PRICE_SOURCES[..],
@@ -137,7 +173,14 @@ pub fn fiat_price<'a>(
             .align_y(Alignment::Center)
         });
 
-    let content = column![fiat, source, currency, attribution].spacing(VSpacing::L);
+    // The currency first: it is what Send shows.
+    let content = column![
+        column![fiat, line].spacing(VSpacing::S),
+        currency,
+        source,
+        attribution
+    ]
+    .spacing(VSpacing::L);
 
     card::simple(content).width(Length::Fill).into()
 }

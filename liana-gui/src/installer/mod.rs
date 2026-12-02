@@ -14,7 +14,7 @@ use liana::{
     descriptors::{LianaDescriptor, LianaPolicy},
     miniscript::bitcoin::{self, Network},
 };
-use liana_ui::widget::Element;
+use liana_ui::{motion, widget::Element};
 use lianad::config::{BitcoinBackend, BitcoindConfig, BitcoindRpcAuth, Config};
 use std::{collections::HashMap, fmt::Debug, ops::Deref};
 use tokio::runtime::Handle;
@@ -282,12 +282,22 @@ impl LianaInstaller {
             Message::Clipboard(s) => clipboard::write(s),
             Message::OpenUrl(url) => {
                 if let Err(e) = open::that_detached(&url) {
-                    tracing::error!("Error opening '{}': {}", url, e);
+                    tracing::error!(
+                        "Error opening a page of {}: {}",
+                        crate::utils::host_for_log(&url),
+                        e
+                    );
                 }
                 Task::none()
             }
             Message::Next => {
+                let step = self.current;
                 let task = self.next();
+                // Talia: the next step arrives softly, from the right
+                // (`liana_ui::motion`, decided 2026-12-01).
+                if self.current != step {
+                    motion::begin(motion::Slot::Step, motion::Entry::Right);
+                }
                 if let Some(inputs) = self.context.pending_compile.take() {
                     let CompileInputs {
                         primary,
@@ -310,7 +320,15 @@ impl LianaInstaller {
                 }
                 task
             }
-            Message::Previous => self.previous(),
+            Message::Previous => {
+                let step = self.current;
+                let task = self.previous();
+                // Talia: and the one before it from the left.
+                if self.current != step {
+                    motion::begin(motion::Slot::Step, motion::Entry::Left);
+                }
+                task
+            }
             Message::LanguageEdited(locale) => {
                 liana_i18n::set_locale(locale);
                 let path = settings::global::GlobalSettings::path(&self.datadir);
@@ -388,6 +406,35 @@ impl LianaInstaller {
                     .expect("There is always a step")
                     .update(&mut self.hws, Message::Installed(wallet_id, Err(e)))
             }
+            // Talia: 21st Capital's keys go to the step that asked for them,
+            // whichever step shows (decided 2026-12-01). They were dropped
+            // when the client went back while the website was open, and the
+            // step waited for ever.
+            Message::DefineDescriptor(message::DefineDescriptor::Talia(
+                message::TaliaMessage::KeysFetched(..),
+            )) => {
+                let waiting = self
+                    .steps
+                    .iter()
+                    .position(|step| step.waits_for_keys())
+                    .unwrap_or(self.current);
+                self.steps
+                    .get_mut(waiting)
+                    .expect("There is always a step")
+                    .update(&mut self.hws, message)
+            }
+            // Talia: the template chooser is told which template's 21st
+            // Capital keys are held, and asks before another drops them
+            // (decided 2026-12-01).
+            Message::SelectDescriptorTemplate(_) => {
+                let held = self.steps.iter().find_map(|step| step.our_keys_template());
+                let step = self
+                    .steps
+                    .get_mut(self.current)
+                    .expect("There is always a step");
+                step.hold_our_keys_for(held);
+                step.update(&mut self.hws, message)
+            }
             _ => self
                 .steps
                 .get_mut(self.current)
@@ -433,6 +480,9 @@ impl Installer<'_, Message> for LianaInstaller {
         remote_backend: Option<BackendClient>,
         user_flow: UserFlow,
     ) -> (Box<LianaInstaller>, Task<Message>) {
+        // Talia: 21st Capital's keys as last fetched, so a key of ours
+        // pasted here takes its fixed label (decided 2026-12-01).
+        crate::app::talia_cosign::load_kept(&destination_path);
         let signer = Arc::new(Mutex::new(Signer::generate(network).unwrap()));
         let context = Context::new(
             network,
@@ -458,6 +508,10 @@ impl Installer<'_, Message> for LianaInstaller {
                     DefineDescriptor::new(network, signer.clone()).into(),
                     BackupMnemonic::new(signer.clone()).into(),
                     BackupDescriptor::default().into(),
+                    // Talia: the vault is named before a device registers
+                    // it, so the device holds that name (decided
+                    // 2026-12-01, as on Talia for iPhone).
+                    WalletAlias::default().into(),
                     RegisterDescriptor::new_create_wallet().into(),
                     ChooseBackend::new(network).into(),
                     RemoteBackendLogin::new(network, destination_path.network_directory(network))
@@ -465,7 +519,6 @@ impl Installer<'_, Message> for LianaInstaller {
                     SelectBitcoindTypeStep::new().into(),
                     InternalBitcoindStep::new(&context.liana_directory).into(),
                     DefineNode::default().into(),
-                    WalletAlias::default().into(),
                     Final::new().into(),
                 ],
                 UserFlow::ShareXpubs => vec![ShareXpubs::new(network, signer.clone()).into()],
@@ -476,11 +529,13 @@ impl Installer<'_, Message> for LianaInstaller {
                     ImportRemoteWallet::new(network).into(),
                     ImportDescriptor::new(network).into(),
                     RecoverMnemonic::default().into(),
+                    // Talia: named before a device registers it (decided
+                    // 2026-12-01).
+                    WalletAlias::default().into(),
                     RegisterDescriptor::new_import_wallet().into(),
                     SelectBitcoindTypeStep::new().into(),
                     InternalBitcoindStep::new(&context.liana_directory).into(),
                     DefineNode::default().into(),
-                    WalletAlias::default().into(),
                     Final::new().into(),
                 ],
             },
@@ -572,6 +627,39 @@ where
     (wallet_id, res.await)
 }
 
+/// The settings of a vault on this computer, as the setup leaves them.
+pub(crate) fn local_wallet_settings(ctx: &Context, wallet_id: &WalletId) -> WalletSettings {
+    let hardware_wallets = ctx
+        .hws
+        .iter()
+        .filter_map(|(kind, fingerprint, token)| {
+            token
+                .as_ref()
+                .map(|token| HardwareWalletConfig::new(kind, *fingerprint, token))
+        })
+        .collect();
+
+    WalletSettings {
+        // Talia: the name the devices were registered with (decided
+        // 2026-12-01).
+        name: crate::app::wallet::device_name(&ctx.wallet_alias),
+        alias: Some(ctx.wallet_alias.clone()),
+        pinned_at: wallet_id.timestamp,
+        descriptor_checksum: wallet_id.descriptor_checksum.clone(),
+        keys: ctx.keys.values().cloned().collect(),
+        hardware_wallets,
+        remote_backend_auth: None,
+        start_internal_bitcoind: Some(ctx.internal_bitcoind.is_some()),
+        fiat_price: None,
+        encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        // Talia: the names the devices registered the vault under (decided
+        // 2026-12-01), as Settings keeps them when a device registers it.
+        device_names: ctx.device_names.clone(),
+        key_links: Vec::new(),
+        lock: None,
+    }
+}
+
 pub async fn install_local_wallet(
     ctx: Context,
     wallet_id: WalletId,
@@ -584,33 +672,14 @@ pub async fn install_local_wallet(
         .init()
         .map_err(|e| Error::Unexpected(t!("installer-create-datadir-path-failed", error = e)))?;
 
-    let descriptor = ctx
+    // Talia: the vault's name no longer comes from its descriptor (decided
+    // 2026-12-01), but the descriptor must be there.
+    let _descriptor = ctx
         .descriptor
         .as_ref()
         .expect("Context must have a descriptor at this point");
 
-    let hardware_wallets = ctx
-        .hws
-        .iter()
-        .filter_map(|(kind, fingerprint, token)| {
-            token
-                .as_ref()
-                .map(|token| HardwareWalletConfig::new(kind, *fingerprint, token))
-        })
-        .collect();
-
-    let wallet_settings = WalletSettings {
-        name: wallet_name(descriptor),
-        alias: Some(ctx.wallet_alias.clone()),
-        pinned_at: wallet_id.timestamp,
-        descriptor_checksum: wallet_id.descriptor_checksum.clone(),
-        keys: ctx.keys.values().cloned().collect(),
-        hardware_wallets,
-        remote_backend_auth: None,
-        start_internal_bitcoind: Some(ctx.internal_bitcoind.is_some()),
-        fiat_price: None,
-        encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
-    };
+    let wallet_settings = local_wallet_settings(&ctx, &wallet_id);
 
     let cfg: lianad::config::Config = extract_daemon_config(&ctx, &wallet_settings)?;
 
@@ -784,8 +853,13 @@ pub async fn create_remote_wallet(
             })
         })
         .collect();
+    // Talia: the vault is saved under the name its devices were registered
+    // with (decided 2026-12-01): the app talks to a remote backend's vault's
+    // devices with its saved name, and a Ledger or a Jade refused the
+    // "Liana-" one it was not registered under.
+    let name = ctx.vault_device_name();
     let wallet = remote_backend
-        .create_wallet(&wallet_name(descriptor), descriptor, &pks)
+        .create_wallet(&name, descriptor, &pks)
         .await
         .map_err(|e| Error::Unexpected(e.to_string()))?;
 
@@ -821,7 +895,7 @@ pub async fn create_remote_wallet(
     // if the wallet is using the remote backend, then the hardware wallet settings and
     // keys will be stored on the remote backend side and not in the settings file.
     let wallet_settings = WalletSettings {
-        name: wallet_name(descriptor),
+        name,
         alias: Some(ctx.wallet_alias.clone()),
         descriptor_checksum: wallet_id.descriptor_checksum,
         pinned_at: wallet_id.timestamp,
@@ -835,6 +909,9 @@ pub async fn create_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        device_names: Vec::new(),
+        key_links: Vec::new(),
+        lock: None,
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
@@ -918,6 +995,9 @@ pub async fn import_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        device_names: Vec::new(),
+        key_links: Vec::new(),
+        lock: None,
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
@@ -1067,6 +1147,26 @@ impl From<AuthError> for Error {
 impl From<SettingsError> for Error {
     fn from(value: SettingsError) -> Self {
         Self::Settings(value)
+    }
+}
+
+impl Error {
+    /// Talia: what the client reads (decided 2026-11-30): a signing
+    /// device's error in plain words, every other one as before.
+    pub fn message(&self) -> String {
+        match self {
+            Self::HardwareWallet(e) => crate::hw::error_message(e),
+            // Already the client's sentence; "Unexpected: " was put before it.
+            Self::Unexpected(e) => e.clone(),
+            Self::Bitcoind(_) | Self::Electrum(_) => crate::t!("warning-node-unreachable"),
+            Self::CannotCreateDatadir(_)
+            | Self::CannotCreateFile(_)
+            | Self::CannotWriteToFile(_)
+            | Self::Settings(_) => crate::t!("installer-error-files"),
+            // Only the encrypted backup of the new vault makes one.
+            Self::Backup(_) => crate::t!("export-error-encryption"),
+            _ => self.to_string(),
+        }
     }
 }
 

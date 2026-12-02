@@ -1,20 +1,19 @@
 use bitcoin::{Address, Amount, OutPoint, Txid};
 use iced::{
-    widget::{column, row, text::Wrapping, Space},
+    widget::{column, row, Space},
     Alignment,
 };
 use liana_i18n::t;
 
 use crate::{
     component::{
-        address::address as address_view,
-        amount::{amount_column_width, amount_with_fiat_tooltip, AmountSize, FiatAmount},
-        button, card, panels, pill,
+        amount::{amount_column_width, amount_with_fiat_or_hidden, AmountSize, FiatAmount},
+        button, card, facts, panels, pill,
         text::new,
     },
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Container, Element, Fit, Row, SpaceExt},
+    widget::{Container, Element, SpaceExt},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -39,6 +38,7 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     reset_timelock: M,
     expanded: bool,
     on_toggle: M,
+    hidden: bool,
 ) -> Element<'a, M> {
     let outpoint = outpoint.to_string();
     let address = address.to_string();
@@ -50,12 +50,13 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     } else {
         pill::coin_sequence(seq)
     };
-    let amount = amount_with_fiat_tooltip(
+    let amount = amount_with_fiat_or_hidden(
         &coin_amount,
         None::<fn(Amount) -> FiatAmount>,
         AmountSize::M,
         false,
         None,
+        hidden,
     );
     let amount = Container::new(amount).align_right(amount_column_width(AmountSize::M));
     let right = row![status, amount]
@@ -72,82 +73,55 @@ pub fn coin_entry<'a, M: Clone + 'static>(
 
     let recovery = match (spend, block_height) {
         (None, Some(_)) if seq == 0 => {
-            Some(new::b2_medium(t!("coins-recovery-active")).style(theme::text::warning))
+            Some(new::caption(t!("coins-recovery-active")).style(theme::text::warning))
         }
-        (None, Some(_)) => Some(new::b2_medium(t!(
-            "coins-first-recovery-in-blocks",
-            blocks = seq
-        ))),
+        // Time in words, as on the iPhone, never a count of blocks
+        // (decided 2026-11-30).
+        (None, Some(_)) => Some(
+            new::caption(t!(
+                "coins-first-recovery-in-blocks",
+                units = pill::expire_words(seq)
+            ))
+            .style(theme::text::secondary),
+        ),
         _ => None,
     };
 
-    let address_label = info_row(
-        t!("coins-address-label"),
-        new::b2(
+    // The coin's facts as every other page writes them: a grey label at the
+    // left, the value at the right, an address or an ID in the mono face and
+    // shortened, whole behind its copy button (decided 2026-11-30).
+    let mut rows = vec![
+        facts::text(
+            t!("coins-address-label"),
             address_label
                 .map(str::to_string)
                 .unwrap_or_else(|| t!("common-no-label")),
-        )
-        .style(theme::text::secondary),
-    );
-    let copy_address = button::btn_copy(Some(copy_address));
-    let address = info_row(
-        t!("common-address-label"),
-        row![Fit::new(address_view(address)), copy_address].align_y(Alignment::Center),
-    );
-    let copy_outpoint = button::btn_copy(Some(copy_outpoint));
-    let outpoint_row = info_row(
-        t!("coins-outpoint"),
-        row![
-            Fit::new(
-                new::caption(outpoint)
-                    .style(theme::text::secondary)
-                    .wrapping(Wrapping::Glyph)
-            ),
-            copy_outpoint
-        ]
-        .align_y(Alignment::Center),
-    );
-    let block_height = block_height.map(|b| {
-        info_row(
-            t!("coins-block-height"),
-            new::caption(b.to_string()).style(theme::text::secondary),
-        )
-    });
-    let coin_info =
-        column![address_label, address, outpoint_row, block_height].spacing(VSpacing::XS);
+        ),
+        facts::mono(t!("common-address-label"), facts::short_address(&address)).copy(copy_address),
+        facts::mono(t!("coins-outpoint"), facts::shorten(&outpoint, 10, 12)).copy(copy_outpoint),
+    ];
+    if let Some(height) = block_height {
+        rows.push(facts::text(t!("coins-block-height"), height));
+    }
+    if let Some(CoinSpend { txid, height }) = &spend {
+        let spent = facts::mono(t!("coins-spend-txid"), facts::short_txid(&txid.to_string()));
+        rows.push(match height {
+            Some(_) => spent,
+            None => spent.under(t!("coins-not-in-block")),
+        });
+        if let Some(height) = height {
+            rows.push(facts::text(t!("coins-spend-block-height"), height));
+        }
+    }
+    let coin_info = facts::rows(rows);
 
-    let spend: Element<'a, M> = match spend {
-        Some(CoinSpend { txid, height }) => {
-            let spend_txid = info_row(
-                t!("coins-spend-txid"),
-                new::caption(txid.to_string()).style(theme::text::secondary),
-            );
-            let spend_height = match height {
-                Some(height) => info_row(
-                    t!("coins-spend-block-height"),
-                    new::caption(height.to_string()).style(theme::text::secondary),
-                ),
-                None => {
-                    row![new::b2_medium(t!("coins-not-in-block"))]
-                }
-            };
-            column![spend_txid, spend_height]
-                .spacing(VSpacing::XS)
-                .into()
-        }
-        None => {
-            let reset = button::btn_reset_timelock(Some(reset_timelock), seq == 0);
-            column![
-                row![Space::fill_width(), reset],
-                Space::with_height(VSpacing::S)
-            ]
-            .into()
-        }
-    };
+    let spend: Option<Element<'a, M>> = spend.is_none().then(|| {
+        let reset = button::btn_reset_timelock(Some(reset_timelock), seq == 0);
+        row![Space::fill_width(), reset].into()
+    });
 
     let details = column![recovery, coin_info, spend]
-        .spacing(VSpacing::S)
+        .spacing(VSpacing::M)
         .padding(panels::LIST_ENTRY_PADDING);
 
     card::foldable::FoldableCard::new(None, header, Some(details.into()))
@@ -160,10 +134,4 @@ pub fn coin_entry<'a, M: Clone + 'static>(
         })
         .padding(panels::LIST_ENTRY_PADDING)
         .into()
-}
-
-fn info_row<'a, M: 'a>(key: String, value: impl Into<Element<'a, M>>) -> Row<'a, M> {
-    row![new::b2_medium(key), value.into()]
-        .align_y(Alignment::Center)
-        .spacing(HSpacing::S)
 }
