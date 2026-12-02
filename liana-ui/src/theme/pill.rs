@@ -49,3 +49,18 @@ pub fn fingerprint(theme: &crate::theme::Theme) -> ::iced::widget::container::St
         ..Default::default()
     }
 }
+
+/// Talia: the iPhone's GoldChip ("MOST POPULAR"): the brand gold at 14%
+/// behind gold words, round ends, no edge (decided 2026-12-02).
+pub fn gold_chip(theme: &crate::theme::Theme) -> Style {
+    let gold = theme.colors.glass.gold;
+    Style {
+        background: Some(Background::Color(::iced::Color { a: 0.14, ..gold })),
+        text_color: Some(gold),
+        border: Border {
+            radius: 25.0.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}

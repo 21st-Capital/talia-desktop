@@ -55,6 +55,24 @@ impl From<PillWidth> for Length {
     }
 }
 
+/// Talia: the iPhone's GoldChip, a short word in capitals over a card's
+/// title ("MOST POPULAR"), set as the phone sets it: 10 pt, heavy, gold
+/// (decided 2026-12-02).
+const GOLD_CHIP_FONT_SIZE: u32 = 10;
+const GOLD_CHIP_PADDING: [u16; 2] = [4, 12];
+
+pub fn gold_chip<'a, T: 'a>(label: impl Display) -> Container<'a, T> {
+    Container::new(
+        iced::widget::text(label.to_string())
+            .font(crate::font::MANROPE_BOLD)
+            .size(GOLD_CHIP_FONT_SIZE)
+            .line_height(COMPACT_LINE_HEIGHT)
+            .style(theme::text::gold),
+    )
+    .padding(GOLD_CHIP_PADDING)
+    .style(theme::pill::gold_chip)
+}
+
 pub fn pill<'a, T: 'a>(
     label: impl Display,
     tooltip: impl Display,
