@@ -77,6 +77,7 @@ pub fn list_entry<'a, M: 'a + Clone>(
     is_payjoin: bool,
     amount: bitcoin::Amount,
     fiat_price: Option<FiatPrice>,
+    hidden: bool,
     msg: Option<M>,
 ) -> Element<'a, M> {
     let fiat = fiat_price.map(|fp| {
@@ -87,7 +88,8 @@ pub fn list_entry<'a, M: 'a + Clone>(
         .note(ledger::note(label))
         .tag(is_batch, t!("pill-batch"))
         .tag(is_payjoin, t!("pill-payjoin"))
-        .waiting(time.is_none());
+        .waiting(time.is_none())
+        .hidden(hidden);
     // The vault paying itself moves nothing in or out: the headline says so.
     if kind != PaymentKind::SendToSelf {
         entry = entry.amount(amount).fiat(fiat);

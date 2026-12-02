@@ -12,15 +12,23 @@ use liana_i18n::t;
 
 use crate::{
     component::{
-        amount::{btc_plain, FiatAmount},
+        amount::{btc_plain, or_hidden, or_hidden_small, FiatAmount},
         button::{btn_dismiss, btn_go_to_rescan, btn_reset_timelock},
         notice, spinner,
         text::{new, text},
+        tooltip::{help_text, tooltip_custom},
     },
+    icon,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::Element,
+    widget::{Button, Element},
 };
+use iced::widget::tooltip;
+
+/// The eye beside the balance: the size of the menu's icons, and room around
+/// it so it is easy to hit.
+const EYE_SIZE: f32 = 22.0;
+const EYE_PADDING: u16 = 6;
 
 /// Which import brought an existing wallet in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,15 +67,21 @@ pub enum SyncProgress {
 /// largest type on the page and in one weight, its value in money below. All
 /// of it starts on the left, as the desktop page reads (decided 2026-11-30). While `syncing` the figure pulses and the money line is hidden;
 /// pair it with [`syncing`] for the progress line.
+///
+/// Talia: `hidden` writes dots for both figures, and the eye beside the
+/// balance (`on_eye`) hides or shows them (decided 2026-12-02).
 pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
     vault_name: impl std::fmt::Display,
     amount: &Amount,
     to_fiat: Option<F>,
     syncing: bool,
+    hidden: bool,
+    on_eye: Option<M>,
 ) -> Element<'a, M> {
     let name = new::caption_semi(vault_name).style(theme::text::secondary);
+    let shown = or_hidden(btc_plain(amount), hidden);
     let figure = |style: fn(&theme::Theme) -> iced::widget::text::Style| {
-        new::d0(btc_plain(amount))
+        new::d0(shown.clone())
             .style(style)
             .align_x(Horizontal::Left)
     };
@@ -80,9 +94,28 @@ pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
     } else {
         figure(theme::text::hero).into()
     };
-    let fiat = to_fiat
-        .filter(|_| !syncing)
-        .map(|to_fiat| new::b3(to_fiat(*amount).to_display_string()).style(theme::text::secondary));
+    let eye = on_eye.map(|on_eye| {
+        let words = if hidden {
+            t!("balances-show")
+        } else {
+            t!("balances-hide")
+        };
+        tooltip_custom(
+            help_text(words),
+            Button::new(icon::eye_icon(hidden, EYE_SIZE))
+                .padding(EYE_PADDING)
+                .style(theme::button::bare)
+                .on_press(on_eye),
+            tooltip::Position::Bottom,
+        )
+    });
+    let figure = row![figure, eye]
+        .spacing(HSpacing::S)
+        .align_y(Alignment::Center);
+    let fiat = to_fiat.filter(|_| !syncing).map(|to_fiat| {
+        new::b3(or_hidden_small(to_fiat(*amount).to_display_string(), hidden))
+            .style(theme::text::secondary)
+    });
     column![name, figure, fiat]
         .spacing(VSpacing::XS)
         .align_x(Horizontal::Left)
@@ -92,12 +125,19 @@ pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
 
 /// The line under the hero for coins no block holds yet:
 /// "+0.01 BTC waiting for confirmation", with their value in money.
-pub fn unconfirmed_balance<'a, M: 'a>(amount: &Amount, fiat: Option<String>) -> Element<'a, M> {
+///
+/// Talia: while balances are `hidden`, dots for the amount and no money
+/// (decided 2026-12-02).
+pub fn unconfirmed_balance<'a, M: 'a>(
+    amount: &Amount,
+    fiat: Option<String>,
+    hidden: bool,
+) -> Element<'a, M> {
     let line = t!(
         "home-unconfirmed-amount",
-        amount = format!("+{}", btc_plain(amount))
+        amount = or_hidden(format!("+{}", btc_plain(amount)), hidden)
     );
-    let line = match fiat {
+    let line = match fiat.filter(|_| !hidden) {
         Some(fiat) => format!("{line} ({fiat})"),
         None => line,
     };

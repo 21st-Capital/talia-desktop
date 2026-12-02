@@ -12,7 +12,7 @@ use liana::{
 };
 use liana_ui::{
     component::{
-        amount::{btc_exact, btc_plain, sats_plain},
+        amount::{btc_exact, btc_plain, or_hidden, or_hidden_small, sats_plain, HIDDEN_SMALL},
         button::{
             self, btn_bump_fee, btn_cancel_transaction, btn_delete, btn_previous, btn_try_again,
         },
@@ -257,19 +257,22 @@ fn to_fact<'a>(paid: Vec<Option<String>>) -> Option<facts::Fact<'a, Message>> {
 
 /// The "Network fee" row: the fee in sats, its value in money, and the rate
 /// as the quiet line under it.
+/// Talia: dots while balances are `hidden` (decided 2026-12-02).
 pub(crate) fn fee_fact<'a>(
     fee: Option<Amount>,
     rate: Option<String>,
     fiat_converter: Option<FiatAmountConverter>,
+    hidden: bool,
 ) -> Option<facts::Fact<'a, Message>> {
     let fee = fee?;
     let value = match fiat_converter {
+        Some(_) if hidden => HIDDEN_SMALL.to_string(),
         Some(converter) => format!(
             "{} / {}",
             sats_plain(&fee),
             converter.convert(fee).to_display_string()
         ),
-        None => sats_plain(&fee),
+        None => or_hidden_small(sats_plain(&fee), hidden),
     };
     let fact = facts::text(t!("tx-network-fee"), value);
     Some(match rate {
@@ -370,6 +373,11 @@ pub fn tx_view<'a>(
     };
     let note = ledger::note(&label);
     let amount = wallet_tx.amount();
+    // Talia: a transaction's amounts are hidden with the Vault page's eye; a
+    // draft's never, as it is checked against the signing device (decided
+    // 2026-12-02).
+    let hidden = matches!(detail, TxDetail::Transaction(_))
+        && liana_ui::component::amount::amounts_hidden();
     let (kicker, figure) = if is_send_to_self {
         (note.clone(), kind)
     } else {
@@ -378,13 +386,13 @@ pub fn tx_view<'a>(
             // A draft is checked against the signing device: every digit.
             match &detail {
                 TxDetail::Psbt { .. } => btc_exact(&amount),
-                TxDetail::Transaction(_) => btc_plain(&amount),
+                TxDetail::Transaction(_) => or_hidden(btc_plain(&amount), hidden),
             },
         )
     };
     let fiat = fiat_converter
         .filter(|_| !is_send_to_self)
-        .map(|converter| converter.convert(amount).to_display_string());
+        .map(|converter| or_hidden_small(converter.convert(amount).to_display_string(), hidden));
     let hero = transactions::hero(kicker, figure, fiat, statuses);
 
     // "Details": to, network fee, date, ID, note.
@@ -408,7 +416,7 @@ pub fn tx_view<'a>(
             &owned_indexes,
             is_incoming,
         )),
-        fee_fact(wallet_tx.fee(), rate, fiat_converter),
+        fee_fact(wallet_tx.fee(), rate, fiat_converter, hidden),
         date,
         Some(facts::mono(t!("tx-id"), facts::short_txid(&txid)).copy(Message::Clipboard(txid))),
         Some(note_row),
@@ -503,6 +511,7 @@ pub fn tx_view<'a>(
             owned: &owned_indexes,
             owned_default_labels: &owned_default_labels,
             is_incoming,
+            hidden,
         },
     );
 

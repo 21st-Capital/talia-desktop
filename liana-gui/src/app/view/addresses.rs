@@ -11,7 +11,8 @@ use iced::{
 use liana::miniscript::bitcoin::Address;
 use liana_ui::{
     component::{
-        amount::btc_plain, button, empty::empty_state, form, panels::receive, segmented, text::new,
+        amount::{btc_plain, or_hidden},
+        button, empty::empty_state, form, panels::receive, segmented, text::new,
     },
     spacing::VSpacing,
     widget::{Column, Container, Element},
@@ -32,9 +33,12 @@ use crate::{
 /// What a chip says, as on the iPhone's Addresses page (decided
 /// 2026-11-30): the address's coins, "0 TX" for one never paid, "EMPTY" for
 /// a used one that holds nothing now.
-pub fn chip_label(chip: Chip) -> String {
+///
+/// Talia: while balances are `hidden`, dots for what it holds (decided
+/// 2026-12-02).
+pub fn chip_label(chip: Chip, hidden: bool) -> String {
     match chip {
-        Chip::Balance(amount) => btc_plain(&amount),
+        Chip::Balance(amount) => or_hidden(btc_plain(&amount), hidden),
         Chip::Transactions(0) => t!("addresses-chip-tx", count = 0),
         Chip::Transactions(_) => t!("addresses-chip-empty"),
     }
@@ -76,6 +80,7 @@ pub fn addresses_view<'a>(
     });
 
     let entries = visible(list, holdings, tab, &search.value);
+    let hidden = liana_ui::component::amount::amounts_hidden();
     // A used address reads dimmed, as on the iPhone: it should not be handed
     // out again.
     let dimmed = tab == AddressTab::Used;
@@ -87,7 +92,7 @@ pub fn addresses_view<'a>(
             .fold(Column::new().spacing(VSpacing::S), |col, entry| {
                 let holding = holdings.get(&entry.address);
                 col.push(receive::address_row(
-                    chip_label(entry.chip(holding)),
+                    chip_label(entry.chip(holding), hidden),
                     &entry.address.to_string(),
                     list.label(&entry.address).map(str::to_string),
                     dimmed,
@@ -139,7 +144,11 @@ pub fn address_page<'a>(
     let hint = match chip {
         Chip::Transactions(0) => t!("receive-fresh-address-hint"),
         Chip::Transactions(_) => t!("addresses-used-hint"),
-        Chip::Balance(_) => format!("{}. {}", chip_label(chip), t!("addresses-used-hint")),
+        Chip::Balance(_) => format!(
+            "{}. {}",
+            chip_label(chip, liana_ui::component::amount::amounts_hidden()),
+            t!("addresses-used-hint")
+        ),
     };
     let shown = Shown {
         address: &entry.address,
@@ -163,18 +172,16 @@ mod tests {
 
     #[test]
     fn a_chip_reads_as_on_the_phone() {
-        assert_eq!(
-            chip_label(Chip::Balance(liana::miniscript::bitcoin::Amount::from_sat(
-                150_000
-            ))),
-            "0.0015 BTC"
-        );
+        let held = Chip::Balance(liana::miniscript::bitcoin::Amount::from_sat(150_000));
+        assert_eq!(chip_label(held, false), "0.0015 BTC");
+        // Hidden balances: dots, and the counts that say no amount stay.
+        assert_eq!(chip_label(held, true), "\u{2022}".repeat(5));
         // "0 TX" with the isolation marks Fluent puts around a number.
-        let unused: String = chip_label(Chip::Transactions(0))
+        let unused: String = chip_label(Chip::Transactions(0), true)
             .chars()
             .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
             .collect();
         assert_eq!(unused, "0 TX");
-        assert_eq!(chip_label(Chip::Transactions(3)), "EMPTY");
+        assert_eq!(chip_label(Chip::Transactions(3), false), "EMPTY");
     }
 }

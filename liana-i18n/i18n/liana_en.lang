@@ -570,6 +570,10 @@ addresses-used => "Used"
 addresses-used-hint
 => "This address has already received coins. Use a fresh address for the next payment.";;
 
+balances-hide => "Hide balances"
+
+balances-show => "Show balances"
+
 bitcoind-upgrade-hint => "Updating your Talia Desktop managed Bitcoin node."
 
 bitcoind-upgrade-title => "Upgrading Bitcoin Core to {$version}"

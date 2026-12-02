@@ -430,6 +430,23 @@ pub fn scale_icon<'a>() -> Text<'a> {
 /// 2026-12-01). The lock screen's Touch ID button.
 const FINGERPRINT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18.9 7a8 8 0 0 1 1.1 5v1a6 6 0 0 0 .8 3"/><path d="M8 11a4 4 0 0 1 8 0v1a10 10 0 0 0 2 6"/><path d="M12 11v2a14 14 0 0 0 2.5 8"/><path d="M8 15a18 18 0 0 0 1.8 6"/><path d="M4.9 19a22 22 0 0 1 -.9 -7v-1a8 8 0 0 1 12 -6.950"/></svg>"##;
 
+const EYE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/></svg>"##;
+
+const EYE_OFF: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87"/><path d="M3 3l18 18"/></svg>"##;
+
+/// Talia: the eye beside the Vault page's balance (decided 2026-12-02),
+/// Tabler's outline eye as the app's other icons: open while the balances
+/// show, struck through while they are hidden. In the quiet text colour.
+pub fn eye_icon<'a>(hidden: bool, size: f32) -> Svg<'a> {
+    let svg = if hidden { EYE_OFF } else { EYE };
+    Svg::new(iced::widget::svg::Handle::from_memory(svg.as_bytes()))
+        .width(size)
+        .height(size)
+        .style(|theme: &crate::theme::Theme, _| iced::widget::svg::Style {
+            color: Some(theme.colors.text.secondary),
+        })
+}
+
 /// Talia: the fingerprint at `size`, in the colour of the white button's own
 /// label, the button it stands on (decided 2026-12-01).
 pub fn fingerprint_icon<'a>(size: f32) -> Svg<'a> {

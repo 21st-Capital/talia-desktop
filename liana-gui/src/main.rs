@@ -51,6 +51,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(scheme) = liana_gui::window::system_scheme() {
         theme::appearance::set_system(scheme);
     }
+    // Talia: balances hidden as they were left (decided 2026-12-02).
+    liana_ui::component::amount::set_amounts_hidden(GlobalSettings::load_amounts_hidden(
+        &GlobalSettings::path(&config.liana_directory),
+    ));
 
     setup_panic_hook(&config.liana_directory);
 

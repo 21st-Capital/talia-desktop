@@ -21,7 +21,7 @@ use liana::{
 };
 use liana_ui::{
     component::{
-        amount::btc_exact,
+        amount::{btc_exact, or_hidden},
         button,
         card::{foldable::FoldableCard, CardPadding},
         facts, list, panels,
@@ -203,6 +203,9 @@ pub struct Coins<'a, 'c> {
     /// The transaction pays the vault from outside: its other outputs are
     /// someone else's, their labels not ours to edit.
     pub is_incoming: bool,
+    /// Talia: balances are hidden: dots for each coin's amount (decided
+    /// 2026-12-02). Never for a draft, which is checked digit by digit.
+    pub hidden: bool,
 }
 
 /// The iPhone app's "Advanced", folded: the header with its chevron (down
@@ -318,14 +321,18 @@ fn block<'a>(title: String, rows: Vec<Element<'a, Message>>) -> Element<'a, Mess
 fn coin_row<'a>(
     address: Option<String>,
     amount: Option<Amount>,
+    hidden: bool,
     label: Element<'a, Message>,
     outpoint: Option<String>,
 ) -> Element<'a, Message> {
+    let amount = amount.map(|amount| or_hidden(btc_exact(&amount), hidden));
     let top: Element<'a, Message> = match address {
         Some(address) => row![
             Container::new(address_in_halves(&address)).width(Length::Fill),
             button::btn_copy(Some(Message::Clipboard(address))),
-            amount.map(|amount| new::b5_medium(btc_exact(&amount)).style(theme::text::hero)),
+            amount
+                .clone()
+                .map(|amount| new::b5_medium(amount).style(theme::text::hero)),
         ]
         .spacing(HSpacing::S)
         .align_y(Alignment::Center)
@@ -335,7 +342,9 @@ fn coin_row<'a>(
                 new::caption(t!("tx-unrecognised-destination")).style(theme::text::hero)
             )
             .width(Length::Fill),
-            amount.map(|amount| new::b5_medium(btc_exact(&amount)).style(theme::text::hero)),
+            amount
+                .clone()
+                .map(|amount| new::b5_medium(amount).style(theme::text::hero)),
         ]
         .spacing(HSpacing::S)
         .align_y(Alignment::Center)
@@ -375,7 +384,13 @@ fn spent_row<'a>(coins: &Coins<'a, '_>, outpoint: &OutPoint) -> Element<'a, Mess
             outpoint.vout
         ))
     });
-    coin_row(address, coin.map(|coin| coin.amount), label, Some(key))
+    coin_row(
+        address,
+        coin.map(|coin| coin.amount),
+        coins.hidden,
+        label,
+        Some(key),
+    )
 }
 
 fn created_row<'a>(coins: &Coins<'a, '_>, i: usize) -> Element<'a, Message> {
@@ -398,7 +413,7 @@ fn created_row<'a>(coins: &Coins<'a, '_>, i: usize) -> Element<'a, Message> {
     let address = Address::from_script(&output.script_pubkey, coins.network)
         .ok()
         .map(|address| address.to_string());
-    coin_row(address, Some(output.value), label, None)
+    coin_row(address, Some(output.value), coins.hidden, label, None)
 }
 
 #[cfg(test)]

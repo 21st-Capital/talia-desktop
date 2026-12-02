@@ -70,6 +70,8 @@ fn tx_list_entry<'a>(
         tx.wallet_tx.amount(),
         // Talia: what it was worth that day (decided 2026-11-30).
         crate::app::view::fiat::value_at(fiat_converter, tx.datetime(), tx.wallet_tx.amount()),
+        // Talia: hidden with the Vault page's eye (decided 2026-12-02).
+        liana_ui::component::amount::amounts_hidden(),
         Some(Message::Select(i)),
     )
 }

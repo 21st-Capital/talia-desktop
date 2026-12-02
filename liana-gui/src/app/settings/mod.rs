@@ -930,6 +930,10 @@ pub mod global {
         /// "dark". System when nothing is saved.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub appearance: Option<String>,
+        /// Talia: balances hidden with the eye beside the Vault page's
+        /// balance (decided 2026-12-02). Shown when nothing is saved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub amounts_hidden: Option<bool>,
     }
 
     impl GlobalSettings {
@@ -982,6 +986,20 @@ pub mod global {
 
         pub fn update_sidebar_collapsed(path: &PathBuf, collapsed: bool) -> Result<(), String> {
             Self::update(path, |s| s.sidebar_collapsed = Some(collapsed), true)
+        }
+
+        /// Whether balances are hidden. Shown when nothing is saved or the
+        /// file cannot be read.
+        pub fn load_amounts_hidden(path: &PathBuf) -> bool {
+            let mut ret = None;
+            if let Err(e) = Self::update(path, |s| ret = s.amounts_hidden, false) {
+                tracing::error!("Failed to load whether balances are hidden: {e}");
+            }
+            ret.unwrap_or(false)
+        }
+
+        pub fn update_amounts_hidden(path: &PathBuf, hidden: bool) -> Result<(), String> {
+            Self::update(path, |s| s.amounts_hidden = Some(hidden), true)
         }
 
         pub fn load_update_notice(path: &PathBuf) -> bool {
@@ -1098,6 +1116,7 @@ pub mod global {
                 && global_settings.update_notice.is_none()
                 && global_settings.open_ms.is_none()
                 && global_settings.appearance.is_none()
+                && global_settings.amounts_hidden.is_none()
             {
                 write = false;
             }
@@ -1190,6 +1209,24 @@ mod test {
     use crate::app::settings::LianaWalletSettings;
     use liana_ui::theme::Appearance;
     use std::env;
+
+    #[test]
+    fn hidden_balances_are_kept_and_shown_by_default() {
+        let path = env::temp_dir().join(format!(
+            "talia-amounts-hidden-{}/global_settings.json",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(path.parent().unwrap());
+        let _ = std::fs::remove_file(&path);
+        // Nothing saved: shown, and reading writes no file.
+        assert!(!GlobalSettings::load_amounts_hidden(&path));
+        assert!(!path.exists());
+        GlobalSettings::update_amounts_hidden(&path, true).unwrap();
+        assert!(GlobalSettings::load_amounts_hidden(&path));
+        GlobalSettings::update_amounts_hidden(&path, false).unwrap();
+        assert!(!GlobalSettings::load_amounts_hidden(&path));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
 
     #[test]
     fn the_appearance_is_kept_and_system_by_default() {

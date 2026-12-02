@@ -50,6 +50,48 @@ pub fn sats_plain(a: &Amount) -> String {
     format!("{grouped} sats")
 }
 
+/// Talia: what stands for an amount while balances are hidden, as the
+/// iPhone app writes it (decided 2026-12-02): five dots for an amount, its
+/// unit too, and four for its value in money or a network fee.
+pub const HIDDEN: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+/// See [`HIDDEN`].
+pub const HIDDEN_SMALL: &str = "\u{2022}\u{2022}\u{2022}\u{2022}";
+
+static AMOUNTS_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Talia: balances are hidden, with the eye beside the Vault page's balance
+/// (decided 2026-12-02). One switch for every open vault, kept in the global
+/// settings, as the iPhone app keeps it. Read once by each page that hides
+/// its amounts (Vault, Transactions, a transaction, Coins, Addresses) and
+/// passed down; Send, Drafts, Refresh and Rescue never read it, so a vault
+/// is still used in full while its balances are hidden, as in Sparrow
+/// Wallet.
+pub fn amounts_hidden() -> bool {
+    AMOUNTS_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_amounts_hidden(hidden: bool) {
+    AMOUNTS_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `shown`, or [`HIDDEN`] while `hidden`.
+pub fn or_hidden(shown: String, hidden: bool) -> String {
+    if hidden {
+        HIDDEN.to_string()
+    } else {
+        shown
+    }
+}
+
+/// A value in money or a fee: `shown`, or [`HIDDEN_SMALL`] while `hidden`.
+pub fn or_hidden_small(shown: String, hidden: bool) -> String {
+    if hidden {
+        HIDDEN_SMALL.to_string()
+    } else {
+        shown
+    }
+}
+
 /// Amount with default size and colors.
 pub fn amount<'a, T: 'a>(a: &Amount) -> Row<'a, T> {
     amount_with_font(a, crate::component::text::legacy::P1_REGULAR_SPEC)
@@ -366,10 +408,29 @@ pub fn amount_with_fiat_tooltip<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
     approximate: bool,
     tooltip: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let btc = amount_with_font(a, size.amount_spec());
+    amount_with_fiat_or_hidden(a, to_fiat, size, approximate, tooltip, false)
+}
+
+/// [`amount_with_fiat_tooltip`], with the dots in place of both figures
+/// while balances are `hidden` (see [`amounts_hidden`]).
+pub fn amount_with_fiat_or_hidden<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
+    a: &Amount,
+    to_fiat: Option<F>,
+    size: AmountSize,
+    approximate: bool,
+    tooltip: Option<Element<'a, M>>,
+    hidden: bool,
+) -> Element<'a, M> {
+    let btc = if hidden {
+        row![apply(HIDDEN.to_string(), size.amount_spec())
+            .style(move |theme| amount::sats(theme, false))]
+        .align_y(Alignment::Center)
+    } else {
+        amount_with_font(a, size.amount_spec())
+    };
     let fiat = to_fiat.map(|to_fiat| {
         apply(
-            to_fiat(*a).to_display_string_approx(approximate),
+            or_hidden_small(to_fiat(*a).to_display_string_approx(approximate), hidden),
             size.fiat_spec(),
         )
         .style(|t| amount::zeroes(t, false))
@@ -395,6 +456,14 @@ pub fn amount_with_fiat<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
 #[cfg(test)]
 mod plain_tests {
     use super::*;
+
+    #[test]
+    fn a_hidden_amount_is_dots_its_unit_too() {
+        assert_eq!(or_hidden("0.0015 BTC".into(), true), "\u{2022}".repeat(5));
+        assert_eq!(or_hidden("0.0015 BTC".into(), false), "0.0015 BTC");
+        assert_eq!(or_hidden_small("~$150.00".into(), true), "\u{2022}".repeat(4));
+        assert_eq!(or_hidden_small("1,830 sats".into(), false), "1,830 sats");
+    }
 
     #[test]
     fn plain_amounts_keep_eight_decimals_and_no_grouping() {

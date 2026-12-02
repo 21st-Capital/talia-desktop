@@ -7,7 +7,7 @@ use liana_i18n::t;
 
 use crate::{
     component::{
-        amount::{amount_column_width, amount_with_fiat_tooltip, AmountSize, FiatAmount},
+        amount::{amount_column_width, amount_with_fiat_or_hidden, AmountSize, FiatAmount},
         button, card, facts, panels, pill,
         text::new,
     },
@@ -38,6 +38,7 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     reset_timelock: M,
     expanded: bool,
     on_toggle: M,
+    hidden: bool,
 ) -> Element<'a, M> {
     let outpoint = outpoint.to_string();
     let address = address.to_string();
@@ -49,12 +50,13 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     } else {
         pill::coin_sequence(seq)
     };
-    let amount = amount_with_fiat_tooltip(
+    let amount = amount_with_fiat_or_hidden(
         &coin_amount,
         None::<fn(Amount) -> FiatAmount>,
         AmountSize::M,
         false,
         None,
+        hidden,
     );
     let amount = Container::new(amount).align_right(amount_column_width(AmountSize::M));
     let right = row![status, amount]

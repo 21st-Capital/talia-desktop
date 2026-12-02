@@ -54,6 +54,8 @@ pub enum Message {
     /// Talia: the arrow on the menu's edge hides the menu or brings it back
     /// (decided 2026-11-30).
     ToggleSidebar,
+    /// Talia: the eye beside the Vault page's balance (decided 2026-12-02).
+    ToggleBalances,
     Close,
     Select(usize),
     SelectPayment(OutPoint),

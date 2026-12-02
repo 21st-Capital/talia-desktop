@@ -779,6 +779,10 @@ addresses-used-hint
 => "This address has already received coins. Use a fresh address for the next payment."
 => "Diese Adresse hat bereits Coins empfangen. Verwenden Sie für die nächste Zahlung eine neue Adresse.";;
 
+balances-hide => "Hide balances" => "Beträge ausblenden"
+
+balances-show => "Show balances" => "Beträge anzeigen"
+
 bitcoind-upgrade-hint
 => "Updating your Talia Desktop managed Bitcoin node."
 => "Ihr von Talia Desktop verwalteter Bitcoin-Node wird aktualisiert.";;

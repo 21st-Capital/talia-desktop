@@ -39,7 +39,7 @@ use liana_i18n::t;
 
 use crate::{
     component::{
-        amount::btc_plain,
+        amount::{btc_plain, or_hidden, or_hidden_small},
         status::{status_text, Status, Tone},
         text::new,
     },
@@ -150,6 +150,7 @@ pub struct Entry {
     status: Vec<Status>,
     amount: Option<Amount>,
     fiat: Option<String>,
+    hidden: bool,
 }
 
 impl Entry {
@@ -161,7 +162,15 @@ impl Entry {
             status: Vec::new(),
             amount: None,
             fiat: None,
+            hidden: false,
         }
+    }
+
+    /// Talia: while balances are hidden, dots for the amount and its value
+    /// in money (decided 2026-12-02).
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
+        self
     }
 
     /// A headline other than "Sent" or "Received": a draft's.
@@ -221,7 +230,15 @@ impl Entry {
 
     /// The amount's text, if the row has an amount.
     pub fn amount_text(&self) -> Option<String> {
-        self.amount.map(|a| signed_amount(self.direction, a))
+        self.amount
+            .map(|a| or_hidden(signed_amount(self.direction, a), self.hidden))
+    }
+
+    /// The value in money's text, if the row has one.
+    pub fn fiat_text(&self) -> Option<String> {
+        self.fiat
+            .clone()
+            .map(|fiat| or_hidden_small(fiat, self.hidden))
     }
 }
 
@@ -265,12 +282,12 @@ const CARD_ROW_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
 /// The mark, the headline with its lines, and the amount, side by side.
 fn row_content<'a, M: 'a>(entry: Entry) -> iced::widget::Row<'a, M, theme::Theme> {
     let amount_text = entry.amount_text();
+    let fiat = entry.fiat_text();
     let Entry {
         direction,
         title,
         note,
         status,
-        fiat,
         ..
     } = entry;
 

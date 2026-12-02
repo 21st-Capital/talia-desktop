@@ -35,6 +35,8 @@ pub fn coins_view<'a>(
     labels_editing: &'a HashMap<String, form::Value<String>>,
 ) -> Element<'a, Message> {
     let title = Container::new(new::d2(Menu::Coins.title())).width(Length::Fill);
+    // Talia: hidden with the Vault page's eye (decided 2026-12-02).
+    let hidden = liana_ui::component::amount::amounts_hidden();
 
     let list =
         coins
@@ -49,6 +51,7 @@ pub fn coins_view<'a>(
                     selected.contains(&i),
                     labels,
                     labels_editing,
+                    hidden,
                 ))
             });
 
@@ -63,6 +66,7 @@ pub fn coins_view<'a>(
         .into()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn coin_list_view<'a>(
     coin: &'a Coin,
     timelock: u16,
@@ -71,6 +75,7 @@ fn coin_list_view<'a>(
     expanded: bool,
     labels: &'a HashMap<String, String>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
+    hidden: bool,
 ) -> Element<'a, Message> {
     let outpoint = coin.outpoint.to_string();
     let address = coin.address.to_string();
@@ -114,6 +119,7 @@ fn coin_list_view<'a>(
         Message::Menu(Menu::RefreshCoins(vec![coin.outpoint])),
         expanded,
         Message::Select(index),
+        hidden,
     )
 }
 

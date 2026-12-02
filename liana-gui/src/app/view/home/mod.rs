@@ -47,6 +47,9 @@ pub fn home_view<'a>(
     rescan_warning: Option<WalletOrigin>,
 ) -> Element<'a, Message> {
     let fiat_unconfirmed = fiat_converter.map(|c| c.convert(*unconfirmed_balance));
+    // Talia: the eye beside the balance hides every amount on the page
+    // (decided 2026-12-02).
+    let hidden = liana_ui::component::amount::amounts_hidden();
     let sync = (!sync_status.is_synced()).then_some(match sync_status {
         SyncStatus::BlockchainSync(progress) => SyncProgress::Blockchain(*progress),
         SyncStatus::WalletFullScan => SyncProgress::FullScan,
@@ -59,6 +62,8 @@ pub fn home_view<'a>(
             balance,
             fiat_converter.map(|c| move |a| c.convert(a)),
             sync.is_some(),
+            hidden,
+            Some(Message::ToggleBalances),
         ))
         .push_maybe(sync.map(home::syncing))
         .push_maybe(
@@ -66,6 +71,7 @@ pub fn home_view<'a>(
                 home::unconfirmed_balance(
                     unconfirmed_balance,
                     fiat_unconfirmed.map(|fiat| fiat.to_display_string()),
+                    hidden,
                 )
             }),
         );
@@ -123,6 +129,7 @@ pub fn home_view<'a>(
                         event.time,
                         event.amount,
                     ),
+                    hidden,
                     Some(Message::SelectPayment(event.outpoint)),
                 )
             },

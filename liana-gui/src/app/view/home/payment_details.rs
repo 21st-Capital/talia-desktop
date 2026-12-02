@@ -5,7 +5,7 @@ use iced::{widget::column, Length};
 use liana::{miniscript::bitcoin, transaction::PaymentKind};
 use liana_ui::{
     component::{
-        amount::btc_plain,
+        amount::{btc_plain, or_hidden, or_hidden_small},
         dialog, facts, form, ledger,
         panels::transactions,
         status::{Status, Tone},
@@ -62,13 +62,16 @@ pub fn payment_details_view<'a>(
         Status::quiet(t!("ledger-waiting"))
     };
     let amount = tx.tx.output[output_index].value;
+    // Talia: hidden with the Vault page's eye (decided 2026-12-02).
+    let hidden = liana_ui::component::amount::amounts_hidden();
     let hero = transactions::hero(
         Some(transactions::hero_kicker(
             kind,
             ledger::note(&label).as_deref(),
         )),
-        btc_plain(&amount),
-        fiat_converter.map(|converter| converter.convert(amount).to_display_string()),
+        or_hidden(btc_plain(&amount), hidden),
+        fiat_converter
+            .map(|converter| or_hidden_small(converter.convert(amount).to_display_string(), hidden)),
         vec![status],
     );
 
@@ -79,7 +82,7 @@ pub fn payment_details_view<'a>(
             facts::mono(t!("tx-to"), facts::short_address(&address))
                 .copy(Message::Clipboard(address))
         }),
-        fee_fact(tx.wallet_tx.fee(), rate, fiat_converter),
+        fee_fact(tx.wallet_tx.fee(), rate, fiat_converter, hidden),
         tx.datetime()
             .map(|time| facts::text(t!("tx-date"), format_datetime(time))),
         Some(facts::mono(t!("tx-id"), facts::short_txid(&txid)).copy(Message::Clipboard(txid))),

@@ -823,6 +823,19 @@ impl<S: SettingsTrait> App<S> {
                 }
                 Task::none()
             }
+            // Talia: balances hidden or shown in every open vault at once,
+            // and the same after a restart (decided 2026-12-02).
+            Message::View(view::Message::ToggleBalances) => {
+                let hidden = !liana_ui::component::amount::amounts_hidden();
+                liana_ui::component::amount::set_amounts_hidden(hidden);
+                let path = settings::global::GlobalSettings::path(&self.cache.datadir_path);
+                if let Err(e) =
+                    settings::global::GlobalSettings::update_amounts_hidden(&path, hidden)
+                {
+                    tracing::error!("Failed to save whether balances are hidden: {e}");
+                }
+                Task::none()
+            }
             Message::View(view::Message::Menu(menu)) => Task::batch([
                 self.set_current_panel(menu),
                 // Every panel shares the dashboard scrollable, which keeps its offset.
