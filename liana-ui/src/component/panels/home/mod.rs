@@ -21,7 +21,7 @@ use crate::{
     icon,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Button, Element},
+    widget::{Button, Container, Element},
 };
 use iced::widget::tooltip;
 
@@ -109,9 +109,30 @@ pub fn balance_hero<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
             tooltip::Position::Bottom,
         )
     });
-    let figure = row![figure, eye]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center);
+    // The eye keeps its room: the figure is laid out with that room taken
+    // off and wraps before the eye would be squeezed, and the eye stands in
+    // the room at its right.
+    let figure: Element<'a, M> = match eye {
+        Some(eye) => {
+            let room = EYE_SIZE + 2.0 * EYE_PADDING as f32 + HSpacing::S.pixels() as f32;
+            iced::widget::Stack::with_children(vec![
+                Container::new(figure)
+                    .padding(iced::Padding {
+                        right: room,
+                        ..Default::default()
+                    })
+                    .into(),
+                Container::new(eye)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(Horizontal::Right)
+                    .align_y(iced::alignment::Vertical::Center)
+                    .into(),
+            ])
+            .into()
+        }
+        None => figure,
+    };
     let fiat = to_fiat.filter(|_| !syncing).map(|to_fiat| {
         new::b3(or_hidden_small(to_fiat(*amount).to_display_string(), hidden))
             .style(theme::text::secondary)

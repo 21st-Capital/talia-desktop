@@ -169,11 +169,11 @@ mod tests {
             (
                 61,
                 vec![
-                    "\u{2068}10\u{2069} hours".to_string(),
-                    "\u{2068}10\u{2069} minutes".to_string(),
+                    "10 hours".to_string(),
+                    "10 minutes".to_string(),
                 ],
             ),
-            (1112, vec!["\u{2068}7\u{2069} days".to_string()]),
+            (1112, vec!["7 days".to_string()]),
             (52600, vec!["1 year".to_string()]),
         ];
 
