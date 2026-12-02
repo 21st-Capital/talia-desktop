@@ -3129,8 +3129,6 @@ lianalite-wallet-deleted
 => "This vault was deleted by its creator for all participants and cannot be opened. To open it again, restore it from a backup file or its descriptor."
 => NONE;; # "Ce portefeuille a été supprimé par son créateur pour tous les participants et ne peut pas être ouvert. Pour y accéder à nouveau, restaurez-le avec un fichier de sauvegarde ou le descriptor du portefeuille."
 
-loader-connecting-daemon => "Connecting to your vault..." => NONE # "Connexion au daemon..."
-
 loader-failed => "This vault could not be opened" => NONE # "Talia Desktop n'a pas réussi à démarrer"
 
 loader-failed-bitcoind
@@ -3139,9 +3137,9 @@ loader-failed-bitcoind
 
 loader-internal-daemon-error => "Talia Desktop could not open the vault" => NONE # "Erreur lors du démarrage du daemon interne"
 
-loader-progress => "Progress {$progress}%" => "Progression {$progress} %"
+loader-opening => "Opening..." => NONE
 
-loader-starting-daemon => "Opening your vault..." => NONE # "Démarrage du daemon..."
+loader-progress => "Progress {$progress}%" => "Progression {$progress} %"
 
 loader-sync-progress-1
 => "Bitcoin Core is synchronising the blockchain. A full synchronisation typically takes a few days and is resource-intensive. Once the initial synchronisation is done, the next ones will be much faster."

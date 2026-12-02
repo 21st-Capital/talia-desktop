@@ -920,11 +920,6 @@ pub mod global {
         /// unless switched off in Settings.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub update_notice: Option<bool>,
-        /// Talia: how long each vault took to open last time, in
-        /// milliseconds, by its descriptor's checksum (decided 2026-11-30):
-        /// the "Opening your vault" bar is paced on it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub open_ms: Option<std::collections::HashMap<String, u64>>,
         /// Talia: Light, Dark or the computer's own appearance, as chosen in
         /// Settings > General (decided 2026-12-01): "system", "light" or
         /// "dark". System when nothing is saved.
@@ -994,31 +989,6 @@ pub mod global {
 
         pub fn update_update_notice(path: &PathBuf, enabled: bool) -> Result<(), String> {
             Self::update(path, |s| s.update_notice = Some(enabled), true)
-        }
-
-        /// Talia: how long this vault took to open last time.
-        pub fn load_open_ms(path: &PathBuf, vault: &str) -> Option<u64> {
-            let mut ret = None;
-            if let Err(e) = Self::update(
-                path,
-                |s| ret = s.open_ms.as_ref().and_then(|m| m.get(vault).copied()),
-                false,
-            ) {
-                tracing::error!("Failed to load the opening time: {e}");
-            }
-            ret
-        }
-
-        pub fn update_open_ms(path: &PathBuf, vault: &str, ms: u64) -> Result<(), String> {
-            Self::update(
-                path,
-                |s| {
-                    s.open_ms
-                        .get_or_insert_with(Default::default)
-                        .insert(vault.to_string(), ms);
-                },
-                true,
-            )
         }
 
         /// Talia: the appearance chosen in Settings. System when nothing is
@@ -1096,7 +1066,6 @@ pub mod global {
                 && global_settings.locale.is_none()
                 && global_settings.sidebar_collapsed.is_none()
                 && global_settings.update_notice.is_none()
-                && global_settings.open_ms.is_none()
                 && global_settings.appearance.is_none()
             {
                 write = false;
