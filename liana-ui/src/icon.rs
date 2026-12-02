@@ -434,6 +434,20 @@ const EYE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 
 const EYE_OFF: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87"/><path d="M3 3l18 18"/></svg>"##;
 
+const SPLIT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-7z" fill="#000000" fill-opacity="0.3" stroke="none"/><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"/><path d="M12 5v14"/></svg>"##;
+
+/// Talia: Split, at the tab strip's right end (decided 2026-12-02): a
+/// window with one divider, its right half tinted where the second pane
+/// appears. In the quiet text colour, as the + beside it.
+pub fn split_icon<'a>(size: f32) -> Svg<'a> {
+    Svg::new(iced::widget::svg::Handle::from_memory(SPLIT.as_bytes()))
+        .width(size)
+        .height(size)
+        .style(|theme: &crate::theme::Theme, _| iced::widget::svg::Style {
+            color: Some(theme.colors.text.secondary),
+        })
+}
+
 /// Talia: the eye beside the Vault page's balance (decided 2026-12-02),
 /// Tabler's outline eye as the app's other icons: open while the balances
 /// show, struck through while they are hidden. In the quiet text colour.

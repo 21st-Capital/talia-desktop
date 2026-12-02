@@ -606,8 +606,7 @@ pub fn tab_add(theme: &Theme, status: Status) -> Style {
 }
 
 /// Talia: Split at the strip's right end: round, no ground until the
-/// pointer is on it (decided 2026-12-02). Its two panes are drawn by
-/// [`super::container::tab_split_pane`].
+/// pointer is on it (decided 2026-12-02). Its icon is `icon::split_icon`.
 pub fn tab_split(theme: &Theme, status: Status) -> Style {
     let lit = matches!(status, Status::Hovered | Status::Pressed);
     tab_face(

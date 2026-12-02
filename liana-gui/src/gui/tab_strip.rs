@@ -212,10 +212,8 @@ fn add_button<'a>() -> Element<'a, ViewMessage> {
 
 /// Split: two small panes side by side. It splits the `open` tab.
 fn split_button<'a>(open: usize) -> Element<'a, ViewMessage> {
-    let pane =
-        || Container::new(Space::new().width(5).height(11)).style(theme::container::tab_split_pane);
     let button = Button::new(
-        Container::new(Row::new().push(pane()).push(pane()).spacing(2))
+        Container::new(icon::split_icon(PLUS_ICON as f32))
             .center_x(TILE)
             .center_y(TILE),
     )

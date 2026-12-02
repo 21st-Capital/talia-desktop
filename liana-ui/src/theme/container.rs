@@ -102,20 +102,6 @@ pub fn step_dot_track(_theme: &Theme) -> Style {
     }
 }
 
-/// Talia: one of the two small panes Split's button draws, an outline in
-/// the strip's quiet ink (decided 2026-12-02).
-pub fn tab_split_pane(theme: &Theme) -> Style {
-    Style {
-        border: Border {
-            radius: 2.0.into(),
-            width: 1.5,
-            color: theme.colors.text.secondary,
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
 /// Talia: a field's box around a value that is not valid (decided
 /// 2026-11-30).
 pub fn form_field_invalid(theme: &Theme) -> Style {
