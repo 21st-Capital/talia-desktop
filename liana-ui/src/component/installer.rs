@@ -9,7 +9,7 @@ use liana_i18n::{self as i18n, t, SupportedLocale};
 
 use crate::{
     component, icon, image, motion,
-    spacing::{HSpacing, VSpacing},
+    spacing::{HSpacing, VSpacing, PAGE_TITLE_GAP},
     theme,
     widget::*,
     Variant,
@@ -24,7 +24,10 @@ const USERBAR_HEIGHT: u32 = 44;
 const NAV_LEFT_SLOT_WIDTH: u32 = 200;
 const MAX_SCROLL_HEIGHT: u32 = 500;
 const HEADER_HEIGHT: u32 = 88;
-const CONTENT_TOP_SPACING: u32 = 72;
+/// Talia: the room between the step bar's title and the step, the app
+/// pages' own title gap; Liana's 72 left a band so tall that the fourth
+/// vault card fell below the default window (decided 2026-12-03).
+const CONTENT_TOP_SPACING: u32 = PAGE_TITLE_GAP.pixels();
 /// The room under a step's last line, the app pages' own.
 const CONTENT_BOTTOM_SPACING: u32 = 40;
 const SCREEN_INTRO_SUB_WIDTH: u32 = 620;
