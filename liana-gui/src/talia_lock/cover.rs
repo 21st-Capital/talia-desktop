@@ -318,9 +318,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::advanced::{clipboard, widget, widget::operation};
+    use iced::advanced::{clipboard, renderer::Headless, text, widget, widget::operation};
     use iced::widget::{button, column, text_input};
-    use iced::{keyboard, Point};
+    use iced::{keyboard, Font, Pixels, Point};
 
     #[derive(Debug, Clone, PartialEq)]
     enum Msg {
@@ -329,7 +329,23 @@ mod tests {
         Lock,
     }
 
-    type El<'a> = Element<'a, Msg, iced::Theme, ()>;
+    // The app's own renderer, without a window. iced's stand-in renderer `()`
+    // exists only in debug builds: with it, `cargo test --release` does not
+    // compile (decided 2026-12-03).
+    type El<'a> = Element<'a, Msg, iced::Theme, iced::Renderer>;
+    type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;
+
+    fn renderer() -> iced::Renderer {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(<iced::Renderer as Headless>::new(
+                Font::DEFAULT,
+                Pixels(16.0),
+                Some("tiny-skia"),
+            ))
+            .expect("a renderer without a window")
+    }
 
     const FIELD: &str = "vault-field";
 
@@ -355,15 +371,21 @@ mod tests {
     struct Window<'a> {
         element: El<'a>,
         layout: layout::Node,
+        renderer: iced::Renderer,
     }
 
     impl<'a> Window<'a> {
         fn new(element: El<'a>, tree: &mut Tree) -> Self {
             let mut element = element;
+            let renderer = renderer();
             tree.diff(&element);
             let limits = layout::Limits::new(Size::ZERO, Size::new(800.0, 600.0));
-            let layout = element.as_widget_mut().layout(tree, &(), &limits);
-            Self { element, layout }
+            let layout = element.as_widget_mut().layout(tree, &renderer, &limits);
+            Self {
+                element,
+                layout,
+                renderer,
+            }
         }
 
         fn send(&mut self, tree: &mut Tree, event: Event, cursor: mouse::Cursor) -> Vec<Msg> {
@@ -375,7 +397,7 @@ mod tests {
                 &event,
                 Layout::new(&self.layout),
                 cursor,
-                &(),
+                &self.renderer,
                 &mut clipboard::Null,
                 &mut shell,
                 &viewport,
@@ -385,9 +407,12 @@ mod tests {
 
         fn focus(&mut self, tree: &mut Tree, id: &'static str) {
             let mut op = operation::focusable::focus(widget::Id::new(id));
-            self.element
-                .as_widget_mut()
-                .operate(tree, Layout::new(&self.layout), &(), &mut op);
+            self.element.as_widget_mut().operate(
+                tree,
+                Layout::new(&self.layout),
+                &self.renderer,
+                &mut op,
+            );
         }
     }
 
@@ -428,7 +453,7 @@ mod tests {
         // The column's second child is the field.
         tree.children[0].children[1]
             .state
-            .downcast_ref::<text_input::State<()>>()
+            .downcast_ref::<text_input::State<Paragraph>>()
             .is_focused()
     }
 
