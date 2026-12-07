@@ -2023,14 +2023,6 @@ hw-no-taproot-miniscript
 
 hw-not-in-spending-path => "This device's key cannot sign this transaction." => NONE # "Cet appareil ne fait pas partie de ce chemin de dépense."
 
-hw-taproot-firmware-outdated
-=> "Update this device to version {$version} or later to use Taproot."
-=> NONE;; # "Mettez à jour le firmware vers la version {$version} ou ultérieure pour utiliser Taproot."
-
-hw-taproot-version-unknown
-=> "Talia could not read this signing device's version: unlock it and add its key again."
-=> NONE;;
-
 import-success => "Import successful" => "Importation réussie"
 
 installer-able-to-move-any-time => "Can move the coins at any time." => NONE # "Peut déplacer les fonds à tout moment."
@@ -2201,18 +2193,6 @@ installer-descriptor-read-failed => "The descriptor could not be read" => NONE #
 
 installer-descriptor-template => "Descriptor template" => "Modèle de descriptor"
 
-installer-descriptor-type => "Address type" => NONE # "Type de descriptor"
-
-installer-descriptor-type-segwit => "Segwit" => "Segwit"
-
-installer-descriptor-type-taproot
-=> "Taproot (recommended)"
-=> "Taproot (recommandé)";;
-
-installer-descriptor-type-tooltip
-=> "The type of addresses your vault uses. Taproot lowers fees and improves privacy when spending."
-=> NONE;; # "Le type d'adresses utilisé par votre portefeuille. Taproot réduit les frais et améliore la confidentialité des dépenses."
-
 installer-descriptor-wrong-network
 => "The descriptor is for another network"
 => "Le descriptor correspond à un autre réseau";;
@@ -2368,10 +2348,6 @@ installer-local-wallet-description
 installer-managed-node-description
 => "Talia Desktop will install a pruned node on your computer. You won't need to do anything except have some disk space available (~30GB required on mainnet) and wait for the initial synchronization with the network (it can take some days depending on your internet connection speed)."
 => "Talia Desktop installera un nœud élagué sur votre ordinateur. Vous n'aurez rien à faire, sauf disposer d'un peu d'espace disque disponible (~30 Go requis sur mainnet) et attendre la synchronisation initiale avec le réseau (cela peut prendre plusieurs jours selon la vitesse de votre connexion internet).";;
-
-installer-manual-xpub-taproot-note
-=> "Use with a Taproot-compatible device"
-=> "À utiliser avec un appareil compatible Taproot";;
 
 installer-mnemonic-backup-help
 => "A key created on this computer was used for this vault. Its seed words need to be backed up. \n Keep them in a safe place. Never share them with anyone."
@@ -2995,14 +2971,6 @@ krux-settings-segwit
 
 krux-settings-segwit-test
 => "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH"
-=> NONE;;
-
-krux-settings-taproot
-=> "Set Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR"
-=> NONE;;
-
-krux-settings-taproot-test
-=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR"
 => NONE;;
 
 krux-sign-step-check

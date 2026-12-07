@@ -4,14 +4,7 @@ use liana::miniscript::{
     descriptor::DescriptorPublicKey,
 };
 
-use crate::{
-    app::settings::ProviderKey,
-    hw::{
-        is_compatible_with_tapminiscript, is_known_incompatible_with_tapminiscript,
-        min_taproot_version,
-    },
-    t,
-};
+use crate::{app::settings::ProviderKey, t};
 use liana_connect::keys::api::KeyKind;
 
 /// Whether to enable cosigner keys on all paths (excluding safety net paths).
@@ -45,42 +38,6 @@ impl KeySource {
         } else {
             None
         }
-    }
-
-    pub fn is_compatible_taproot(&self) -> bool {
-        if let KeySource::Device(ref device_kind, ref version) = self {
-            is_compatible_with_tapminiscript(device_kind, version.as_ref())
-        } else {
-            true
-        }
-    }
-
-    /// Why this key cannot sign a taproot descriptor: either its firmware is
-    /// too old, or its kind will never support tapminiscript.
-    pub fn taproot_warning(&self) -> Option<String> {
-        let KeySource::Device(device_kind, version) = self else {
-            return None;
-        };
-        // Talia: said only of a device known not to (decided 2026-11-30).
-        if !is_known_incompatible_with_tapminiscript(device_kind, version.as_ref()) {
-            // Talia: a device whose version was not read is not taken for a
-            // Taproot vault either, and the slot says why (decided
-            // 2026-12-01): Next stayed off with no word.
-            return (!self.is_compatible_taproot()).then(|| t!("hw-taproot-version-unknown"));
-        }
-        Some(match min_taproot_version(device_kind) {
-            Some(required) => t!(
-                "hw-taproot-firmware-outdated",
-                version = required.to_string()
-            ),
-            None => t!("hw-no-taproot-miniscript"),
-        })
-    }
-
-    /// For a key whose device we cannot inspect, the taproot support we have to
-    /// take on trust, as a note.
-    pub fn taproot_note(&self) -> Option<String> {
-        matches!(self, KeySource::Manual).then(|| t!("installer-manual-xpub-taproot-note"))
     }
 
     pub fn is_manual(&self) -> bool {
