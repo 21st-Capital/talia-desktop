@@ -1,14 +1,14 @@
 //! Talia: the iPhone app's segmented control (decided 2026-11-30): a raised
 //! pill holding two or more choices of equal width, the chosen one filled in
-//! the accent green with dark text. Use it where a page shows one of a few
-//! lists of the same kind ("Used" or "Unused"); tabs that change the page's
+//! the accent green with dark text. Use it for one of a few choices of the
+//! same kind (a file type: "PDF" or "CSV"); tabs that change the page's
 //! subject keep `tab::tab_header`.
 //!
 //! ```ignore
 //! segmented::segmented(
-//!     &[(Tab::Used, t!("addresses-used")), (Tab::Unused, t!("addresses-unused"))],
-//!     &self.tab,
-//!     |tab| Message::Tab(*tab),
+//!     &[(FileFormat::Pdf, "PDF".to_string()), (FileFormat::Csv, t!("statement-csv"))],
+//!     &page.format,
+//!     |f| act(Action::Format(*f)),
 //! )
 //! ```
 use std::fmt::Display;

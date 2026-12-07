@@ -139,9 +139,10 @@ Use these; do not build equivalents.
   - **qr**: `qr::branded(&data, size)`, the white QR tile with the Talia mark, for a code a person or a
     phone scans. Build the data with `qr::branded_data(text)`. Codes a signing device reads stay plain.
   - **segmented**: `segmented::segmented(&[(key, label), ..], &active, on_select)`, the pill control for
-    one of a few lists of the same kind ("Used" or "Unused").
-  - **pill::address_chip**: the chip in front of an address in a list: its coins, "0 TX" for one never
-    paid, "EMPTY" for a used one that holds nothing.
+    one of a few choices of the same kind (a file type: "PDF" or "CSV").
+  - **pill::address_chip**: the chip in front of an address in a list: "0 TX", as only addresses never
+    paid are listed. No used address of the vault is shown, copied, put in a QR code or sent to a
+    signing device anywhere (`app::used_addresses`).
   - **panels::receive**: `address_hero(Hero { .. })`, the QR tile with the address, its note and
     "Verify on signing device" (Receive and an address's own page); `address_row(chip, addr, note,
     dimmed, msg)` and `address_list(heading, rows, footer)`, the list of addresses. A row has no copy

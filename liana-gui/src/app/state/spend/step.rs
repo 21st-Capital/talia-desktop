@@ -36,6 +36,7 @@ use crate::{
         message::Message,
         state::{fiat_converter_for_wallet, psbt},
         talia_address_book::pages::{self as book_pages, Book},
+        used_addresses::{self, UsedAddresses},
         view,
         wallet::Wallet,
     },
@@ -108,6 +109,9 @@ pub trait Step {
     fn holds_back(&self) -> bool {
         false
     }
+    /// Talia: the vault's used addresses, read once Send opens: none is paid
+    /// again (decided 2026-12-07).
+    fn set_used(&mut self, _used: &UsedAddresses) {}
 }
 
 /// Filter the coins that should be available for selection.
@@ -201,6 +205,10 @@ pub struct DefineSpend {
     coin_control_open: bool,
     /// Talia: the address book (decided 2026-11-30).
     book: Book,
+    /// Talia: the vault's used addresses, never paid again (decided
+    /// 2026-12-07): those of its coins at first, then every one the daemon
+    /// knows, spent coins' too.
+    used: UsedAddresses,
 }
 
 impl DefineSpend {
@@ -256,6 +264,9 @@ impl DefineSpend {
         recovery_timelock: Option<u16>,
         is_first_step: bool,
     ) -> Self {
+        let used = UsedAddresses::from_coins(coins);
+        let mut book = Book::new(network);
+        book.set_used(&used);
         let coins = filter_coins(
             coins,
             recovery_timelock,
@@ -288,7 +299,16 @@ impl DefineSpend {
             is_first_step,
             scan: None,
             coin_control_open: recovery_timelock.is_some(),
-            book: Book::new(network),
+            book,
+            used,
+        }
+    }
+
+    /// Talia: refuse every recipient paying a used address of the vault
+    /// (decided 2026-12-07).
+    fn refuse_used_recipients(&mut self) {
+        for recipient in &mut self.recipients {
+            self.used.refuse(&mut recipient.address);
         }
     }
 
@@ -737,6 +757,13 @@ fn handle_max_under_dust(
 }
 
 impl Step for DefineSpend {
+    fn set_used(&mut self, used: &UsedAddresses) {
+        self.used.extend(used);
+        self.book.set_used(&self.used);
+        self.refuse_used_recipients();
+        self.check_valid();
+    }
+
     fn load(&mut self, coins: &[Coin], tip_height: i32, draft: &TransactionDraft) {
         self.tip_height = tip_height as u32;
         match (self.recovery_timelock, draft.recovery_timelock) {
@@ -752,6 +779,7 @@ impl Step for DefineSpend {
                         self.is_first_step,
                     );
                     std::mem::swap(&mut new.book, &mut self.book);
+                    std::mem::swap(&mut new.used, &mut self.used);
                     *self = new;
                     return;
                 } else {
@@ -893,6 +921,7 @@ impl Step for DefineSpend {
                                 .as_slice(),
                         );
                         std::mem::swap(&mut new.book, &mut self.book);
+                        std::mem::swap(&mut new.used, &mut self.used);
                         *self = new;
                         return Task::none();
                     }
@@ -957,10 +986,11 @@ impl Step for DefineSpend {
                             let recipient = self.recipients.get_mut(i).unwrap();
                             recipient.unit = Some(recipient.shown_unit(has_fiat));
                         }
-                        self.recipients
-                            .get_mut(i)
-                            .unwrap()
-                            .update(cache.network, msg);
+                        let recipient = self.recipients.get_mut(i).unwrap();
+                        recipient.update(cache.network, msg);
+                        // Talia: never a used address of the vault (decided
+                        // 2026-12-07).
+                        self.used.refuse(&mut recipient.address);
                     }
                     view::CreateSpendMessage::SwapAmountUnit(i) => {
                         let has_fiat = fiat_converter_for_wallet(&self.wallet, cache).is_some();
@@ -1020,6 +1050,12 @@ impl Step for DefineSpend {
                             HashMap::new();
                         let feerate_vb = self.feerate.value.parse::<u64>().unwrap_or(0);
                         self.warning = None;
+                        // Talia: the last check before the transaction is
+                        // made, on every used address the daemon knows: a
+                        // used address of the vault is never paid (decided
+                        // 2026-12-07). It fails closed: no list, no
+                        // transaction.
+                        let used = used_addresses::load(daemon.clone());
                         if let Some(reco_tl) = self.recovery_timelock {
                             let recovery_address = Address::from_str(
                                 &self
@@ -1032,6 +1068,10 @@ impl Step for DefineSpend {
                             .expect("Checked before");
                             return Task::perform(
                                 async move {
+                                    refuse_paying_used(
+                                        used.await?,
+                                        [recovery_address.assume_checked_ref()],
+                                    )?;
                                     daemon
                                         .create_recovery(
                                             recovery_address,
@@ -1053,6 +1093,10 @@ impl Step for DefineSpend {
                             }
                             return Task::perform(
                                 async move {
+                                    refuse_paying_used(
+                                        used.await?,
+                                        outputs.keys().map(|a| a.assume_checked_ref()),
+                                    )?;
                                     daemon
                                         .create_spend_tx(&inputs, &outputs, feerate_vb, None)
                                         .await
@@ -1288,6 +1332,18 @@ fn pasted_amount(pasted: &str) -> String {
         .filter(|c| !c.is_whitespace())
         .map(|c| if c == ',' { '.' } else { c })
         .collect()
+}
+
+/// Talia: Send's last check: no transaction pays a used address of the vault
+/// (decided 2026-12-07).
+fn refuse_paying_used<'a>(
+    used: UsedAddresses,
+    addresses: impl IntoIterator<Item = &'a Address>,
+) -> Result<(), Error> {
+    if addresses.into_iter().any(|address| used.contains(address)) {
+        return Err(Error::Message(crate::t!("talia-address-used")));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Default, Clone)]
@@ -2739,5 +2795,132 @@ mod tests {
         assert!(!step.fetching);
         let task = step.update(daemon, &cache, try_again());
         assert!(iced_runtime::task::into_stream(task).is_some());
+    }
+
+    /// Talia: a used address of the vault is never paid again (decided
+    /// 2026-12-07): refused as it is pasted, and once the daemon's list of
+    /// used addresses comes, a spent coin's address too. An address no coin
+    /// has paid stays payable.
+    #[test]
+    fn a_used_address_of_the_vault_is_refused_on_send() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        // No request is mocked: a refused address asks the daemon nothing.
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let held = confirmed_coin();
+        let mut step =
+            DefineSpend::new(Network::Testnet, wallet, &[held.clone()], 1000, None, true);
+        let paste = |step: &mut DefineSpend, address: String| {
+            let _ = step.update(
+                daemon.clone(),
+                &cache,
+                send_message(view::CreateSpendMessage::RecipientEdited(
+                    0, "address", address,
+                )),
+            );
+        };
+
+        // The address of a coin the vault holds, in capitals.
+        paste(&mut step, held.address.to_string().to_uppercase());
+        assert!(!step.recipients[0].address.valid);
+        assert_eq!(
+            step.recipients[0].address.warning,
+            Some(crate::t!("talia-address-used"))
+        );
+        // An address no coin has paid.
+        let other = "tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx";
+        paste(&mut step, other.to_string());
+        assert!(step.recipients[0].address.valid);
+        assert_eq!(step.recipients[0].address.warning, None);
+        // The daemon's list: a coin since spent paid it once.
+        let mut spent: Coin = serde_json::from_value(json!({
+            "amount": 10_000,
+            "outpoint": format!("{:064x}:0", 0xd0),
+            "address": other,
+            "block_height": 800,
+            "derivation_index": 1,
+            "is_immature": false,
+            "is_change": false,
+            "is_from_self": false,
+        }))
+        .unwrap();
+        spent.spend_info = Some(lianad::commands::LCSpendInfo {
+            txid: held.outpoint.txid,
+            height: Some(801),
+        });
+        step.set_used(&UsedAddresses::from_coins(&[spent]));
+        assert!(!step.recipients[0].address.valid);
+        assert!(!step.is_valid);
+    }
+
+    /// Talia: Send's last check reads every used address before the
+    /// transaction is made: one the list on Send missed is still refused,
+    /// and nothing is made (decided 2026-12-07).
+    #[tokio::test]
+    async fn a_transaction_to_a_used_address_of_the_vault_is_never_made() {
+        use iced::futures::StreamExt;
+        let held = confirmed_coin();
+        let mut spent = held.clone();
+        spent.address =
+            Address::from_str("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx")
+                .unwrap()
+                .assume_checked();
+        // The list of every coin; no transaction is asked for after it.
+        let daemon: Arc<dyn Daemon + Sync + Send> = Arc::new(Lianad::new(
+            MockDaemon::new(vec![(
+                None,
+                Ok(json!({ "coins": [held.clone(), spent.clone()] })),
+            )])
+            .run(),
+        ));
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let mut step = DefineSpend::new(Network::Testnet, wallet, &[held], 1000, None, true);
+        step.recipients[0].address.value = spent.address.to_string();
+        step.recipients[0].amount.value = "0.001".to_string();
+        let task = step.update(
+            daemon,
+            &cache,
+            send_message(view::CreateSpendMessage::Generate),
+        );
+        let mut out = Vec::new();
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Output(message) = action {
+                    out.push(message);
+                }
+            }
+        }
+        assert!(
+            matches!(
+                out.as_slice(),
+                [Message::Psbt(Err(Error::Message(text)))] if *text == crate::t!("talia-address-used")
+            ),
+            "{:?}",
+            out
+        );
+    }
+
+    #[test]
+    fn the_last_check_refuses_any_used_address_of_the_vault() {
+        let held = confirmed_coin();
+        let used = UsedAddresses::from_coins(&[held.clone()]);
+        let other =
+            Address::from_str("tb1qk59m7lq0ljkssjws36c99qzr8d9u66mevzcy53pz8m45ece8qhzs6alndx")
+                .unwrap()
+                .assume_checked();
+        assert!(refuse_paying_used(used.clone(), [&other, &held.address]).is_err());
+        assert!(refuse_paying_used(used, [&other]).is_ok());
     }
 }

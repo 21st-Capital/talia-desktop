@@ -20,6 +20,8 @@ pub mod talia_send_scan;
 /// Talia: the account statement, as Talia for iPhone makes it (decided
 /// 2026-12-01).
 pub mod talia_statement;
+/// Talia: no used address anywhere (decided 2026-12-07).
+pub mod used_addresses;
 pub mod view;
 pub mod wallet;
 
@@ -760,12 +762,17 @@ impl<S: SettingsTrait> App<S> {
             }
             Message::CacheUpdated => {
                 // These are the panels to update with the cache.
-                // Talia: Receive too, which drops an address paid while it
-                // shows (decided 2026-12-01).
+                // Talia: Receive and Addresses too, which ask for their lists
+                // again so an address that was paid leaves them (decided
+                // 2026-12-07).
                 let mut panels = [
                     (&mut self.panels.home as &mut dyn State, Menu::Home),
                     (&mut self.panels.settings as &mut dyn State, Menu::Settings),
                     (&mut self.panels.receive as &mut dyn State, Menu::Receive),
+                    (
+                        &mut self.panels.addresses as &mut dyn State,
+                        Menu::Addresses,
+                    ),
                 ];
                 let daemon = self.daemon.clone();
                 let current = &self.panels.current;

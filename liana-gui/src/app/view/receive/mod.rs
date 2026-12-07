@@ -64,6 +64,32 @@ pub fn address_hero<'a>(
     })
 }
 
+/// Talia: Receive while the vault is being checked (decided 2026-12-07): no
+/// address, and no "New address", only the one grey line. An address the
+/// vault has not caught up on may have been paid already.
+pub fn checking<'a>() -> Element<'a, Message> {
+    let page = column![
+        new::d2(Menu::Receive.title()),
+        empty_state(t!("receive-checking")),
+    ]
+    .spacing(VSpacing::XL);
+    Container::new(page).center_x(Length::Fill).into()
+}
+
+/// Talia: the signing device's window once a coin arrived on its address
+/// (decided 2026-12-07): the address is no longer drawn, for a device's
+/// camera or anyone.
+pub fn address_used_dialog<'a>() -> Element<'a, Message> {
+    liana_ui::component::dialog::dialog(
+        t!("receive-address-used"),
+        None::<String>,
+        vec![liana_ui::component::dialog::neutral(
+            t!("btn-close-tab"),
+            Some(Message::Close),
+        )],
+    )
+}
+
 /// Receive: the address to hand out now, and under it a short list of the
 /// other addresses still waiting for coins.
 pub fn receive<'a>(

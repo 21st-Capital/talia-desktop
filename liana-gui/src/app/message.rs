@@ -66,14 +66,16 @@ pub enum Message {
     Info(Result<GetInfoResult, Error>),
     /// A new address, its index, and whether its note was saved.
     ReceiveAddress(Result<(Address, ChildNumber, bool), Error>),
-    /// Revealed addresses. The second element contains the start index used for the request.
-    /// Talia: every address the vault has given out, for the Addresses page
-    /// (decided 2026-11-30).
-    AddressList(Result<Vec<ListRevealedAddressesEntry>, Error>),
-    RevealedAddresses(
-        Result<ListRevealedAddressesResult, Error>,
-        Option<ChildNumber>, // start_index
-    ),
+    /// Talia: the vault's unused addresses, for the Addresses page (decided
+    /// 2026-12-07), and the number of the request
+    /// (`used_addresses::ListGate`).
+    AddressList(Result<Vec<ListRevealedAddressesEntry>, Error>, u64),
+    /// The addresses Receive offers, and the number of the request
+    /// (`used_addresses::ListGate`).
+    RevealedAddresses(Result<ListRevealedAddressesResult, Error>, u64),
+    /// Talia: every used address of the vault, for Send (decided
+    /// 2026-12-07).
+    UsedAddresses(Result<crate::app::used_addresses::UsedAddresses, Error>),
     Coins(Result<Vec<Coin>, Error>),
     /// When we want both coins and tip height together.
     CoinsTipHeight(Result<Vec<Coin>, Error>, Result<i32, Error>),

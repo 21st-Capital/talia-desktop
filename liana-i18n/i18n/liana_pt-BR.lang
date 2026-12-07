@@ -593,7 +593,9 @@ address-book-title => "Address book" => NONE
 
 address-book-unreadable => "The address book could not be read" => NONE
 
-addresses-chip-empty => "EMPTY" => NONE
+addresses-checking
+=> "Checking the vault. Its addresses show here when that is done."
+=> NONE;;
 
 addresses-chip-tx => "{$count} TX" => NONE
 
@@ -601,21 +603,7 @@ addresses-empty-search => "No address matches your search." => NONE
 
 addresses-empty-unused => "No unused address. Create one on Receive." => NONE
 
-addresses-empty-used
-=> "No used addresses yet. An address appears here once it has received coins."
-=> NONE;;
-
-addresses-loading => "Loading addresses ..." => NONE
-
 addresses-search => "Search" => NONE
-
-addresses-unused => "Unused" => NONE
-
-addresses-used => "Used" => NONE
-
-addresses-used-hint
-=> "This address has already received coins. Use a fresh address for the next payment."
-=> NONE;;
 
 balances-hide => "Hide balances" => NONE
 
@@ -3639,6 +3627,12 @@ receive-add-note => "Add a note" => NONE
 
 receive-address-label-placeholder => "Enter a note for this address" => NONE # "Digite um rótulo de endereço"
 
+receive-address-used => "This address has received coins" => NONE
+
+receive-checking
+=> "Checking the vault. Your address shows here when that is done."
+=> NONE;;
+
 receive-derivation-index => "Address number {$index}" => NONE # "Índice de derivação:"
 
 receive-empty => "No address is waiting for coins. Create one to receive." => NONE
@@ -4457,6 +4451,10 @@ talia-address-replace => "Replace" => NONE
 
 talia-address-scan => "Scan the address" => NONE
 
+talia-address-used
+=> "This address of your vault has already received coins. Use a new address."
+=> NONE;;
+
 talia-backup-qr => "Show backup as QR code" => NONE
 
 talia-backup-qr-description
@@ -4622,6 +4620,8 @@ tx-note => "Note" => NONE
 tx-note-add => "add" => NONE
 
 tx-note-edit => "edit" => NONE
+
+tx-this-vault => "This vault" => NONE
 
 tx-to => "To" => NONE
 

@@ -1,8 +1,8 @@
-//! Talia: the Addresses page (decided 2026-11-30), the iPhone's: "Used" and
-//! "Unused" in a segmented control, a search, a row per address with its
-//! chip, and an address's own page with the QR tile Receive draws. See
-//! app/state/addresses.rs for where the lists come from.
-use std::collections::HashMap;
+//! Talia: the Addresses page (decided 2026-11-30), the iPhone's: a search, a
+//! row per address with its chip, and an address's own page with the QR
+//! tile Receive draws. Unused addresses only (decided 2026-12-07): no "Used"
+//! list. See app/state/addresses.rs for where the list comes from.
+use std::collections::HashSet;
 
 use iced::{
     widget::{column, qr_code},
@@ -10,10 +10,7 @@ use iced::{
 };
 use liana::miniscript::bitcoin::Address;
 use liana_ui::{
-    component::{
-        amount::{btc_plain, or_hidden},
-        button, empty::empty_state, form, panels::receive, segmented, text::new,
-    },
+    component::{button, empty::empty_state, form, panels::receive, text::new},
     spacing::VSpacing,
     widget::{Column, Container, Element},
 };
@@ -21,81 +18,57 @@ use liana_ui::{
 use crate::{
     app::{
         menu::Menu,
-        state::addresses::{visible, AddressEntry, AddressList, Chip, Holding},
+        state::addresses::{visible, AddressEntry, AddressList},
         view::{
-            message::{AddressTab, AddressesMessage, Message},
+            message::{AddressesMessage, Message},
             receive::{address_hero, Shown},
         },
     },
     t,
 };
 
-/// What a chip says, as on the iPhone's Addresses page (decided
-/// 2026-11-30): the address's coins, "0 TX" for one never paid, "EMPTY" for
-/// a used one that holds nothing now.
-///
-/// Talia: while balances are `hidden`, dots for what it holds (decided
-/// 2026-12-02).
-pub fn chip_label(chip: Chip, hidden: bool) -> String {
-    match chip {
-        Chip::Balance(amount) => or_hidden(btc_plain(&amount), hidden),
-        Chip::Transactions(0) => t!("addresses-chip-tx", count = 0),
-        Chip::Transactions(_) => t!("addresses-chip-empty"),
-    }
-}
-
-/// The line of a list with nothing in it: what the search did not find, or
-/// what the tab is waiting for.
-fn empty_line(tab: AddressTab, searching: bool, loading: bool) -> String {
-    if loading {
-        t!("addresses-loading")
+/// The line of a list with nothing in it: the vault still being checked,
+/// what the search did not find, or that no address is waiting for coins.
+fn empty_line(searching: bool, checking: bool) -> String {
+    if checking {
+        t!("addresses-checking")
     } else if searching {
         t!("addresses-empty-search")
     } else {
-        match tab {
-            AddressTab::Unused => t!("addresses-empty-unused"),
-            AddressTab::Used => t!("addresses-empty-used"),
-        }
+        t!("addresses-empty-unused")
     }
 }
 
-/// The list: tabs, search and the rows of the chosen tab.
+/// The list: the search and a row per unused address. While `checking`
+/// (the vault is being checked, or its list is on its way) no address and
+/// no "New address", only the one grey line.
 pub fn addresses_view<'a>(
     list: &'a AddressList,
-    holdings: &HashMap<Address, Holding>,
-    tab: AddressTab,
+    paid: &HashSet<&Address>,
     search: &'a form::Value<String>,
-    loading: bool,
+    checking: bool,
 ) -> Element<'a, Message> {
-    let tabs = segmented::segmented(
-        &[
-            (AddressTab::Used, t!("addresses-used")),
-            (AddressTab::Unused, t!("addresses-unused")),
-        ],
-        &tab,
-        |tab| Message::Addresses(AddressesMessage::Tab(*tab)),
-    );
     let search_field = form::Form::new(t!("addresses-search"), search, |query| {
         Message::Addresses(AddressesMessage::Search(query))
     });
 
-    let entries = visible(list, holdings, tab, &search.value);
-    let hidden = liana_ui::component::amount::amounts_hidden();
-    // A used address reads dimmed, as on the iPhone: it should not be handed
-    // out again.
-    let dimmed = tab == AddressTab::Used;
+    let entries = if checking {
+        Vec::new()
+    } else {
+        visible(list, paid, &search.value)
+    };
     let rows: Element<'a, Message> = if entries.is_empty() {
-        empty_state(empty_line(tab, !search.value.trim().is_empty(), loading)).into()
+        empty_state(empty_line(!search.value.trim().is_empty(), checking)).into()
     } else {
         entries
             .into_iter()
             .fold(Column::new().spacing(VSpacing::S), |col, entry| {
-                let holding = holdings.get(&entry.address);
+                // Every address listed is waiting for its first coin: "0 TX".
                 col.push(receive::address_row(
-                    chip_label(entry.chip(holding), hidden),
+                    t!("addresses-chip-tx", count = 0),
                     &entry.address.to_string(),
                     list.label(&entry.address).map(str::to_string),
-                    dimmed,
+                    false,
                     Message::Addresses(AddressesMessage::Open(entry.index)),
                 ))
             })
@@ -108,20 +81,17 @@ pub fn addresses_view<'a>(
         new::d2(Menu::Addresses.title()),
         iced::widget::Space::new().width(Length::Fill),
         // The page's header button, as Drafts' "New".
-        liana_ui::component::button::btn_tertiary(
-            Some(liana_ui::icon::plus_icon()),
-            t!("btn-new-address"),
-            liana_ui::component::button::BtnWidth::L,
-            Some(Message::NextReceiveAddress),
-        ),
+        (!checking).then(|| {
+            liana_ui::component::button::btn_tertiary(
+                Some(liana_ui::icon::plus_icon()),
+                t!("btn-new-address"),
+                liana_ui::component::button::BtnWidth::L,
+                Some(Message::NextReceiveAddress),
+            )
+        }),
     ]
     .align_y(iced::Alignment::Center);
-    let page = column![
-        header,
-        column![tabs, search_field].spacing(VSpacing::SM),
-        rows,
-    ]
-    .spacing(VSpacing::XL);
+    let page = column![header, search_field, rows].spacing(VSpacing::XL);
     Container::new(page).center_x(Length::Fill).into()
 }
 
@@ -131,25 +101,12 @@ pub fn address_page<'a>(
     entry: &'a AddressEntry,
     qr: &'a qr_code::Data,
     note: Option<&str>,
-    holding: Option<&Holding>,
     verified_on: Option<&'a str>,
 ) -> Element<'a, Message> {
     let back = button::btn_back_to(
         Menu::Addresses.title(),
         Some(Message::Addresses(AddressesMessage::Back)),
     );
-    let chip = entry.chip(holding);
-    // What the address holds or how often it was paid; a used one says not
-    // to hand it out again.
-    let hint = match chip {
-        Chip::Transactions(0) => t!("receive-fresh-address-hint"),
-        Chip::Transactions(_) => t!("addresses-used-hint"),
-        Chip::Balance(_) => format!(
-            "{}. {}",
-            chip_label(chip, liana_ui::component::amount::amounts_hidden()),
-            t!("addresses-used-hint")
-        ),
-    };
     let shown = Shown {
         address: &entry.address,
         index: entry.index,
@@ -159,7 +116,7 @@ pub fn address_page<'a>(
     };
     let page = column![
         column![back, new::d2(t!("common-address"))].spacing(VSpacing::S),
-        address_hero(&shown, note, hint, None),
+        address_hero(&shown, note, t!("receive-fresh-address-hint"), None),
     ]
     // Talia: as far under the title as on Receive (decided 2026-11-30).
     .spacing(VSpacing::XL);
@@ -171,17 +128,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_chip_reads_as_on_the_phone() {
-        let held = Chip::Balance(liana::miniscript::bitcoin::Amount::from_sat(150_000));
-        assert_eq!(chip_label(held, false), "0.0015 BTC");
-        // Hidden balances: dots, and the counts that say no amount stay.
-        assert_eq!(chip_label(held, true), "\u{2022}".repeat(5));
-        // "0 TX" with the isolation marks Fluent puts around a number.
-        let unused: String = chip_label(Chip::Transactions(0), true)
-            .chars()
-            .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
-            .collect();
-        assert_eq!(unused, "0 TX");
-        assert_eq!(chip_label(Chip::Transactions(3), false), "EMPTY");
+    fn the_grey_line_says_why_the_list_is_empty() {
+        assert_eq!(empty_line(false, true), t!("addresses-checking"));
+        // Checking wins over a search.
+        assert_eq!(empty_line(true, true), t!("addresses-checking"));
+        assert_eq!(empty_line(true, false), t!("addresses-empty-search"));
+        assert_eq!(empty_line(false, false), t!("addresses-empty-unused"));
     }
 }

@@ -10,7 +10,9 @@
 //! stands for the rest, "3 more…". Under the drawing, one line per output,
 //! "Pay 0.01500000 BTC to tb1q…", that the two arrows page through; a click
 //! on its address copies it. Hovering a row, "Transaction" or the fee shows
-//! what Sparrow's tooltip shows. Every colour is the theme's.
+//! what Sparrow's tooltip shows. Every colour is the theme's. The vault's
+//! own coins come without their address, which the diagram never shows or
+//! copies: they go by their label (decided 2026-12-07).
 //!
 //! Sparrow's numbers are kept: a diagram 210 high (150 in a low window), up
 //! to 8 coins and 6 payments (6 and 4 in a low window), connectors 140 wide
@@ -48,6 +50,7 @@ pub struct Input {
     /// The coin's label, if it has one.
     pub label: Option<String>,
     pub outpoint: OutPoint,
+    /// None for a coin of the vault's own, its address used.
     pub address: Option<String>,
     pub amount: Option<Amount>,
 }
@@ -69,9 +72,26 @@ pub struct Output {
     pub kind: Kind,
     /// Its label, an address book name, or "Change"; None shows the address.
     pub label: Option<String>,
-    /// None for an output without an address, which Sparrow leaves out.
+    /// None for an output without an address: a payment's is left out, as
+    /// Sparrow leaves it out; the vault's own is drawn by its label.
     pub address: Option<String>,
     pub amount: Amount,
+}
+
+impl Output {
+    /// Whether the diagram draws it: a payment needs an address.
+    fn drawn(&self) -> bool {
+        self.address.is_some() || self.kind != Kind::Payment
+    }
+
+    /// Its label, else for the vault's own coin without an address "This
+    /// vault"; None where its address stands for it.
+    fn name(&self) -> Option<String> {
+        self.label
+            .clone()
+            .filter(|label| !label.is_empty())
+            .or_else(|| self.address.is_none().then(|| t!("tx-this-vault")))
+    }
 }
 
 /// What the diagram draws.
@@ -201,13 +221,11 @@ fn group_inputs(count: usize, max: usize) -> Vec<Row> {
     rows
 }
 
-/// The outputs that have an address, as rows. Past `max` payments the first
+/// The outputs drawn, as rows. Past `max` payments the first
 /// `max - 1` stay and the rest are one "more…" row where the last kept
 /// payment was; change always keeps its own row.
 fn group_outputs(outputs: &[Output], max: usize) -> Vec<Row> {
-    let shown: Vec<usize> = (0..outputs.len())
-        .filter(|i| outputs[*i].address.is_some())
-        .collect();
+    let shown: Vec<usize> = (0..outputs.len()).filter(|i| outputs[*i].drawn()).collect();
     let is_payment = |i: usize| outputs[i].kind != Kind::Change;
     if shown.iter().filter(|i| is_payment(**i)).count() <= max {
         return shown.into_iter().map(Row::One).collect();
@@ -566,7 +584,12 @@ impl Diagram {
     /// to the vault's own addresses, change, the fee.
     fn lines(&self) -> Vec<Line> {
         let line = |output: &Output| {
-            let (before, after) = split(output_sentence(output.kind, output.amount, ADDRESS_MARK));
+            // Without an address, the line names the coin and copies nothing.
+            let target = match (&output.address, output.name()) {
+                (Some(_), _) | (None, None) => ADDRESS_MARK.to_string(),
+                (None, Some(name)) => name,
+            };
+            let (before, after) = split(output_sentence(output.kind, output.amount, &target));
             Line {
                 icon: Icon::of(output.kind),
                 before,
@@ -577,7 +600,7 @@ impl Diagram {
         let of = |kind: Kind| {
             self.outputs
                 .iter()
-                .filter(move |output| output.kind == kind && output.address.is_some())
+                .filter(move |output| output.kind == kind && output.drawn())
                 .map(line)
         };
         let mut lines: Vec<Line> = of(Kind::Payment)
@@ -700,18 +723,18 @@ impl Diagram {
                     Row::One(i) => {
                         let output = &self.outputs[*i];
                         let address = output.address.clone().unwrap_or_default();
-                        let label = output.label.as_deref().filter(|l| !l.is_empty());
-                        let content = match label {
-                            Some(label) => Content::Words(cut_to_width(label, text_room, &words)),
+                        let name = output.name();
+                        let content = match &name {
+                            Some(name) => Content::Words(cut_to_width(name, text_room, &words)),
                             None => Content::Address(Chunked::label(&address)),
                         };
                         let sentence = words_of(output_sentence(
                             output.kind,
                             output.amount,
-                            label.unwrap_or(&address),
+                            name.as_deref().unwrap_or(&address),
                         ));
                         let mut tip = vec![TipLine::words(sentence)];
-                        if label.is_some() {
+                        if name.is_some() && output.address.is_some() {
                             tip.push(TipLine::mono(address));
                         }
                         (content, Icon::of(output.kind), output.amount, tip)
@@ -731,7 +754,11 @@ impl Diagram {
                             amount = btc_exact(&value)
                         )))];
                         tip.extend(rest.iter().map(|i| {
-                            TipLine::mono(self.outputs[*i].address.clone().unwrap_or_default())
+                            let output = &self.outputs[*i];
+                            match &output.address {
+                                Some(address) => TipLine::mono(address.clone()),
+                                None => TipLine::words(output.name().unwrap_or_default()),
+                            }
                         }));
                         let text = words_of(t!("diagram-more", count = rest.len()));
                         (Content::Words(text), icon, value, tip)
@@ -1495,10 +1522,40 @@ mod tests {
     }
 
     #[test]
-    fn an_output_without_an_address_is_left_out() {
+    fn a_payment_without_an_address_is_left_out() {
         let mut outputs = vec![output(Kind::Payment), output(Kind::Change)];
         outputs[0].address = None;
         assert_eq!(group_outputs(&outputs, 6), vec![Row::One(1)]);
+    }
+
+    #[test]
+    fn the_vaults_own_coins_are_drawn_without_an_address_to_copy() {
+        let mut change = output(Kind::Change);
+        change.address = None;
+        change.label = Some("Change".to_string());
+        let mut own = output(Kind::Consolidation);
+        own.address = None;
+        let diagram = Diagram {
+            inputs: Vec::new(),
+            outputs: vec![output(Kind::Payment), own, change],
+            fee: None,
+            about: Vec::new(),
+        };
+        assert_eq!(
+            group_outputs(&diagram.outputs, 6),
+            vec![Row::One(0), Row::One(1), Row::One(2)]
+        );
+        let lines = diagram.lines();
+        assert_eq!(lines.len(), 3);
+        // Only the payment's line has an address to click and copy.
+        assert!(lines[0].address.is_some());
+        assert_eq!(lines[1].address, None);
+        assert_eq!(lines[2].address, None);
+        // The others name the coin where the address would stand.
+        assert!(!lines[1].before.contains(ADDRESS_MARK));
+        assert!(format!("{}{}", lines[2].before, lines[2].after).contains("Change"));
+        assert_eq!(diagram.outputs[1].name(), Some(t!("tx-this-vault")));
+        assert_eq!(diagram.outputs[0].name(), None);
     }
 
     #[test]
