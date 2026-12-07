@@ -2985,14 +2985,6 @@ krux-settings-segwit-test
 => "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Native Segwit - P2WSH"
 => NONE;;
 
-krux-settings-taproot
-=> "Set Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR"
-=> NONE;;
-
-krux-settings-taproot-test
-=> "Set Network to Testnet, Policy Type to Miniscript (Experimental) and Script Type to Taproot - P2TR"
-=> NONE;;
-
 krux-sign-step-check
 => "The Krux shows Inputs, Spend, Self-transfer or Change and Fee, then each address. Check them, then choose Sign to QR code."
 => NONE;;

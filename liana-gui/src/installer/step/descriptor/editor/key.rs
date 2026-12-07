@@ -1222,7 +1222,7 @@ impl SelectKeySource {
                                 ..self.device_facts()
                             },
                         )),
-                        crate::talia_krux::key_steps(self.network, false),
+                        crate::talia_krux::key_steps(self.network),
                         None,
                         Some(crate::t!("krux-scan-key")),
                     )

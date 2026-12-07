@@ -166,14 +166,14 @@ pub fn new_signers(ours: &Psbt, signed: &Psbt) -> HashSet<Fingerprint> {
 // ─── The words: the Krux's own screens, in the order it shows them ───────────
 
 /// Reading a key for a vault being built: the Krux is first set to the
-/// account the vault takes.
-pub fn key_steps(network: Network, taproot: bool) -> Vec<String> {
+/// account the vault takes, SegWit miniscript (BIP-48 script type 2'), as
+/// every new vault is SegWit (decided 2026-12-07).
+pub fn key_steps(network: Network) -> Vec<String> {
     let test = network != Network::Bitcoin;
-    let settings = match (taproot, test) {
-        (true, false) => t!("krux-settings-taproot"),
-        (true, true) => t!("krux-settings-taproot-test"),
-        (false, false) => t!("krux-settings-segwit"),
-        (false, true) => t!("krux-settings-segwit-test"),
+    let settings = if test {
+        t!("krux-settings-segwit-test")
+    } else {
+        t!("krux-settings-segwit")
     };
     // Talia: the menu item as the Krux names it on this network (decided
     // 2026-12-01): "TPUB - QR Code" on testnet.
@@ -564,20 +564,25 @@ mod tests {
     use super::*;
 
     /// Talia: the steps name the Krux 26.09.0's own screens (decided
-    /// 2026-12-01): "TPUB - QR Code" on testnet, the script types with their
-    /// address types, the policy type as "Miniscript (Experimental)".
+    /// 2026-12-01): "TPUB - QR Code" on testnet, the script type with its
+    /// address type, the policy type as "Miniscript (Experimental)". The
+    /// script type is always SegWit's, as every new vault is (decided
+    /// 2026-12-07).
     #[test]
     fn the_steps_name_the_krux_screens() {
         liana_i18n::set_locale(liana_i18n::SupportedLocale::En);
-        let steps = |network, taproot| key_steps(network, taproot).join(" ");
-        let test = steps(Network::Testnet4, true);
+        let steps = |network| key_steps(network).join(" ");
+        let test = steps(Network::Testnet4);
         assert!(test.contains("TPUB - QR Code"), "{}", test);
-        assert!(test.contains("Taproot - P2TR"), "{}", test);
+        assert!(test.contains("Set Network to Testnet"), "{}", test);
+        assert!(test.contains("Native Segwit - P2WSH"), "{}", test);
         assert!(test.contains("Miniscript (Experimental)"), "{}", test);
         assert!(!test.contains("XPUB"), "{}", test);
-        let main = steps(Network::Bitcoin, false);
+        assert!(!test.contains("Taproot"), "{}", test);
+        let main = steps(Network::Bitcoin);
         assert!(main.contains("XPUB - QR Code"), "{}", main);
         assert!(main.contains("Native Segwit - P2WSH"), "{}", main);
+        assert!(!main.contains("Taproot"), "{}", main);
         assert!(!main.contains("- 48"), "{}", main);
     }
 
