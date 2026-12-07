@@ -725,7 +725,7 @@ fn layer_row(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::str::FromStr;
 
@@ -763,7 +763,8 @@ mod tests {
         .unwrap()
     }
 
-    fn spend_tx(height: Option<i32>) -> SpendTx {
+    /// A draft of the vault above: one payment and change.
+    pub(crate) fn spend_tx(height: Option<i32>) -> SpendTx {
         let secp = liana::miniscript::bitcoin::secp256k1::Secp256k1::verification_only();
         let mut tx = SpendTx::new(
             None,

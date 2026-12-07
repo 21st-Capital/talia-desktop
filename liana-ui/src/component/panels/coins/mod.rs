@@ -1,4 +1,4 @@
-use bitcoin::{Address, Amount, OutPoint, Txid};
+use bitcoin::{Amount, OutPoint, Txid};
 use iced::{
     widget::{column, row, Space},
     Alignment,
@@ -22,18 +22,19 @@ pub struct CoinSpend {
     pub height: Option<i32>,
 }
 
+/// Talia: a coin's address is never shown (decided 2026-12-07): it has
+/// received this coin, so it is used, and no used address of the vault is
+/// shown to copy. Its note still is.
 #[allow(clippy::too_many_arguments)]
 pub fn coin_entry<'a, M: Clone + 'static>(
     coin_amount: Amount,
     outpoint: OutPoint,
-    address: &'a Address,
     address_label: Option<&'a str>,
     block_height: Option<i32>,
     spend: Option<CoinSpend>,
     seq: u32,
     label: Element<'a, M>,
     editing: bool,
-    copy_address: M,
     copy_outpoint: M,
     reset_timelock: M,
     expanded: bool,
@@ -41,7 +42,6 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     hidden: bool,
 ) -> Element<'a, M> {
     let outpoint = outpoint.to_string();
-    let address = address.to_string();
 
     let status = if spend.is_some() {
         pill::spent()
@@ -88,8 +88,8 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     };
 
     // The coin's facts as every other page writes them: a grey label at the
-    // left, the value at the right, an address or an ID in the mono face and
-    // shortened, whole behind its copy button (decided 2026-11-30).
+    // left, the value at the right, an ID in the mono face and shortened,
+    // whole behind its copy button (decided 2026-11-30).
     let mut rows = vec![
         facts::text(
             t!("coins-address-label"),
@@ -97,7 +97,6 @@ pub fn coin_entry<'a, M: Clone + 'static>(
                 .map(str::to_string)
                 .unwrap_or_else(|| t!("common-no-label")),
         ),
-        facts::mono(t!("common-address-label"), facts::short_address(&address)).copy(copy_address),
         facts::mono(t!("coins-outpoint"), facts::shorten(&outpoint, 10, 12)).copy(copy_outpoint),
     ];
     if let Some(height) = block_height {

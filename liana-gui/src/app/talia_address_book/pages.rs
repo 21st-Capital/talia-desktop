@@ -15,7 +15,9 @@ use liana::miniscript::bitcoin::Network;
 use liana_ui::{component::form, widget::Element};
 
 use super::{check, BookError, Category, Entry, Saved};
-use crate::app::{cache::Cache, error::Error, menu::Menu, message::Message, view};
+use crate::app::{
+    cache::Cache, error::Error, menu::Menu, message::Message, used_addresses::UsedAddresses, view,
+};
 
 /// The recipient index the scanner is opened with for the Add address page.
 pub const FORM_SCAN: usize = usize::MAX;
@@ -188,6 +190,15 @@ impl Form {
         }
     }
 
+    /// Talia: a new entry never holds a used address of the vault: it would
+    /// only ever be paid again (decided 2026-12-07). A saved entry's page
+    /// keeps its address, which Send refuses when picked.
+    fn refuse_used(&mut self, used: &UsedAddresses) {
+        if self.editing.is_none() {
+            used.refuse(&mut self.address);
+        }
+    }
+
     pub fn can_save(&self) -> bool {
         !self.address.value.is_empty()
             && self.address.valid
@@ -219,6 +230,9 @@ pub struct Book {
     page: Option<Page>,
     removing: Option<Entry>,
     notice: Option<Notice>,
+    /// Talia: the vault's used addresses, never saved to pay (decided
+    /// 2026-12-07).
+    used: UsedAddresses,
 }
 
 impl Book {
@@ -233,7 +247,24 @@ impl Book {
             page: None,
             removing: None,
             notice: None,
+            used: UsedAddresses::default(),
         }
+    }
+
+    /// The vault's used addresses: an open Add address page refuses its
+    /// address at once if it is one.
+    pub fn set_used(&mut self, used: &UsedAddresses) {
+        self.used = used.clone();
+        if let Some(Page::Form(form)) = &mut self.page {
+            form.refuse_used(&self.used);
+        }
+    }
+
+    /// The Add address page as opened, its address checked.
+    fn adding(&self, address: Option<String>, from_send: bool) -> Page {
+        let mut form = Form::adding(address, self.network, from_send);
+        form.refuse_used(&self.used);
+        Page::Form(Box::new(form))
     }
 
     /// Read the book's file the first time Send hears from the app, and
@@ -312,6 +343,7 @@ impl Book {
         if let Some(Page::Form(form)) = &mut self.page {
             if form.editing.is_none() {
                 form.set_address(address, self.network);
+                form.refuse_used(&self.used);
             }
         }
     }
@@ -343,11 +375,7 @@ impl Book {
                 self.page = Some(Page::List);
             }
             Action::SaveFromSend(address) => {
-                self.page = Some(Page::Form(Box::new(Form::adding(
-                    Some(address),
-                    self.network,
-                    true,
-                ))));
+                self.page = Some(self.adding(Some(address), true));
             }
             Action::Back => {
                 self.page = match self.page.take() {
@@ -356,11 +384,7 @@ impl Book {
                 };
             }
             Action::Add => {
-                self.page = Some(Page::Form(Box::new(Form::adding(
-                    None,
-                    self.network,
-                    false,
-                ))));
+                self.page = Some(self.adding(None, false));
             }
             Action::Edit(id) => {
                 if let Some(entry) = self.entry(&id) {
@@ -386,6 +410,7 @@ impl Book {
                 if let (Some(Page::Form(form)), Some(text)) = (&mut self.page, text) {
                     if form.editing.is_none() && !text.trim().is_empty() {
                         form.set_address(&text, self.network);
+                        form.refuse_used(&self.used);
                     }
                 }
             }
@@ -706,5 +731,64 @@ mod tests {
         assert!(!form.address.valid);
         form.name.value = "x".to_string();
         assert!(!form.can_save());
+    }
+
+    /// Talia: no used address of the vault is saved to pay (decided
+    /// 2026-12-07); its unused ones may be.
+    #[test]
+    fn the_add_page_refuses_a_used_address_of_the_vault() {
+        let used_address = made_up(Network::Testnet, 0xb1);
+        let unused_address = made_up(Network::Testnet, 0xb2);
+        let coin: crate::daemon::model::Coin = serde_json::from_value(serde_json::json!({
+            "amount": 10_000,
+            "outpoint": format!("{:064x}:0", 0xb1),
+            "address": used_address,
+            "block_height": 100,
+            "derivation_index": 1,
+            "is_immature": false,
+            "is_change": false,
+            "is_from_self": false,
+            "spend_info": { "txid": format!("{:064x}", 0xb2), "height": 101 },
+        }))
+        .unwrap();
+        let used = UsedAddresses::from_coins(&[coin]);
+        let mut book = Book::new(Network::Testnet4);
+        // Never written: a refused page saves nothing.
+        book.path = Some(std::env::temp_dir().join("talia-book-used-never-written"));
+        book.set_used(&used);
+        let form = |book: &Book| match &book.page {
+            Some(Page::Form(form)) => form.as_ref().clone(),
+            _ => panic!("the Add address page is open"),
+        };
+
+        // From Send: refused, the reason under the field.
+        book.update(Action::SaveFromSend(used_address.to_uppercase()));
+        book.update(Action::NameEdited("Old deposit".to_string()));
+        assert!(!form(&book).address.valid);
+        assert_eq!(
+            form(&book).address.warning,
+            Some(crate::t!("talia-address-used"))
+        );
+        assert!(!form(&book).can_save());
+        assert!(matches!(book.update(Action::Save), Outcome::Nothing));
+        assert!(book.is_open(), "still on the page");
+
+        // Pasted on the Add address page: the same. An unused one is fine.
+        book.update(Action::Back);
+        book.update(Action::Add);
+        book.update(Action::Pasted(Some(used_address.clone())));
+        assert!(!form(&book).address.valid);
+        book.update(Action::Pasted(Some(unused_address.clone())));
+        assert!(form(&book).address.valid);
+        assert_eq!(form(&book).address.warning, None);
+
+        // The list read while the page is open refuses it at once.
+        let mut fresh = Book::new(Network::Testnet4);
+        fresh.path = book.path.clone();
+        fresh.update(Action::Add);
+        fresh.update(Action::Pasted(Some(used_address.clone())));
+        assert!(form(&fresh).address.valid);
+        fresh.set_used(&used);
+        assert!(!form(&fresh).address.valid);
     }
 }

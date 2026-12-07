@@ -153,6 +153,21 @@ impl State for CreateSpendPanel {
             return redirect(Menu::PSBTs);
         }
 
+        // Talia: every step that takes an address hears of the vault's used
+        // addresses (decided 2026-12-07). Unread, Send's last check still
+        // reads them before a transaction is made.
+        if let Message::UsedAddresses(res) = &message {
+            match res {
+                Ok(used) => {
+                    for step in self.steps.iter_mut() {
+                        step.set_used(used);
+                    }
+                }
+                Err(e) => tracing::warn!("The vault's used addresses could not be read: {e}"),
+            }
+            return Task::none();
+        }
+
         if matches!(message, Message::View(view::Message::Next)) {
             if let Some(step) = self.steps.get(self.current) {
                 step.apply(&mut self.draft);
@@ -217,6 +232,10 @@ impl State for CreateSpendPanel {
         };
         let coin_statuses_2 = coin_statuses_1.clone();
         Task::batch(vec![
+            Task::perform(
+                crate::app::used_addresses::load(daemon.clone()),
+                Message::UsedAddresses,
+            ),
             Task::perform(
                 async move {
                     (
