@@ -5038,8 +5038,8 @@ talia-address-replace => "Replace" => "Ersetzen"
 talia-address-scan => "Scan the address" => "Adresse scannen"
 
 talia-address-used
-=> "This address of your vault has already received coins. Use a new address."
-=> "Diese Adresse Ihres Vaults hat bereits Coins empfangen. Verwenden Sie eine neue Adresse.";;
+=> "This address has already been used"
+=> "Diese Adresse wurde bereits verwendet";;
 
 talia-backup-qr => "Show backup as QR code" => "Backup als QR-Code zeigen"
 

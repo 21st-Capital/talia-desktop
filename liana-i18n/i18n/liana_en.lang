@@ -3735,8 +3735,7 @@ talia-address-replace => "Replace"
 
 talia-address-scan => "Scan the address"
 
-talia-address-used
-=> "This address of your vault has already received coins. Use a new address.";;
+talia-address-used => "This address has already been used"
 
 talia-backup-qr => "Show backup as QR code"
 
