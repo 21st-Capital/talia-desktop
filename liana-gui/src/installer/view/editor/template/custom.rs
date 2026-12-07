@@ -10,7 +10,7 @@ use liana_ui::{
         key_slot::{KeySlot, Trailing},
         text::{new, p1_bold},
         timeline::{spending_timeline, Template},
-        tooltip::{self, tooltip},
+        tooltip::tooltip,
     },
     spacing::{HSpacing, VSpacing},
     theme,
@@ -23,7 +23,7 @@ use crate::installer::{
     step::descriptor::editor::talia::KeysFlow,
     view::{
         editor::{
-            descriptor_type, path,
+            path,
             template::{
                 build_error, caption_block, row_next, BOTTOM_PADDING, DESCRIPTION_BOTTOM_PADDING,
                 FOOTER_SPACING,
@@ -71,8 +71,6 @@ pub fn custom_template_description(
 pub fn custom_template<'a>(
     progress: (usize, usize),
     network: Network,
-    use_taproot: bool,
-    editing_descriptor_type: bool,
     primary_path: &'a Path,
     recovery_paths: &mut dyn Iterator<Item = (usize, &'a Path)>,
     safety_net_path: Option<(usize, &'a Path)>,
@@ -83,8 +81,6 @@ pub fn custom_template<'a>(
     error: Option<&'a String>,
 ) -> Element<'a, Message> {
     let prim_keys_fixed = primary_path.keys.len() < 2; // can only delete a primary key if there are 2 or more
-
-    let descriptor_type = descriptor_type(use_taproot, editing_descriptor_type);
 
     let primary = path(
         Some(t!("installer-primary-spending-option")),
@@ -104,7 +100,7 @@ pub fn custom_template<'a>(
                         !prim_keys_fixed,
                     )
                 } else {
-                    own_slot(primary_key.as_ref(), use_taproot, !prim_keys_fixed)
+                    own_slot(primary_key.as_ref(), !prim_keys_fixed)
                 }
                 .map(move |msg| message::DefinePath::Key(i, msg))
             })
@@ -138,7 +134,7 @@ pub fn custom_template<'a>(
                                     !fixed,
                                 )
                             } else {
-                                own_slot(recovery_key.as_ref(), use_taproot, !fixed)
+                                own_slot(recovery_key.as_ref(), !fixed)
                             }
                             .map(move |msg| message::DefinePath::Key(j, msg))
                         })
@@ -186,7 +182,7 @@ pub fn custom_template<'a>(
                     if ours.rescue {
                         our_slot(sn_key.as_ref(), t!("installer-talia-rescue-key"), !fixed)
                     } else {
-                        own_slot(sn_key.as_ref(), use_taproot, !fixed)
+                        own_slot(sn_key.as_ref(), !fixed)
                     }
                     .map(move |msg| message::DefinePath::Key(i, msg))
                 })
@@ -203,7 +199,6 @@ pub fn custom_template<'a>(
     let last_btn_row = super::template_footer(valid, processing, false);
 
     let content = column![
-        descriptor_type,
         primary,
         recovery_paths,
         btn_row,
@@ -231,22 +226,12 @@ pub fn custom_template<'a>(
 /// phone use (decided 2026-12-01). The row is the control: empty, it reads
 /// "Add key" and opens the key window, as Set did; filled, it shows the key's
 /// name and fingerprint and renames it, as Edit did. The cross beside it
-/// removes the slot where the path allows it.
-fn own_slot<'a>(
-    key: Option<&'a Key>,
-    use_taproot: bool,
-    removable: bool,
-) -> Element<'a, message::DefineKey> {
+/// removes the slot where the path allows it. A new vault is SegWit
+/// (decided 2026-12-07), so a key carries no Taproot note or warning.
+fn own_slot<'a>(key: Option<&'a Key>, removable: bool) -> Element<'a, message::DefineKey> {
     let slot = match key {
         Some(key) => KeySlot::filled(&key.name)
             .trailing(Trailing::Fingerprint(fingerprint(key)))
-            .info(
-                use_taproot
-                    .then(|| key.source.taproot_note())
-                    .flatten()
-                    .map(note),
-            )
-            .warning(use_taproot.then(|| key.source.taproot_warning()).flatten())
             .on_press_maybe(Some(message::DefineKey::EditAlias)),
         None => KeySlot::add(t!("installer-talia-add-key"))
             .on_press_maybe(Some(message::DefineKey::Edit)),
@@ -293,11 +278,6 @@ fn with_cross<'a>(
 /// A master fingerprint as the phone writes it.
 fn fingerprint(key: &Key) -> String {
     key.fingerprint.to_string().to_uppercase()
-}
-
-/// An info dot after a key's name, its note on hover.
-fn note<'a>(text: String) -> Element<'a, message::DefineKey> {
-    tooltip::tooltip_with_style(text, theme::text::secondary).into()
 }
 
 /// Build your own: the slots reserved for 21st Capital's keys and where

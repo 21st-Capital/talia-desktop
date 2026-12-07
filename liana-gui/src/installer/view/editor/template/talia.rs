@@ -30,12 +30,9 @@ use crate::installer::{
         BackupKind, KeysFlow, TaliaShape, TaliaTemplate, BACKUP_MONTHS, MAX_HEIRS, RESCUE_MONTHS,
     },
     view::{
-        editor::{
-            descriptor_type,
-            template::{
-                build_error, caption_block, key_legend, row_next, BOTTOM_PADDING,
-                DESCRIPTION_BOTTOM_PADDING, FOOTER_SPACING, KEY_LEGEND_SPACING,
-            },
+        editor::template::{
+            build_error, caption_block, key_legend, row_next, BOTTOM_PADDING,
+            DESCRIPTION_BOTTOM_PADDING, FOOTER_SPACING, KEY_LEGEND_SPACING,
         },
         layout,
     },
@@ -113,9 +110,6 @@ pub struct TaliaEditor<'a> {
     pub locked: bool,
     /// 21st Capital issues keys on the wallet's network.
     pub keys_available: bool,
-    /// Taproot or SegWit v0, the client's choice as in Liana's own templates.
-    pub use_taproot: bool,
-    pub editing_descriptor_type: bool,
     pub valid: bool,
     pub processing: bool,
     /// Why the vault could not be built, when it could not.
@@ -174,13 +168,10 @@ fn fingerprint(key: &Key) -> String {
 
 /// One of the client's or an heir's key slots, edited as Liana edits keys:
 /// empty, it reads "Add key" and opens the key window, as Set did; filled, it
-/// shows the key's name and fingerprint and renames it, as Edit did.
-fn key_slot<'a>(
-    key: Option<&'a Key>,
-    path: usize,
-    index: usize,
-    use_taproot: bool,
-) -> KeySlot<'a, Message> {
+/// shows the key's name and fingerprint and renames it, as Edit did. A new
+/// vault is SegWit (decided 2026-12-07), so a key carries no Taproot note or
+/// warning.
+fn key_slot<'a>(key: Option<&'a Key>, path: usize, index: usize) -> KeySlot<'a, Message> {
     let msg = move |m| {
         Message::DefineDescriptor(message::DefineDescriptor::Path(
             path,
@@ -190,13 +181,6 @@ fn key_slot<'a>(
     match key {
         Some(key) => KeySlot::filled(&key.name)
             .trailing(Trailing::Fingerprint(fingerprint(key)))
-            .info(
-                use_taproot
-                    .then(|| key.source.taproot_note())
-                    .flatten()
-                    .map(info),
-            )
-            .warning(use_taproot.then(|| key.source.taproot_warning()).flatten())
             .on_press_maybe(Some(msg(message::DefineKey::EditAlias))),
         None => KeySlot::add(t!("installer-talia-add-key"))
             .on_press_maybe(Some(msg(message::DefineKey::Edit))),
@@ -247,7 +231,7 @@ fn primary_path<'a>(e: &TaliaEditor<'a>) -> Column<'a, Message> {
         Some(info(t!("installer-able-to-move-any-time"))),
     ));
     for (j, key) in primary.keys.iter().enumerate().take(own) {
-        col = col.push(key_slot(key.as_ref(), 0, j, e.use_taproot));
+        col = col.push(key_slot(key.as_ref(), 0, j));
     }
 
     // The extra primary key, the client's slots first and it last: a choice
@@ -271,7 +255,7 @@ fn primary_path<'a>(e: &TaliaEditor<'a>) -> Column<'a, Message> {
             KeySlot::inactive(t!("installer-talia-holder-own"))
                 .on_press_maybe(Some(talia(TaliaMessage::CosignerOurs(false))))
         } else {
-            key_slot(extra, 0, j, e.use_taproot)
+            key_slot(extra, 0, j)
         };
         col = if e.locked {
             // The website was asked for this shape: the answer stands alone.
@@ -403,7 +387,7 @@ fn backup<'a>(e: &TaliaEditor<'a>) -> Option<Column<'a, Message>> {
         col = col.push(if Some(j) == ours {
             our_slot(key.as_ref())
         } else {
-            key_slot(key.as_ref(), 1, j, e.use_taproot)
+            key_slot(key.as_ref(), 1, j)
         });
     }
     Some(col)
@@ -465,7 +449,6 @@ fn heirs<'a>(e: &TaliaEditor<'a>) -> Option<Column<'a, Message>> {
             path.keys.first().and_then(Option::as_ref),
             path_index,
             0,
-            e.use_taproot,
         ));
     }
 
@@ -634,20 +617,16 @@ pub fn talia_template<'a>(
     let ours = e.shape.uses_21c(e.paths).then(|| our_keys(&e));
     let footer = super::template_footer(e.valid, e.processing, false);
 
-    // The address type is a property of the vault, not of a key, so it stays
-    // outside the card, above it, as the phone keeps its network chooser
-    // outside its card.
-    let content = column![
-        descriptor_type(e.use_taproot, e.editing_descriptor_type),
-        overview(&e)
-    ]
-    .push_maybe(ours)
-    .push_maybe(build_error(e.error))
-    .push(Space::with_height(FOOTER_SPACING))
-    .push(footer)
-    .push(Space::with_height(BOTTOM_PADDING))
-    .align_x(Alignment::Start)
-    .spacing(VSpacing::L);
+    // No address type to choose: every new vault is SegWit, as on the phone
+    // (decided 2026-12-07).
+    let content = column![overview(&e)]
+        .push_maybe(ours)
+        .push_maybe(build_error(e.error))
+        .push(Space::with_height(FOOTER_SPACING))
+        .push(footer)
+        .push(Space::with_height(BOTTOM_PADDING))
+        .align_x(Alignment::Start)
+        .spacing(VSpacing::L);
 
     layout(
         progress,

@@ -14,7 +14,7 @@ use crate::{
 };
 use async_hwi::DeviceKind;
 use liana::{
-    descriptors::{LianaDescriptor, PathInfo},
+    descriptors::{LianaDescriptor, LianaPolicy, PathInfo},
     miniscript::bitcoin,
 };
 use lianad::config::{BitcoinBackend, BitcoinConfig};
@@ -23,7 +23,18 @@ use lianad::config::{BitcoinBackend, BitcoinConfig};
 pub struct CompileInputs {
     pub primary: PathInfo,
     pub recovery: BTreeMap<u16, PathInfo>,
-    pub use_taproot: bool,
+}
+
+impl CompileInputs {
+    /// The new vault's descriptor, composed by Liana's own code. Every new
+    /// vault is SegWit (`wsh`), never Taproot, and the setup offers no
+    /// choice (decided 2026-12-07): a SegWit address shows none of the
+    /// vault's keys until coins are spent from it.
+    pub fn compile(self) -> Result<LianaDescriptor, String> {
+        let policy =
+            LianaPolicy::new_legacy(self.primary, self.recovery).map_err(|e| e.to_string())?;
+        Ok(LianaDescriptor::new(policy))
+    }
 }
 
 #[allow(clippy::large_enum_variant)]

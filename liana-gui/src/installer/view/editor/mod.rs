@@ -8,18 +8,13 @@ use iced::{
     Alignment, Length,
 };
 
-use liana_ui::component::{
-    button::btn_chevron,
-    text::{p1_bold, p2_regular, scale},
-};
+use liana_ui::component::text::{p1_bold, p2_regular, scale};
 use std::borrow::Cow;
 use std::str::FromStr;
 
 use liana_ui::{
     component::{
-        button, card,
-        checkbox::labelled_radio,
-        form, key_slot, modal,
+        button, card, form, key_slot, modal,
         text::{new, p1_regular, text, Text},
         tooltip,
     },
@@ -37,49 +32,6 @@ use crate::installer::{
 use crate::t;
 
 use super::defined_threshold;
-
-fn descriptor_type_label(use_taproot: bool) -> String {
-    if use_taproot {
-        t!("installer-descriptor-type-taproot")
-    } else {
-        t!("installer-descriptor-type-segwit")
-    }
-}
-
-/// The descriptor type as a status line: the current choice with a tooltip, and
-/// a chevron unfolding the two options.
-pub fn descriptor_type<'a>(use_taproot: bool, editing: bool) -> Element<'a, Message> {
-    let chevron = btn_chevron(editing, Message::ShowDescriptorTypeOptions(!editing));
-    let status = row![
-        new::caption(t!("installer-descriptor-type")).style(theme::text::secondary),
-        tooltip::tooltip_with_style(
-            t!("installer-descriptor-type-tooltip"),
-            theme::text::secondary,
-        ),
-        new::b5_bold(descriptor_type_label(use_taproot)),
-        Space::with_width(HSpacing::XS),
-        chevron
-    ]
-    .spacing(HSpacing::M)
-    .align_y(Alignment::Center);
-
-    let taproot = labelled_radio(
-        descriptor_type_label(true),
-        use_taproot,
-        Message::CreateTaprootDescriptor(true),
-    );
-    let segwit = labelled_radio(
-        descriptor_type_label(false),
-        !use_taproot,
-        Message::CreateTaprootDescriptor(false),
-    );
-    let options = editing.then(|| column![taproot, segwit].spacing(HSpacing::M));
-
-    column![status]
-        .push_maybe(options)
-        .spacing(VSpacing::SM)
-        .into()
-}
 
 #[allow(clippy::too_many_arguments)]
 pub fn path(

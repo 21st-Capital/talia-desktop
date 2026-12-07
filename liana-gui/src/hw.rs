@@ -2195,7 +2195,8 @@ pub fn min_taproot_version(kind: &DeviceKind) -> Option<Version> {
 /// or its app not open) is not known to be either, and is not said to be:
 /// Liana told such a device "doesn't support Taproot" while it was only
 /// waiting to be unlocked. (`is_compatible_with_tapminiscript` stays the
-/// careful test that decides a new vault's type.)
+/// careful test; Talia's setup no longer needs either, since every new
+/// vault is SegWit, decided 2026-12-07.)
 pub fn is_known_incompatible_with_tapminiscript(
     device_kind: &DeviceKind,
     version: Option<&Version>,

@@ -71,8 +71,6 @@ pub trait DescriptorEditModal {
 
 pub struct DefineDescriptor {
     network: Network,
-    use_taproot: bool,
-    editing_descriptor_type: bool,
 
     modal: Option<Box<dyn DescriptorEditModal>>,
     signer: Arc<Mutex<Signer>>,
@@ -160,8 +158,6 @@ impl DefineDescriptor {
     pub fn new(network: Network, signer: Arc<Mutex<Signer>>) -> Self {
         Self {
             network,
-            use_taproot: true,
-            editing_descriptor_type: false,
             modal: None,
 
             signer,
@@ -268,14 +264,9 @@ impl DefineDescriptor {
                 return false;
             }
         }
-        !self.paths.iter().any(|path| {
-            !path.valid()
-                || (self.use_taproot
-                    && path
-                        .keys
-                        .iter()
-                        .any(|k| !k.as_ref().is_some_and(|k| k.source.is_compatible_taproot())))
-        }) && self.paths.len() >= 2
+        // Every new vault is SegWit (decided 2026-12-07), so a key is never
+        // held back for its device's Taproot support.
+        !self.paths.iter().any(|path| !path.valid()) && self.paths.len() >= 2
     }
 
     fn check_setup(&mut self) {
@@ -301,10 +292,6 @@ impl DefineDescriptor {
                     let shape = TaliaShape::new(talia);
                     self.paths = shape.initial_paths();
                     self.talia = Some(shape);
-                    // Taproot unless the client picks SegWit (a Jade cannot
-                    // sign a taproot vault), as in Liana's own templates.
-                    self.use_taproot = true;
-                    self.editing_descriptor_type = false;
                 }
                 None => {
                     self.talia = None;
@@ -940,7 +927,6 @@ impl DefineDescriptor {
             keys,
             self.accounts.clone(),
             self.signer.clone(),
-            self.use_taproot,
         )
     }
 
@@ -989,13 +975,6 @@ impl DefineDescriptor {
         match message {
             Message::Close => {
                 self.modal = None;
-            }
-            Message::CreateTaprootDescriptor(use_taproot) => {
-                self.use_taproot = use_taproot;
-                self.check_setup();
-            }
-            Message::ShowDescriptorTypeOptions(show) => {
-                self.editing_descriptor_type = show;
             }
             Message::DefineDescriptor(message::DefineDescriptor::ChangeTemplate(template)) => {
                 self.descriptor_template = template;
@@ -1452,7 +1431,6 @@ impl Step for DefineDescriptor {
         ctx.pending_compile = Some(CompileInputs {
             primary,
             recovery: recovery_paths,
-            use_taproot: self.use_taproot,
         });
         self.processing = true;
         false
@@ -1475,8 +1453,6 @@ impl Step for DefineDescriptor {
                     flow: &self.keys_flow,
                     locked: self.talia_locked(),
                     keys_available: talia_keys::contract_network(self.network).is_some(),
-                    use_taproot: self.use_taproot,
-                    editing_descriptor_type: self.editing_descriptor_type,
                     valid: self.valid(),
                     processing: self.processing,
                     error: self.error.as_ref(),
@@ -1485,8 +1461,6 @@ impl Step for DefineDescriptor {
             (None, _) => view::editor::template::custom::custom_template(
                 progress,
                 network,
-                self.use_taproot,
-                self.editing_descriptor_type,
                 &self.paths[0],
                 &mut self.paths[1..]
                     .iter()
@@ -1706,7 +1680,6 @@ mod tests {
 
     use crate::installer::step::descriptor::editor::key::{SelectKeySource, SelectedKey};
     use crate::{dir::LianaDirectory, installer::descriptor::KeySource};
-    use liana::descriptors::LianaPolicy;
 
     #[test]
     fn threshold_rules() {
@@ -1824,8 +1797,8 @@ mod tests {
 
     // Drive `apply()` end-to-end like the real installer does on
     // `Message::Next`: try the direct path, and if compilation was deferred to
-    // a `CompileInputs` task, run it synchronously and feed `Compiled(...)`
-    // back into the step so the second `apply()` returns `true`.
+    // a `CompileInputs` task, compile it as the installer does and feed
+    // `Compiled(...)` back into the step so the second `apply()` returns `true`.
     async fn run_apply(sandbox: &Sandbox<DefineDescriptor>, ctx: &mut Context) -> bool {
         if sandbox.check_apply(ctx) {
             return true;
@@ -1833,18 +1806,7 @@ mod tests {
         let Some(inputs) = ctx.pending_compile.take() else {
             return false;
         };
-        let CompileInputs {
-            primary,
-            recovery,
-            use_taproot,
-        } = inputs;
-        let policy = if use_taproot {
-            LianaPolicy::new(primary, recovery)
-        } else {
-            LianaPolicy::new_legacy(primary, recovery)
-        }
-        .expect("test inputs should compile");
-        let desc = LianaDescriptor::new(policy);
+        let desc = inputs.compile().expect("test inputs should compile");
         sandbox
             .update(Message::DefineDescriptor(
                 message::DefineDescriptor::Compiled(Ok(Box::new(desc))),
@@ -2200,8 +2162,9 @@ mod tests {
 
         assert!(run_apply(&sandbox, &mut ctx).await);
         let desc = ctx.descriptor.as_ref().unwrap();
-        assert!(desc.is_taproot());
+        assert!(!desc.is_taproot());
         let text = desc.to_string();
+        assert!(text.starts_with("wsh("), "{}", text);
         let at = |key: &Key| text.find(&key.fingerprint.to_string()).unwrap();
         // The client's keys first, ours last.
         assert!(at(&mine1) < at(&mine2) && at(&mine2) < at(&cosigner));
@@ -3122,37 +3085,80 @@ mod tests {
         assert_eq!(installer.current, 1);
     }
 
-    /// Talia: a key from a signing device whose version could not be read
-    /// keeps Next off on a Taproot vault, and its slot says why (decided
-    /// 2026-12-01). A device known to sign Taproot says nothing.
+    /// A key read from a signing device, for the tests below.
+    fn device_key(seed: u8, name: &str, source: KeySource) -> Key {
+        Key {
+            source,
+            ..test_key(seed, name)
+        }
+    }
+
+    /// Every new vault is SegWit, with no choice in the setup (decided
+    /// 2026-12-07): each of the iPhone app's shapes and Build your own
+    /// build a `wsh(...)` descriptor, also after the client went back and
+    /// picked another shape. A device that never signs Taproot (a Jade) or
+    /// whose Taproot support is not known (a Ledger whose version was not
+    /// read yet) is taken on every one of them: both sign SegWit miniscript.
     #[tokio::test]
-    async fn a_device_of_unknown_version_says_why_next_is_off() {
-        let (_ctx, sandbox) = build_your_own(Network::Testnet4).await;
-        let mut ledger = test_key(1, "My Ledger");
-        ledger.source = KeySource::Device(async_hwi::DeviceKind::Ledger, None);
-        sandbox.update(set_key(0, 0, &ledger)).await;
-        sandbox
-            .update(set_key(1, 0, &test_key(2, "Recovery")))
-            .await;
-        sandbox.check(|step| {
-            assert!(step.use_taproot);
-            assert!(!step.valid());
-        });
-        assert_eq!(
-            ledger.source.taproot_warning(),
-            Some(t!("hw-taproot-version-unknown"))
-        );
-        let read = KeySource::Device(
-            async_hwi::DeviceKind::Ledger,
-            Some(async_hwi::Version {
-                major: 2,
-                minor: 4,
-                patch: 1,
-                prerelease: None,
-            }),
-        );
-        assert_eq!(read.taproot_warning(), None);
-        assert!(read.is_compatible_taproot());
+    async fn every_new_vault_is_segwit_and_takes_a_jade() {
+        let jade = || {
+            device_key(
+                1,
+                "My Jade",
+                KeySource::Device(async_hwi::DeviceKind::Jade, None),
+            )
+        };
+        let ledger = || {
+            device_key(
+                2,
+                "My Ledger",
+                KeySource::Device(async_hwi::DeviceKind::Ledger, None),
+            )
+        };
+        let (cosigner, rescue) = (test_key(4, "co"), test_key(5, "rescue"));
+
+        for template in [
+            DescriptorTemplate::TwoOfThree,
+            DescriptorTemplate::TwoOfTwo,
+            DescriptorTemplate::SingleWithRescue,
+        ] {
+            // The client looked at Build your own first.
+            let (mut ctx, sandbox) = build_your_own(Network::Testnet4).await;
+            ctx.descriptor_template = template;
+            sandbox.load(&ctx).await;
+            if template == DescriptorTemplate::TwoOfTwo {
+                sandbox
+                    .update(talia_message(TaliaMessage::Backup(false)))
+                    .await;
+            }
+            sandbox.update(set_key(0, 0, &jade())).await;
+            if template == DescriptorTemplate::TwoOfThree {
+                sandbox.update(set_key(0, 1, &ledger())).await;
+            }
+            sandbox.check(|step| waiting(step, 1));
+            let ours = (template != DescriptorTemplate::SingleWithRescue).then_some(&cosigner);
+            sandbox.update(fetched(ours, Some(&rescue))).await;
+            sandbox.check(|step| assert!(step.valid(), "{:?}", template));
+            assert!(run_apply(&sandbox, &mut ctx).await, "{:?}", template);
+            let desc = ctx.descriptor.as_ref().unwrap();
+            assert!(!desc.is_taproot(), "{:?}", template);
+            assert!(
+                desc.to_string().starts_with("wsh("),
+                "{:?}: {}",
+                template,
+                desc
+            );
+        }
+
+        // Build your own, its two keys from those two devices.
+        let (mut ctx, sandbox) = build_your_own(Network::Testnet4).await;
+        sandbox.update(set_key(0, 0, &jade())).await;
+        sandbox.update(set_key(1, 0, &ledger())).await;
+        sandbox.check(|step| assert!(step.valid()));
+        assert!(run_apply(&sandbox, &mut ctx).await);
+        let desc = ctx.descriptor.as_ref().unwrap();
+        assert!(!desc.is_taproot());
+        assert!(desc.to_string().starts_with("wsh("), "{}", desc);
     }
 
     /// Talia: a vault Liana refuses to build says why, above Next, in both
@@ -3178,9 +3184,7 @@ mod tests {
             .await;
         assert!(!sandbox.check_apply(&mut ctx));
         let inputs = ctx.pending_compile.take().unwrap();
-        let err = LianaPolicy::new(inputs.primary, inputs.recovery)
-            .expect_err("Liana refuses one key twice")
-            .to_string();
+        let err = inputs.compile().expect_err("Liana refuses one key twice");
         sandbox
             .update(Message::DefineDescriptor(
                 message::DefineDescriptor::Compiled(Err(err.clone())),

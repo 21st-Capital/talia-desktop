@@ -2235,14 +2235,6 @@ hw-not-in-spending-path
 => "This device's key cannot sign this transaction."
 => "Der Schlüssel dieses Geräts kann diese Transaktion nicht signieren.";;
 
-hw-taproot-firmware-outdated
-=> "Update this device to version {$version} or later to use Taproot."
-=> "Aktualisieren Sie dieses Gerät auf Version {$version} oder neuer, um Taproot zu nutzen.";;
-
-hw-taproot-version-unknown
-=> "Talia could not read this signing device's version: unlock it and add its key again."
-=> "Talia konnte die Version dieses Signiergeräts nicht lesen: Entsperren Sie es und fügen Sie seinen Schlüssel erneut hinzu.";;
-
 import-success => "Import successful" => "Import erfolgreich"
 
 installer-able-to-move-any-time
@@ -2441,16 +2433,6 @@ installer-descriptor-read-failed
 
 installer-descriptor-template => "Descriptor template" => "Descriptor-Vorlage"
 
-installer-descriptor-type => "Address type" => "Adresstyp"
-
-installer-descriptor-type-segwit => "Segwit" => "Segwit"
-
-installer-descriptor-type-taproot => "Taproot (recommended)" => "Taproot (empfohlen)"
-
-installer-descriptor-type-tooltip
-=> "The type of addresses your vault uses. Taproot lowers fees and improves privacy when spending."
-=> "Die Art der Adressen Ihres Vaults. Taproot senkt die Gebühren und verbessert die Privatsphäre beim Ausgeben.";;
-
 installer-descriptor-wrong-network
 => "The descriptor is for another network"
 => "Der Descriptor ist für ein anderes Netzwerk";;
@@ -2646,10 +2628,6 @@ installer-local-wallet-description
 installer-managed-node-description
 => "Talia Desktop will install a pruned node on your computer. You won't need to do anything except have some disk space available (~30GB required on mainnet) and wait for the initial synchronization with the network (it can take some days depending on your internet connection speed)."
 => "Talia Desktop installiert einen Pruned Node auf Ihrem Computer. Sie brauchen nur etwas freien Speicherplatz (~30 GB im Mainnet) und müssen die erste Synchronisierung mit dem Netzwerk abwarten (das kann je nach Internetverbindung einige Tage dauern).";;
-
-installer-manual-xpub-taproot-note
-=> "Use with a Taproot-compatible device"
-=> "Mit einem Taproot-fähigen Gerät verwenden";;
 
 installer-mnemonic-backup-help
 => "A key created on this computer was used for this vault. Its seed words need to be backed up. \n Keep them in a safe place. Never share them with anyone."

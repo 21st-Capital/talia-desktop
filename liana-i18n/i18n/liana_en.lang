@@ -1707,12 +1707,6 @@ hw-no-taproot-miniscript
 
 hw-not-in-spending-path => "This device's key cannot sign this transaction."
 
-hw-taproot-firmware-outdated
-=> "Update this device to version {$version} or later to use Taproot.";;
-
-hw-taproot-version-unknown
-=> "Talia could not read this signing device's version: unlock it and add its key again.";;
-
 import-success => "Import successful"
 
 installer-able-to-move-any-time => "Can move the coins at any time."
@@ -1840,15 +1834,6 @@ installer-descriptor-missing => "Descriptor missing"
 installer-descriptor-read-failed => "The descriptor could not be read"
 
 installer-descriptor-template => "Descriptor template"
-
-installer-descriptor-type => "Address type"
-
-installer-descriptor-type-segwit => "Segwit"
-
-installer-descriptor-type-taproot => "Taproot (recommended)"
-
-installer-descriptor-type-tooltip
-=> "The type of addresses your vault uses. Taproot lowers fees and improves privacy when spending.";;
 
 installer-descriptor-wrong-network => "The descriptor is for another network"
 
@@ -1978,8 +1963,6 @@ installer-local-wallet-description
 
 installer-managed-node-description
 => "Talia Desktop will install a pruned node on your computer. You won't need to do anything except have some disk space available (~30GB required on mainnet) and wait for the initial synchronization with the network (it can take some days depending on your internet connection speed).";;
-
-installer-manual-xpub-taproot-note => "Use with a Taproot-compatible device"
 
 installer-mnemonic-backup-help
 => "A key created on this computer was used for this vault. Its seed words need to be backed up. \n Keep them in a safe place. Never share them with anyone.";;

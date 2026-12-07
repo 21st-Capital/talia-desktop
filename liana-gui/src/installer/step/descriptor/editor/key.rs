@@ -236,8 +236,6 @@ pub struct SelectKeySource {
     /// Informations about the actual spending path.
     actual_path: PathData,
     hot_signer: Arc<Mutex<Signer>>,
-    /// Whether the descriptor being built is a taproot one.
-    use_taproot: bool,
     /// The currently selected key.
     selected_key: SelectedKey,
     step: Step,
@@ -277,7 +275,6 @@ impl SelectKeySource {
         keys: HashMap<Fingerprint, (Vec<(usize, usize)>, Key)>,
         accounts: HashMap<Fingerprint, ChildNumber>,
         hot_signer: Arc<Mutex<Signer>>,
-        use_taproot: bool,
     ) -> Self {
         Self {
             network,
@@ -285,7 +282,6 @@ impl SelectKeySource {
             accounts,
             actual_path,
             hot_signer,
-            use_taproot,
             selected_key: SelectedKey::None,
             step: Step::Select,
             focus: Focus::None,
@@ -1217,15 +1213,16 @@ impl SelectKeySource {
                 self.krux
                     .view(
                         // The Krux drawn from its seed to its key's code,
-                        // set to the account this vault takes.
+                        // set to the account this vault takes: SegWit, as
+                        // every new vault is (decided 2026-12-07).
                         Some((
                             liana_ui::component::device::art::Screen::Key,
                             liana_ui::component::device::Facts {
-                                taproot: Some(self.use_taproot),
+                                taproot: Some(false),
                                 ..self.device_facts()
                             },
                         )),
-                        crate::talia_krux::key_steps(self.network, self.use_taproot),
+                        crate::talia_krux::key_steps(self.network, false),
                         None,
                         Some(crate::t!("krux-scan-key")),
                     )
@@ -1344,7 +1341,9 @@ impl SelectKeySource {
     }
     fn view_other_options(&self) -> Element<'_, Message> {
         let import_xpub_error = self.import_xpub_error.clone();
-        let taproot_note = self.use_taproot;
+        // No "Taproot selected" note: every new vault is SegWit (decided
+        // 2026-12-07).
+        let taproot_note = false;
         let safety_net_token = self.safety_net_enabled().then(|| {
             modal::safety_net_token_entry(
                 self.focus == Focus::EnterSafetyNetToken,
@@ -2018,7 +2017,6 @@ mod auto_pick_tests {
             HashMap::new(),
             HashMap::new(),
             Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
-            true,
         )
     }
 
@@ -2209,7 +2207,6 @@ mod auto_pick_tests {
             HashMap::from([used("4a290600")]),
             HashMap::new(),
             Arc::new(Mutex::new(Signer::generate(Network::Testnet4).unwrap())),
-            true,
         )
     }
 

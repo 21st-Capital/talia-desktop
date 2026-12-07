@@ -10,10 +10,7 @@ pub use context::{CompileInputs, Context, RemoteBackend};
 
 pub use descriptor::Key;
 use iced::{clipboard, Subscription, Task};
-use liana::{
-    descriptors::{LianaDescriptor, LianaPolicy},
-    miniscript::bitcoin::{self, Network},
-};
+use liana::miniscript::bitcoin::{self, Network};
 use liana_ui::{motion, widget::Element};
 use lianad::config::{BitcoinBackend, BitcoindConfig, BitcoindRpcAuth, Config};
 use std::{collections::HashMap, fmt::Debug, ops::Deref};
@@ -299,23 +296,11 @@ impl LianaInstaller {
                     motion::begin(motion::Slot::Step, motion::Entry::Right);
                 }
                 if let Some(inputs) = self.context.pending_compile.take() {
-                    let CompileInputs {
-                        primary,
-                        recovery,
-                        use_taproot,
-                    } = inputs;
-                    let compile = Task::perform(
-                        async move {
-                            let policy = if use_taproot {
-                                LianaPolicy::new(primary, recovery)
-                            } else {
-                                LianaPolicy::new_legacy(primary, recovery)
-                            }
-                            .map_err(|e| e.to_string())?;
-                            Ok(Box::new(LianaDescriptor::new(policy)))
-                        },
-                        |res| Message::DefineDescriptor(message::DefineDescriptor::Compiled(res)),
-                    );
+                    // SegWit for every new vault (decided 2026-12-07).
+                    let compile =
+                        Task::perform(async move { inputs.compile().map(Box::new) }, |res| {
+                            Message::DefineDescriptor(message::DefineDescriptor::Compiled(res))
+                        });
                     return Task::batch([task, compile]);
                 }
                 task
