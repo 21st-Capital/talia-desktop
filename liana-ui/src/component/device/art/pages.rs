@@ -982,7 +982,15 @@ impl Pen<'_> {
     }
 
     /// The Nova's page, in its own 128 by 64 pixels.
-    pub(super) fn nova_screen(&mut self, x: f32, y: f32, f: f32, shot: &Shot, facts: &Facts) {
+    pub(super) fn nova_screen(
+        &mut self,
+        x: f32,
+        y: f32,
+        f: f32,
+        name: &str,
+        shot: &Shot,
+        facts: &Facts,
+    ) {
         let oled = nova::OLED;
         let mid = OLED_W / 2.0;
         let coin = if facts.testnet { "BTC Testnet" } else { "BTC" };
@@ -1156,7 +1164,7 @@ impl Pen<'_> {
             }
             Page::Splash => {
                 self.text(
-                    "BitBox02 Nova",
+                    name,
                     x + mid * f,
                     y + 24.0 * f,
                     13.0 * f,

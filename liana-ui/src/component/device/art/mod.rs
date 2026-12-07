@@ -174,7 +174,7 @@ pub fn width(drawing: Drawing) -> f32 {
     match drawing {
         Drawing::Gen5 | Drawing::Flex | Drawing::Stax | Drawing::Slab => 176.0,
         Drawing::NanoX | Drawing::NanoSPlus => 250.0,
-        Drawing::Nova => 205.0,
+        Drawing::Nova | Drawing::BitBox02 => 205.0,
         Drawing::ColdcardQ => 226.0,
         Drawing::ColdcardMk4 => 190.0,
         Drawing::Jade => 240.0,
@@ -205,7 +205,7 @@ fn body_size(drawing: Drawing, width: f32) -> Size {
             let h = width / NX_BOX;
             Size::new(width, (NX_RISE + 1.0 + NX_HANG) * h)
         }
-        Drawing::Nova => Size::new(width * (1.0 + BB_PLUG.0), width * BB_H),
+        Drawing::Nova | Drawing::BitBox02 => Size::new(width * (1.0 + BB_PLUG.0), width * BB_H),
         Drawing::Slab => Size::new(width, width * 108.0 / 160.0),
         Drawing::ColdcardQ => Size::new(width, width * coldcard::Q_H),
         Drawing::ColdcardMk4 => Size::new(width, width * coldcard::MK4_H),
@@ -267,7 +267,7 @@ impl Art {
         match self.drawing {
             Drawing::Gen5 | Drawing::Flex | Drawing::Stax => Family::Touch,
             Drawing::NanoX | Drawing::NanoSPlus => Family::Nano,
-            Drawing::Nova => Family::Nova,
+            Drawing::Nova | Drawing::BitBox02 => Family::Nova,
             Drawing::Slab => Family::Slab,
             Drawing::ColdcardQ => Family::Q,
             Drawing::ColdcardMk4 => Family::Mk4,
@@ -348,7 +348,8 @@ impl<M> canvas::Program<M, Theme, Renderer> for Art {
             Drawing::Stax => pen.stax(u, &shot, facts, self.lit),
             Drawing::NanoX => pen.nano_x(u, false, &shot, facts, self.lit),
             Drawing::NanoSPlus => pen.nano_x(u, true, &shot, facts, self.lit),
-            Drawing::Nova => pen.nova(u, &shot, facts, self.lit),
+            Drawing::Nova => pen.nova(u, "BitBox02 Nova", &shot, facts, self.lit),
+            Drawing::BitBox02 => pen.nova(u, "BitBox02", &shot, facts, self.lit),
             Drawing::Slab => pen.slab(u, &shot, facts, self.lit),
             Drawing::ColdcardQ => pen.coldcard_q(u, &shot, facts, self.lit),
             Drawing::ColdcardMk4 => pen.coldcard_mk4(u, &shot, facts, self.lit),
@@ -1137,7 +1138,9 @@ impl Pen<'_> {
 
     // ─── The BitBox02 Nova ───────────────────────────────────────────────────
 
-    fn nova(&mut self, u: f32, shot: &Shot, facts: &Facts, lit: bool) {
+    /// `name` is what the start page says: the Nova and the BitBox02 are
+    /// drawn alike.
+    fn nova(&mut self, u: f32, name: &str, shot: &Shot, facts: &Facts, lit: bool) {
         let plug = BB_PLUG.0 * u;
         let h = BB_H * u;
         let rim = BB_RIM * u;
@@ -1222,7 +1225,7 @@ impl Pen<'_> {
             self.lit(plug, 0.0, u, h, BB_R * u);
         }
         let f = ow / OLED_W;
-        self.nova_screen(ox, oy, f, shot, facts);
+        self.nova_screen(ox, oy, f, name, shot, facts);
         // The Nova is touched on its edges: above and under the screen's
         // right end, the middle of the lower edge, under each group of the
         // password, and along the lower edge for a line it scrolls.
@@ -1309,6 +1312,7 @@ mod tests {
             Drawing::NanoX,
             Drawing::NanoSPlus,
             Drawing::Nova,
+            Drawing::BitBox02,
             Drawing::Slab,
             Drawing::ColdcardQ,
             Drawing::ColdcardMk4,

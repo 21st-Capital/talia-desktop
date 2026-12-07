@@ -85,6 +85,10 @@ pub enum Drawing {
     /// The Nano X's stick with its two buttons on the top edge.
     NanoSPlus,
     Nova,
+    /// Talia: the BitBox02, which connects and shows its pages as the Nova
+    /// does, plays the Nova's drawing with its own name on the start page
+    /// (decided 2026-12-07).
+    BitBox02,
     /// A Ledger of unknown model: a body, a pale screen and the words every
     /// Ledger shows at that moment.
     Slab,
@@ -294,13 +298,14 @@ impl Model {
             Model::LedgerNanoSPlus => Some(Drawing::NanoSPlus),
             Model::Ledger => Some(Drawing::Slab),
             Model::BitBoxNova => Some(Drawing::Nova),
+            Model::BitBox02 => Some(Drawing::BitBox02),
             Model::ColdcardQ => Some(Drawing::ColdcardQ),
             Model::ColdcardMk4 => Some(Drawing::ColdcardMk4),
             Model::Jade => Some(Drawing::Jade),
             Model::JadePlus => Some(Drawing::JadePlus),
             Model::Krux => Some(Drawing::Krux),
             // A Coldcard whose model is not known is asked about first.
-            Model::BitBox02 | Model::Coldcard | Model::Specter => None,
+            Model::Coldcard | Model::Specter => None,
         }
     }
 

@@ -541,6 +541,26 @@ mod tests {
             screen(nova, Job::Register, State::Working),
             art::Screen::Register
         );
+        // Talia: the BitBox02 is drawn, and plays every page the Nova
+        // plays (decided 2026-12-07).
+        assert_eq!(Model::BitBox02.drawing(), Some(model::Drawing::BitBox02));
+        for job in [Job::Key, Job::Register, Job::Sign, Job::Address] {
+            for state in [
+                State::Absent,
+                State::Locked,
+                State::Pairing,
+                State::Ready,
+                State::Working,
+                State::Done,
+                State::Refused,
+            ] {
+                assert_eq!(
+                    screen(Model::BitBox02, job, state),
+                    screen(nova, job, state),
+                    "{job:?} {state:?}"
+                );
+            }
+        }
         assert_eq!(
             screen(flex, Job::Register, State::Done),
             art::Screen::Registered
