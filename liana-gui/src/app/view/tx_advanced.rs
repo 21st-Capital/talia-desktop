@@ -4,7 +4,9 @@
 //! "Advanced" card, closed until it is clicked: the fee rate, the sizes, the
 //! transaction's hex to copy, then the coins spent and the coins created.
 //! Each coin keeps what the rows before it gave: its label to edit, its
-//! address and its ID to copy, its amount.
+//! address and its ID to copy, its amount. A coin of the vault's own shows
+//! "This vault" for its address, which is used and never shown or copied
+//! (decided 2026-12-07).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -16,7 +18,7 @@ use iced::{
 use liana::{
     label::Label,
     miniscript::bitcoin::{
-        consensus::encode::serialize_hex, Address, Amount, Network, OutPoint, Transaction,
+        consensus::encode::serialize_hex, Address, Amount, Network, OutPoint, Script, Transaction,
     },
 };
 use liana_ui::{
@@ -118,7 +120,8 @@ fn label_words(labels: &HashMap<String, String>, key: &str, inherited: &Label) -
 
 /// The diagram of a draft. A payment shows its label, else the address's
 /// label, else its name in the address book (`book`), else its address;
-/// change shows its own label or "Change".
+/// change shows its own label or "Change". The vault's own coins, spent or
+/// created, come without their address.
 pub fn diagram_of(
     tx: &SpendTx,
     network: Network,
@@ -138,7 +141,8 @@ pub fn diagram_of(
             tx_diagram::Input {
                 label: label_words(&tx.labels, &outpoint.to_string(), inherited),
                 outpoint,
-                address: coin.map(|coin| coin.address.to_string()),
+                // Only the vault's own coins are known here: no address.
+                address: None,
                 amount: coin
                     .map(|coin| coin.amount)
                     .or_else(|| input.witness_utxo.as_ref().map(|utxo| utxo.value)),
@@ -177,7 +181,7 @@ pub fn diagram_of(
             tx_diagram::Output {
                 kind,
                 label,
-                address,
+                address: address.filter(|_| kind == tx_diagram::Kind::Payment),
                 amount: output.value,
             }
         })
@@ -316,18 +320,65 @@ fn block<'a>(title: String, rows: Vec<Element<'a, Message>>) -> Element<'a, Mess
     .into()
 }
 
-/// A coin's two lines: its address (or what stands for it) to copy and its
-/// amount; under them its label and, for a coin spent, its ID to copy.
+/// What stands first on a coin's row.
+#[derive(Debug, Clone, PartialEq)]
+enum CoinTop {
+    /// Someone else's address, or a coin from outside known by its ID: to
+    /// copy.
+    Copied(String),
+    /// A coin of the vault's own: named, its address never shown.
+    ThisVault,
+    /// An output without an address.
+    Unrecognised,
+}
+
+/// A coin spent: the vault's own (`coin` known), else its ID stands for the
+/// address it is not known by, as on the iPhone.
+fn spent_top(coin: Option<&Coin>, outpoint: &OutPoint) -> CoinTop {
+    match coin {
+        Some(_) => CoinTop::ThisVault,
+        None => CoinTop::Copied(format!(
+            "{}… : {}",
+            &outpoint.txid.to_string()[..16],
+            outpoint.vout
+        )),
+    }
+}
+
+/// A coin created: the vault's own (`owned`), else the address it pays.
+fn created_top(script: &Script, network: Network, owned: bool) -> CoinTop {
+    if owned {
+        return CoinTop::ThisVault;
+    }
+    match Address::from_script(script, network) {
+        Ok(address) => CoinTop::Copied(address.to_string()),
+        Err(_) => CoinTop::Unrecognised,
+    }
+}
+
+/// A coin's two lines: its address (or what stands for it) and its amount;
+/// under them its label and, for a coin spent, its ID to copy.
 fn coin_row<'a>(
-    address: Option<String>,
+    top: CoinTop,
     amount: Option<Amount>,
     hidden: bool,
     label: Element<'a, Message>,
     outpoint: Option<String>,
 ) -> Element<'a, Message> {
     let amount = amount.map(|amount| or_hidden(btc_exact(&amount), hidden));
-    let top: Element<'a, Message> = match address {
-        Some(address) => row![
+    let named = |name: String| -> Element<'a, Message> {
+        row![
+            Container::new(new::caption(name).style(theme::text::hero)).width(Length::Fill),
+            amount
+                .clone()
+                .map(|amount| new::b5_medium(amount).style(theme::text::hero)),
+        ]
+        .spacing(HSpacing::S)
+        .align_y(Alignment::Center)
+        .into()
+    };
+    let top: Element<'a, Message> = match top {
+        CoinTop::Copied(address) => row![
             Container::new(address_in_halves(&address)).width(Length::Fill),
             button::btn_copy(Some(Message::Clipboard(address))),
             amount
@@ -337,18 +388,8 @@ fn coin_row<'a>(
         .spacing(HSpacing::S)
         .align_y(Alignment::Center)
         .into(),
-        None => row![
-            Container::new(
-                new::caption(t!("tx-unrecognised-destination")).style(theme::text::hero)
-            )
-            .width(Length::Fill),
-            amount
-                .clone()
-                .map(|amount| new::b5_medium(amount).style(theme::text::hero)),
-        ]
-        .spacing(HSpacing::S)
-        .align_y(Alignment::Center)
-        .into(),
+        CoinTop::ThisVault => named(t!("tx-this-vault")),
+        CoinTop::Unrecognised => named(t!("tx-unrecognised-destination")),
     };
     let id = outpoint.map(|outpoint| {
         row![
@@ -375,17 +416,8 @@ fn spent_row<'a>(coins: &Coins<'a, '_>, outpoint: &OutPoint) -> Element<'a, Mess
         &label,
         LabelSize::Body,
     );
-    // A coin from outside the vault: its ID stands for the address it is
-    // not known by, as on the iPhone.
-    let address = coin.map(|coin| coin.address.to_string()).or_else(|| {
-        Some(format!(
-            "{}… : {}",
-            &outpoint.txid.to_string()[..16],
-            outpoint.vout
-        ))
-    });
     coin_row(
-        address,
+        spent_top(coin, outpoint),
         coin.map(|coin| coin.amount),
         coins.hidden,
         label,
@@ -410,14 +442,16 @@ fn created_row<'a>(coins: &Coins<'a, '_>, i: usize) -> Element<'a, Message> {
     } else {
         label::label_non_editable(vec![outpoint], None, LabelSize::Body)
     };
-    let address = Address::from_script(&output.script_pubkey, coins.network)
-        .ok()
-        .map(|address| address.to_string());
-    coin_row(address, Some(output.value), coins.hidden, label, None)
+    let top = created_top(&output.script_pubkey, coins.network, owned);
+    coin_row(top, Some(output.value), coins.hidden, label, None)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::str::FromStr;
+
+    use liana::miniscript::bitcoin::ScriptBuf;
+
     use super::*;
 
     #[test]
@@ -431,6 +465,70 @@ mod tests {
         // An odd length: the first half takes the extra character.
         assert_eq!(halves("abc"), ("ab".to_string(), "c".to_string()));
         assert_eq!(halves(""), (String::new(), String::new()));
+    }
+
+    #[test]
+    fn the_vaults_own_coins_never_show_their_address() {
+        let txid = "fa5bf9974ae9ab08b64da24f17e80a5689540a7e73335faea05bbc563bfe31cd";
+        let outpoint = OutPoint::from_str(&format!("{txid}:1")).unwrap();
+        let coin: Coin = serde_json::from_value(serde_json::json!({
+            "amount": 1_000,
+            "outpoint": outpoint.to_string(),
+            "address": "TB1QJEQFLW8E3RN60MC6X6C2ECE3EKUFV4XEYTJTU35HWPCTRMGN4W0S3DCXH5",
+            "block_height": 1,
+            "derivation_index": 0,
+            "is_immature": false,
+            "is_change": false,
+            "is_from_self": false,
+        }))
+        .unwrap();
+        // A coin spent: the vault's own is "This vault", one from outside
+        // its ID.
+        assert_eq!(spent_top(Some(&coin), &outpoint), CoinTop::ThisVault);
+        assert_eq!(
+            spent_top(None, &outpoint),
+            CoinTop::Copied("fa5bf9974ae9ab08… : 1".to_string())
+        );
+        // A coin created: the vault's own is "This vault" though its
+        // address is known; someone else's shows its address.
+        let script = coin.address.script_pubkey();
+        assert_eq!(
+            created_top(&script, Network::Testnet, true),
+            CoinTop::ThisVault
+        );
+        assert_eq!(
+            created_top(&script, Network::Testnet, false),
+            CoinTop::Copied(coin.address.to_string())
+        );
+        let no_address = ScriptBuf::new_op_return([1u8; 4]);
+        assert_eq!(
+            created_top(&no_address, Network::Testnet, false),
+            CoinTop::Unrecognised
+        );
+    }
+
+    #[test]
+    fn a_draft_diagram_carries_no_address_of_the_vaults_own() {
+        // A draft that pays one of the vault's receive addresses, with
+        // change.
+        let tx = crate::app::talia_layers::tests::spend_tx(Some(1));
+        let diagram = diagram_of(&tx, Network::Testnet, &HashMap::new(), Vec::new());
+        assert!(!diagram.inputs.is_empty());
+        assert!(diagram.inputs.iter().all(|input| input.address.is_none()));
+        let kinds: Vec<_> = diagram.outputs.iter().map(|output| output.kind).collect();
+        assert!(kinds.contains(&tx_diagram::Kind::Change));
+        assert!(kinds.contains(&tx_diagram::Kind::Consolidation));
+        assert!(diagram
+            .outputs
+            .iter()
+            .all(|output| output.address.is_none()));
+        // Change keeps its word; the diagram names the other "This vault".
+        let change = diagram
+            .outputs
+            .iter()
+            .find(|output| output.kind == tx_diagram::Kind::Change)
+            .unwrap();
+        assert_eq!(change.label, Some(t!("psbt-change")));
     }
 
     #[test]

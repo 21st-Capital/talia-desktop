@@ -31,6 +31,30 @@ use crate::{
     t,
 };
 
+/// The "To" row of one payment. Talia: a payment received, or one to the
+/// vault itself, names the vault and never its address, which is used now
+/// (decided 2026-12-07); a payment sent shows the address it paid.
+fn to_fact<'a>(payment: Payment) -> Option<facts::Fact<'a, Message>> {
+    match payment.kind {
+        PaymentKind::Incoming | PaymentKind::SendToSelf => {
+            Some(facts::text(t!("tx-to"), t!("tx-this-vault")))
+        }
+        PaymentKind::Outgoing => shown_address(&payment).map(|address| {
+            facts::mono(t!("tx-to"), facts::short_address(address))
+                .copy(Message::Clipboard(address.to_string()))
+        }),
+    }
+}
+
+/// The address the "To" row shows and copies: only the one a payment sent
+/// paid, never one of the vault's own.
+fn shown_address(payment: &Payment) -> Option<&str> {
+    match payment.kind {
+        PaymentKind::Outgoing => payment.address.as_deref(),
+        PaymentKind::Incoming | PaymentKind::SendToSelf => None,
+    }
+}
+
 /// One payment of a transaction, opened from Home. Talia: the iPhone app's
 /// layout (decided 2026-11-30): the amount is the hero with what it is and
 /// its note over it and where it stands under it, the facts sit in a
@@ -78,10 +102,7 @@ pub fn payment_details_view<'a>(
     let rate = tx.feerate().map(|rate| t!("tx-fee-rate", rate = rate));
     let (note_row, note_field) = note_fact(&outpoint, &label, labels_editing.get(&outpoint));
     let rows: Vec<facts::Fact<'a, Message>> = vec![
-        payment.and_then(|payment| payment.address).map(|address| {
-            facts::mono(t!("tx-to"), facts::short_address(&address))
-                .copy(Message::Clipboard(address))
-        }),
+        payment.and_then(to_fact),
         fee_fact(tx.wallet_tx.fee(), rate, fiat_converter, hidden),
         tx.datetime()
             .map(|time| facts::text(t!("tx-date"), format_datetime(time))),
@@ -105,4 +126,36 @@ pub fn payment_details_view<'a>(
         warning,
         Container::new(content).center_x(Length::Fill),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use liana::{
+        label::Label,
+        miniscript::bitcoin::{Amount, OutPoint},
+    };
+
+    use super::*;
+
+    fn payment(kind: PaymentKind) -> Payment {
+        Payment {
+            label: None,
+            address: Some("tb1qexampleaddress".to_string()),
+            default_label: Label::None,
+            amount: Amount::from_sat(1_000),
+            outpoint: OutPoint::null(),
+            time: None,
+            kind,
+        }
+    }
+
+    #[test]
+    fn only_a_payment_sent_shows_its_address() {
+        assert_eq!(
+            shown_address(&payment(PaymentKind::Outgoing)),
+            Some("tb1qexampleaddress")
+        );
+        assert_eq!(shown_address(&payment(PaymentKind::Incoming)), None);
+        assert_eq!(shown_address(&payment(PaymentKind::SendToSelf)), None);
+    }
 }

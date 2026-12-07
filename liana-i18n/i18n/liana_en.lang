@@ -548,7 +548,8 @@ address-book-title => "Address book"
 
 address-book-unreadable => "The address book could not be read"
 
-addresses-chip-empty => "EMPTY"
+addresses-checking
+=> "Checking the vault. Its addresses show here when that is done.";;
 
 addresses-chip-tx => "{$count} TX"
 
@@ -556,19 +557,7 @@ addresses-empty-search => "No address matches your search."
 
 addresses-empty-unused => "No unused address. Create one on Receive."
 
-addresses-empty-used
-=> "No used addresses yet. An address appears here once it has received coins.";;
-
-addresses-loading => "Loading addresses ..."
-
 addresses-search => "Search"
-
-addresses-unused => "Unused"
-
-addresses-used => "Used"
-
-addresses-used-hint
-=> "This address has already received coins. Use a fresh address for the next payment.";;
 
 balances-hide => "Hide balances"
 
@@ -3035,6 +3024,10 @@ receive-add-note => "Add a note"
 
 receive-address-label-placeholder => "Enter a note for this address"
 
+receive-address-used => "This address has received coins"
+
+receive-checking => "Checking the vault. Your address shows here when that is done."
+
 receive-derivation-index => "Address number {$index}"
 
 receive-empty => "No address is waiting for coins. Create one to receive."
@@ -3742,6 +3735,8 @@ talia-address-replace => "Replace"
 
 talia-address-scan => "Scan the address"
 
+talia-address-used => "This address has already been used"
+
 talia-backup-qr => "Show backup as QR code"
 
 talia-backup-qr-description
@@ -3887,6 +3882,8 @@ tx-note => "Note"
 tx-note-add => "add"
 
 tx-note-edit => "edit"
+
+tx-this-vault => "This vault"
 
 tx-to => "To"
 

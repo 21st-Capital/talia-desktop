@@ -108,18 +108,8 @@ pub enum Message {
     ReconnectNode,
 }
 
-/// Talia: the two lists of the Addresses page, as on the iPhone (decided
-/// 2026-11-30).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum AddressTab {
-    Used,
-    #[default]
-    Unused,
-}
-
 #[derive(Debug, Clone)]
 pub enum AddressesMessage {
-    Tab(AddressTab),
     Search(String),
     /// Show this address, named by its derivation index, with its QR code.
     Open(ChildNumber),

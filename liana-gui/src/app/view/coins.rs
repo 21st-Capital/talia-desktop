@@ -101,10 +101,11 @@ fn coin_list_view<'a>(
         )
     };
 
+    // Talia: the coin's address is used, so it is never shown (decided
+    // 2026-12-07); its note is.
     coins::coin_entry(
         coin.amount,
         coin.outpoint,
-        &coin.address,
         labels.get(&address).map(String::as_str),
         coin.block_height,
         coin.spend_info.map(|info| coins::CoinSpend {
@@ -114,7 +115,6 @@ fn coin_list_view<'a>(
         seq,
         label,
         editing.is_some(),
-        Message::Clipboard(address),
         Message::Clipboard(outpoint),
         Message::Menu(Menu::RefreshCoins(vec![coin.outpoint])),
         expanded,

@@ -751,7 +751,9 @@ address-book-unreadable
 => "The address book could not be read"
 => "Das Adressbuch konnte nicht gelesen werden";;
 
-addresses-chip-empty => "EMPTY" => "LEER"
+addresses-checking
+=> "Checking the vault. Its addresses show here when that is done."
+=> "Der Vault wird geprüft. Seine Adressen erscheinen hier, sobald das erledigt ist.";;
 
 addresses-chip-tx => "{$count} TX" => "{$count} TX"
 
@@ -763,21 +765,7 @@ addresses-empty-unused
 => "No unused address. Create one on Receive."
 => "Keine unbenutzte Adresse. Erstellen Sie eine unter Empfangen.";;
 
-addresses-empty-used
-=> "No used addresses yet. An address appears here once it has received coins."
-=> "Noch keine verwendeten Adressen. Eine Adresse erscheint hier, sobald sie Coins empfangen hat.";;
-
-addresses-loading => "Loading addresses ..." => "Adressen werden geladen ..."
-
 addresses-search => "Search" => "Suchen"
-
-addresses-unused => "Unused" => "Unbenutzt"
-
-addresses-used => "Used" => "Verwendet"
-
-addresses-used-hint
-=> "This address has already received coins. Use a fresh address for the next payment."
-=> "Diese Adresse hat bereits Coins empfangen. Verwenden Sie für die nächste Zahlung eine neue Adresse.";;
 
 balances-hide => "Hide balances" => "Beträge ausblenden"
 
@@ -4097,6 +4085,14 @@ receive-address-label-placeholder
 => "Enter a note for this address"
 => "Notiz für die Adresse eingeben";;
 
+receive-address-used
+=> "This address has received coins"
+=> "Diese Adresse hat Coins empfangen";;
+
+receive-checking
+=> "Checking the vault. Your address shows here when that is done."
+=> "Der Vault wird geprüft. Ihre Adresse erscheint hier, sobald das erledigt ist.";;
+
 receive-derivation-index => "Address number {$index}" => "Adresse Nr. {$index}"
 
 receive-empty
@@ -5041,6 +5037,10 @@ talia-address-replace => "Replace" => "Ersetzen"
 
 talia-address-scan => "Scan the address" => "Adresse scannen"
 
+talia-address-used
+=> "This address has already been used"
+=> "Diese Adresse wurde bereits verwendet";;
+
 talia-backup-qr => "Show backup as QR code" => "Backup als QR-Code zeigen"
 
 talia-backup-qr-description
@@ -5222,6 +5222,8 @@ tx-note => "Note" => "Notiz"
 tx-note-add => "add" => "hinzufügen"
 
 tx-note-edit => "edit" => "bearbeiten"
+
+tx-this-vault => "This vault" => "Dieser Vault"
 
 tx-to => "To" => "An"
 

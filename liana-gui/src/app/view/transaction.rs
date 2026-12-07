@@ -218,29 +218,44 @@ const COLUMN_GAP: u32 = 40;
 /// Below this height of the window the diagram is Sparrow's shorter one.
 const REDUCED_DIAGRAM_BELOW: f32 = 800.0;
 
-/// The addresses a transaction pays: the outputs that are not ours when we
-/// send, the ones that are ours when we receive.
-fn paid_addresses(
-    tx: &Transaction,
-    network: Network,
-    owned: &[usize],
-    is_incoming: bool,
-) -> Vec<Option<String>> {
-    tx.output
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| owned.contains(i) == is_incoming)
-        .map(|(_, output)| {
-            Address::from_script(&output.script_pubkey, network)
-                .ok()
-                .map(|address| address.to_string())
-        })
-        .collect()
+/// Who a transaction pays, for its "To" row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PaidTo {
+    /// The vault itself: a payment received. Talia: its address is used, so
+    /// it is never shown (decided 2026-12-07).
+    ThisVault,
+    /// The addresses of the outputs that are not the vault's, when it sends.
+    Others(Vec<Option<String>>),
 }
 
-/// The "To" row: one address shortened, with the whole of it behind the copy
-/// button, or how many payments there are.
-fn to_fact<'a>(paid: Vec<Option<String>>) -> Option<facts::Fact<'a, Message>> {
+/// Who a transaction pays: the vault when it receives, else the outputs that
+/// are not ours.
+fn paid_to(tx: &Transaction, network: Network, owned: &[usize], is_incoming: bool) -> PaidTo {
+    if is_incoming {
+        return PaidTo::ThisVault;
+    }
+    PaidTo::Others(
+        tx.output
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !owned.contains(i))
+            .map(|(_, output)| {
+                Address::from_script(&output.script_pubkey, network)
+                    .ok()
+                    .map(|address| address.to_string())
+            })
+            .collect(),
+    )
+}
+
+/// The "To" row: "This vault" for a payment received, one address shortened
+/// with the whole of it behind the copy button, or how many payments there
+/// are.
+fn to_fact<'a>(paid: PaidTo) -> Option<facts::Fact<'a, Message>> {
+    let paid = match paid {
+        PaidTo::ThisVault => return Some(facts::text(t!("tx-to"), t!("tx-this-vault"))),
+        PaidTo::Others(paid) => paid,
+    };
     match paid.as_slice() {
         [] => None,
         [Some(address)] => Some(
@@ -410,7 +425,7 @@ pub fn tx_view<'a>(
     };
     let (note_row, note_field) = note_fact(&txid, &label, labels_editing.get(&txid));
     let rows: Vec<facts::Fact<'a, Message>> = vec![
-        to_fact(paid_addresses(
+        to_fact(paid_to(
             unsigned_tx,
             cache.network,
             &owned_indexes,
@@ -810,24 +825,43 @@ mod tests {
     const A: &str = "00140707070707070707070707070707070707070707";
     const B: &str = "00140808080808080808080808080808080808080808";
 
+    fn others(paid: PaidTo) -> Vec<Option<String>> {
+        match paid {
+            PaidTo::Others(paid) => paid,
+            PaidTo::ThisVault => panic!("a payment sent pays others"),
+        }
+    }
+
     #[test]
     fn a_payment_names_the_addresses_that_are_not_ours() {
         // Output 1 is our change: sending pays output 0 only.
-        let paid = paid_addresses(&tx(&[A, B]), Network::Testnet, &[1], false);
+        let paid = others(paid_to(&tx(&[A, B]), Network::Testnet, &[1], false));
         assert_eq!(paid.len(), 1);
         assert!(paid[0].as_deref().unwrap().starts_with("tb1q"));
-        // Receiving, the address paid is ours.
-        let received = paid_addresses(&tx(&[A, B]), Network::Testnet, &[1], true);
-        assert_eq!(received.len(), 1);
-        assert_ne!(received, paid);
         // A self-transfer pays nobody else.
-        assert!(paid_addresses(&tx(&[A]), Network::Testnet, &[0], false).is_empty());
+        assert!(others(paid_to(&tx(&[A]), Network::Testnet, &[0], false)).is_empty());
+    }
+
+    /// Talia: a payment received names the vault, never the address it
+    /// paid, which is used now (decided 2026-12-07).
+    #[test]
+    fn a_payment_received_is_to_this_vault_without_its_address() {
+        assert_eq!(
+            paid_to(&tx(&[A, B]), Network::Testnet, &[1], true),
+            PaidTo::ThisVault
+        );
+        assert!(to_fact(PaidTo::ThisVault).is_some());
     }
 
     #[test]
     fn an_output_without_an_address_is_still_counted() {
         // OP_RETURN: no address, but a destination all the same.
-        let paid = paid_addresses(&tx(&["6a0548656c6c6f"]), Network::Testnet, &[], false);
+        let paid = others(paid_to(
+            &tx(&["6a0548656c6c6f"]),
+            Network::Testnet,
+            &[],
+            false,
+        ));
         assert_eq!(paid, [None]);
     }
 }
