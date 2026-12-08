@@ -1330,6 +1330,9 @@ impl Step for DefineDescriptor {
         ctx.bitcoin_config.network = self.network;
         ctx.keys = HashMap::new();
         let mut hw_is_used = false;
+        // Talia: the keys on the client's own devices, in the vault's order
+        // (decided 2026-12-08), for the step that registers the vault.
+        let mut device_keys: Vec<Fingerprint> = Vec::new();
         let mut spending_keys: Vec<DescriptorPublicKey> = Vec::new();
         let mut key_derivation_index = HashMap::<Fingerprint, usize>::new();
         for spending_key in self.paths[0].keys.iter().clone() {
@@ -1354,6 +1357,9 @@ impl Step for DefineDescriptor {
                     );
                     if self.on_client_device(&master_fingerprint, key) {
                         hw_is_used = true;
+                        if !device_keys.contains(&master_fingerprint) {
+                            device_keys.push(master_fingerprint);
+                        }
                     }
                 }
                 let derivation_index = key_derivation_index.get(&fingerprint).unwrap_or(&0);
@@ -1391,6 +1397,9 @@ impl Step for DefineDescriptor {
                         );
                         if self.on_client_device(&master_fingerprint, key) {
                             hw_is_used = true;
+                            if !device_keys.contains(&master_fingerprint) {
+                                device_keys.push(master_fingerprint);
+                            }
                         }
                     }
 
@@ -1422,6 +1431,7 @@ impl Step for DefineDescriptor {
             PathInfo::Multi(self.paths[0].threshold, spending_keys)
         };
 
+        ctx.device_keys = device_keys;
         if let Some(desc) = self.compiled.take() {
             ctx.descriptor = Some(desc);
             ctx.hw_is_used = hw_is_used;

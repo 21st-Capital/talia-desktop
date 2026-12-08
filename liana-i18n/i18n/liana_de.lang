@@ -2695,6 +2695,14 @@ installer-register-descriptor-title
 => "Register on your signing device"
 => "Auf dem Signiergerät registrieren";;
 
+installer-register-on-each
+=> "Register the vault on each of your signing devices:"
+=> "Registrieren Sie den Vault auf jedem Ihrer Signiergeräte:";;
+
+installer-register-on-each-if-needed
+=> "If needed, register the vault on your signing devices:"
+=> "Registrieren Sie den Vault bei Bedarf auf Ihren Signiergeräten:";;
+
 installer-registered-descriptor-checkbox
 => "I have registered the vault on my signing devices"
 => "Ich habe den Vault auf meinen Signiergeräten registriert";;
@@ -2724,14 +2732,6 @@ installer-safety-net-token-disallowed
 installer-seed-key-not-in-descriptor
 => "These seed words hold no key of this vault"
 => "Diese Seed-Wörter enthalten keinen Schlüssel dieses Vaults";;
-
-installer-select-device-register
-=> "Pick the signing device to register the vault on:"
-=> "Wählen Sie das Signiergerät, auf dem der Vault registriert werden soll:";;
-
-installer-select-device-register-if-needed
-=> "If needed, pick the signing device to register the vault on:"
-=> "Wählen Sie bei Bedarf das Signiergerät, auf dem der Vault registriert werden soll:";;
 
 installer-select-key-source => "Select key source" => "Schlüsselquelle wählen"
 

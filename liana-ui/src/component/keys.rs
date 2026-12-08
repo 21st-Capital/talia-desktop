@@ -53,6 +53,9 @@ pub const ROW_HEIGHT: f32 = badge::TILE_SIZE as f32 + 2.0 * button::LIST_ENTRY_P
 pub enum State<M> {
     /// Its signature is on the transaction.
     Signed,
+    /// Talia: its device holds the vault now (decided 2026-12-08), on the
+    /// step of the vault's setup that registers it.
+    Registered,
     /// Not signed, and nothing to press here: its device is not connected.
     Waiting,
     /// The row is the next step: pressing it signs, or asks for the signature.
@@ -150,7 +153,7 @@ const ACTION_WIDTH: f32 = 160.0;
 
 /// The row. A [`State::Ready`] row is a button; every other row is a card.
 pub fn row<'a, M: Clone + 'a>(key: Key<M>) -> Element<'a, M> {
-    let signed = matches!(key.state, State::Signed);
+    let signed = matches!(key.state, State::Signed | State::Registered);
     let name = new::h3_semi(key.name).style(if signed {
         theme::text::secondary
     } else {
@@ -194,6 +197,14 @@ pub fn row<'a, M: Clone + 'a>(key: Key<M>) -> Element<'a, M> {
         State::Signed => (
             Some(
                 new::caption_semi(t!("device-signed"))
+                    .style(theme::text::success)
+                    .into(),
+            ),
+            None,
+        ),
+        State::Registered => (
+            Some(
+                new::caption_semi(t!("device-registered"))
                     .style(theme::text::success)
                     .into(),
             ),

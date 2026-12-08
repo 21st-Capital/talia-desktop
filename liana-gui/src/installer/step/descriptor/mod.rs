@@ -312,9 +312,22 @@ pub struct RegisterDescriptor {
     /// whether a signing device is used, to explicit this step is not required if the user isn't
     /// using a signing device.
     created_desc: bool,
-    /// Talia: the device the client picked while none is plugged in
-    /// (decided 2026-11-30).
+    /// Talia: the client's keys whose devices register the vault, each
+    /// with the device it was read from (decided 2026-12-08, as the signing
+    /// window and Talia for iPhone list them). The devices were picked when
+    /// the keys were added: the step never asks "Which device?" again.
+    keys: Vec<crate::view::device::KeyChoice>,
+    /// The key whose device's steps show: its row was pressed, or its
+    /// device was just plugged in and has not started yet.
+    guide: Option<Fingerprint>,
+    /// "Another device" in the steps of the key shown.
     picked: crate::view::device::Picked,
+    /// The keys whose device was asked already: a refusal or a failure is
+    /// not asked again by itself. Its row asks again.
+    asked: HashSet<Fingerprint>,
+    /// The models of the devices on their cables that have not started
+    /// yet, as last seen: a new one shows its key's steps.
+    starting: Vec<liana_ui::component::device::Model>,
     /// The vault as a moving code, for a Krux.
     krux: crate::talia_krux::Krux,
     /// The key whose device just registered the vault or refused, while
@@ -341,7 +354,11 @@ impl RegisterDescriptor {
             registered: Default::default(),
             error: Default::default(),
             done: Default::default(),
+            keys: Vec::new(),
+            guide: None,
             picked: Default::default(),
+            asked: HashSet::new(),
+            starting: Vec::new(),
             krux: Default::default(),
             ended: None,
             name: String::new(),
@@ -356,6 +373,175 @@ impl RegisterDescriptor {
     pub fn new_import_wallet() -> Self {
         Self::new(false)
     }
+
+    fn is_key(&self, fingerprint: Fingerprint) -> bool {
+        self.keys.iter().any(|key| key.fingerprint == fingerprint)
+    }
+
+    /// Talia: the device of one of the vault's keys, plugged in and
+    /// started, that has neither registered the vault nor been asked to
+    /// (decided 2026-12-08): it is asked at once, the key shown first.
+    /// Nothing while a device is at work or its last word shows.
+    fn ready(&self, hws: &HardwareWallets) -> Option<usize> {
+        if self.processing || self.ended.is_some() {
+            return None;
+        }
+        let wanted = |fingerprint: Fingerprint, only: Option<Fingerprint>| {
+            self.is_key(fingerprint)
+                && !self.registered.contains(&fingerprint)
+                && !self.asked.contains(&fingerprint)
+                && only.is_none_or(|only| only == fingerprint)
+        };
+        let position = |only: Option<Fingerprint>| {
+            hws.list.iter().position(|hw| {
+                matches!(hw, HardwareWallet::Supported { fingerprint, .. }
+                    if wanted(*fingerprint, only))
+            })
+        };
+        self.guide
+            .and_then(|guide| position(Some(guide)))
+            .or_else(|| position(None))
+    }
+
+    /// Talia: a device of one of the keys' models was just plugged in and
+    /// has not started (locked, its app closed): that key's steps show, so
+    /// the client sees what to do on it (decided 2026-12-08). Liana cannot
+    /// read its key yet, so the first key of that model still to register
+    /// is the one shown.
+    fn follow_starting(&mut self, hws: &HardwareWallets) {
+        use crate::view::device::{state_of, Phase};
+        let starting: Vec<liana_ui::component::device::Model> = hws
+            .list
+            .iter()
+            .filter(|hw| !hw.is_supported() && state_of(hw, Phase::Idle).is_some())
+            .filter_map(|hw| hw.model())
+            .collect();
+        let new: Vec<_> = starting
+            .iter()
+            .filter(|model| !self.starting.contains(model))
+            .copied()
+            .collect();
+        self.starting = starting;
+        if self.guide.is_some() || self.processing || self.ended.is_some() {
+            return;
+        }
+        let plugged = |fingerprint: Fingerprint| {
+            hws.list
+                .iter()
+                .any(|hw| hw.is_supported() && hw.fingerprint() == Some(fingerprint))
+        };
+        let key = self.keys.iter().find(|key| {
+            !self.registered.contains(&key.fingerprint)
+                && !plugged(key.fingerprint)
+                && key
+                    .model
+                    .is_some_and(|model| new.iter().any(|seen| model.is(*seen)))
+        });
+        if let Some(key) = key {
+            self.guide = Some(key.fingerprint);
+            self.picked = Default::default();
+        }
+    }
+
+    /// The vault goes to the device at `i`.
+    fn register(&mut self, hws: &HardwareWallets, i: usize) -> Task<Message> {
+        let Some(HardwareWallet::Supported {
+            device,
+            fingerprint,
+            kind,
+            ..
+        }) = hws.list.get(i)
+        else {
+            return Task::none();
+        };
+        if self.registered.contains(fingerprint) {
+            return Task::none();
+        }
+        let Some(descriptor) = self.descriptor.as_ref() else {
+            return Task::none();
+        };
+        // Talia: the name as this device takes it, and on a Coldcard or a
+        // Jade one none of its vaults has (decided 2026-12-01).
+        let name = match hws.names_held(kind, *fingerprint) {
+            Some(taken) => {
+                crate::app::wallet::unique_device_name(&kind.to_string(), &self.name, &taken)
+            }
+            None => crate::app::wallet::fit_device_name(&kind.to_string(), &self.name),
+        };
+        tracing::info!("Registering the vault on {kind} {fingerprint}");
+        self.asked.insert(*fingerprint);
+        self.chosen_hw = Some(i);
+        self.processing = true;
+        self.ended = None;
+        self.error = None;
+        Task::perform(
+            register_wallet(device.clone(), *fingerprint, name, descriptor.to_string()),
+            Message::WalletRegistered,
+        )
+    }
+
+    /// The next device ready, if any, is asked.
+    fn next(&mut self, hws: &HardwareWallets) -> Task<Message> {
+        match self.ready(hws) {
+            Some(i) => self.register(hws, i),
+            None => Task::none(),
+        }
+    }
+}
+
+/// Talia: the keys whose devices register the vault (decided 2026-12-08):
+/// the ones the vault builder read from the client's own devices; for a
+/// vault being imported, every key of its descriptor but 21st Capital's and
+/// one kept on this computer. Each with its name and the device recorded
+/// for it.
+fn device_keys(ctx: &Context) -> Vec<crate::view::device::KeyChoice> {
+    let fingerprints = if !ctx.device_keys.is_empty() {
+        ctx.device_keys.clone()
+    } else if let Some(descriptor) = &ctx.descriptor {
+        use crate::app::view::signers::{Owner, Signers};
+        let policy = descriptor.policy();
+        let ours = crate::app::talia_cosign::our_keys();
+        let hot = ctx
+            .recovered_signer
+            .as_ref()
+            .map(|signer| signer.fingerprint());
+        let mut fingerprints: Vec<Fingerprint> = Vec::new();
+        for path in std::iter::once(policy.primary_path()).chain(policy.recovery_paths().values()) {
+            for key in Signers::new(path, &HashSet::new(), ours.as_ref()).keys {
+                let provider = ctx
+                    .keys
+                    .get(&key.fingerprint)
+                    .is_some_and(|setting| setting.provider_key.is_some());
+                if key.owner == Owner::Client
+                    && Some(key.fingerprint) != hot
+                    && !provider
+                    && !fingerprints.contains(&key.fingerprint)
+                {
+                    fingerprints.push(key.fingerprint);
+                }
+            }
+        }
+        fingerprints
+    } else {
+        Vec::new()
+    };
+    fingerprints
+        .into_iter()
+        .map(|fingerprint| {
+            let setting = ctx.keys.get(&fingerprint);
+            crate::view::device::KeyChoice {
+                fingerprint,
+                name: setting
+                    .map(|setting| setting.name.trim())
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| crate::t!("keys-vault-key")),
+                model: setting
+                    .and_then(|setting| setting.device.as_ref())
+                    .and_then(|device| device.model()),
+            }
+        })
+        .collect()
 }
 
 impl Step for RegisterDescriptor {
@@ -370,6 +556,7 @@ impl Step for RegisterDescriptor {
             self.registered = Default::default();
             self.hmacs = Default::default();
             self.names = Default::default();
+            self.asked = Default::default();
             self.done = false;
         }
         self.name = name;
@@ -382,52 +569,55 @@ impl Step for RegisterDescriptor {
                     .unwrap_or_default(),
             );
         }
-        let mut map = HashMap::new();
-        for key in ctx.keys.values().filter(|k| !k.name.is_empty()) {
-            map.insert(key.master_fingerprint, key.name.clone());
-        }
+        self.keys = device_keys(ctx);
+        self.picked = Default::default();
+        // One key: nothing to pick, straight to its device (as the
+        // signing window).
+        self.guide = match self.keys.as_slice() {
+            [only] if !self.registered.contains(&only.fingerprint) => Some(only.fingerprint),
+            _ => None,
+        };
     }
     fn update(&mut self, hws: &mut HardwareWallets, message: Message) -> Task<Message> {
         match message {
+            // A connected device's row: asked again, after a refusal too.
             Message::Select(i) => {
-                if let Some(HardwareWallet::Supported {
-                    device,
-                    fingerprint,
-                    kind,
-                    ..
-                }) = hws.list.get(i)
-                {
-                    if !self.registered.contains(fingerprint) {
-                        let descriptor = self.descriptor.as_ref().unwrap();
-                        // Talia: the name as this device takes it, and on a
-                        // Coldcard or a Jade one none of its vaults has
-                        // (decided 2026-12-01).
-                        let name = match hws.names_held(kind, *fingerprint) {
-                            Some(taken) => crate::app::wallet::unique_device_name(
-                                &kind.to_string(),
-                                &self.name,
-                                &taken,
-                            ),
-                            None => {
-                                crate::app::wallet::fit_device_name(&kind.to_string(), &self.name)
-                            }
-                        };
-                        self.chosen_hw = Some(i);
-                        self.processing = true;
-                        self.error = None;
-                        return Task::perform(
-                            register_wallet(
-                                device.clone(),
-                                *fingerprint,
-                                name,
-                                descriptor.to_string(),
-                            ),
-                            Message::WalletRegistered,
-                        );
+                if !self.processing {
+                    return self.register(hws, i);
+                }
+            }
+            // Talia: a key's row (decided 2026-12-08): its device asked
+            // again when plugged in, its steps otherwise.
+            Message::RegisterKey(fingerprint) => {
+                if self.processing {
+                    return Task::none();
+                }
+                let plugged = hws.list.iter().position(|hw| {
+                    matches!(hw, HardwareWallet::Supported { fingerprint: f, .. }
+                        if *f == fingerprint)
+                });
+                match plugged {
+                    Some(i) if !self.registered.contains(&fingerprint) => {
+                        return self.register(hws, i);
+                    }
+                    _ => {
+                        self.guide = Some(fingerprint);
+                        self.picked = Default::default();
                     }
                 }
             }
-            Message::DeviceEnded => self.ended = None,
+            Message::RegisterKeys => {
+                self.guide = None;
+                self.picked = Default::default();
+            }
+            Message::HardwareWalletUpdate => {
+                self.follow_starting(hws);
+                return self.next(hws);
+            }
+            Message::DeviceEnded => {
+                self.ended = None;
+                return self.next(hws);
+            }
             Message::WalletRegistered(res) => {
                 self.processing = false;
                 // The device's last word shows a moment: registered, or
@@ -443,6 +633,11 @@ impl Step for RegisterDescriptor {
                 self.ended = chosen
                     .filter(|_| res.is_ok() || refused)
                     .map(|fingerprint| (fingerprint, res.is_ok()));
+                // Back to the keys once the device has answered.
+                if chosen.is_some() && chosen == self.guide {
+                    self.guide = None;
+                    self.picked = Default::default();
+                }
                 let shown = match self.ended {
                     Some(_) => crate::view::device::end_shown(|| Message::DeviceEnded),
                     None => Task::none(),
@@ -498,8 +693,8 @@ impl Step for RegisterDescriptor {
     }
     fn subscription(&self, hws: &HardwareWallets) -> Subscription<Message> {
         let devices = hws.refresh().map(Message::HardwareWallets);
-        // The code's clock, only while the Krux's step shows it.
-        if self.picked.model.is_some_and(|model| model.by_qr()) {
+        // The code's clock, only while a Krux's steps show it.
+        if view::register_shows_krux(&self.registration(hws)) {
             Subscription::batch([devices, self.krux.subscription().map(Message::Krux)])
         } else {
             devices
@@ -522,17 +717,28 @@ impl Step for RegisterDescriptor {
             network,
             email,
             desc,
-            &hws.list,
-            &self.registered,
+            self.registration(hws),
             self.error.as_ref(),
-            self.processing,
-            self.chosen_hw,
             self.done,
             self.created_desc,
-            self.picked,
-            &self.krux,
-            self.ended,
         )
+    }
+}
+
+impl RegisterDescriptor {
+    /// What the step's devices part draws.
+    fn registration<'a>(&'a self, hws: &'a HardwareWallets) -> view::Registration<'a> {
+        view::Registration {
+            keys: &self.keys,
+            hws: &hws.list,
+            registered: &self.registered,
+            processing: self.processing,
+            chosen_hw: self.chosen_hw,
+            ended: self.ended,
+            guide: self.guide,
+            picked: self.picked,
+            krux: &self.krux,
+        }
     }
 }
 
@@ -744,6 +950,167 @@ mod register_tests {
                 let _ = step.update(hws, message);
             }
         }
+    }
+
+    /// The vault's keys as the vault builder hands them on: read from these
+    /// devices.
+    fn with_device_keys(
+        ctx: &mut Context,
+        keys: &[(&str, &str, liana_ui::component::device::Model)],
+    ) {
+        for (fingerprint, name, model) in keys {
+            let fingerprint = Fingerprint::from_str(fingerprint).unwrap();
+            ctx.device_keys.push(fingerprint);
+            ctx.keys.insert(
+                fingerprint,
+                KeySetting {
+                    name: name.to_string(),
+                    master_fingerprint: fingerprint,
+                    provider_key: None,
+                    device: Some(crate::app::settings::KeyDevice::of(*model)),
+                },
+            );
+        }
+    }
+
+    /// What a task sends back, as the installer hands it to the step.
+    async fn sent(task: Task<Message>) -> Vec<Message> {
+        let mut sent = Vec::new();
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Output(message) = action {
+                    sent.push(message);
+                }
+            }
+        }
+        sent
+    }
+
+    /// The step's answer to `message`, and what its task sends, handed back.
+    async fn answer(step: &mut RegisterDescriptor, hws: &mut HardwareWallets, message: Message) {
+        for message in sent(step.update(hws, message)).await {
+            let _ = step.update(hws, message);
+        }
+    }
+
+    /// Talia: the step lists the keys read from the client's own devices,
+    /// each with its device, and asks no "Which device?" again (decided
+    /// 2026-12-08). A key's device registers the vault as soon as the
+    /// device list shows it plugged in and started, one device after the
+    /// other, without a click, and only once.
+    #[tokio::test]
+    async fn each_keys_device_registers_the_vault_once_plugged_in() {
+        use liana_ui::component::device::Model;
+        let ledger = Bench::ledger("ffd63c8d");
+        let jade = Bench::jade("de6eb005");
+        let (mut hws, _poll) = plugged(&[ledger.clone(), jade.clone()]);
+        let mut ctx = context("Family vault");
+        with_device_keys(
+            &mut ctx,
+            &[
+                ("ffd63c8d", "Ledger_Seed-A", Model::LedgerFlex),
+                ("de6eb005", "Jade_Seed-B", Model::JadePlus),
+            ],
+        );
+        let mut step = RegisterDescriptor::new_create_wallet();
+        step.load_context(&ctx);
+        let listed: Vec<_> = step
+            .keys
+            .iter()
+            .map(|key| (key.name.as_str(), key.model))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("Ledger_Seed-A", Some(Model::LedgerFlex)),
+                ("Jade_Seed-B", Some(Model::JadePlus))
+            ]
+        );
+        assert_eq!(step.guide, None);
+
+        // The list comes in: the first key's device is asked at once.
+        answer(&mut step, &mut hws, Message::HardwareWalletUpdate).await;
+        assert_eq!(ledger.enrolled().len(), 1);
+        assert!(jade.enrolled().is_empty());
+        // Nothing else while the Ledger's last word shows.
+        assert!(sent(step.update(&mut hws, Message::HardwareWalletUpdate))
+            .await
+            .is_empty());
+        // Then the next device.
+        answer(&mut step, &mut hws, Message::DeviceEnded).await;
+        assert_eq!(jade.enrolled().len(), 1);
+        let _ = step.update(&mut hws, Message::DeviceEnded);
+        // Never asked twice.
+        assert!(sent(step.update(&mut hws, Message::HardwareWalletUpdate))
+            .await
+            .is_empty());
+        assert_eq!(ledger.enrolled().len(), 1);
+        assert_eq!(jade.enrolled().len(), 1);
+        assert_eq!(step.registered.len(), 2);
+    }
+
+    /// Talia: a device that failed is not asked again by itself, and its
+    /// key's row asks it again (decided 2026-12-08). With one key, its
+    /// device's steps show from the start.
+    #[tokio::test]
+    async fn a_failure_is_asked_again_by_its_row_only() {
+        use crate::hw::fake::Mode;
+        use liana_ui::component::device::Model;
+        let ledger = Bench::ledger("ffd63c8d");
+        ledger.set_mode(Mode::WrongChain);
+        let (mut hws, _poll) = plugged(&[ledger.clone()]);
+        let mut ctx = context("Family vault");
+        with_device_keys(
+            &mut ctx,
+            &[("ffd63c8d", "Ledger_Seed-A", Model::LedgerFlex)],
+        );
+        let mut step = RegisterDescriptor::new_create_wallet();
+        step.load_context(&ctx);
+        assert_eq!(step.guide, Some(ledger.fingerprint));
+
+        answer(&mut step, &mut hws, Message::HardwareWalletUpdate).await;
+        assert!(step.error.is_some());
+        assert!(step.registered.is_empty());
+        assert!(sent(step.update(&mut hws, Message::HardwareWalletUpdate))
+            .await
+            .is_empty());
+
+        ledger.set_mode(Mode::Normal);
+        answer(
+            &mut step,
+            &mut hws,
+            Message::RegisterKey(ledger.fingerprint),
+        )
+        .await;
+        assert_eq!(ledger.enrolled().len(), 1);
+        assert!(step.registered.contains(&ledger.fingerprint));
+        assert!(step.error.is_none());
+    }
+
+    /// Talia: a device that holds no key of the vault is never asked
+    /// (decided 2026-12-08). A vault being imported lists its descriptor's
+    /// keys, whose devices are not known.
+    #[tokio::test]
+    async fn only_the_vaults_keys_devices_are_asked() {
+        let stranger = Bench::ledger("aabbccdd");
+        let (mut hws, _poll) = plugged(&[stranger.clone()]);
+        let ctx = context("Family vault");
+        let mut step = RegisterDescriptor::new_import_wallet();
+        step.load_context(&ctx);
+        let listed: Vec<_> = step
+            .keys
+            .iter()
+            .map(|key| (key.fingerprint.to_string(), key.model))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("ffd63c8d".to_string(), None),
+                ("de6eb005".to_string(), None)
+            ]
+        );
+        answer(&mut step, &mut hws, Message::HardwareWalletUpdate).await;
+        assert!(stranger.enrolled().is_empty());
     }
 
     /// Talia: the names the devices registered the vault under at its

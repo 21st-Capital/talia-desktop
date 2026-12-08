@@ -55,6 +55,12 @@ pub enum Message {
     DeviceEnded,
     /// Talia: the signing device a key was read from.
     KeyDevice(Fingerprint, liana_ui::component::device::Model),
+    /// Talia: a key's row on the step that registers the vault (decided
+    /// 2026-12-08): its device registers it when plugged in, or its steps
+    /// show.
+    RegisterKey(Fingerprint),
+    /// Talia: back from a key's device steps to the vault's keys.
+    RegisterKeys,
     UseHotSigner,
     Installed(settings::WalletId, Result<settings::WalletSettings, Error>),
     SelectDescriptorTemplate(context::DescriptorTemplate),

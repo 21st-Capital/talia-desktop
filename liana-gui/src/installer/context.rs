@@ -104,6 +104,11 @@ pub struct Context {
     pub liana_directory: LianaDirectory,
     pub network: bitcoin::Network,
     pub hw_is_used: bool,
+    /// Talia: the client's keys on signing devices of their own, the
+    /// primary path's first (decided 2026-12-08): the registration step
+    /// lists these and asks each one's device. Empty for a vault being
+    /// imported, whose keys are read from its descriptor there.
+    pub device_keys: Vec<bitcoin::bip32::Fingerprint>,
     // In case a user entered a mnemonic,
     // we don't want to override the generated signer with it.
     pub recovered_signer: Option<Arc<Signer>>,
@@ -146,6 +151,7 @@ impl Context {
             liana_directory,
             network,
             hw_is_used: false,
+            device_keys: Vec::new(),
             recovered_signer: None,
             bitcoind_is_external: true,
             internal_bitcoind_config: None,

@@ -296,6 +296,19 @@ where
         self.list.as_widget_mut().update(
             self.state, event, layout, cursor, renderer, clipboard, shell, &bounds,
         );
+
+        // Talia: a press on the menu is the menu's own (decided 2026-12-08).
+        // Passed on, it reached the window under the menu with the pointer
+        // taken away, and a dialog read it as a click outside itself: it
+        // closed on "Paste" and the pasted key name was lost.
+        let pressed = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        );
+        if pressed && cursor.is_over(bounds) {
+            shell.capture_event();
+        }
     }
 
     fn mouse_interaction(
