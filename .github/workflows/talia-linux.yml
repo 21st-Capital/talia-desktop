@@ -9,6 +9,8 @@ name: Talia Desktop for Linux
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/linux] # TEMPORARY: removed before merging
 
 permissions:
   contents: read
