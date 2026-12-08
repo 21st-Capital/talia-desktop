@@ -21,6 +21,8 @@ use liana_gui::{
 };
 use liana_i18n as i18n;
 
+const APP_ID: &str = "talia-desktop";
+
 fn main() -> Result<(), Box<dyn Error>> {
     use Network::{Bitcoin, Regtest, Signet, Testnet4};
 
@@ -58,9 +60,12 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     setup_panic_hook(&config.liana_directory);
 
-    let settings = create_app_settings("Liana");
+    // Talia: the window's name on Linux, which the desktop matches to
+    // talia-desktop.desktop for the name and icon in the dock (decided
+    // 2026-12-08). Other systems do not use it.
+    let settings = create_app_settings(APP_ID);
     let initial_size = load_initial_size(&config.liana_directory, None);
-    let window_settings = create_window_settings("Liana", initial_size);
+    let window_settings = create_window_settings(APP_ID, initial_size);
 
     if let Err(e) = iced::application(
         move || {

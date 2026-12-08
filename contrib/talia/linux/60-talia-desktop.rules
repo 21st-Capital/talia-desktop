@@ -1,0 +1,26 @@
+# Talia Desktop: lets the person signed in at this computer use these signing
+# devices over USB, with no setup step (decided 2026-12-08). The device numbers
+# are the ones Talia Desktop looks for (async-hwi, bitbox-api, coldcard,
+# ledger-transport-hidapi); the rule lines follow HWI's (bitcoin-core/HWI,
+# hwilib/udev, MIT). "uaccess" gives the device to the person at the screen
+# only, while they are signed in; it must run before 73-seat-late.rules.
+
+# Ledger
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="2c97", TAG+="uaccess"
+
+# Coldcard
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="d13e", ATTRS{idProduct}=="cc10", TAG+="uaccess"
+
+# BitBox02, BitBox02 Nova
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="03eb", ATTRS{idProduct}=="2403", TAG+="uaccess"
+
+# Jade, Jade Plus (USB serial)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d4", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="4001", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", TAG+="uaccess"
+
+# Specter (USB serial)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="f055", ATTRS{idProduct}=="9802", TAG+="uaccess"

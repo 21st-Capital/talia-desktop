@@ -1,0 +1,88 @@
+# Talia Desktop for Linux: builds talia-desktop-<version>-linux.deb on GitHub's
+# Ubuntu 22.04 machines (free for this public repository). Built there, it runs
+# on Ubuntu 22.04 and later, Debian 12 and later, Linux Mint 21 and later and
+# the systems built on them (decided 2026-12-08). Started by hand only (Actions
+# tab, "Run workflow").
+# The start-test job then installs it on clean, minimal Ubuntu and Debian
+# systems, as a client would, and opens it.
+name: Talia Desktop for Linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build tools and libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libudev-dev libfontconfig1-dev dpkg-dev
+
+      - name: Rust (the version in rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Build the package
+        run: contrib/talia/build-linux-deb.sh dist
+
+      - name: Keep the download
+        uses: actions/upload-artifact@v4
+        with:
+          name: talia-desktop-linux
+          path: dist/
+          if-no-files-found: error
+
+  # Each system starts from its bare container image, so the package's own
+  # list of what it needs must be complete for the install to work.
+  start-test:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["ubuntu:22.04", "ubuntu:24.04", "debian:12"]
+    container: ${{ matrix.system }}
+    steps:
+      - name: Get the test script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: contrib/talia/linux
+
+      - name: Get the download
+        uses: actions/download-artifact@v4
+        with:
+          name: talia-desktop-linux
+          path: dist
+
+      - name: Install it as a client would
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y ./dist/*.deb
+
+      - name: Test tools (not part of the install)
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick desktop-file-utils
+
+      - name: Start Talia Desktop and take screenshots
+        run: bash contrib/talia/linux/start-test.sh screens
+
+      - name: Name the screenshots
+        if: always()
+        id: name
+        run: echo "name=talia-desktop-linux-screens-$(echo '${{ matrix.system }}' | tr ':.' '--')" >>"$GITHUB_OUTPUT"
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: screens/

@@ -72,9 +72,12 @@ macOS itself make it (`background_bookmark.py`).
    start of a new build can take a few seconds while Rosetta translates it).
 2. Windows: GitHub > Actions > "Talia Desktop for Windows" > Run workflow; rename the
    artifact to `talia-desktop-windows.exe`. Not code-signed (decided 2026-11-14).
-3. Publish a GitHub release with `talia-desktop-mac.dmg`, `talia-desktop-windows.exe` and
-   `SHA256SUMS.txt`. The website's download buttons follow `releases/latest` under these
-   file names, so they need no change.
+   Linux: "Talia Desktop for Linux" > Run workflow; rename the artifact to
+   `talia-desktop-linux.deb` (decided 2026-12-08). Both workflows then start the
+   download on clean machines and keep screenshots; check them before publishing.
+3. Publish a GitHub release with `talia-desktop-mac.dmg`, `talia-desktop-windows.exe`,
+   `talia-desktop-linux.deb` and `SHA256SUMS.txt`. The website's download buttons follow
+   `releases/latest` under these file names, so they need no change.
 4. Optional, the "new version" notice (decided 2026-11-30): earlier versions show
    "Talia Desktop <version> available" at the bottom right once the latest release carries a
    signed `talia-desktop-version.txt`. Without it they show nothing, so a small fix can skip

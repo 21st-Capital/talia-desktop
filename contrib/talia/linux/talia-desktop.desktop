@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Talia Desktop
+Comment=Bitcoin vaults by 21st Capital
+Exec=/usr/bin/talia-desktop
+Icon=talia-desktop
+StartupWMClass=talia-desktop
+Categories=Office;Finance;
+Terminal=false
