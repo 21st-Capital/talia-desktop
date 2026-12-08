@@ -9,6 +9,7 @@ use super::client::{SessionStore, StoreError};
 /// The Keychain service and the Credential Manager target: the app's bundle
 /// identifier and what the item is.
 pub const SERVICE: &str = "com.twentyfirstcapital.taliadesktop.account";
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 const ACCOUNT: &str = "session";
 
 /// The store of this computer.
