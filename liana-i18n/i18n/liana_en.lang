@@ -2006,6 +2006,11 @@ installer-register-descriptor-optional
 
 installer-register-descriptor-title => "Register on your signing device"
 
+installer-register-on-each => "Register the vault on each of your signing devices:"
+
+installer-register-on-each-if-needed
+=> "If needed, register the vault on your signing devices:";;
+
 installer-registered-descriptor-checkbox
 => "I have registered the vault on my signing devices";;
 
@@ -2028,12 +2033,6 @@ installer-safety-net-token-disallowed
 => "Safety Net codes are not allowed for this path";;
 
 installer-seed-key-not-in-descriptor => "These seed words hold no key of this vault"
-
-installer-select-device-register
-=> "Pick the signing device to register the vault on:";;
-
-installer-select-device-register-if-needed
-=> "If needed, pick the signing device to register the vault on:";;
 
 installer-select-key-source => "Select key source"
 

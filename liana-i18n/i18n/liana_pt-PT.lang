@@ -2403,6 +2403,14 @@ installer-register-descriptor-optional
 
 installer-register-descriptor-title => "Register on your signing device" => NONE # "Registar descriptor"
 
+installer-register-on-each
+=> "Register the vault on each of your signing devices:"
+=> NONE;;
+
+installer-register-on-each-if-needed
+=> "If needed, register the vault on your signing devices:"
+=> NONE;;
+
 installer-registered-descriptor-checkbox
 => "I have registered the vault on my signing devices"
 => NONE;; # "Registei o descriptor no(s) meu(s) dispositivo(s)"
@@ -2432,14 +2440,6 @@ installer-safety-net-token-disallowed
 installer-seed-key-not-in-descriptor
 => "These seed words hold no key of this vault"
 => NONE;; # "O descriptor não usa uma chave derivada desta frase-semente"
-
-installer-select-device-register
-=> "Pick the signing device to register the vault on:"
-=> NONE;; # "Selecione o dispositivo de assinatura onde registar o descriptor:"
-
-installer-select-device-register-if-needed
-=> "If needed, pick the signing device to register the vault on:"
-=> NONE;; # "Se necessário, selecione o dispositivo de assinatura onde registar o descriptor:"
 
 installer-select-key-source => "Select key source" => "Selecionar origem da chave"
 

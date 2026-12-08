@@ -2417,6 +2417,14 @@ installer-register-descriptor-optional
 
 installer-register-descriptor-title => "Register on your signing device" => NONE # "Enregistrer le descriptor"
 
+installer-register-on-each
+=> "Register the vault on each of your signing devices:"
+=> NONE;;
+
+installer-register-on-each-if-needed
+=> "If needed, register the vault on your signing devices:"
+=> NONE;;
+
 installer-registered-descriptor-checkbox
 => "I have registered the vault on my signing devices"
 => NONE;; # "J'ai enregistré le descriptor sur mon/mes appareil(s)"
@@ -2446,14 +2454,6 @@ installer-safety-net-token-disallowed
 installer-seed-key-not-in-descriptor
 => "These seed words hold no key of this vault"
 => NONE;; # "Le descriptor n'utilise aucune clé dérivée de cette phrase mnémonique"
-
-installer-select-device-register
-=> "Pick the signing device to register the vault on:"
-=> NONE;; # "Sélectionnez l'appareil de signature sur lequel enregistrer le descriptor :"
-
-installer-select-device-register-if-needed
-=> "If needed, pick the signing device to register the vault on:"
-=> NONE;; # "Si nécessaire, sélectionnez l'appareil sur lequel enregistrer le descriptor :"
 
 installer-select-key-source => "Select key source" => "Sélectionner la source de clé"
 

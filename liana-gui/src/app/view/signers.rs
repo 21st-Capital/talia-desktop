@@ -754,7 +754,7 @@ fn other_device_note(hw: &HardwareWallet) -> String {
 /// with what Liana says about it. A device that is merely another one, or
 /// that has not started, is passed over (decided 2026-11-30): the keys of
 /// this transaction say which device is wanted.
-pub fn other_devices<'a>(connected: &[HardwareWallet]) -> Vec<Element<'a, Message>> {
+pub fn other_devices<'a, M: Clone + 'a>(connected: &[HardwareWallet]) -> Vec<Element<'a, M>> {
     connected
         .iter()
         // Talia: a device another program holds is listed too, whichever

@@ -305,7 +305,14 @@ where
 
         if let Some(message) = self.on_blur.as_ref() {
             if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) = event {
-                if !cursor.is_over(content_bounds) {
+                // Talia: a click outside the dialog, where the pointer is
+                // known (decided 2026-12-08). A menu open over the dialog
+                // (a field's "Paste", a list's choices) takes the pointer
+                // away from it, and a click on that menu closed the dialog.
+                let outside = cursor
+                    .position()
+                    .is_some_and(|position| !content_bounds.contains(position));
+                if outside {
                     shell.publish(message.clone());
                     shell.capture_event();
                     return;

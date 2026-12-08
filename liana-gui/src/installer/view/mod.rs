@@ -10,7 +10,6 @@ use iced::{
 use liana::{
     descriptors::{LianaDescriptor, LianaPolicy},
     miniscript::bitcoin::{
-        self,
         bip32::{ChildNumber, Fingerprint},
         Network,
     },
@@ -625,22 +624,295 @@ pub fn descriptor_view(descriptor_str: String) -> Element<'static, Message> {
     policy_entry_card(t!("installer-the-descriptor"), descriptor_str).into()
 }
 
+/// Talia: what the registration step's devices part draws (decided
+/// 2026-12-08).
+pub struct Registration<'a> {
+    /// The client's keys whose devices register the vault, with the device
+    /// each was read from.
+    pub keys: &'a [crate::view::device::KeyChoice],
+    pub hws: &'a [HardwareWallet],
+    pub registered: &'a HashSet<Fingerprint>,
+    pub processing: bool,
+    pub chosen_hw: Option<usize>,
+    pub ended: crate::view::device::Ended,
+    /// The key whose device's steps show.
+    pub guide: Option<Fingerprint>,
+    pub picked: crate::view::device::Picked,
+    pub krux: &'a crate::talia_krux::Krux,
+}
+
+impl Registration<'_> {
+    fn key(&self, fingerprint: Fingerprint) -> Option<&crate::view::device::KeyChoice> {
+        self.keys.iter().find(|key| key.fingerprint == fingerprint)
+    }
+
+    /// The key's device, plugged in and started.
+    fn plugged(&self, fingerprint: Fingerprint) -> Option<(usize, &HardwareWallet)> {
+        self.hws
+            .iter()
+            .enumerate()
+            .find(|(_, hw)| hw.is_supported() && hw.fingerprint() == Some(fingerprint))
+    }
+
+    /// The device registering the vault, or whose last word shows.
+    fn at_work(&self) -> Option<(&HardwareWallet, crate::view::device::Phase)> {
+        use crate::view::device::Phase;
+        if self.processing {
+            if let Some(hw) = self.chosen_hw.and_then(|i| self.hws.get(i)) {
+                return Some((hw, Phase::Working));
+            }
+        }
+        let (fingerprint, done) = self.ended?;
+        let hw = self
+            .hws
+            .iter()
+            .find(|hw| hw.fingerprint() == Some(fingerprint))?;
+        Some((hw, if done { Phase::Done } else { Phase::Refused }))
+    }
+
+    /// The key whose steps show, while its device is not plugged in and
+    /// started: once it is, the device registers the vault, or its row is
+    /// pressed to ask it again.
+    fn guided_key(&self) -> Option<&crate::view::device::KeyChoice> {
+        let fingerprint = self.guide?;
+        if self.registered.contains(&fingerprint) || self.plugged(fingerprint).is_some() {
+            return None;
+        }
+        self.key(fingerprint)
+    }
+
+    /// The model the key's steps are for: the one picked under "Another
+    /// device", or the one the key was read from.
+    fn guided_model(
+        &self,
+        key: &crate::view::device::KeyChoice,
+    ) -> Option<liana_ui::component::device::Model> {
+        self.picked.model.or_else(|| {
+            (!self.picked.asked)
+                .then(|| key.model.filter(|model| model.is_exact()))
+                .flatten()
+        })
+    }
+}
+
+/// Talia: the Krux's steps show (decided 2026-12-08): its code's clock
+/// runs only then.
+pub fn register_shows_krux(registration: &Registration<'_>) -> bool {
+    registration.at_work().is_none()
+        && registration.guided_key().is_some_and(|key| {
+            registration
+                .guided_model(key)
+                .is_some_and(|model| model.by_qr())
+        })
+}
+
+/// Talia: the devices part of the registration step (decided 2026-12-08),
+/// as the signing window: the vault's keys, each with the device it was
+/// read from, the device at work on its own pages, and the steps of a
+/// key whose device is not plugged in.
+fn register_devices<'a>(
+    reg: Registration<'a>,
+    descriptor: &LianaDescriptor,
+    network: Network,
+    created_desc: bool,
+) -> Element<'a, Message> {
+    use crate::view::device::{self as devices, Phase};
+    use liana_ui::component::{
+        device::{art::Screen, Job, QUESTION_GAP},
+        keys::{self, Key, State},
+        status::Status,
+    };
+    let facts = devices::register_facts(descriptor, network);
+    let heading = |title: String| new::h3_semi(title).style(theme::text::hero);
+    let name = |fingerprint: Fingerprint| {
+        reg.key(fingerprint)
+            .map(|key| key.name.clone())
+            .unwrap_or_else(|| t!("keys-vault-key"))
+    };
+
+    // The device registering the vault: its own pages, its steps ticked.
+    if let Some((hw, phase)) = reg.at_work() {
+        let fingerprint = hw.fingerprint();
+        let model = fingerprint
+            .and_then(|fingerprint| reg.key(fingerprint))
+            .and_then(|key| key.model);
+        if let Some(card) = devices::card_as(hw, model, Job::Register, facts.clone(), phase) {
+            let title = fingerprint.map(|fingerprint| heading(name(fingerprint)));
+            return column![title, card].spacing(QUESTION_GAP).into();
+        }
+    }
+
+    // A key whose device is not plugged in: how to start it.
+    if let Some(key) = reg.guided_key() {
+        let model = reg.guided_model(key);
+        let another = || {
+            button::btn_text_link(
+                t!("devices-another"),
+                Some(Message::Device(devices::Message::Another)),
+            )
+        };
+        // On its cable and not started yet: the drawing follows the device.
+        let starting = model.and_then(|model| {
+            reg.hws.iter().find(|hw| {
+                !hw.is_supported()
+                    && devices::is_picked(hw, Some(model))
+                    && devices::state_of(hw, Phase::Idle).is_some()
+            })
+        });
+        let steps: Element<'a, Message> = match starting
+            .and_then(|hw| devices::card_as(hw, model, Job::Register, facts.clone(), Phase::Idle))
+        {
+            Some(card) => column![card, another()].spacing(VSpacing::S).into(),
+            None => {
+                // A Ledger whose model was never kept is asked among the
+                // Ledgers.
+                let among = (!reg.picked.asked)
+                    .then_some(key.model)
+                    .flatten()
+                    .filter(|model| !model.is_exact())
+                    .map_or(liana_ui::component::device::MODELS.to_vec(), |model| {
+                        model.brand().models()
+                    });
+                // A Krux loads the vault from a code, and keeps it only on
+                // its memory card.
+                let krux = model.filter(|model| model.by_qr()).map(|_| {
+                    reg.krux
+                        .view(
+                            Some((Screen::QrRegister, facts.clone())),
+                            crate::talia_krux::load_steps(),
+                            Some(t!("krux-save-to-card")),
+                            None,
+                        )
+                        .map(Message::Krux)
+                });
+                devices::ask(
+                    devices::Picked {
+                        model,
+                        ..reg.picked
+                    },
+                    &among,
+                    t!("devices-which-key"),
+                    Job::Register,
+                    facts.clone(),
+                    Message::Device,
+                    krux,
+                )
+            }
+        };
+        // Back to the keys, when there is more than one.
+        let back = (reg.keys.len() > 1)
+            .then(|| button::btn_text_link(t!("btn-back"), Some(Message::RegisterKeys)));
+        return column![heading(key.name.clone()), steps, back]
+            .spacing(QUESTION_GAP)
+            .into();
+    }
+
+    // The keys, each with its device and where it stands.
+    let working = reg
+        .processing
+        .then(|| reg.chosen_hw.and_then(|i| reg.hws.get(i)))
+        .flatten()
+        .and_then(|hw| hw.fingerprint());
+    let rows = reg.keys.iter().map(|key| {
+        let fingerprint = key.fingerprint;
+        let print = keys::fingerprint(fingerprint);
+        let row = if reg.registered.contains(&fingerprint) {
+            let row = Key::new(Tile::DeviceMuted, key.name.clone()).device(key.model, true);
+            let row = match key.model {
+                Some(model) => row.text(model.name()),
+                None => row,
+            };
+            row.mono(print).state(State::Registered)
+        } else if let Some((i, hw)) = reg.plugged(fingerprint) {
+            let model = hw.model();
+            let device = model.map_or_else(
+                || crate::app::view::signers::model_name(&hw.kind().to_string()),
+                |model| model.name().to_string(),
+            );
+            let row = Key::new(Tile::Device, key.name.clone())
+                .device(model, false)
+                .text(device)
+                .mono(print)
+                .text(t!("keys-connected"));
+            row.state(if working == Some(fingerprint) {
+                State::Busy(t!("keys-check-device"))
+            } else if reg.processing {
+                State::Waiting
+            } else {
+                State::Ready(Message::Select(i))
+            })
+        } else {
+            let row = Key::new(Tile::DeviceMuted, key.name.clone()).device(key.model, true);
+            let row = match key.model {
+                Some(model) => row.text(model.name()),
+                None => row.text(t!("devices-not-connected")),
+            };
+            row.mono(print).state(if reg.processing {
+                State::Waiting
+            } else {
+                State::Ready(Message::RegisterKey(fingerprint))
+            })
+        };
+        keys::row(row)
+    });
+    // A device holding no key of this vault, or that cannot take it.
+    let unrelated = reg.hws.iter().filter_map(|hw| match hw {
+        HardwareWallet::Supported {
+            fingerprint, kind, ..
+        } if reg.key(*fingerprint).is_none() => Some(keys::row(
+            Key::new(
+                Tile::DeviceMuted,
+                hw.model().map_or_else(
+                    || crate::app::view::signers::model_name(&kind.to_string()),
+                    |model| model.name().to_string(),
+                ),
+            )
+            .device(hw.model(), true)
+            .mono(keys::fingerprint(*fingerprint))
+            .note(Status::quiet(t!("device-unrelated-wallet"))),
+        )),
+        _ => None,
+    });
+    let others: Vec<Element<'a, Message>> = unrelated
+        .chain(crate::app::view::signers::other_devices(reg.hws))
+        .collect();
+    let others = (!others.is_empty()).then(|| {
+        column![
+            keys::kicker(t!("keys-other-devices")),
+            Column::with_children(others).spacing(keys::ROW_GAP)
+        ]
+        .spacing(keys::ROW_GAP)
+    });
+    // Only while nothing is plugged in.
+    let hint = reg
+        .hws
+        .is_empty()
+        .then(|| new::small_caption(t!("keys-connect-hint")).style(theme::text::secondary));
+    let title = heading(if created_desc {
+        t!("installer-register-on-each")
+    } else {
+        t!("installer-register-on-each-if-needed")
+    });
+    column![
+        title,
+        Column::with_children(rows).spacing(keys::ROW_GAP),
+        others,
+        hint
+    ]
+    .spacing(VSpacing::M)
+    .into()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn register_descriptor<'a>(
     progress: (usize, usize),
     network: Network,
     email: Option<&'a str>,
     descriptor: &'a LianaDescriptor,
-    hws: &'a [HardwareWallet],
-    registered: &'a HashSet<bitcoin::bip32::Fingerprint>,
+    registration: Registration<'a>,
     error: Option<&Error>,
-    processing: bool,
-    chosen_hw: Option<usize>,
     done: bool,
     created_desc: bool,
-    picked: crate::view::device::Picked,
-    krux: &'a crate::talia_krux::Krux,
-    ended: crate::view::device::Ended,
 ) -> Element<'a, Message> {
     let descriptor_str = descriptor.to_string();
     let displayed_descriptor =
@@ -655,60 +927,11 @@ pub fn register_descriptor<'a>(
     let error_card =
         error.map(|e| card::error(t!("installer-register-descriptor-failed"), e.message()));
 
-    let devices_title = Container::new(if created_desc {
-        new::b5_bold(t!("installer-select-device-register"))
-    } else {
-        new::b5_bold(t!("installer-select-device-register-if-needed"))
-    })
-    .width(Length::Fill);
-    // Talia: the model is asked first. Then its own device registering
-    // shows its own step (decided 2026-11-30).
-    let devices_title = crate::view::device::any_picked(hws, picked).then_some(devices_title);
-    let devices = crate::view::device::station(
-        hws,
-        |i, hw| crate::view::device::phase(hw, processing && Some(i) == chosen_hw, ended),
-        move |i, hw| {
-            let entry = crate::view::hw::device_list_entry(
-                hw,
-                crate::view::hw::HwRowMode::Registration {
-                    chosen: Some(i) == chosen_hw,
-                    processing,
-                    complete: hw
-                        .fingerprint()
-                        .map(|fg| registered.contains(&fg))
-                        .unwrap_or(false),
-                    descriptor: Some(descriptor),
-                    device_must_support_taproot: false,
-                },
-                move || Message::Select(i),
-            );
-            Container::new(entry).width(EntryWidth::Standard).into()
-        },
-        picked,
-        t!("devices-which-using"),
-        liana_ui::component::device::Job::Register,
-        crate::view::device::register_facts(descriptor, network),
-        Message::Device,
-        // A Krux loads the vault from a code, and keeps it only on its
-        // memory card.
-        Some(
-            krux.view(
-                Some((
-                    liana_ui::component::device::art::Screen::QrRegister,
-                    crate::view::device::register_facts(descriptor, network),
-                )),
-                crate::talia_krux::load_steps(),
-                Some(t!("krux-save-to-card")),
-                None,
-            )
-            .map(Message::Krux),
-        ),
-    );
-    let signing_devices = column![devices_title, devices]
-        .align_x(Alignment::Center)
-        .spacing(10)
-        .width(EntryWidth::Standard);
-    let signing_devices = Container::new(signing_devices).center_x(Length::Fill);
+    let processing = registration.processing;
+    let devices = register_devices(registration, descriptor, network, created_desc);
+    let signing_devices = Container::new(devices)
+        .width(EntryWidth::Standard)
+        .center_x(Length::Fill);
 
     let registered_checkbox = created_desc.then_some(
         checkbox(done)
