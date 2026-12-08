@@ -1,0 +1,13 @@
+Package: talia-desktop
+Version: VERSION-1
+Architecture: amd64
+Maintainer: 21st Capital <contact@21stcapital.com>
+Installed-Size: SIZE
+Depends: DEPENDS
+Section: utils
+Priority: optional
+Homepage: https://www.21stcapital.com/app
+Description: Talia Desktop, Bitcoin vaults by 21st Capital
+ Talia Desktop is Liana by Wizardsardine with 21st Capital's Talia design.
+ Wallets, signing devices and the wallet folder (~/.liana) work as in Liana,
+ so a vault made in Liana opens in Talia Desktop and the other way round.

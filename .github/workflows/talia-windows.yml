@@ -22,9 +22,11 @@ jobs:
         shell: bash
         run: rustup show active-toolchain || rustup toolchain install
 
+      # Without the default `debugger` feature (its developer pages), as the
+      # Mac and Linux builds (decided 2026-12-01).
       - name: Build
         shell: bash
-        run: cargo build --release -p liana-gui --bin liana-gui
+        run: cargo build --release --locked --no-default-features -p liana-gui --bin liana-gui
 
       - name: Name the download
         shell: bash
