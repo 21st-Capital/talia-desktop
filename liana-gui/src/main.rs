@@ -23,7 +23,7 @@ use liana_i18n as i18n;
 
 const APP_ID: &str = "talia-desktop";
 
-fn main()-> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn Error>> {
     use Network::{Bitcoin, Regtest, Signet, Testnet4};
 
     let _ = rustls::crypto::ring::default_provider().install_default();
