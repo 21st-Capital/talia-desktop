@@ -5,5 +5,5 @@ Comment=Bitcoin vaults by 21st Capital
 Exec=/usr/bin/talia-desktop
 Icon=talia-desktop
 StartupWMClass=talia-desktop
-Categories=Finance;
+Categories=Office;Finance;
 Terminal=false
