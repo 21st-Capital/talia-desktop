@@ -26,6 +26,12 @@ use crate::{
     daemon::model::Payment,
 };
 
+/// A payment the Vault page lists: a transfer to oneself, a refresh for one,
+/// is not. The page's history is read until enough of these are found.
+pub fn is_listed(event: &Payment) -> bool {
+    event.kind != PaymentKind::SendToSelf
+}
+
 /// Talia: Home as on the iPhone (decided 2026-11-30). The balance is the
 /// hero, under the vault's name; the recovery notice is the gold banner under
 /// it; the history is the shared row, grouped by day. Send and Receive stay in
@@ -106,10 +112,7 @@ pub fn home_view<'a>(
         )
     });
 
-    let payments: Vec<&Payment> = events
-        .iter()
-        .filter(|event| event.kind != PaymentKind::SendToSelf)
-        .collect();
+    let payments: Vec<&Payment> = events.iter().filter(|event| is_listed(event)).collect();
     let history: Element<'a, Message> = if payments.is_empty() {
         empty_state(crate::t!("home-no-transactions")).into()
     } else {

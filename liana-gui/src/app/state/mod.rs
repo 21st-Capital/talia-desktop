@@ -11,6 +11,9 @@ pub mod settings;
 mod spend;
 mod transactions;
 
+#[cfg(test)]
+mod home_history_tests;
+
 /// Talia: the sign window and the address window, for the device
 /// simulators' test benches only (decided 2026-12-01). They drive them as
 /// the app does, with their own device poll.
@@ -20,12 +23,13 @@ pub mod sim {
     pub use super::receive::VerifyAddressModal;
 }
 
+use std::collections::HashSet;
 use std::convert::TryInto;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::{Subscription, Task};
-use liana::miniscript::bitcoin::{Amount, OutPoint};
+use liana::miniscript::bitcoin::{Amount, OutPoint, Txid};
 use liana_ui::{component::panels::home::WalletOrigin, widget::*};
 use lianad::commands::CoinStatus;
 
@@ -164,6 +168,74 @@ pub struct Payments {
     is_last_page: bool,
     next_cursor: Option<HistoryCursor>,
     loaded_page_count: usize,
+    /// Talia: the confirmed rows "See more" has opened so far, which a
+    /// reload reads again (decided 2026-12-11). Coming back to the top of the
+    /// page reloads it, and that folded the history back to its first page.
+    rows_opened: usize,
+}
+
+impl Payments {
+    /// The rows a reload reads: a first page, or all that "See more" opened.
+    fn rows_wanted(&self) -> usize {
+        self.rows_opened.max(HISTORY_EVENT_PAGE_SIZE as usize)
+    }
+}
+
+/// The confirmed payments of `payments` the Vault page lists.
+fn listed_rows(payments: &[Payment]) -> usize {
+    payments
+        .iter()
+        .filter(|payment| payment.time.is_some() && view::home::is_listed(payment))
+        .count()
+}
+
+/// Adds a page to the payments read before it. A page may start with the
+/// payments of the block the page before ended on (see
+/// `Daemon::list_history_page`): they are not added twice.
+fn extend_payments(list: &mut Vec<Payment>, page: Vec<Payment>) {
+    let known: HashSet<OutPoint> = list.iter().map(|payment| payment.outpoint).collect();
+    list.extend(
+        page.into_iter()
+            .filter(|payment| !known.contains(&payment.outpoint)),
+    );
+}
+
+/// Talia: a page of the Vault's history, counted in the rows the page lists
+/// (decided 2026-12-11). A transfer to oneself, a refresh for one, is not
+/// listed, so a page of transactions may hold one row, or none: the history
+/// then stopped at "See more" above an empty window. Reads the confirmed
+/// payments from `before` on, a page of transactions at a time, until `rows`
+/// of them are listed or the history ends.
+async fn read_listed_payments<F, Fut, E>(
+    mut read_page: F,
+    before: u32,
+    before_txid: Option<Txid>,
+    rows: usize,
+) -> Result<PaymentsPage, E>
+where
+    F: FnMut(u32, Option<Txid>) -> Fut,
+    Fut: std::future::Future<Output = Result<PaymentsPage, E>>,
+{
+    let mut payments = Vec::new();
+    let mut read_from: Option<HistoryCursor> = None;
+    let (mut before, mut before_txid) = (before, before_txid);
+    loop {
+        let page = read_page(before, before_txid).await?;
+        extend_payments(&mut payments, page.payments);
+        match page.next_cursor {
+            // A page that ends where it started would be read forever.
+            Some(next) if listed_rows(&payments) < rows && read_from != Some(next) => {
+                read_from = Some(next);
+                (before, before_txid) = (next.time, Some(next.txid));
+            }
+            next_cursor => {
+                return Ok(PaymentsPage {
+                    payments,
+                    next_cursor,
+                })
+            }
+        }
+    }
 }
 
 pub struct Home {
@@ -326,27 +398,8 @@ impl State for Home {
                     self.payments.loaded_page_count += 1;
                     self.payments.next_cursor = page.next_cursor;
                     self.payments.is_last_page = page.next_cursor.is_none();
-                    let events = page.payments;
-                    if let Some(event) = events.first() {
-                        if let Some(position) = self
-                            .payments
-                            .list
-                            .iter()
-                            .position(|event2| event2.outpoint == event.outpoint)
-                        {
-                            let len = self.payments.list.len();
-                            for event in events {
-                                if !self.payments.list[position..len]
-                                    .iter()
-                                    .any(|event2| event2.outpoint == event.outpoint)
-                                {
-                                    self.payments.list.push(event);
-                                }
-                            }
-                        } else {
-                            self.payments.list.extend(events);
-                        }
-                    }
+                    extend_payments(&mut self.payments.list, page.payments);
+                    self.payments.rows_opened = listed_rows(&self.payments.list);
                     return self.fetch_prices(cache);
                 }
             },
@@ -420,13 +473,19 @@ impl State for Home {
                     self.processing = true;
                     return Task::perform(
                         async move {
-                            let page = daemon
-                                .list_confirmed_payments_page(
-                                    cursor.time,
-                                    Some(cursor.txid),
-                                    HISTORY_EVENT_PAGE_SIZE,
-                                )
-                                .await?;
+                            let page = read_listed_payments(
+                                |before, before_txid| {
+                                    daemon.list_confirmed_payments_page(
+                                        before,
+                                        before_txid,
+                                        HISTORY_EVENT_PAGE_SIZE,
+                                    )
+                                },
+                                cursor.time,
+                                Some(cursor.txid),
+                                HISTORY_EVENT_PAGE_SIZE as usize,
+                            )
+                            .await?;
                             Ok(page)
                         },
                         Message::PaymentsExtension,
@@ -453,15 +512,26 @@ impl State for Home {
         self.selected_event = None;
         self.wallet = wallet;
         self.payments.loaded_page_count = 0;
+        let rows = self.payments.rows_wanted();
         let daemon2 = daemon.clone();
         let now: u32 = now().as_secs().try_into().unwrap();
         self.last_reload = Instant::now();
         Task::batch(vec![
             Task::perform(
                 async move {
-                    let page = daemon
-                        .list_confirmed_payments_page(now, None, HISTORY_EVENT_PAGE_SIZE)
-                        .await?;
+                    let page = read_listed_payments(
+                        |before, before_txid| {
+                            daemon.list_confirmed_payments_page(
+                                before,
+                                before_txid,
+                                HISTORY_EVENT_PAGE_SIZE,
+                            )
+                        },
+                        now,
+                        None,
+                        rows,
+                    )
+                    .await?;
 
                     let mut payments = daemon.list_pending_payments().await?;
                     payments.extend(page.payments);
