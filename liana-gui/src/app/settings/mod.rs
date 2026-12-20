@@ -1,6 +1,7 @@
 //! Settings is the module to handle the GUI settings file.
 //! The settings file is used by the GUI to store useful information.
 pub mod fiat;
+pub mod talia_copy;
 pub mod ui;
 
 pub use ui::SettingsUI;
@@ -85,6 +86,22 @@ pub trait SettingsTrait: Clone + Default + Serialize + DeserializeOwned + Send +
     {
         // Default implementation: not supported
         None
+    }
+
+    /// Talia: Talia's own fields of these settings, for the copy kept
+    /// beside the file (decided 2026-12-20), with what a later version
+    /// added to the `previous` copy. `None` for settings that keep none.
+    fn talia_copy(
+        &self,
+        previous: Option<&talia_copy::VaultsCopy>,
+    ) -> Option<talia_copy::VaultsCopy> {
+        let _ = previous;
+        None
+    }
+
+    /// Talia: fills in from the copy what Liana's format dropped.
+    fn restore_talia_copy(&mut self, copy: &talia_copy::VaultsCopy) {
+        let _ = copy;
     }
 }
 
@@ -225,6 +242,14 @@ impl LianaSettings {
                 serde_json::from_slice::<LianaSettings>(&file_content)
                     .map_err(|e| SettingsError::ReadingFile(format!("Parsing settings file: {e}")))
             })
+            .map(|mut settings| {
+                // Talia: what Liana dropped, from Talia's copy (decided
+                // 2026-12-20).
+                if let Some(copy) = talia_copy::VaultsCopy::read(network_dir) {
+                    copy.restore_into(&mut settings);
+                }
+                settings
+            })
     }
 }
 
@@ -243,6 +268,17 @@ impl SettingsTrait for LianaSettings {
 
     fn wallets_mut(&mut self) -> &mut Vec<Self::Wallet> {
         &mut self.wallets
+    }
+
+    fn talia_copy(
+        &self,
+        previous: Option<&talia_copy::VaultsCopy>,
+    ) -> Option<talia_copy::VaultsCopy> {
+        Some(talia_copy::VaultsCopy::of(self, previous))
+    }
+
+    fn restore_talia_copy(&mut self, copy: &talia_copy::VaultsCopy) {
+        copy.restore_into(self);
     }
 
     fn create_app_for_remote_backend(
@@ -301,7 +337,7 @@ where
         }
     };
 
-    let settings: S = if file_exists {
+    let mut settings: S = if file_exists {
         let mut file_content = Vec::new();
         file.read_to_end(&mut file_content)
             .await
@@ -313,17 +349,32 @@ where
         S::default()
     };
 
+    // Talia: what Liana dropped comes back from Talia's copy, and is
+    // written to both below (decided 2026-12-20).
+    let previous_copy = talia_copy::VaultsCopy::read(network_dir);
+    if let Some(copy) = &previous_copy {
+        settings.restore_talia_copy(copy);
+    }
+
     let settings = updater(settings);
 
     if settings.wallets().is_empty() {
         tokio::fs::remove_file(&path)
             .await
             .map_err(|e| SettingsError::ReadingFile(e.to_string()))?;
+        if settings.talia_copy(None).is_some() {
+            talia_copy::VaultsCopy::remove(network_dir);
+        }
         return Ok(());
     }
 
     let content = serde_json::to_vec_pretty(&settings)
         .map_err(|e| SettingsError::WritingFile(format!("Failed to serialize settings: {e}")))?;
+
+    // Talia: the copy first, while this file is held (decided 2026-12-20).
+    if let Some(copy) = settings.talia_copy(previous_copy.as_ref()) {
+        copy.write(network_dir);
+    }
 
     // Talia: the file is replaced whole, never rewritten in place (decided
     // 2026-12-01): a crash in the middle of a write left broken JSON, and
@@ -898,6 +949,7 @@ impl std::fmt::Display for SettingsError {
 
 /// global settings.
 pub mod global {
+    use super::talia_copy::GlobalCopy;
     use crate::dir::LianaDirectory;
     use async_hwi::bitbox::{ConfigError, NoiseConfig, NoiseConfigData};
     use fs2::FileExt;
@@ -1091,6 +1143,14 @@ pub mod global {
                 (GlobalSettings::default(), None)
             };
 
+            // Talia: Talia's preferences Liana dropped come back from
+            // Talia's copy, and are written to both below (decided
+            // 2026-12-20).
+            let previous_copy = GlobalCopy::read(path);
+            if let Some(copy) = &previous_copy {
+                copy.restore_into(&mut global_settings);
+            }
+
             update(&mut global_settings);
 
             if !exists
@@ -1123,6 +1183,9 @@ pub mod global {
                 };
                 let content = serde_json::to_vec_pretty(&global_settings)
                     .map_err(|e| format!("Failed to serialize GlobalSettings: {e}"))?;
+
+                // Talia: the copy first, while this file is held.
+                GlobalCopy::of(&global_settings, previous_copy.as_ref()).write(path);
 
                 file.seek(SeekFrom::Start(0))
                     .map_err(|e| format!("Failed to seek file: {e}"))?;

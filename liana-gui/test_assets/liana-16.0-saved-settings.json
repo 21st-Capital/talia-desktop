@@ -1,0 +1,59 @@
+{
+  "wallets": [
+    {
+      "name": "Family-Vault",
+      "alias": "Family Vault",
+      "descriptor_checksum": "7wqhd4c2",
+      "pinned_at": 1765900000,
+      "keys": [
+        {
+          "name": "Jade (renamed in Liana)",
+          "master_fingerprint": "aabbccdd",
+          "provider_key": null
+        },
+        {
+          "name": "BitBox",
+          "master_fingerprint": "11223344",
+          "provider_key": null
+        }
+      ],
+      "hardware_wallets": [
+        {
+          "kind": "jade",
+          "fingerprint": "aabbccdd",
+          "token": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "remote_backend_auth": null,
+      "start_internal_bitcoind": null,
+      "fiat_price": {
+        "source": "mempool.space",
+        "currency": "EUR",
+        "is_enabled": true
+      },
+      "encrypted_backup_privacy_mode": false
+    },
+    {
+      "name": "Savings",
+      "alias": "Savings",
+      "descriptor_checksum": "q9k2m8rx",
+      "pinned_at": 1765990000,
+      "keys": [
+        {
+          "name": "Coldcard Q",
+          "master_fingerprint": "deadbeef",
+          "provider_key": null
+        }
+      ],
+      "hardware_wallets": [],
+      "remote_backend_auth": null,
+      "start_internal_bitcoind": null,
+      "fiat_price": {
+        "source": "mempool.space",
+        "currency": "USD",
+        "is_enabled": false
+      },
+      "encrypted_backup_privacy_mode": false
+    }
+  ]
+}

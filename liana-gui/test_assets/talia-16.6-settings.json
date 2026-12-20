@@ -1,0 +1,94 @@
+{
+  "wallets": [
+    {
+      "name": "Family-Vault",
+      "alias": "Family Vault",
+      "descriptor_checksum": "7wqhd4c2",
+      "pinned_at": 1765900000,
+      "keys": [
+        {
+          "name": "Jade",
+          "master_fingerprint": "aabbccdd",
+          "provider_key": null,
+          "device": { "kind": "jade", "model": "jadePlus" }
+        },
+        {
+          "name": "BitBox",
+          "master_fingerprint": "11223344",
+          "provider_key": null,
+          "device": { "kind": "bitbox", "model": "nova" }
+        }
+      ],
+      "hardware_wallets": [
+        {
+          "kind": "jade",
+          "fingerprint": "aabbccdd",
+          "token": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "remote_backend_auth": null,
+      "start_internal_bitcoind": null,
+      "fiat_price": {
+        "source": "mempool.space",
+        "currency": "EUR",
+        "is_enabled": true,
+        "chosen": true
+      },
+      "encrypted_backup_privacy_mode": false,
+      "device_names": [
+        { "kind": "jade", "fingerprint": "aabbccdd", "name": "Family-Vault" },
+        { "kind": "bitbox02", "fingerprint": "11223344", "name": "Family-Vault" }
+      ],
+      "key_links": [
+        { "fingerprint": "aabbccdd", "link": "usb" }
+      ],
+      "lock": {
+        "kind": "password",
+        "salt": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+        "hash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "iterations": 600000,
+        "wrong_tries": 2,
+        "wait_until": 0,
+        "lock_after": 300,
+        "offered": true
+      }
+    },
+    {
+      "name": "Savings",
+      "alias": "Savings",
+      "descriptor_checksum": "q9k2m8rx",
+      "pinned_at": 1765990000,
+      "keys": [
+        {
+          "name": "Coldcard Q",
+          "master_fingerprint": "deadbeef",
+          "provider_key": null,
+          "device": { "kind": "coldcard", "model": "coldcardQ" }
+        }
+      ],
+      "hardware_wallets": [],
+      "remote_backend_auth": null,
+      "start_internal_bitcoind": null,
+      "fiat_price": {
+        "source": "mempool.space",
+        "currency": "USD",
+        "is_enabled": false,
+        "chosen": true
+      },
+      "encrypted_backup_privacy_mode": false,
+      "device_names": [
+        { "kind": "coldcard", "fingerprint": "deadbeef", "name": "Savings" }
+      ],
+      "key_links": [
+        { "fingerprint": "deadbeef", "link": "qr" }
+      ],
+      "lock": {
+        "kind": "touch_id",
+        "wrong_tries": 0,
+        "wait_until": 0,
+        "lock_after": 0,
+        "offered": true
+      }
+    }
+  ]
+}
