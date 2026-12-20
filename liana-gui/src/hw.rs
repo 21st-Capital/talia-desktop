@@ -2562,9 +2562,10 @@ mod registration_tests {
         let plain = DESC.split('#').next().unwrap();
         let other = plain.replace("older(3)", "older(4)");
         let coldcard = Fingerprint::from_str("de6eb005").unwrap();
-        // The vault kept under "Talia Test Vault", which the Coldcard holds
-        // for another vault.
+        // The vault saved and kept under "Talia Test Vault", which the
+        // Coldcard holds for another vault.
         let wallet = Wallet::new(ours.clone())
+            .with_name("Talia Test Vault".into())
             .with_alias(Some("Talia Test Vault 2".into()))
             .with_device_names(vec![crate::app::settings::DeviceName {
                 kind: "coldcard".into(),

@@ -624,10 +624,22 @@ pub(crate) fn local_wallet_settings(ctx: &Context, wallet_id: &WalletId) -> Wall
         })
         .collect();
 
+    // Talia: the name the devices were registered with (decided
+    // 2026-12-01), or the one they all hold when a device took another one
+    // because it held the name for another vault (decided 2026-12-20):
+    // Liana asks every device for the vault by this saved name.
+    let name = crate::app::wallet::device_name(&ctx.wallet_alias);
+    let tokens: Vec<_> = ctx
+        .hws
+        .iter()
+        .filter(|(_, _, token)| token.is_some())
+        .map(|(_, fingerprint, _)| *fingerprint)
+        .collect();
+    let name =
+        crate::app::wallet::name_devices_hold(&name, &ctx.device_names, &tokens).unwrap_or(name);
+
     WalletSettings {
-        // Talia: the name the devices were registered with (decided
-        // 2026-12-01).
-        name: crate::app::wallet::device_name(&ctx.wallet_alias),
+        name,
         alias: Some(ctx.wallet_alias.clone()),
         pinned_at: wallet_id.timestamp,
         descriptor_checksum: wallet_id.descriptor_checksum.clone(),

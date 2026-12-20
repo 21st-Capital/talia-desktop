@@ -1149,7 +1149,7 @@ mod register_tests {
     /// never asked under the other vault's.
     #[tokio::test]
     async fn the_names_devices_got_at_setup_are_kept() {
-        let coldcard = Bench::coldcard("ffd63c8d").holding("Family vault", OTHER);
+        let coldcard = Bench::coldcard("ffd63c8d").holding("Family-vault", OTHER);
         let jade = Bench::jade("de6eb005").holding("Family-vault", OTHER);
         let ledger = Bench::ledger("aabbccdd");
         let (mut hws, _poll) = plugged(&[coldcard.clone(), jade.clone(), ledger.clone()]);
@@ -1157,9 +1157,11 @@ mod register_tests {
         let mut step = RegisterDescriptor::new_create_wallet();
         step.load_context(&ctx);
         register_all(&mut step, &mut hws).await;
-        assert_eq!(coldcard.enrolled(), ["Family vault 2"]);
+        // The vault's name as a Jade takes it, for every device (decided
+        // 2026-12-20).
+        assert_eq!(coldcard.enrolled(), ["Family-vault 2"]);
         assert_eq!(jade.enrolled(), ["Family-vault-2"]);
-        assert_eq!(ledger.enrolled(), ["Family vault"]);
+        assert_eq!(ledger.enrolled(), ["Family-vault"]);
         assert!(step.apply(&mut ctx));
 
         // The vault as the app loads it from its settings.
@@ -1179,10 +1181,32 @@ mod register_tests {
             .unwrap();
         assert_eq!(
             wallet.name_on("coldcard", coldcard.fingerprint),
-            "Family vault 2"
+            "Family-vault 2"
         );
         assert_eq!(wallet.name_on("jade", jade.fingerprint), "Family-vault-2");
-        assert_eq!(wallet.name_on("ledger", ledger.fingerprint), "Family vault");
+        assert_eq!(wallet.name_on("ledger", ledger.fingerprint), "Family-vault");
+        // Its devices hold it under two names: no one saved name serves
+        // Liana, and the vault keeps the client's.
+        assert_eq!(wallet.name, "Family-vault");
+    }
+
+    /// Talia: a vault whose only device holding it by name took another
+    /// name at setup (its Jade held the vault's name for another vault) is
+    /// saved under the name the Jade holds, the one Liana asks it for
+    /// (decided 2026-12-20).
+    #[tokio::test]
+    async fn a_vault_is_saved_under_the_name_its_jade_took() {
+        let jade = Bench::jade("de6eb005").holding("Family-vault", OTHER);
+        let (mut hws, _poll) = plugged(&[jade.clone()]);
+        let mut ctx = context("Family vault");
+        let mut step = RegisterDescriptor::new_create_wallet();
+        step.load_context(&ctx);
+        register_all(&mut step, &mut hws).await;
+        assert_eq!(jade.enrolled(), ["Family-vault-2"]);
+        assert!(step.apply(&mut ctx));
+        let id = WalletId::new("p9ax3xxp".to_string(), Some(1));
+        let settings = crate::installer::local_wallet_settings(&ctx, &id);
+        assert_eq!(settings.name, "Family-vault-2");
     }
 
     /// Talia: a device that registers the vault at setup is kept as its
@@ -1326,6 +1350,6 @@ mod register_tests {
         // A remote vault being imported keeps its saved name only once the
         // backend's vault is chosen.
         ctx.remote_wallet_name = Some("Liana-p9ax3xxp".to_string());
-        assert_eq!(ctx.vault_device_name(), "Family vault");
+        assert_eq!(ctx.vault_device_name(), "Family-vault");
     }
 }
