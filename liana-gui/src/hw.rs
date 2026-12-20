@@ -258,6 +258,10 @@ pub struct HardwareWallets {
     /// said them when it was opened (decided 2026-12-01). A vault is
     /// registered on it under a name none of them has, as on a Coldcard.
     jade_names: HashMap<Fingerprint, Vec<String>>,
+    /// Talia: whether this list already saved the vault under the name a
+    /// connected Jade holds it under (decided 2026-12-20): see
+    /// [`Self::name_for_liana`].
+    named_for_liana: bool,
 }
 
 /// Talia: a new poll for each list that starts empty (decided 2026-12-01).
@@ -283,7 +287,58 @@ impl HardwareWallets {
             epoch: next_epoch(),
             coldcard_vaults: HashMap::new(),
             jade_names: HashMap::new(),
+            named_for_liana: false,
         }
+    }
+
+    /// Talia: once a Jade connected to Talia holds this vault, the vault is
+    /// saved under that name in the settings file Talia shares with Liana,
+    /// so that Liana finds it on the Jade too (decided 2026-12-20). Only on
+    /// this computer, once per list. See
+    /// [`crate::app::wallet::Wallet::name_a_jade_holds`].
+    fn name_for_liana(&mut self) -> Option<Task<HardwareWalletMessage>> {
+        if self.named_for_liana {
+            return None;
+        }
+        let wallet = self.wallet.as_ref()?;
+        if wallet.remote_backend_auth.is_some() {
+            return None;
+        }
+        let (fingerprint, name) = self.list.iter().find_map(|hw| match hw {
+            HardwareWallet::Supported {
+                kind: DeviceKind::Jade,
+                fingerprint,
+                registered: Some(true),
+                ..
+            } => wallet
+                .name_a_jade_holds(*fingerprint)
+                .map(|name| (*fingerprint, name)),
+            _ => None,
+        })?;
+        self.named_for_liana = true;
+        let network_dir = self.datadir_path.network_directory(self.network);
+        let wallet_id = wallet.id();
+        let saved = wallet.name.clone();
+        Some(
+            Task::perform(
+                async move {
+                    match crate::loader::save_name_a_jade_holds(
+                        &network_dir,
+                        wallet_id,
+                        fingerprint,
+                        saved,
+                        name,
+                    )
+                    .await
+                    {
+                        Ok(()) => info!("The vault is now saved under the name its Jade holds"),
+                        Err(e) => warn!("Could not save the vault's name its Jade holds: {}", e),
+                    }
+                },
+                |_| (),
+            )
+            .discard(),
+        )
     }
 
     /// The vaults the Coldcard with this fingerprint holds, by name and
@@ -465,6 +520,7 @@ impl HardwareWallets {
                         _ => {}
                     }
                 }
+                cmds.extend(self.name_for_liana());
                 if cmds.is_empty() {
                     Ok(Task::none())
                 } else {
@@ -500,7 +556,7 @@ impl HardwareWallets {
                         }
                     }
                 }
-                Ok(Task::none())
+                Ok(self.name_for_liana().unwrap_or_else(Task::none))
             }
         }
     }

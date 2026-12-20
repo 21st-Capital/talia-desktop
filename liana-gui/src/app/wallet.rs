@@ -317,6 +317,29 @@ impl Wallet {
         name_devices_hold(&self.name, &self.device_names, &tokens)
     }
 
+    /// Talia: the saved name a vault takes once the Jade with this
+    /// fingerprint, connected to Talia, holds it (decided 2026-12-20): as
+    /// [`Self::name_for_liana`], with that Jade's name kept. Liana rewrites
+    /// the settings file it shares with Talia without the names Talia keeps
+    /// for its devices, so a vault opened in Liana may have none left; the
+    /// Jade itself then shows which name it holds the vault under. A Ledger
+    /// whose name was not kept still keeps the vault's name; a Coldcard is
+    /// found by its descriptor in Talia either way.
+    pub fn name_a_jade_holds(&self, fingerprint: Fingerprint) -> Option<String> {
+        if jade_takes(&self.name) {
+            return None;
+        }
+        let mut names = self.device_names.clone();
+        let held = self.name_on("jade", fingerprint);
+        settings::DeviceName::record(&mut names, "jade", fingerprint, &held);
+        let tokens: Vec<Fingerprint> = self
+            .hardware_wallets
+            .iter()
+            .map(|hw| hw.fingerprint)
+            .collect();
+        name_devices_hold(&self.name, &names, &tokens)
+    }
+
     /// Talia: the name a device of this kind registers the vault under,
     /// as that device takes it (decided 2026-12-01): see [`fit_device_name`].
     pub fn registration_name_on(&self, kind: &str, remote: bool) -> String {
@@ -720,6 +743,43 @@ mod liana_name_tests {
             Some("Family-Vault-2".to_string())
         );
         assert_eq!(name_devices_hold("Family-Vault-2", &names, &[]), None);
+    }
+
+    /// Talia: a vault whose kept device names Liana erased takes the name
+    /// its Jade, connected to Talia, holds; unless a Ledger keeps its name,
+    /// or another device was kept under another name (decided 2026-12-20).
+    #[test]
+    fn a_vault_takes_the_name_its_connected_jade_holds() {
+        let jade = Fingerprint::from_str("de6eb005").unwrap();
+        let erased = named_before(Vec::new());
+        assert_eq!(erased.name_for_liana(), None);
+        assert_eq!(
+            erased.name_a_jade_holds(jade),
+            Some("Family-Vault".to_string())
+        );
+
+        let kept_by_talia = named_before(vec![kept("jade", "de6eb005", "Family-Vault-2")]);
+        assert_eq!(
+            kept_by_talia.name_a_jade_holds(jade),
+            Some("Family-Vault-2".to_string())
+        );
+
+        let ledger = named_before(Vec::new()).with_hardware_wallets(vec![HardwareWalletConfig {
+            kind: "ledger".into(),
+            fingerprint: Fingerprint::from_str("ffd63c8d").unwrap(),
+            token: "00".repeat(32),
+        }]);
+        assert_eq!(ledger.name_a_jade_holds(jade), None);
+
+        let two_names = named_before(vec![kept("coldcard", "ffd63c8d", "Family Vault")]);
+        assert_eq!(two_names.name_a_jade_holds(jade), None);
+
+        assert_eq!(
+            named_before(Vec::new())
+                .with_name("Family-Vault".into())
+                .name_a_jade_holds(jade),
+            None
+        );
     }
 }
 
