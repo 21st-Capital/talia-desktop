@@ -341,6 +341,12 @@ pub struct RegisterDescriptor {
     /// with it afterwards. A Coldcard or a Jade may hold another vault under
     /// the vault's own name, and gets a name of its own.
     names: Vec<crate::app::settings::DeviceName>,
+    /// Talia: the model of each device that registered the vault (decided
+    /// 2026-12-20): it holds that key, and the vault keeps it as the key's
+    /// device where it knew none. A vault added from a backup, a
+    /// descriptor or the phone knows no key's device: after the setup each
+    /// key read "Not set", but a Ledger's, known by its registration.
+    models: Vec<(Fingerprint, liana_ui::component::device::Model)>,
 }
 
 impl RegisterDescriptor {
@@ -363,6 +369,7 @@ impl RegisterDescriptor {
             ended: None,
             name: String::new(),
             names: Vec::new(),
+            models: Vec::new(),
         }
     }
 
@@ -556,6 +563,7 @@ impl Step for RegisterDescriptor {
             self.registered = Default::default();
             self.hmacs = Default::default();
             self.names = Default::default();
+            self.models = Default::default();
             self.asked = Default::default();
             self.done = false;
         }
@@ -652,6 +660,10 @@ impl Step for RegisterDescriptor {
                         {
                             self.registered.insert(fingerprint);
                             self.hmacs.push((fingerprint, *hw_h.kind(), hmac));
+                            if let Some(model) = hw_h.model() {
+                                self.models.retain(|(key, _)| *key != fingerprint);
+                                self.models.push((fingerprint, model));
+                            }
                             crate::app::settings::DeviceName::record(
                                 &mut self.names,
                                 &hw_h.kind().to_string(),
@@ -689,6 +701,23 @@ impl Step for RegisterDescriptor {
             ctx.hws.push((*kind, *fingerprint, *token));
         }
         ctx.device_names.clone_from(&self.names);
+        // Talia: a device that registered the vault holds that key
+        // (decided 2026-12-20). Written down where the vault knows none,
+        // or only the brand; a device the client named in the vault
+        // builder stays as named.
+        use crate::app::state::settings::wallet::{device_news, DeviceNews};
+        for (fingerprint, model) in &self.models {
+            let key = ctx.keys.entry(*fingerprint).or_insert_with(|| KeySetting {
+                name: String::new(),
+                master_fingerprint: *fingerprint,
+                provider_key: None,
+                device: None,
+            });
+            let kept = key.device.as_ref().and_then(|device| device.model());
+            if device_news(kept, *model) == DeviceNews::Record {
+                key.device = Some(crate::app::settings::KeyDevice::of(*model));
+            }
+        }
         true
     }
     fn subscription(&self, hws: &HardwareWallets) -> Subscription<Message> {
@@ -1154,6 +1183,114 @@ mod register_tests {
         );
         assert_eq!(wallet.name_on("jade", jade.fingerprint), "Family-vault-2");
         assert_eq!(wallet.name_on("ledger", ledger.fingerprint), "Family vault");
+    }
+
+    /// Talia: a device that registers the vault at setup is kept as its
+    /// key's device (decided 2026-12-20). A vault added from a backup, a
+    /// descriptor or the phone knew no key's device, so after the setup
+    /// each key read "Not set", but a Ledger's, known by its registration.
+    /// For a vault on the client's own node and on a remote backend.
+    #[tokio::test]
+    async fn the_devices_that_register_a_vault_are_kept_as_its_keys_devices() {
+        use liana_ui::component::device::Model;
+        let descriptor = || LianaDescriptor::from_str(DESC).unwrap();
+        let id = WalletId::new(
+            descriptor()
+                .to_string()
+                .split_once('#')
+                .unwrap()
+                .1
+                .to_string(),
+            Some(1),
+        );
+        let (a, b) = (
+            Fingerprint::from_str("ffd63c8d").unwrap(),
+            Fingerprint::from_str("de6eb005").unwrap(),
+        );
+        // Every kind of device that plugs in, two at a time.
+        let pairs = [
+            (Bench::ledger("ffd63c8d"), Bench::bitbox("de6eb005")),
+            (Bench::jade("ffd63c8d"), Bench::coldcard("de6eb005")),
+        ];
+        let mut models = Vec::new();
+        for (first, second) in pairs {
+            let (mut hws, _poll) = plugged(&[first.clone(), second.clone()]);
+            let seen: Vec<Model> = hws.list.iter().filter_map(|hw| hw.model()).collect();
+            assert_eq!(seen.len(), 2);
+            models.extend(seen.clone());
+            // The vault as a backup or a descriptor brings it: no device.
+            let mut ctx = context("Family vault");
+            let mut step = RegisterDescriptor::new_import_wallet();
+            step.load_context(&ctx);
+            register_all(&mut step, &mut hws).await;
+            assert_eq!(step.registered.len(), 2);
+            assert!(step.apply(&mut ctx));
+
+            let settings = crate::installer::local_wallet_settings(&ctx, &id);
+            // The list of vaults names no number of keys, as before: the
+            // file knows the keys of the devices it saw, not the vault's.
+            assert_eq!(settings.listed_key_count(), 0);
+            let wallet = Wallet::new(descriptor())
+                .load_from_settings(settings)
+                .unwrap();
+            assert_eq!(wallet.key_devices.get(&a), Some(&seen[0]));
+            assert_eq!(wallet.key_devices.get(&b), Some(&seen[1]));
+            // On a remote backend: the same two, kept on this computer.
+            let remote: Vec<_> = crate::installer::remote_key_devices(&ctx)
+                .iter()
+                .map(|key| {
+                    (
+                        key.master_fingerprint,
+                        key.device.as_ref().and_then(|device| device.model()),
+                    )
+                })
+                .collect();
+            assert!(remote.contains(&(a, Some(seen[0]))));
+            assert!(remote.contains(&(b, Some(seen[1]))));
+            assert_eq!(remote.len(), 2);
+            // The names stay as they were: none is made up.
+            assert!(ctx.keys.values().all(|key| key.name.is_empty()));
+        }
+        // The four brands, as their cables name them.
+        assert_eq!(
+            models[..3],
+            [Model::LedgerNanoX, Model::BitBox02, Model::Jade]
+        );
+        assert_eq!(
+            models[3].brand(),
+            liana_ui::component::device::Brand::Coldcard
+        );
+
+        // What the vault builder recorded stays: the client named a Jade
+        // Plus there, and its cable only says "Jade". A brand alone learns
+        // its model.
+        let (jade, ledger) = (Bench::jade("ffd63c8d"), Bench::ledger("de6eb005"));
+        let (mut hws, _poll) = plugged(&[jade.clone(), ledger.clone()]);
+        let mut ctx = context("Family vault");
+        with_device_keys(
+            &mut ctx,
+            &[
+                ("ffd63c8d", "Jade_Seed-A", Model::JadePlus),
+                ("de6eb005", "Ledger_Seed-B", Model::Ledger),
+            ],
+        );
+        let mut step = RegisterDescriptor::new_create_wallet();
+        step.load_context(&ctx);
+        register_all(&mut step, &mut hws).await;
+        assert!(step.apply(&mut ctx));
+        let kept = |ctx: &Context, key: &Fingerprint| {
+            ctx.keys[key]
+                .device
+                .as_ref()
+                .and_then(|device| device.model())
+        };
+        assert_eq!(kept(&ctx, &a), Some(Model::JadePlus));
+        assert_eq!(kept(&ctx, &b), Some(Model::LedgerNanoX));
+        assert_eq!(ctx.keys[&a].name, "Jade_Seed-A");
+        assert_eq!(
+            crate::installer::local_wallet_settings(&ctx, &id).listed_key_count(),
+            2
+        );
     }
 
     /// Talia: a vault made on the remote backend is saved under the name

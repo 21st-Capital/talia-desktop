@@ -554,11 +554,14 @@ impl LianaWalletSettings {
     }
 
     /// Talia: the number of keys the list of vaults names (decided
-    /// 2026-12-20): none for a vault on a remote backend, as before. Its
-    /// keys are the backend's; this file holds only the devices of the
-    /// keys this computer saw, which is not the vault's count.
+    /// 2026-12-20), as before the file kept a key's device without its
+    /// name: none for a vault on a remote backend, whose keys are the
+    /// backend's, and none for a vault added from a bare descriptor. This
+    /// file then holds only the keys whose devices this computer saw,
+    /// which is not the vault's count.
     pub fn listed_key_count(&self) -> usize {
-        if self.remote_backend_auth.is_some() {
+        let named = self.keys.iter().any(|key| !key.name.is_empty());
+        if self.remote_backend_auth.is_some() || !named {
             0
         } else {
             self.keys.len()
