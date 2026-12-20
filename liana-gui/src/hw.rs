@@ -891,7 +891,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                 }
             }
 
-            match specter::SerialTransport::enumerate_potential_ports() {
+            match specter::SerialTransport::enumerate_potential_ports().map(one_port_each) {
                 Ok(ports) => {
                     for port in ports {
                         let id = format!("specter-{port}");
@@ -932,7 +932,7 @@ fn refresh(mut state: State) -> impl Stream<Item = HardwareWalletMessage> {
                 Err(e) => warn!("Error while listing specter wallets: {}", e),
             }
 
-            match jade::SerialTransport::enumerate_potential_ports() {
+            match jade::SerialTransport::enumerate_potential_ports().map(one_port_each) {
                 Ok(ports) => {
                     for port in ports {
                         let id = format!("jade-{port}");
@@ -1775,6 +1775,23 @@ pub fn holds_no_vault(error: &HWIError) -> bool {
         }
         _ => false,
     }
+}
+
+/// Talia: one port for each serial device (decided 2026-12-20). macOS lists
+/// every serial device under two names, `/dev/cu.<name>` and
+/// `/dev/tty.<name>`. The first opens the device; the second then answers
+/// "busy", which read as a second device that another program holds. The
+/// `tty.` twin of a listed `cu.` port is left out.
+pub fn one_port_each(ports: Vec<String>) -> Vec<String> {
+    let twins: HashSet<String> = ports
+        .iter()
+        .filter_map(|port| port.strip_prefix("/dev/cu."))
+        .map(|name| format!("/dev/tty.{name}"))
+        .collect();
+    ports
+        .into_iter()
+        .filter(|port| !twins.contains(port))
+        .collect()
 }
 
 /// Talia: whether a device could not be opened because another program
@@ -2659,6 +2676,43 @@ mod registration_tests {
         ] {
             assert!(!held_by_another(said), "{}", said);
             assert!(in_use("x", DeviceKind::Coldcard, said).is_none());
+        }
+    }
+
+    /// Talia: a serial device is listed once (decided 2026-12-20). macOS
+    /// names each one twice; opened under its `cu.` name, its `tty.` name
+    /// answered "busy" and the same Jade stood there a second time, "in use
+    /// by another app".
+    #[test]
+    fn a_serial_device_is_listed_once() {
+        let ports = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        // A Jade Plus on a Mac, as the system lists it.
+        assert_eq!(
+            one_port_each(ports(&[
+                "/dev/cu.usbmodem1234561",
+                "/dev/tty.usbmodem1234561"
+            ])),
+            ["/dev/cu.usbmodem1234561"]
+        );
+        // Whatever the order, and two devices stay two.
+        assert_eq!(
+            one_port_each(ports(&[
+                "/dev/tty.usbserial-0001",
+                "/dev/cu.usbserial-0001",
+                "/dev/cu.usbmodem1234561",
+                "/dev/tty.usbmodem1234561",
+            ])),
+            ["/dev/cu.usbserial-0001", "/dev/cu.usbmodem1234561"]
+        );
+        // A port listed under one name only is kept: a `tty.` with no `cu.`
+        // twin, Linux's and Windows' ports.
+        for alone in [
+            vec!["/dev/tty.usbserial-0001"],
+            vec!["/dev/ttyACM0", "/dev/ttyUSB0"],
+            vec!["COM3", "COM4"],
+            vec![],
+        ] {
+            assert_eq!(one_port_each(ports(&alone)), alone);
         }
     }
 
