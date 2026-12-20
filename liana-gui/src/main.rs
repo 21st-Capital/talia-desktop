@@ -40,6 +40,18 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let config = args_to_config(&args, None, "Talia Desktop".into())?;
     let log_level = parse_log_level()?;
+    // Talia: Talia's own settings copied beside Liana's files before
+    // anything reads them, so Liana saving its files next drops nothing of
+    // Talia's (decided 2026-12-20).
+    match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime.block_on(liana_gui::app::settings::talia_copy::keep_copies(
+            &config.liana_directory,
+        )),
+        Err(e) => log::warn!("Talia's settings copies not checked: {e}"),
+    }
     // The language the client chose, else the computer's; English or German
     // only (decided 2026-11-14), anything else runs in English.
     i18n::init(
