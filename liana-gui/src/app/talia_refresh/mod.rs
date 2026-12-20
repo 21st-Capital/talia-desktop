@@ -1779,7 +1779,7 @@ impl RefreshPanel {
                     }
                 }
                 if let Some((fingerprint, model)) = answered {
-                    return self.keep_answer(&daemon, fingerprint, model);
+                    return self.keep_answer(fingerprint, model);
                 }
                 if save_name {
                     let (datadir, network, wallet) =
@@ -1817,7 +1817,6 @@ impl RefreshPanel {
     /// key, never again.
     fn keep_answer(
         &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
         fingerprint: Fingerprint,
         model: liana_ui::component::device::Model,
     ) -> Task<Message> {
@@ -1835,7 +1834,6 @@ impl RefreshPanel {
                 self.network,
                 self.wallet.clone(),
                 self.wallet.key_devices.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         )

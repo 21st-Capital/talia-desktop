@@ -37,25 +37,60 @@ pub fn wallet_name(main_descriptor: &LianaDescriptor) -> String {
 
 /// Talia: the vault's name on its signing devices (decided 2026-12-01, as on
 /// Talia for iPhone): the name the client chose, in what every device takes.
-/// Accents are taken off, then only A-Z, a-z, 0-9, space, "-" and "_" stay, at
-/// most 16 characters; "Talia vault" when fewer than two are left. A
-/// Coldcard and a Jade find the vault by this name, and a Ledger's
-/// registration holds it, so it is kept in the vault's settings and never
-/// changed afterwards: a vault named before keeps its "Liana-" name.
+/// Accents are taken off, then only A-Z, a-z, 0-9, space, "-" and "_" stay.
+/// Since 2026-12-20 it is written as a Jade takes it, so that one name
+/// serves every device: spaces become "-", at most 15 characters,
+/// "Talia-vault" when fewer than two are left. Liana talks to every device
+/// about a vault with its one saved name, so this is the vault's saved name
+/// and every device registers it under it ([`Wallet::registration_name`]).
+/// A vault named before keeps its saved name ("Liana-<checksum>", or the
+/// client's name with its spaces).
 pub fn device_name(alias: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     let kept: String = alias
         .nfkd()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'))
         .collect();
-    let words = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-    let name: String = words.chars().take(DEVICE_NAME_LIMIT).collect();
-    let name = name.trim().to_string();
+    let words = kept.split_whitespace().collect::<Vec<_>>().join("-");
+    let name: String = words.chars().take(JADE_NAME_LIMIT).collect();
+    let name = name.trim_end_matches('-').to_string();
     if name.chars().count() >= 2 {
         name
     } else {
-        "Talia vault".to_string()
+        "Talia-vault".to_string()
     }
+}
+
+/// Talia: whether a Jade takes `name` as it is (decided 2026-12-20): 1 to
+/// 15 printable characters, no space. Its firmware refuses any other name
+/// with "Missing or invalid descriptor name parameter".
+pub fn jade_takes(name: &str) -> bool {
+    let count = name.chars().count();
+    (1..=JADE_NAME_LIMIT).contains(&count) && name.chars().all(|c| ('!'..='~').contains(&c))
+}
+
+/// Talia: the name the vault's devices hold it under, when it is not its
+/// saved name and Liana would not find it (decided 2026-12-20). Liana asks
+/// every device for the vault by its one saved name; a Jade, a Coldcard and
+/// a Ledger find it by name. `Some` only when every such device Talia kept
+/// a name for holds the same name, and every Ledger's token is one of them
+/// (a Ledger registered without a kept name holds the saved name).
+pub fn name_devices_hold(
+    saved: &str,
+    device_names: &[settings::DeviceName],
+    ledger_tokens: &[Fingerprint],
+) -> Option<String> {
+    let held: Vec<&settings::DeviceName> = device_names
+        .iter()
+        .filter(|kept| matches!(kept.kind.as_str(), "jade" | "coldcard" | "ledger"))
+        .collect();
+    let first = held.first()?.name.clone();
+    let one_name = held.iter().all(|kept| kept.name == first);
+    let ledgers_kept = ledger_tokens.iter().all(|fingerprint| {
+        held.iter()
+            .any(|kept| kept.kind == "ledger" && kept.fingerprint == *fingerprint)
+    });
+    (one_name && ledgers_kept && first != saved).then_some(first)
 }
 
 /// The most characters of a vault's name on its signing devices.
@@ -241,20 +276,45 @@ impl Wallet {
         self
     }
 
-    /// Talia: the name a signing device registers this vault under from now
-    /// on (decided 2026-12-01): the name the client chose, as Talia for
-    /// iPhone writes it, or the vault's saved name when it has none. A vault
-    /// made before keeps "Liana-<checksum>" as its saved name, which the
-    /// devices that already hold it know it by; a device that registers it
-    /// now holds the client's name.
-    /// [`Self::registration_name`], or the vault's saved name for a vault
-    /// of the remote backend, which registers every device under it.
-    pub fn registration_name_for(&self, remote: bool) -> String {
-        if remote {
-            self.name.clone()
-        } else {
-            self.registration_name()
+    /// Talia: what this computer keeps of the vault's keys (decided
+    /// 2026-12-20): each key's device, how it signs, and the names the
+    /// devices hold the vault under. A vault on a remote backend reads
+    /// them here too: nothing on the backend holds them.
+    pub fn with_devices_kept_here(self, wallet_settings: &WalletSettings) -> Self {
+        self.with_key_devices(wallet_settings.key_devices())
+            .with_key_links(wallet_settings.key_links())
+            .with_device_names(wallet_settings.device_names.clone())
+    }
+
+    /// Talia: the name a signing device registers this vault under (decided
+    /// 2026-12-20, for Liana): the vault's saved name, for every vault and
+    /// every device. Liana asks each device for the vault by that one name,
+    /// so a device holding it under any other name (the client's name while
+    /// the vault was saved as "Liana-<checksum>", or written with spaces
+    /// where a Jade took "-") was "not registered" in Liana. A vault Talia
+    /// sets up is saved under the client's name ([`device_name`]).
+    /// The same on Liana's remote backend, which registers every device
+    /// under it.
+    pub fn registration_name_for(&self, _remote: bool) -> String {
+        self.registration_name()
+    }
+
+    /// Talia: the saved name a vault set up before 2026-12-20 takes so that
+    /// Liana finds it on its devices (decided 2026-12-20): only a name a
+    /// Jade does not take (spaces, more than 15 characters), and only when
+    /// every Jade, Coldcard and Ledger that holds the vault holds it under
+    /// one same name ([`name_devices_hold`]). Talia talks to each device with
+    /// the name it holds either way ([`Self::name_on`]).
+    pub fn name_for_liana(&self) -> Option<String> {
+        if jade_takes(&self.name) {
+            return None;
         }
+        let tokens: Vec<Fingerprint> = self
+            .hardware_wallets
+            .iter()
+            .map(|hw| hw.fingerprint)
+            .collect();
+        name_devices_hold(&self.name, &self.device_names, &tokens)
     }
 
     /// Talia: the name a device of this kind registers the vault under,
@@ -264,12 +324,7 @@ impl Wallet {
     }
 
     pub fn registration_name(&self) -> String {
-        device_name(
-            self.alias
-                .as_deref()
-                .filter(|alias| !alias.trim().is_empty())
-                .unwrap_or(&self.name),
-        )
+        self.name.clone()
     }
 
     /// Talia: the name to talk to this device with about the vault (decided
@@ -537,26 +592,134 @@ pub fn sync_status(
 
 #[cfg(test)]
 mod device_name_tests {
-    use super::device_name;
+    use super::{device_name, jade_takes};
 
-    /// Talia: the client's own name on the device, as Talia for iPhone
-    /// writes it on a Coldcard (decided 2026-12-01).
+    /// Talia: the client's own name on the device (decided 2026-12-01), as
+    /// a Jade takes it, so that one name serves every device and Liana
+    /// (decided 2026-12-20).
     #[test]
     fn the_vault_keeps_the_name_the_client_chose() {
-        assert_eq!(device_name("Family Vault"), "Family Vault");
-        assert_eq!(device_name("  Testvault 1510 "), "Testvault 1510");
+        assert_eq!(device_name("Family Vault"), "Family-Vault");
+        assert_eq!(device_name("  Testvault 1510 "), "Testvault-1510");
         // Accents off, as the phone's NFKD does; what no device takes goes.
-        assert_eq!(device_name("Müller Tresor"), "Muller Tresor");
-        assert_eq!(device_name("Bob's vault!"), "Bobs vault");
+        assert_eq!(device_name("Müller Tresor"), "Muller-Tresor");
+        assert_eq!(device_name("Bob's vault!"), "Bobs-vault");
         assert_eq!(device_name("My_vault-2"), "My_vault-2");
-        // At most 16 characters, never ending on a space.
-        assert_eq!(device_name("Grandmother's savings"), "Grandmothers sav");
-        assert_eq!(device_name("Sixteen chars ab cd"), "Sixteen chars ab");
-        assert_eq!(device_name("Fifteen chars a bcd"), "Fifteen chars a");
-        // Too little left: the phone's own fallback.
-        assert_eq!(device_name(""), "Talia vault");
-        assert_eq!(device_name("€"), "Talia vault");
-        assert_eq!(device_name("X"), "Talia vault");
+        // At most 15 characters, never ending on "-".
+        assert_eq!(device_name("Grandmother's savings"), "Grandmothers-sa");
+        assert_eq!(device_name("Fifteen chars a bcd"), "Fifteen-chars-a");
+        assert_eq!(device_name("Fourteen chars bcd"), "Fourteen-chars");
+        // Too little left.
+        assert_eq!(device_name(""), "Talia-vault");
+        assert_eq!(device_name("€"), "Talia-vault");
+        assert_eq!(device_name("X"), "Talia-vault");
+        // Every name it gives, a Jade takes.
+        for alias in ["Family Vault", "Grandmother's savings", "", "  a  b  c  "] {
+            assert!(jade_takes(&device_name(alias)), "{}", alias);
+        }
+    }
+
+    /// Talia: what a Jade's firmware takes as a vault's name (decided
+    /// 2026-12-20).
+    #[test]
+    fn a_jade_takes_printable_names_up_to_15_characters() {
+        assert!(jade_takes("Liana-vtyjf875"));
+        assert!(jade_takes("Family-Vault"));
+        assert!(jade_takes("Fifteen-chars-a"));
+        assert!(!jade_takes("Family Vault"));
+        assert!(!jade_takes("Sixteen-chars-ab"));
+        assert!(!jade_takes(""));
+        assert!(!jade_takes("Müller"));
+    }
+}
+
+#[cfg(test)]
+mod liana_name_tests {
+    use super::*;
+    use crate::app::settings::DeviceName;
+    use std::str::FromStr;
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    fn kept(kind: &str, fingerprint: &str, name: &str) -> DeviceName {
+        DeviceName {
+            kind: kind.into(),
+            fingerprint: Fingerprint::from_str(fingerprint).unwrap(),
+            name: name.into(),
+        }
+    }
+
+    /// A vault set up by Talia 16.5 or 16.6: saved under the client's name
+    /// with its space, its Jade holding it as "Family-Vault".
+    fn named_before(device_names: Vec<DeviceName>) -> Wallet {
+        Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
+            .with_name("Family Vault".into())
+            .with_alias(Some("Family Vault".into()))
+            .with_device_names(device_names)
+    }
+
+    /// Talia: Liana asks every device for the vault by its saved name, so a
+    /// vault whose Jade holds it under another name is saved under that
+    /// name (decided 2026-12-20). Liana then finds it on the Jade.
+    #[test]
+    fn a_vault_takes_the_name_its_jade_holds() {
+        let bitbox_and_jade = named_before(vec![
+            kept("bitbox02", "ffd63c8d", "Family Vault"),
+            kept("jade", "de6eb005", "Family-Vault"),
+        ]);
+        assert_eq!(
+            bitbox_and_jade.name_for_liana(),
+            Some("Family-Vault".to_string())
+        );
+        // Once saved under it, nothing more to do.
+        assert_eq!(
+            bitbox_and_jade
+                .with_name("Family-Vault".into())
+                .name_for_liana(),
+            None
+        );
+    }
+
+    /// Talia: no saved name serves devices that hold the vault under two
+    /// names, nor a Ledger whose name was not kept (it holds the saved
+    /// name), nor a vault no device was kept for; a name a Jade takes is
+    /// left as it is (decided 2026-12-20).
+    #[test]
+    fn a_vault_keeps_its_name_when_no_one_name_serves() {
+        let two_names = named_before(vec![
+            kept("coldcard", "ffd63c8d", "Family Vault"),
+            kept("jade", "de6eb005", "Family-Vault"),
+        ]);
+        assert_eq!(two_names.name_for_liana(), None);
+
+        let ledger = named_before(vec![kept("jade", "de6eb005", "Family-Vault")])
+            .with_hardware_wallets(vec![HardwareWalletConfig {
+                kind: "ledger".into(),
+                fingerprint: Fingerprint::from_str("ffd63c8d").unwrap(),
+                token: "00".repeat(32),
+            }]);
+        assert_eq!(ledger.name_for_liana(), None);
+
+        assert_eq!(named_before(Vec::new()).name_for_liana(), None);
+
+        let liana = named_before(vec![kept("jade", "de6eb005", "Family-Vault")])
+            .with_name("Liana-p9ax3xxp".into());
+        assert_eq!(liana.name_for_liana(), None);
+    }
+
+    /// Talia: a new vault whose Jade held its name for another vault, so
+    /// took "-2", is saved under "-2" (decided 2026-12-20).
+    #[test]
+    fn a_new_vault_is_saved_under_the_name_its_devices_hold() {
+        let names = vec![
+            kept("jade", "de6eb005", "Family-Vault-2"),
+            kept("bitbox02", "ffd63c8d", "Family-Vault"),
+        ];
+        assert_eq!(
+            name_devices_hold("Family-Vault", &names, &[]),
+            Some("Family-Vault-2".to_string())
+        );
+        assert_eq!(name_devices_hold("Family-Vault-2", &names, &[]), None);
     }
 }
 
@@ -607,31 +770,23 @@ mod name_on_tests {
         assert_eq!(wallet.name_on("coldcard", stranger), "Liana-vtyjf875");
     }
 
-    /// Talia: a new registration carries the name the client chose, an
-    /// old vault's too (decided 2026-12-01).
+    /// Talia: a device registers the vault under its saved name, the one
+    /// Liana asks every device for (decided 2026-12-20): an old vault's
+    /// "Liana-<checksum>", a vault Talia set up its client's name.
     #[test]
-    fn a_new_registration_takes_the_clients_name() {
-        assert_eq!(legacy().registration_name(), "Testvault 1510");
+    fn a_new_registration_takes_the_saved_name() {
+        assert_eq!(legacy().registration_name(), "Liana-vtyjf875");
+        assert_eq!(legacy().registration_name_for(true), "Liana-vtyjf875");
         assert_eq!(
-            legacy()
-                .with_alias(Some("Müller Tresor für die Kinder".into()))
-                .registration_name(),
-            "Muller Tresor fu"
-        );
-        // No name chosen, or only spaces: the saved one.
-        assert_eq!(
-            legacy().with_alias(None).registration_name(),
+            legacy().registration_name_on("jade", false),
             "Liana-vtyjf875"
         );
-        assert_eq!(
-            legacy().with_alias(Some("  ".into())).registration_name(),
-            "Liana-vtyjf875"
-        );
-        // A vault Talia set up: its saved name is already the client's.
         let new = Wallet::new(LianaDescriptor::from_str(DESC).unwrap())
             .with_name(device_name("Family Vault"))
             .with_alias(Some("Family Vault".into()));
-        assert_eq!(new.registration_name(), new.name);
+        assert_eq!(new.registration_name(), "Family-Vault");
+        assert_eq!(new.registration_name_on("coldcard", false), "Family-Vault");
+        assert_eq!(new.registration_name_on("jade", false), "Family-Vault");
     }
 }
 
@@ -673,10 +828,8 @@ mod device_kind_name_tests {
         let registered = wallet.registration_name_on("jade", false);
         assert_eq!(registered, "Family-vault-20");
         assert_eq!(wallet.name_on("jade", jade), registered);
-        assert_eq!(
-            wallet.registration_name_on("coldcard", false),
-            "Family vault 202"
-        );
+        // One name for every device (decided 2026-12-20).
+        assert_eq!(wallet.registration_name_on("coldcard", false), registered);
         let kept = wallet.with_device_names(vec![DeviceName {
             kind: "jade".into(),
             fingerprint: jade,

@@ -990,6 +990,10 @@ pub fn create_app_with_remote_backend(
                 .with_alias(wallet.metadata.wallet_alias)
                 .with_pinned_at(wallet_settings.pinned_at)
                 .with_key_aliases(aliases)
+                // Talia: each key's device, as this computer keeps it
+                // (decided 2026-12-20). It was read for a vault on the
+                // client's own node only.
+                .with_devices_kept_here(&wallet_settings)
                 .with_provider_keys(provider_keys)
                 .with_hardware_wallets(hws)
                 .with_remote_backend_auth(

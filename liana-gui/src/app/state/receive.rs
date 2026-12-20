@@ -916,7 +916,7 @@ impl VerifyAddressModal {
                 Task::none()
             }
             Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
-                let keep = self.pick.answer(answer, &daemon).unwrap_or(Task::none());
+                let keep = self.pick.answer(answer).unwrap_or(Task::none());
                 if self.chosen_hws.is_empty() {
                     self.started = false;
                 }
@@ -2162,9 +2162,9 @@ mod tests {
             let _ = std::fs::remove_dir_all(root);
         }
 
-        /// (c) Without the vault: it is sent the vault under the client's
-        /// name, asked again until the client confirms it, then shows the
-        /// address.
+        /// (c) Without the vault: it is sent the vault under its saved name
+        /// (decided 2026-12-20, the one Liana asks every device for), asked
+        /// again until the client confirms it, then shows the address.
         #[tokio::test(start_paused = true)]
         async fn a_coldcard_without_the_vault_registers_then_shows() {
             let coldcard = Bench::coldcard(COLDCARD);
@@ -2186,8 +2186,8 @@ mod tests {
                 "{}",
                 h.report()
             );
-            assert_eq!(coldcard.enrolled(), [CLIENT]);
-            assert_eq!(coldcard.asked().last().map(String::as_str), Some(CLIENT));
+            assert_eq!(coldcard.enrolled(), [SAVED]);
+            assert_eq!(coldcard.asked().last().map(String::as_str), Some(SAVED));
             assert!(h.window.modal.warning.is_none());
             let _ = std::fs::remove_dir_all(root);
         }
@@ -2275,7 +2275,7 @@ mod tests {
             assert!(
                 settings["wallets"][0]["device_names"]
                     .to_string()
-                    .contains(CLIENT),
+                    .contains(SAVED),
                 "{}",
                 settings["wallets"][0]["device_names"]
             );

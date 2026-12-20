@@ -140,11 +140,7 @@ impl KeyPick {
     /// An answer in the device list. A device picked becomes the key's at
     /// once (a replacement too): the task writes it down, and ends in
     /// `Message::WalletUpdated`. `None` when there is nothing to write.
-    pub fn answer(
-        &mut self,
-        answer: crate::view::device::Message,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
-    ) -> Option<Task<Message>> {
+    pub fn answer(&mut self, answer: crate::view::device::Message) -> Option<Task<Message>> {
         self.picked.update(answer);
         let (crate::view::device::Message::Pick(model), Some(fingerprint)) = (answer, self.key)
         else {
@@ -170,7 +166,6 @@ impl KeyPick {
                 self.network,
                 self.wallet.clone(),
                 self.known.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         ))
@@ -341,13 +336,13 @@ mod tests {
         ));
         let mut replaced = pick(HashMap::from([(first, Model::LedgerFlex)]));
         replaced.choose(first);
-        let _ = replaced.answer(crate::view::device::Message::Another, &daemon);
-        let _ = replaced.answer(crate::view::device::Message::Pick(Model::Jade), &daemon);
+        let _ = replaced.answer(crate::view::device::Message::Another);
+        let _ = replaced.answer(crate::view::device::Message::Pick(Model::Jade));
         assert_eq!(replaced.rename.as_ref().map(|d| d.fingerprint), Some(first));
         let _ = replaced.rename_answer(&view::DeviceMessage::KeepName, &daemon);
         assert!(replaced.rename.is_none());
         replaced.choose(second);
-        let _ = replaced.answer(crate::view::device::Message::Pick(Model::Coldcard), &daemon);
+        let _ = replaced.answer(crate::view::device::Message::Pick(Model::Coldcard));
         assert!(replaced.rename.is_none());
 
         let mut ledger = pick(HashMap::from([(second, Model::Ledger)]));

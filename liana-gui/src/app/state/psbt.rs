@@ -1188,11 +1188,7 @@ impl SignModal {
     /// Talia: the name a Coldcard Q was shown the vault under is kept once
     /// a signature by QR codes proves the Q holds it (decided 2026-12-01).
     /// "I saved it" kept it whatever the Q did.
-    fn keep_qr_name(
-        &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
-        fingerprint: Fingerprint,
-    ) -> Task<Message> {
+    fn keep_qr_name(&mut self, fingerprint: Fingerprint) -> Task<Message> {
         let Some(name) = self
             .qr_saved
             .take_if(|(saved, _)| *saved == fingerprint)
@@ -1215,7 +1211,6 @@ impl SignModal {
                 "coldcard".to_string(),
                 fingerprint,
                 name,
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         );
@@ -1494,7 +1489,6 @@ impl SignModal {
     /// key with another model corrects it, as `remember` does.
     fn keep_answer(
         &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
         fingerprint: Fingerprint,
         model: liana_ui::component::device::Model,
     ) -> Task<Message> {
@@ -1510,7 +1504,6 @@ impl SignModal {
                 self.network,
                 self.wallet.clone(),
                 self.known.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         )
@@ -1524,7 +1517,6 @@ impl SignModal {
     /// asked about.
     fn remember(
         &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
         found: Vec<(Fingerprint, liana_ui::component::device::Model)>,
     ) -> Task<Message> {
         let ours = crate::app::talia_cosign::ours_in(&self.wallet, None);
@@ -1570,7 +1562,6 @@ impl SignModal {
                 self.network,
                 self.wallet.clone(),
                 self.known.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         )
@@ -1597,11 +1588,7 @@ impl SignModal {
     /// "Replace": the device found becomes the key's, written down as an
     /// answer to "Which device?" is, then "Rename this key?". "Keep":
     /// nothing is written, and the window does not ask again.
-    fn answer_replace(
-        &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
-        replace: bool,
-    ) -> Task<Message> {
+    fn answer_replace(&mut self, replace: bool) -> Task<Message> {
         let Some(asked) = self.replace.take() else {
             return Task::none();
         };
@@ -1617,7 +1604,6 @@ impl SignModal {
                 self.network,
                 self.wallet.clone(),
                 self.known.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         )
@@ -1677,11 +1663,11 @@ impl Modal for SignModal {
                 self.krux = None;
                 self.qr_stage = None;
                 self.guide = None;
-                let kept = self.keep_qr_name(&daemon, fingerprint);
+                let kept = self.keep_qr_name(fingerprint);
                 return Task::batch([
                     task,
                     Task::done(Message::Signed(fingerprint, Ok(merged))),
-                    self.remember(&daemon, vec![(fingerprint, model)]),
+                    self.remember(vec![(fingerprint, model)]),
                     kept,
                 ]);
             }
@@ -1776,7 +1762,6 @@ impl Modal for SignModal {
                                 self.wallet.clone(),
                                 fingerprint,
                                 link,
-                                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
                             ),
                             Message::WalletUpdated,
                         );
@@ -1825,10 +1810,10 @@ impl Modal for SignModal {
                         return Task::none();
                     }
                     view::DeviceMessage::ReplaceDevice => {
-                        return self.answer_replace(&daemon, true);
+                        return self.answer_replace(true);
                     }
                     view::DeviceMessage::KeepDevice => {
-                        return self.answer_replace(&daemon, false);
+                        return self.answer_replace(false);
                     }
                     // The device's last word has shown: a signature closes
                     // the window as it always did, a refusal goes back to
@@ -1859,7 +1844,7 @@ impl Modal for SignModal {
                                 self.picked.insert(fingerprint, model);
                                 self.set_qr(tx);
                                 return Task::batch([
-                                    self.keep_answer(&daemon, fingerprint, model),
+                                    self.keep_answer(fingerprint, model),
                                     self.start_now(tx, &daemon),
                                 ]);
                             }
@@ -2099,7 +2084,7 @@ impl Modal for SignModal {
                     };
                     return Task::batch([
                         cmd.map(Message::HardwareWallets),
-                        self.remember(&daemon, found),
+                        self.remember(found),
                         sign,
                     ]);
                 }
@@ -2259,28 +2244,81 @@ pub(crate) async fn sign_psbt(
             .prune_bip32_derivs_last_avail(psbt.clone())
             .map_err(Error::Desc)?;
         hw.sign_tx(&mut pruned_psbt).await.map_err(Error::from)?;
-        for (i, psbt_in) in psbt.inputs.iter_mut().enumerate() {
-            if let Some(pruned_psbt_in) = pruned_psbt.inputs.get_mut(i) {
-                psbt_in
-                    .partial_sigs
-                    .append(&mut pruned_psbt_in.partial_sigs);
-                if let Some(tap_key_sig) = pruned_psbt_in.tap_key_sig {
-                    psbt_in.tap_key_sig = Some(tap_key_sig);
-                }
-                psbt_in
-                    .tap_script_sigs
-                    .append(&mut pruned_psbt_in.tap_script_sigs);
-            } else {
-                log::error!(
-                    "Not all PSBT inputs are present in the pruned psbt. Pruned psbt: '{}'.",
-                    &pruned_psbt
-                );
-            }
-        }
+        take_signatures(&mut psbt, pruned_psbt);
+    } else if matches!(hw.device_kind(), async_hwi::DeviceKind::Jade) {
+        // Talia: a Jade signs a copy whose outputs carry each key's path on
+        // branch 0 or 1 only (decided 2026-12-20, see `jade_copy`); its
+        // signatures are merged back, as the BitBox02's.
+        let mut copy = jade_copy(psbt.clone());
+        hw.sign_tx(&mut copy).await.map_err(Error::from)?;
+        take_signatures(&mut psbt, copy);
     } else {
         hw.sign_tx(&mut psbt).await.map_err(Error::from)?;
     }
     Ok(psbt)
+}
+
+/// The signatures a device put in `signed`, a copy of `psbt` it signed,
+/// added to `psbt`.
+fn take_signatures(psbt: &mut Psbt, mut signed: Psbt) {
+    for (i, psbt_in) in psbt.inputs.iter_mut().enumerate() {
+        if let Some(signed_in) = signed.inputs.get_mut(i) {
+            psbt_in.partial_sigs.append(&mut signed_in.partial_sigs);
+            if let Some(tap_key_sig) = signed_in.tap_key_sig {
+                psbt_in.tap_key_sig = Some(tap_key_sig);
+            }
+            psbt_in
+                .tap_script_sigs
+                .append(&mut signed_in.tap_script_sigs);
+        } else {
+            log::error!(
+                "Not all PSBT inputs are present in the signed copy. Signed copy: '{}'.",
+                &signed
+            );
+        }
+    }
+}
+
+/// Talia: the copy of a PSBT a Jade signs (decided 2026-12-20). Where a key
+/// sits in more than one spending path of the vault, Liana derives its later
+/// uses on branches 2/3, 4/5, ..., and an output to the vault carries the
+/// key's path on each of them. A Jade checks the output against the vault it
+/// holds whichever it reads, but it reads the first of its paths it finds,
+/// and on a branch other than 0 or 1 it shows "Unusual change path suffix"
+/// under "Verified wallet output" (firmware 1.0.42, sign_psbt.c). In the
+/// copy, a key's path on another branch is left out of an output that also
+/// carries the same key's path on branch 0 or 1. Signatures do not cover
+/// the paths of outputs, so the Jade's signatures are those of `psbt`.
+pub(crate) fn jade_copy(mut psbt: Psbt) -> Psbt {
+    use liana::miniscript::bitcoin::bip32::{ChildNumber, DerivationPath};
+    // The account a path is on and its branch, for a path ending in two
+    // unhardened steps.
+    fn branch(path: &DerivationPath) -> Option<(DerivationPath, u32)> {
+        let steps: Vec<ChildNumber> = path.into_iter().copied().collect();
+        match steps.as_slice() {
+            [account @ .., ChildNumber::Normal { index: branch }, ChildNumber::Normal { .. }] => {
+                Some((DerivationPath::from(account.to_vec()), *branch))
+            }
+            _ => None,
+        }
+    }
+    for output in psbt.outputs.iter_mut() {
+        let standard: Vec<(Fingerprint, DerivationPath)> = output
+            .bip32_derivation
+            .values()
+            .filter_map(|(fingerprint, path)| match branch(path) {
+                Some((account, 0 | 1)) => Some((*fingerprint, account)),
+                _ => None,
+            })
+            .collect();
+        output
+            .bip32_derivation
+            .retain(|_, (fingerprint, path)| match branch(path) {
+                Some((account, b)) if b > 1 => !standard.contains(&(*fingerprint, account)),
+                _ => true,
+            });
+    }
+    psbt
 }
 
 #[cfg(test)]
@@ -2300,6 +2338,79 @@ mod tests {
 
     /// A spend of the vault above, with its signatures (`test_update_psbt`).
     const PSBT: &str = "cHNidP8BAIkCAAAAAc0x/jtWvFugrl8zc34KVIlWCugXT6JNtgir6UqX+Vv6AQAAAAD9////AkBCDwAAAAAAIgAgtQu/fA/8rQhJ0I6wUoBDO0vNa3lgsEpEIj7rTOMnBcXuIEkBAAAAACIAIOdCiXh7yL2V/f6S6KMTOzgqKkqyIXgmFuwDnmXbIiosAAAAAAABAP04AQIAAAAAAQKYYriMs/PtSqm6LPNWWFYskTL6nWZegJdwxYcVCRn8vwEAAAAA/f///87D7dkdgMd1Laj/v6xspNRtrQXGP+8BPFMLqkeBb6MRAQAAAAD9////AuGQDgAAAAAAIlEg7DgdNxI7WybaPUZXcMCh+uN1E4X8E5DzJIlj83S+tIMQZFgBAAAAACIAIJZAn7j5iOen7xo2sKzjMc24llTZIuS+RpdwcLHtE6ufAUCksqYUJBbHB9x8eHdoRvRqiGzG4wQXpmY96vh14zAJEM2CS/oZaNVC4Wj8rY2cdjAvZj9dlVZFPbOxx9g5tFxUAUA24s2KJ7sjSHUAcUSd4yqRK/G3CZM8qhkhyHhGDSS0zZvZaIcgoqOPe23gH32wAI9Aax1gJUDv4kKOqOx64ltg9BADAAEBKxBkWAEAAAAAIgAglkCfuPmI56fvGjawrOMxzbiWVNki5L5Gl3Bwse0Tq58BBYZSIQIeYxzruE4/cvi6zbRmB1asJO0bMfUutoH0bpubw1zAZSEDLZSmORZKW/k5A+4QxJR2/H+vcV8U0WPX9SvS+MRMffNSrnNkdqkUmNf1mL657o/oxxnHkIrtdNkbge+IrGt2qRSIigBO15eaB9dj93ihNpAX9HHDuoisbJNRiAP//wCyaCIGAh5jHOu4Tj9y+LrNtGYHVqwk7Rsx9S62gfRum5vDXMBlHPcUwigwAACAAQAAgAAAAIACAACAAAAAAAAAAAAiBgIr7HqsyKEvERWQsmsv6FleMuXThpI77+TVkQ3TSOOLURz3FMIoMAAAgAEAAIAAAACAAgAAgAIAAAAAAAAAIgYDLZSmORZKW/k5A+4QxJR2/H+vcV8U0WPX9SvS+MRMffMcJSLyPDAAAIABAACAAAAAgAIAAIAAAAAAAAAAACIGA/h0pUXGHq1+kSuTYVTO8RHKfQLJlhfNtm+qdcIIr09jHCUi8jwwAACAAQAAgAAAAIACAACAAgAAAAAAAAAAIgICGAO/4xFiX/S5DXTV6uARFTcMwP1hto8BtPkdn3gIjf0c9xTCKDAAAIABAACAAAAAgAIAAIACAAAAAgAAACICAuNOSbsNRv31XkF2ygwCOuCnsJNRLhV0isJ/VRdj1k7IHPcUwigwAACAAQAAgAAAAIACAACAAAAAAAIAAAAiAgOpBJHEchNOeXuQwuLHlwOfkAyfoGvrYfb4pCFLKEPw2hwlIvI8MAAAgAEAAIAAAACAAgAAgAIAAAACAAAAIgIDyLkJiZTjLCysDOQotYs9us5CEYev4kyTYW2uL2r5H1McJSLyPDAAAIABAACAAAAAgAIAAIAAAAAAAgAAAAAiAgIlvGBvHRPmmVP6sn9g/akW2VJAvbJagMnZ/24gLdITsxz3FMIoMAAAgAEAAIAAAACAAgAAgAMAAAADAAAAIgIDNmVQOMMezQgABjk1zjfc3I2eKFJ4xLqT55jG4BP4p0Ec9xTCKDAAAIABAACAAAAAgAIAAIABAAAAAwAAACICA4Subm7T6yYCMWLgDtMy92hOgjanJefukbCOSVEHlX0IHCUi8jwwAACAAQAAgAAAAIACAACAAQAAAAMAAAAiAgPpsETw12nxLEM6OSOPfxp4YYj8NtRcLdqBpi3S4/BTuRwlIvI8MAAAgAEAAIAAAACAAgAAgAMAAAADAAAAAA==";
+
+    /// Talia: a Jade signs a copy whose outputs carry each key's path on
+    /// branch 0 or 1 only, where the output has one (decided 2026-12-20):
+    /// on branch 2 or 3 the Jade shows "Unusual change path suffix" under
+    /// a verified output of the vault. Every key stays in each output, and
+    /// nothing a signature covers changes.
+    #[test]
+    fn a_jade_reads_each_key_of_an_output_on_branch_0_or_1() {
+        use liana::miniscript::bitcoin::bip32::{ChildNumber, DerivationPath};
+        use std::collections::BTreeSet;
+        let branch = |path: &DerivationPath| match path.into_iter().rev().nth(1) {
+            Some(ChildNumber::Normal { index }) => *index,
+            other => panic!("{:?}", other),
+        };
+        let keys = |output: &liana::miniscript::bitcoin::psbt::Output| {
+            output
+                .bip32_derivation
+                .values()
+                .map(|(fingerprint, _)| *fingerprint)
+                .collect::<BTreeSet<_>>()
+        };
+        // Both keys of this vault sit in two spending paths: its outputs
+        // carry each on branches 0/1 and 2/3.
+        let psbt = Psbt::from_str(PSBT).unwrap();
+        assert!(psbt
+            .outputs
+            .iter()
+            .any(|output| output.bip32_derivation.values().any(|(_, p)| branch(p) > 1)));
+        let copy = jade_copy(psbt.clone());
+        for (output, read) in psbt.outputs.iter().zip(&copy.outputs) {
+            assert_eq!(keys(output), keys(read));
+            assert!(read.bip32_derivation.values().all(|(_, p)| branch(p) <= 1));
+        }
+        assert_eq!(copy.unsigned_tx, psbt.unsigned_tx);
+        assert_eq!(copy.inputs, psbt.inputs);
+
+        // An output carrying a key on branch 2 or 3 only keeps it.
+        let mut later_only = psbt.clone();
+        for output in later_only.outputs.iter_mut() {
+            output.bip32_derivation.retain(|_, (_, p)| branch(p) > 1);
+        }
+        assert_eq!(jade_copy(later_only.clone()).outputs, later_only.outputs);
+    }
+
+    /// Talia: the signatures a device gives on a copy are added to the
+    /// PSBT itself (decided 2026-12-20).
+    #[test]
+    fn the_signatures_on_a_copy_are_taken_back() {
+        let unsigned = {
+            let mut psbt = Psbt::from_str(PSBT).unwrap();
+            for input in psbt.inputs.iter_mut() {
+                input.partial_sigs.clear();
+            }
+            psbt
+        };
+        // A signature of the first key, as a device gives it.
+        let mut signed = Psbt::from_str(PSBT).unwrap();
+        let key = *signed.inputs[0].bip32_derivation.keys().next().unwrap();
+        let sig = liana::miniscript::bitcoin::ecdsa::Signature::from_str(
+            "3045022100a9e2a6eb8b1b8a8e4e0b1f1ac2b9e4d0c5cf2d33a6a4d3c5b0e0b2c6c6b8c2a1022045b4d1fbd6f2f8a3b7c9c2c0b7a3d6e3f1a2b4c5d6e7f8091a2b3c4d5e6f7a8b01",
+        )
+        .unwrap();
+        signed.inputs[0]
+            .partial_sigs
+            .insert(liana::miniscript::bitcoin::PublicKey::new(key), sig);
+        let mut psbt = unsigned.clone();
+        take_signatures(&mut psbt, jade_copy(signed.clone()));
+        for (input, signed) in psbt.inputs.iter().zip(&signed.inputs) {
+            assert_eq!(input.partial_sigs, signed.partial_sigs);
+        }
+        // The outputs keep every path the vault gave them.
+        assert_eq!(psbt.outputs, unsigned.outputs);
+    }
 
     /// Talia: a rescue only our rescue team can take on (rescue mode not
     /// switched on, or a rescue of the vault already with us) offers a
@@ -2469,8 +2580,6 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
-            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
         let mut modal = SignModal::new(
             HashSet::new(),
             wallet.clone(),
@@ -2484,18 +2593,17 @@ mod tests {
         let stranger = Fingerprint::from_str("aabbccdd").unwrap();
 
         // A key that is not this vault's is never written down.
-        let _ = modal.keep_answer(&daemon, stranger, Model::Jade);
+        let _ = modal.keep_answer(stranger, Model::Jade);
         assert!(!modal.known.contains_key(&stranger));
 
         // The vault's key: kept in the window, and in the settings file.
-        let _ = modal.keep_answer(&daemon, ours, Model::BitBoxNova);
+        let _ = modal.keep_answer(ours, Model::BitBoxNova);
         assert_eq!(modal.known.get(&ours), Some(&Model::BitBoxNova));
         let saved = crate::app::state::settings::wallet::remember_key_devices(
             datadir.clone(),
             Network::Signet,
             wallet.clone(),
             modal.known.clone().into_iter().collect(),
-            false,
         )
         .await
         .unwrap();
@@ -2751,7 +2859,7 @@ mod tests {
         let device = |m| Message::View(view::Message::Device(m));
 
         // A Coldcard proves the Ledger's key: asked, nothing written.
-        let _ = modal.remember(&daemon, vec![(key, Model::Coldcard)]);
+        let _ = modal.remember(vec![(key, Model::Coldcard)]);
         assert_eq!(
             modal.replace,
             Some(ReplaceDevice {
@@ -2768,16 +2876,16 @@ mod tests {
             &mut tx,
         );
         assert_eq!(modal.replace, None);
-        let _ = modal.remember(&daemon, vec![(key, Model::Coldcard)]);
+        let _ = modal.remember(vec![(key, Model::Coldcard)]);
         assert_eq!(modal.replace, None);
         assert_eq!(modal.known.get(&key), Some(&Model::LedgerNanoX));
         // A key without a device: written down by itself.
-        let _ = modal.remember(&daemon, vec![(other, Model::Jade)]);
+        let _ = modal.remember(vec![(other, Model::Jade)]);
         assert_eq!(modal.known.get(&other), Some(&Model::Jade));
         assert_eq!(modal.replace, None);
 
         // Another Ledger: asked; "Replace" writes it and asks for a name.
-        let _ = modal.remember(&daemon, vec![(key, Model::LedgerFlex)]);
+        let _ = modal.remember(vec![(key, Model::LedgerFlex)]);
         assert!(modal
             .replace
             .is_some_and(|asked| asked.new == Model::LedgerFlex));
@@ -3448,9 +3556,12 @@ mod tests {
         const USB: Option<Link> = Some(Link::Usb);
 
         const COLDCARD: &str = "f714c228";
-        /// The vault's saved name, as Liana named it.
+        /// The vault's saved name, as Liana named it: what a device
+        /// registers it under, the name Liana asks every device for it by
+        /// (decided 2026-12-20).
         const SAVED: &str = "Liana-vtyjf875";
-        /// The client's name for it, what a device registers it under now.
+        /// The client's name for it, what a Coldcard that registered it
+        /// under Talia 16.5 or 16.6 holds it under.
         const CLIENT: &str = "Testvault 1510";
 
         fn fp(hex: &str) -> Fingerprint {
@@ -3696,7 +3807,7 @@ mod tests {
         }
 
         /// (c) A Coldcard without the vault: "not found", the vault sent
-        /// under the client's name, asked again while the client has not
+        /// under its saved name, asked again while the client has not
         /// confirmed it, then ENTER, then the signature. With the name kept
         /// before (RK's settings) and without.
         async fn registers_then_signs(tag: &str, kept: Option<&str>) {
@@ -3711,7 +3822,7 @@ mod tests {
                 "{}",
                 h.report()
             );
-            assert_eq!(coldcard.enrolled(), [CLIENT]);
+            assert_eq!(coldcard.enrolled(), [SAVED]);
             // The window shows the registration step meanwhile and asks
             // again; the client takes 10 seconds.
             h.run_for(Duration::from_secs(10)).await;
@@ -3729,12 +3840,12 @@ mod tests {
                 "{}",
                 h.report()
             );
-            // Asked with the client's name from the registration on, and
-            // that name kept in the settings file.
+            // Asked with the saved name from the registration on, and that
+            // name kept in the settings file.
             let asked = coldcard.asked();
-            assert_eq!(asked.last().map(String::as_str), Some(CLIENT));
-            assert_eq!(coldcard.enrolled(), [CLIENT]);
-            assert_eq!(kept_names(&datadir, &wallet), [CLIENT]);
+            assert_eq!(asked.last().map(String::as_str), Some(SAVED));
+            assert_eq!(coldcard.enrolled(), [SAVED]);
+            assert_eq!(kept_names(&datadir, &wallet), [SAVED]);
             assert_eq!(coldcard.signed(), 1);
             let _ = std::fs::remove_dir_all(root);
         }
@@ -3922,7 +4033,7 @@ mod tests {
                 "{}",
                 h.report()
             );
-            assert_eq!(ledger.enrolled(), [CLIENT]);
+            assert_eq!(ledger.enrolled(), [SAVED]);
             assert_eq!(ledger.signed(), 1);
             let _ = std::fs::remove_dir_all(root);
         }
@@ -3952,7 +4063,7 @@ mod tests {
                 "{}",
                 h.report()
             );
-            assert_eq!(ledger.enrolled(), [CLIENT]);
+            assert_eq!(ledger.enrolled(), [SAVED]);
             assert_eq!(ledger.signed(), 1);
             let _ = std::fs::remove_dir_all(root);
         }
@@ -4150,7 +4261,7 @@ mod tests {
         }
 
         /// Talia: a Coldcard Q Talia never saw hold the vault is shown the
-        /// vault first, under the client's name; "Saved" keeps that name and
+        /// vault first, under its saved name; "Saved" keeps that name and
         /// shows the transaction (decided 2026-12-01).
         #[tokio::test(start_paused = true)]
         async fn a_coldcard_q_by_qr_is_shown_the_vault_first() {
@@ -4161,7 +4272,7 @@ mod tests {
             assert_eq!(
                 h.window.modal().unwrap().qr_stage,
                 Some(view::signers::QrStage::Vault {
-                    name: CLIENT.to_string()
+                    name: SAVED.to_string()
                 })
             );
             h.send(Message::View(view::Message::Device(
@@ -4195,13 +4306,13 @@ mod tests {
                 "{}",
                 h.report()
             );
-            assert_eq!(kept_names(&datadir, &wallet), [CLIENT]);
+            assert_eq!(kept_names(&datadir, &wallet), [SAVED]);
             let _ = std::fs::remove_dir_all(root);
         }
 
         /// Talia: a Coldcard Q is shown the vault under a name none of its
         /// vaults has (decided 2026-12-01): here another vault of this
-        /// computer is on the same Q under the client's name. The Q refused
+        /// computer is on the same Q under this vault's saved name. The Q refused
         /// a second vault under it, and the QR route went no further.
         #[tokio::test(start_paused = true)]
         async fn a_coldcard_q_by_qr_is_shown_the_vault_under_a_name_it_does_not_hold() {
@@ -4224,7 +4335,7 @@ mod tests {
                 "device_names": [{
                     "kind": "coldcard",
                     "fingerprint": COLDCARD,
-                    "name": CLIENT,
+                    "name": SAVED,
                 }],
             }));
             std::fs::write(&file, settings.to_string()).unwrap();
@@ -4234,7 +4345,7 @@ mod tests {
             assert_eq!(
                 h.window.modal().unwrap().qr_stage,
                 Some(view::signers::QrStage::Vault {
-                    name: format!("{CLIENT} 2")
+                    name: format!("{SAVED} 2")
                 })
             );
             let _ = std::fs::remove_dir_all(root);

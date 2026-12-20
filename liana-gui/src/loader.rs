@@ -461,6 +461,29 @@ fn get_bitcoind_log(log_path: PathBuf) -> impl Stream<Item = Option<String>> {
     })
 }
 
+/// Talia: `name` saved as the vault's name in this computer's settings file,
+/// all else in it kept (decided 2026-12-20).
+async fn save_name(
+    network_dir: &crate::dir::NetworkDirectory,
+    wallet_id: crate::app::settings::WalletId,
+    name: String,
+) -> Result<(), crate::app::settings::SettingsError> {
+    crate::app::settings::update_settings_file(
+        network_dir,
+        move |mut settings: crate::app::settings::LianaSettings| {
+            if let Some(kept) = settings
+                .wallets
+                .iter_mut()
+                .find(|kept| kept.wallet_id() == wallet_id)
+            {
+                kept.name = name;
+            }
+            settings
+        },
+    )
+    .await
+}
+
 pub async fn load_application(
     wallet_settings: WalletSettings,
     daemon: Arc<dyn Daemon + Sync + Send>,
@@ -479,9 +502,27 @@ pub async fn load_application(
     ),
     Error,
 > {
-    let wallet = Wallet::new(info.descriptors.main)
+    let wallet_id = wallet_settings.wallet_id();
+    let local = wallet_settings.remote_backend_auth.is_none();
+    let mut wallet = Wallet::new(info.descriptors.main)
         .load_from_settings(wallet_settings)?
         .load_hotsigners(&datadir_path, network)?;
+
+    // Talia: a vault saved under a name Liana does not find it under on its
+    // Jade takes the name its devices hold (decided 2026-12-20). Talia and
+    // Liana share this computer's settings file.
+    if local {
+        if let Some(name) = wallet.name_for_liana() {
+            let network_dir = datadir_path.network_directory(network);
+            match save_name(&network_dir, wallet_id, name.clone()).await {
+                Ok(()) => {
+                    info!("The vault is now saved under the name its devices hold");
+                    wallet = wallet.with_name(name);
+                }
+                Err(e) => warn!("Could not save the vault's name its devices hold: {}", e),
+            }
+        }
+    }
 
     let coins = coins_to_cache(daemon.clone()).await.map(|res| res.coins)?;
 
@@ -875,5 +916,64 @@ mod tests {
         };
         assert_eq!(ring(&syncing, 0.3), Opening::Waiting);
         daemon.stop().await.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod save_name_tests {
+    use super::*;
+
+    /// Talia: the vault's corrected name is written for that vault alone,
+    /// and what Talia keeps beside it (the names its devices hold) stays in
+    /// the file (decided 2026-12-20).
+    #[tokio::test]
+    async fn only_the_vaults_name_changes() {
+        let root = std::env::temp_dir().join(format!("talia-save-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let network_dir = datadir.network_directory(bitcoin::Network::Testnet4);
+        std::fs::create_dir_all(network_dir.path()).unwrap();
+        let vault = |checksum: &str, name: &str| {
+            serde_json::json!({
+                "name": name,
+                "alias": "Family Vault",
+                "descriptor_checksum": checksum,
+                "pinned_at": 1,
+                "keys": [],
+                "hardware_wallets": [],
+                "remote_backend_auth": null,
+                "start_internal_bitcoind": null,
+                "device_names": [{
+                    "kind": "jade",
+                    "fingerprint": "de6eb005",
+                    "name": "Family-Vault",
+                }],
+            })
+        };
+        let file = network_dir
+            .path()
+            .join(crate::app::settings::SETTINGS_FILE_NAME);
+        std::fs::write(
+            &file,
+            serde_json::json!({
+                "wallets": [vault("aaaaaaaa", "Family Vault"), vault("bbbbbbbb", "Other Vault")]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let id = crate::app::settings::WalletId::new("aaaaaaaa".to_string(), Some(1));
+        save_name(&network_dir, id, "Family-Vault".to_string())
+            .await
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(saved["wallets"][0]["name"], "Family-Vault");
+        assert_eq!(saved["wallets"][1]["name"], "Other Vault");
+        assert_eq!(saved["wallets"][0]["alias"], "Family Vault");
+        assert_eq!(
+            saved["wallets"][0]["device_names"][0]["name"],
+            "Family-Vault"
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 }

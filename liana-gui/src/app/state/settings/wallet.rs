@@ -132,18 +132,48 @@ impl WalletSettingsState {
             }
         }
 
-        let ours =
-            |fg: &Fingerprint| holders.get(fg) == Some(&view::settings::wallet::KeyHolder::Ours);
-        for (fg, name) in keys_aliases.iter_mut() {
-            if ours(fg) {
-                if let Some(fixed) = fixed_name(wallet, *fg, data_dir) {
-                    name.value = fixed;
-                }
-            }
-        }
-        keys_aliases.sort_by(|(fg1, _), (fg2, _)| (ours(fg1), fg1).cmp(&(ours(fg2), fg2)));
+        ours_named_and_last(&mut keys_aliases, wallet, holders, data_dir);
         keys_aliases
     }
+
+    /// Talia: 21st Capital's key list arrived while this page is open
+    /// (decided 2026-12-20). On a computer that had never fetched it, our
+    /// keys read as the client's own, with a device to choose. They take
+    /// their fixed names and go last; the other labels stay as typed.
+    fn learn_our_keys(&mut self) {
+        self.holders = key_holders(&self.wallet, &self.data_dir);
+        ours_named_and_last(
+            &mut self.keys_aliases,
+            &self.wallet,
+            &self.holders,
+            &self.data_dir,
+        );
+        let ours = |fg: &Fingerprint| {
+            self.holders.get(fg) == Some(&view::settings::wallet::KeyHolder::Ours)
+        };
+        if matches!(&self.modal, Modal::KeyDevice { fingerprint, .. } if ours(fingerprint)) {
+            self.modal = Modal::None;
+        }
+    }
+}
+
+/// 21st Capital's keys under the names the app gives them, after the
+/// client's keys.
+fn ours_named_and_last(
+    keys_aliases: &mut [(Fingerprint, form::Value<String>)],
+    wallet: &Wallet,
+    holders: &HashMap<Fingerprint, view::settings::wallet::KeyHolder>,
+    data_dir: &LianaDirectory,
+) {
+    let ours = |fg: &Fingerprint| holders.get(fg) == Some(&view::settings::wallet::KeyHolder::Ours);
+    for (fg, name) in keys_aliases.iter_mut() {
+        if ours(fg) {
+            if let Some(fixed) = fixed_name(wallet, *fg, data_dir) {
+                name.value = fixed;
+            }
+        }
+    }
+    keys_aliases.sort_by(|(fg1, _), (fg2, _)| (ours(fg1), fg1).cmp(&(ours(fg2), fg2)));
 }
 
 /// Talia: what holds each of the vault's keys (decided 2026-12-01): 21st
@@ -246,12 +276,15 @@ impl State for WalletSettingsState {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        match &self.modal {
+        let modal = match &self.modal {
             Modal::None => Subscription::none(),
             Modal::RegisterWallet(modal) => modal.subscription(),
             Modal::ImportExport(modal) => super::export_progress(modal),
             Modal::KeyDevice { .. } | Modal::RenameKey(_) => Subscription::none(),
-        }
+        };
+        // Talia: 21st Capital's key list, fetched once in each run (decided
+        // 2026-12-20): this page tells our keys from the client's by it.
+        Subscription::batch([modal, crate::app::talia_cosign::subscription()])
     }
 
     fn update(
@@ -261,6 +294,12 @@ impl State for WalletSettingsState {
         message: Message,
     ) -> Task<Message> {
         match message {
+            // Talia: a key of ours is never offered a device (decided
+            // 2026-12-20).
+            Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners) => {
+                self.learn_our_keys();
+                Task::none()
+            }
             // Talia: a key's device written down (decided 2026-12-01): the
             // Device column follows, the labels stay as typed.
             Message::WalletUpdated(res) if self.saving_device => {
@@ -396,7 +435,6 @@ impl State for WalletSettingsState {
                                 cache.network,
                                 self.wallet.clone(),
                                 vec![(fingerprint, model)],
-                                daemon.backend() == DaemonBackend::RemoteBackend,
                             ),
                             Message::WalletUpdated,
                         );
@@ -778,7 +816,7 @@ impl RegisterWalletModal {
             }
             Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
                 self.started = false;
-                match self.pick.answer(answer, &daemon) {
+                match self.pick.answer(answer) {
                     Some(keep) => {
                         self.saving = true;
                         keep
@@ -1062,14 +1100,17 @@ pub async fn register_wallet(
     let holds_it = match &listed {
         Some((held, _)) => held.is_some(),
         None => {
+            // Talia: asked under the name it would be registered under too
+            // (decided 2026-12-20): a vault's saved name is now the one every
+            // device registers it under, so a device holding it under that
+            // name is not sent it a second time.
             matches!(
                 device_kind,
                 async_hwi::DeviceKind::Coldcard | async_hwi::DeviceKind::Jade
-            ) && held != new_name
-                && hw
-                    .is_wallet_registered(&held, &descriptor)
-                    .await
-                    .unwrap_or(false)
+            ) && hw
+                .is_wallet_registered(&held, &descriptor)
+                .await
+                .unwrap_or(false)
         }
     };
     let (name, hmac) = if holds_it {
@@ -1198,7 +1239,7 @@ pub async fn confirmed_on_device(
         return Ok((wallet, false));
     }
     tracing::info!("{kind} {fingerprint} holds this vault under {name:?}: kept");
-    keep_device_name(data_dir, network, wallet, kind, fingerprint, name, remote)
+    keep_device_name(data_dir, network, wallet, kind, fingerprint, name)
         .await
         .map(|wallet| (wallet, true))
 }
@@ -1342,18 +1383,22 @@ fn keep_our_labels(
 /// (decided 2026-11-30, as Talia for iPhone does): a device that proved a
 /// key writes its record, so the key is not asked about again and a device
 /// found plugged in corrects what was kept. Talia's own settings only.
+///
+/// Whatever the vault's backend (decided 2026-12-20): a vault on a remote
+/// backend keeps its keys' names there, but nothing there holds a key's
+/// device. It was kept for the run only, and asked about again at the next
+/// start.
 pub async fn remember_key_devices(
     data_dir: LianaDirectory,
     network: Network,
     wallet: Arc<Wallet>,
     found: Vec<(Fingerprint, liana_ui::component::device::Model)>,
-    remote: bool,
 ) -> Result<Arc<Wallet>, Error> {
     let mut updated = wallet.as_ref().clone();
     for (fingerprint, model) in &found {
         updated.key_devices.insert(*fingerprint, *model);
     }
-    if !remote {
+    {
         let network_dir = data_dir.network_directory(network);
         let wallet_id = wallet.id();
         update_settings_file(&network_dir, |mut settings: LianaSettings| {
@@ -1394,11 +1439,12 @@ pub async fn remember_key_link(
     wallet: Arc<Wallet>,
     fingerprint: Fingerprint,
     link: liana_ui::component::device::Link,
-    remote: bool,
 ) -> Result<Arc<Wallet>, Error> {
     let mut updated = wallet.as_ref().clone();
     updated.key_links.insert(fingerprint, link);
-    if !remote {
+    // Whatever the vault's backend, as a key's device is (decided
+    // 2026-12-20).
+    {
         let network_dir = data_dir.network_directory(network);
         let wallet_id = wallet.id();
         update_settings_file(&network_dir, |mut settings: LianaSettings| {
@@ -1426,11 +1472,12 @@ pub async fn keep_device_name(
     kind: String,
     fingerprint: Fingerprint,
     name: String,
-    remote: bool,
 ) -> Result<Arc<Wallet>, Error> {
     let mut updated = wallet.as_ref().clone();
     settings::DeviceName::record(&mut updated.device_names, &kind, fingerprint, &name);
-    if !remote {
+    // Whatever the vault's backend, as a key's device is (decided
+    // 2026-12-20).
+    {
         let network_dir = data_dir.network_directory(network);
         let wallet_id = wallet.id();
         update_settings_file(&network_dir, |mut settings: LianaSettings| {
@@ -1656,11 +1703,12 @@ mod registration_name_tests {
         }
     }
 
-    /// Talia: a device registers an old vault under the name the client
-    /// chose, and that name is kept for it; a Coldcard that already holds
-    /// the vault under its old name keeps it (decided 2026-12-01).
+    /// Talia: a device registers an old vault under its saved name, the one
+    /// Liana asks every device for (decided 2026-12-20), and that name is
+    /// kept for it; a Coldcard that already holds the vault keeps it
+    /// (decided 2026-12-01).
     #[tokio::test]
-    async fn a_device_registers_the_vault_under_the_clients_name() {
+    async fn a_device_registers_the_vault_under_its_saved_name() {
         let root = std::env::temp_dir().join(format!("talia-register-name-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let datadir = LianaDirectory::new(root.clone());
@@ -1695,7 +1743,8 @@ mod registration_name_tests {
             .unwrap()
         };
 
-        // A Coldcard without the vault: registered under the client's name,
+        // A Coldcard without the vault: registered under the vault's saved
+        // name, the one Liana asks every device for (decided 2026-12-20),
         // which is kept only once the client confirmed it there and the
         // Coldcard shows the vault under it (decided 2026-12-01).
         let new = Arc::new(Coldcard {
@@ -1715,7 +1764,7 @@ mod registration_name_tests {
         )
         .await
         .unwrap();
-        assert_eq!(*new.registered.lock().unwrap(), ["Testvault 1510"]);
+        assert_eq!(*new.registered.lock().unwrap(), ["Liana-vtyjf875"]);
         // Sent, not confirmed: nothing kept, in the window or the file.
         assert!(updated.device_names.is_empty());
         assert!(saved(&updated).device_names.is_empty());
@@ -1734,13 +1783,13 @@ mod registration_name_tests {
         let updated = keep(updated, new.clone(), fingerprint).await.unwrap();
         assert!(updated.device_names.is_empty());
         // Confirmed: kept, and talked to with it from then on.
-        new.holds.lock().unwrap().push("Testvault 1510".into());
+        new.holds.lock().unwrap().push("Liana-vtyjf875".into());
         let updated = keep(updated, new.clone(), fingerprint).await.unwrap();
-        assert_eq!(updated.name_on("coldcard", fingerprint), "Testvault 1510");
+        assert_eq!(updated.name_on("coldcard", fingerprint), "Liana-vtyjf875");
         assert_eq!(updated.name, "Liana-vtyjf875");
         assert_eq!(saved(&updated).device_names, updated.device_names);
 
-        // A Coldcard that holds it under the old name: not registered
+        // A Coldcard that holds it under its saved name: not registered
         // again, and talked to with the name it holds.
         let old = Arc::new(Coldcard {
             holds: Mutex::new(vec!["Liana-vtyjf875".into()]),
@@ -1761,19 +1810,19 @@ mod registration_name_tests {
         .unwrap();
         assert!(old.registered.lock().unwrap().is_empty());
         assert_eq!(updated.name_on("coldcard", other), "Liana-vtyjf875");
-        assert_eq!(updated.name_on("coldcard", fingerprint), "Testvault 1510");
+        assert_eq!(updated.name_on("coldcard", fingerprint), "Liana-vtyjf875");
         assert_eq!(saved(&updated).device_names.len(), 2);
 
-        // A Coldcard holding another vault under the client's name: this
+        // A Coldcard holding another vault under this vault's name: this
         // one is registered under a name of its own (decided 2026-12-01).
         let taken = Arc::new(Coldcard {
-            holds: Mutex::new(vec!["Testvault 1510".into()]),
+            holds: Mutex::new(vec!["Liana-vtyjf875".into()]),
             registered: Mutex::new(Vec::new()),
         });
         let third = Fingerprint::from_str("aabbccdd").unwrap();
         let another_vault = vec![(
-            "Testvault 1510".to_string(),
-            r#"{"name":"Testvault 1510","desc":"tr(xpub/0/*)"}"#.to_string(),
+            "Liana-vtyjf875".to_string(),
+            r#"{"name":"Liana-vtyjf875","desc":"tr(xpub/0/*)"}"#.to_string(),
         )];
         let unconfirmed = register_wallet(
             datadir.clone(),
@@ -1787,9 +1836,9 @@ mod registration_name_tests {
         )
         .await
         .unwrap();
-        assert_eq!(*taken.registered.lock().unwrap(), ["Testvault 1510 2"]);
+        assert_eq!(*taken.registered.lock().unwrap(), ["Liana-vtyjf875 2"]);
         assert_eq!(unconfirmed.name_on("coldcard", third), "Liana-vtyjf875");
-        taken.holds.lock().unwrap().push("Testvault 1510 2".into());
+        taken.holds.lock().unwrap().push("Liana-vtyjf875 2".into());
         let confirmed = keep_confirmed_name(
             datadir.clone(),
             Network::Signet,
@@ -1801,7 +1850,7 @@ mod registration_name_tests {
         )
         .await
         .unwrap();
-        assert_eq!(confirmed.name_on("coldcard", third), "Testvault 1510 2");
+        assert_eq!(confirmed.name_on("coldcard", third), "Liana-vtyjf875 2");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2141,6 +2190,187 @@ mod key_holder_tests {
                 .map(|(_, v)| v.value.as_str()),
             Some("Jade at home")
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Talia: a key of ours is never offered a device (decided 2026-12-20).
+    /// On a computer that has not fetched 21st Capital's key list yet, our
+    /// keys read as the client's until the list arrives: the page then
+    /// names them, lists them last and takes "Choose" away, and what the
+    /// client typed for their own keys stays.
+    #[tokio::test]
+    async fn a_key_of_ours_learnt_while_the_page_is_open_loses_its_choose() {
+        let root = std::env::temp_dir().join(format!("talia-learn-ours-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let datadir = LianaDirectory::new(root.clone());
+        let a = Fingerprint::from_str("ffd63c8d").unwrap();
+        let b = Fingerprint::from_str("de6eb005").unwrap();
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap());
+        let config = Arc::new(Config {
+            log_level: None,
+            debug: None,
+            start_internal_bitcoind: false,
+        });
+        let mut state = WalletSettingsState::new(datadir.clone(), Arc::new(wallet), config);
+        let daemon: Arc<dyn Daemon + Sync + Send> =
+            Arc::new(Lianad::new(MockDaemon::new(Vec::new()).run()));
+        let cache = Cache::default();
+        let say = |state: &mut WalletSettingsState, m: Message| {
+            let _ = state.update(daemon.clone(), &cache, m);
+        };
+        let choose = |fg| {
+            Message::View(view::Message::Settings(
+                view::SettingsMessage::ChooseKeyDevice(fg),
+            ))
+        };
+
+        // Our list is not known here yet: both keys read as the client's.
+        assert_eq!(state.holders[&a], KeyHolder::Device(None));
+        assert_eq!(state.holders[&b], KeyHolder::Device(None));
+        say(
+            &mut state,
+            Message::View(view::Message::Settings(
+                view::SettingsMessage::FingerprintAliasEdited(a, "My Ledger".into()),
+            )),
+        );
+        say(&mut state, choose(b));
+        assert!(matches!(state.modal, Modal::KeyDevice { fingerprint, .. } if fingerprint == b));
+
+        // The list arrives: the second key is our co-signer.
+        std::fs::write(
+            root.join("talia-21c-keys.json"),
+            serde_json::json!({ "cosigners": ["de6eb005"] }).to_string(),
+        )
+        .unwrap();
+        say(
+            &mut state,
+            Message::TaliaCosign(crate::app::talia_cosign::Event::Cosigners),
+        );
+        assert_eq!(state.holders[&b], KeyHolder::Ours);
+        assert_eq!(state.holders[&a], KeyHolder::Device(None));
+        // Its device list closed, and "Choose" no longer opens one.
+        assert!(state.modal.is_none());
+        say(&mut state, choose(b));
+        assert!(state.modal.is_none());
+        // Named by the app and listed last; the client's label as typed.
+        let rows: Vec<(Fingerprint, &str)> = state
+            .keys_aliases
+            .iter()
+            .map(|(fg, name)| (*fg, name.value.as_str()))
+            .collect();
+        let cosigner = crate::t!("installer-talia-cosigner");
+        assert_eq!(rows, [(a, "My Ledger"), (b, cosigner.as_str())]);
+        // The client's own key still opens its list.
+        say(&mut state, choose(a));
+        assert!(matches!(state.modal, Modal::KeyDevice { fingerprint, .. } if fingerprint == a));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+/// Talia: a vault on a remote backend keeps what this computer knows of its
+/// keys' devices (decided 2026-12-20). Its key names stay on the backend,
+/// so its settings here held no key, and nothing was written to them later
+/// either: after the setup every key read "Not set".
+#[cfg(test)]
+mod remote_vault_tests {
+    use super::*;
+    use liana_ui::component::device::{Link, Model, MODELS};
+    use std::str::FromStr;
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
+
+    #[tokio::test]
+    async fn a_remote_vault_keeps_its_keys_devices_on_this_computer() {
+        let root =
+            std::env::temp_dir().join(format!("talia-remote-devices-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let datadir = LianaDirectory::new(root.clone());
+        let network_dir = datadir.network_directory(Network::Signet);
+        std::fs::create_dir_all(network_dir.path()).unwrap();
+        let a = Fingerprint::from_str("ffd63c8d").unwrap();
+        let b = Fingerprint::from_str("de6eb005").unwrap();
+        let mut wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        // As the setup writes it: the devices of the keys it read, no name.
+        std::fs::write(
+            network_dir.path().join(settings::SETTINGS_FILE_NAME),
+            serde_json::json!({ "wallets": [{
+                "name": "vault",
+                "alias": null,
+                "descriptor_checksum": wallet.descriptor_checksum,
+                "pinned_at": null,
+                "keys": [{
+                    "name": "",
+                    "master_fingerprint": "ffd63c8d",
+                    "provider_key": null,
+                    "device": settings::KeyDevice::of(Model::JadePlus),
+                }],
+                "hardware_wallets": [],
+                "remote_backend_auth": { "email": "client@example.test", "wallet_id": "made-up" },
+                "start_internal_bitcoind": null,
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        let checksum = wallet.descriptor_checksum.clone();
+        let saved = || {
+            settings::WalletSettings::from_file(&network_dir, |w| w.descriptor_checksum == checksum)
+                .unwrap()
+                .unwrap()
+        };
+        assert!(saved().remote_backend_auth.is_some());
+
+        // Opened again, the vault knows the device the setup read the key
+        // from. The names are the backend's: none is read from here.
+        let opened = |saved: &settings::WalletSettings| {
+            Wallet::new(LianaDescriptor::from_str(DESC).unwrap()).with_devices_kept_here(saved)
+        };
+        assert_eq!(opened(&saved()).key_devices.get(&a), Some(&Model::JadePlus));
+        assert_eq!(opened(&saved()).key_devices.get(&b), None);
+        assert!(saved().keys_aliases().is_empty());
+
+        // A device that proves a key later is written down too: every
+        // model Talia knows, on a key the file had and on one it had not.
+        for model in MODELS {
+            for key in [a, b] {
+                wallet = remember_key_devices(
+                    datadir.clone(),
+                    Network::Signet,
+                    wallet,
+                    vec![(key, model)],
+                )
+                .await
+                .unwrap();
+                assert_eq!(wallet.key_devices.get(&key), Some(&model));
+                assert_eq!(opened(&saved()).key_devices.get(&key), Some(&model));
+            }
+        }
+        assert!(saved().keys_aliases().is_empty());
+
+        // How a key's device signs, and the name it holds the vault under.
+        let wallet = remember_key_link(datadir.clone(), Network::Signet, wallet, a, Link::Qr)
+            .await
+            .unwrap();
+        let wallet = keep_device_name(
+            datadir.clone(),
+            Network::Signet,
+            wallet,
+            "coldcard".into(),
+            a,
+            "My vault".into(),
+        )
+        .await
+        .unwrap();
+        let opened = opened(&saved());
+        assert_eq!(opened.key_links.get(&a), Some(&Link::Qr));
+        assert_eq!(opened.key_links, wallet.key_links);
+        assert_eq!(opened.device_names, wallet.device_names);
+        assert_eq!(opened.device_names.len(), 1);
+        assert!(saved().remote_backend_auth.is_some());
+        // The list of vaults names no number of keys for it, as before:
+        // the two kept here for their devices are not the vault's count.
+        assert_eq!(saved().keys.len(), 2);
+        assert_eq!(saved().listed_key_count(), 0);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
