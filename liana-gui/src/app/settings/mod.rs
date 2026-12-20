@@ -553,6 +553,18 @@ impl LianaWalletSettings {
         map
     }
 
+    /// Talia: the number of keys the list of vaults names (decided
+    /// 2026-12-20): none for a vault on a remote backend, as before. Its
+    /// keys are the backend's; this file holds only the devices of the
+    /// keys this computer saw, which is not the vault's count.
+    pub fn listed_key_count(&self) -> usize {
+        if self.remote_backend_auth.is_some() {
+            0
+        } else {
+            self.keys.len()
+        }
+    }
+
     /// Talia: the signing device each key is on, where it is known.
     pub fn key_devices(&self) -> HashMap<Fingerprint, Model> {
         self.keys

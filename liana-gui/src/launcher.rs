@@ -430,7 +430,7 @@ fn entry_wallet(
 ) -> Element<'_, ViewMessage> {
     let line = vault_line_with_id(
         network,
-        settings.keys.len(),
+        settings.listed_key_count(),
         settings
             .remote_backend_auth
             .as_ref()
@@ -685,7 +685,7 @@ impl DeleteWalletModal {
             // coins stay where they are (decided 2026-12-01).
             let which = vault_line_with_id(
                 self.network,
-                self.wallet_settings.keys.len(),
+                self.wallet_settings.listed_key_count(),
                 None,
                 Some(&self.wallet_settings.descriptor_checksum),
             );

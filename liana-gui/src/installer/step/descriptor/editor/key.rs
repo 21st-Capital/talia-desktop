@@ -515,10 +515,16 @@ impl SelectKeySource {
         {
             self.processing = true;
             let device_version = version.clone();
-            // The builder keeps which product the key was read from.
-            let learnt = hw_list[i]
-                .model()
-                .map(|model| Task::done(Message::KeyDevice(*fingerprint, model)));
+            // The builder keeps which product the key was read from: the
+            // one the client named where its cable cannot say (decided
+            // 2026-12-20), so a Jade Plus is not kept as a Jade.
+            let picked = self.picked_device.model;
+            let learnt = hw_list[i].model().map(|seen| {
+                Task::done(Message::KeyDevice(
+                    *fingerprint,
+                    crate::view::device::model_kept(seen, picked),
+                ))
+            });
             if self.accounts.contains_key(fingerprint) {
                 // FIXME: here we're gonna overwrite an actual selected account, we should only
                 // allow this if the key is only present in the current account.

@@ -181,6 +181,18 @@ pub fn is_picked(hw: &HardwareWallet, picked: Option<Model>) -> bool {
     }
 }
 
+/// Talia: the model kept for a key read from a connected device (decided
+/// 2026-12-20): the one its cable names, or the one the client named where
+/// the cable cannot say. Both Jades answer alike, and a Ledger or a
+/// Coldcard does not always say which it is; a BitBox says so itself.
+pub fn model_kept(seen: Model, picked: Option<Model>) -> Model {
+    let cable_says = seen.is_exact() && seen.brand() != Brand::Jade;
+    match picked {
+        Some(picked) if !cable_says && picked.is_exact() && picked.is(seen) => picked,
+        _ => seen,
+    }
+}
+
 /// Whether the device picked is among the connected ones: a window then
 /// shows it, and the list or its start guide otherwise.
 pub fn any_picked(hws: &[HardwareWallet], picked: Picked) -> bool {
@@ -509,6 +521,55 @@ mod tests {
     }
     use async_hwi::DeviceKind;
     use std::sync::{Arc, Mutex};
+
+    /// Talia: a key read from a device keeps the model the client named
+    /// where the cable cannot say which it is (decided 2026-12-20): a Jade
+    /// Plus was kept as a Jade. What the cable does say always stands.
+    #[test]
+    fn the_model_kept_is_the_one_named_where_the_cable_cannot_say() {
+        // Nothing named: every model is kept as its cable names it.
+        for model in liana_ui::component::device::MODELS {
+            assert_eq!(model_kept(model, None), model);
+            assert_eq!(model_kept(model, Some(model)), model);
+        }
+        // Both Jades answer as a Jade.
+        assert_eq!(
+            model_kept(Model::Jade, Some(Model::JadePlus)),
+            Model::JadePlus
+        );
+        // A Ledger or a Coldcard that does not say which it is.
+        assert_eq!(
+            model_kept(Model::Ledger, Some(Model::LedgerFlex)),
+            Model::LedgerFlex
+        );
+        assert_eq!(
+            model_kept(Model::Coldcard, Some(Model::ColdcardQ)),
+            Model::ColdcardQ
+        );
+        // The cable's word stands: a Ledger's product, a BitBox's name.
+        assert_eq!(
+            model_kept(Model::LedgerNanoX, Some(Model::LedgerFlex)),
+            Model::LedgerNanoX
+        );
+        assert_eq!(
+            model_kept(Model::BitBox02, Some(Model::BitBoxNova)),
+            Model::BitBox02
+        );
+        assert_eq!(
+            model_kept(Model::BitBoxNova, Some(Model::BitBox02)),
+            Model::BitBoxNova
+        );
+        // Another brand named, or a brand's unknown model: as seen.
+        assert_eq!(model_kept(Model::Jade, Some(Model::Krux)), Model::Jade);
+        assert_eq!(
+            model_kept(Model::Jade, Some(Model::LedgerFlex)),
+            Model::Jade
+        );
+        assert_eq!(
+            model_kept(Model::LedgerFlex, Some(Model::Ledger)),
+            Model::LedgerFlex
+        );
+    }
 
     fn unsupported(kind: DeviceKind, reason: UnsupportedReason) -> HardwareWallet {
         HardwareWallet::Unsupported {

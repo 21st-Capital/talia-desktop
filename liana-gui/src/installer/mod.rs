@@ -25,8 +25,8 @@ use crate::{
     app::{
         config as gui_config,
         settings::{
-            self, update_settings_file, AuthConfig, LianaSettings, SettingsError, WalletId,
-            WalletSettings,
+            self, update_settings_file, AuthConfig, KeySetting, LianaSettings, SettingsError,
+            WalletId, WalletSettings,
         },
         wallet::wallet_name,
     },
@@ -645,6 +645,28 @@ pub(crate) fn local_wallet_settings(ctx: &Context, wallet_id: &WalletId) -> Wall
     }
 }
 
+/// Talia: the signing device of each key, for a vault on a remote backend
+/// (decided 2026-12-20). Such a vault keeps its keys' names on the backend,
+/// so its settings here held no key at all, and each key's device went with
+/// them: after the setup every key read "Not set", but a Ledger's, known by
+/// its registration. The names stay on the backend; the devices, which
+/// nothing there holds, are kept here.
+pub(crate) fn remote_key_devices(ctx: &Context) -> Vec<KeySetting> {
+    let mut keys: Vec<KeySetting> = ctx
+        .keys
+        .values()
+        .filter(|key| key.device.is_some())
+        .map(|key| KeySetting {
+            name: String::new(),
+            master_fingerprint: key.master_fingerprint,
+            provider_key: None,
+            device: key.device.clone(),
+        })
+        .collect();
+    keys.sort_by_key(|key| key.master_fingerprint);
+    keys
+}
+
 pub async fn install_local_wallet(
     ctx: Context,
     wallet_id: WalletId,
@@ -884,7 +906,8 @@ pub async fn create_remote_wallet(
         alias: Some(ctx.wallet_alias.clone()),
         descriptor_checksum: wallet_id.descriptor_checksum,
         pinned_at: wallet_id.timestamp,
-        keys: Vec::new(),
+        // Talia: each key's device (decided 2026-12-20).
+        keys: remote_key_devices(&ctx),
         hardware_wallets: Vec::new(),
         remote_backend_auth: Some(AuthConfig::new(
             remote_backend.user_id().to_string(),
@@ -894,7 +917,8 @@ pub async fn create_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
-        device_names: Vec::new(),
+        // Talia: and the names the devices registered the vault under.
+        device_names: ctx.device_names.clone(),
         key_links: Vec::new(),
         lock: None,
     };
@@ -970,7 +994,8 @@ pub async fn import_remote_wallet(
         alias: Some(ctx.wallet_alias.clone()),
         descriptor_checksum: wallet_id.descriptor_checksum,
         pinned_at: wallet_id.timestamp,
-        keys: Vec::new(),
+        // Talia: each key's device (decided 2026-12-20).
+        keys: remote_key_devices(&ctx),
         hardware_wallets: Vec::new(),
         remote_backend_auth: Some(AuthConfig::new(
             backend.user_id().to_string(),
@@ -980,7 +1005,8 @@ pub async fn import_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
-        device_names: Vec::new(),
+        // Talia: and the names the devices registered the vault under.
+        device_names: ctx.device_names.clone(),
         key_links: Vec::new(),
         lock: None,
     };

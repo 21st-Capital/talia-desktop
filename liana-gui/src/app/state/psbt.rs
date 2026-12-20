@@ -1188,11 +1188,7 @@ impl SignModal {
     /// Talia: the name a Coldcard Q was shown the vault under is kept once
     /// a signature by QR codes proves the Q holds it (decided 2026-12-01).
     /// "I saved it" kept it whatever the Q did.
-    fn keep_qr_name(
-        &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
-        fingerprint: Fingerprint,
-    ) -> Task<Message> {
+    fn keep_qr_name(&mut self, fingerprint: Fingerprint) -> Task<Message> {
         let Some(name) = self
             .qr_saved
             .take_if(|(saved, _)| *saved == fingerprint)
@@ -1215,7 +1211,6 @@ impl SignModal {
                 "coldcard".to_string(),
                 fingerprint,
                 name,
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         );
@@ -1494,7 +1489,6 @@ impl SignModal {
     /// key with another model corrects it, as `remember` does.
     fn keep_answer(
         &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
         fingerprint: Fingerprint,
         model: liana_ui::component::device::Model,
     ) -> Task<Message> {
@@ -1510,7 +1504,6 @@ impl SignModal {
                 self.network,
                 self.wallet.clone(),
                 self.known.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         )
@@ -1524,7 +1517,6 @@ impl SignModal {
     /// asked about.
     fn remember(
         &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
         found: Vec<(Fingerprint, liana_ui::component::device::Model)>,
     ) -> Task<Message> {
         let ours = crate::app::talia_cosign::ours_in(&self.wallet, None);
@@ -1570,7 +1562,6 @@ impl SignModal {
                 self.network,
                 self.wallet.clone(),
                 self.known.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         )
@@ -1597,11 +1588,7 @@ impl SignModal {
     /// "Replace": the device found becomes the key's, written down as an
     /// answer to "Which device?" is, then "Rename this key?". "Keep":
     /// nothing is written, and the window does not ask again.
-    fn answer_replace(
-        &mut self,
-        daemon: &Arc<dyn Daemon + Sync + Send>,
-        replace: bool,
-    ) -> Task<Message> {
+    fn answer_replace(&mut self, replace: bool) -> Task<Message> {
         let Some(asked) = self.replace.take() else {
             return Task::none();
         };
@@ -1617,7 +1604,6 @@ impl SignModal {
                 self.network,
                 self.wallet.clone(),
                 self.known.clone().into_iter().collect(),
-                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
             ),
             Message::WalletUpdated,
         )
@@ -1677,11 +1663,11 @@ impl Modal for SignModal {
                 self.krux = None;
                 self.qr_stage = None;
                 self.guide = None;
-                let kept = self.keep_qr_name(&daemon, fingerprint);
+                let kept = self.keep_qr_name(fingerprint);
                 return Task::batch([
                     task,
                     Task::done(Message::Signed(fingerprint, Ok(merged))),
-                    self.remember(&daemon, vec![(fingerprint, model)]),
+                    self.remember(vec![(fingerprint, model)]),
                     kept,
                 ]);
             }
@@ -1776,7 +1762,6 @@ impl Modal for SignModal {
                                 self.wallet.clone(),
                                 fingerprint,
                                 link,
-                                daemon.backend() == crate::daemon::DaemonBackend::RemoteBackend,
                             ),
                             Message::WalletUpdated,
                         );
@@ -1825,10 +1810,10 @@ impl Modal for SignModal {
                         return Task::none();
                     }
                     view::DeviceMessage::ReplaceDevice => {
-                        return self.answer_replace(&daemon, true);
+                        return self.answer_replace(true);
                     }
                     view::DeviceMessage::KeepDevice => {
-                        return self.answer_replace(&daemon, false);
+                        return self.answer_replace(false);
                     }
                     // The device's last word has shown: a signature closes
                     // the window as it always did, a refusal goes back to
@@ -1859,7 +1844,7 @@ impl Modal for SignModal {
                                 self.picked.insert(fingerprint, model);
                                 self.set_qr(tx);
                                 return Task::batch([
-                                    self.keep_answer(&daemon, fingerprint, model),
+                                    self.keep_answer(fingerprint, model),
                                     self.start_now(tx, &daemon),
                                 ]);
                             }
@@ -2099,7 +2084,7 @@ impl Modal for SignModal {
                     };
                     return Task::batch([
                         cmd.map(Message::HardwareWallets),
-                        self.remember(&daemon, found),
+                        self.remember(found),
                         sign,
                     ]);
                 }
@@ -2469,8 +2454,6 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let daemon: Arc<dyn crate::daemon::Daemon + Sync + Send> =
-            Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
         let mut modal = SignModal::new(
             HashSet::new(),
             wallet.clone(),
@@ -2484,18 +2467,17 @@ mod tests {
         let stranger = Fingerprint::from_str("aabbccdd").unwrap();
 
         // A key that is not this vault's is never written down.
-        let _ = modal.keep_answer(&daemon, stranger, Model::Jade);
+        let _ = modal.keep_answer(stranger, Model::Jade);
         assert!(!modal.known.contains_key(&stranger));
 
         // The vault's key: kept in the window, and in the settings file.
-        let _ = modal.keep_answer(&daemon, ours, Model::BitBoxNova);
+        let _ = modal.keep_answer(ours, Model::BitBoxNova);
         assert_eq!(modal.known.get(&ours), Some(&Model::BitBoxNova));
         let saved = crate::app::state::settings::wallet::remember_key_devices(
             datadir.clone(),
             Network::Signet,
             wallet.clone(),
             modal.known.clone().into_iter().collect(),
-            false,
         )
         .await
         .unwrap();
@@ -2751,7 +2733,7 @@ mod tests {
         let device = |m| Message::View(view::Message::Device(m));
 
         // A Coldcard proves the Ledger's key: asked, nothing written.
-        let _ = modal.remember(&daemon, vec![(key, Model::Coldcard)]);
+        let _ = modal.remember(vec![(key, Model::Coldcard)]);
         assert_eq!(
             modal.replace,
             Some(ReplaceDevice {
@@ -2768,16 +2750,16 @@ mod tests {
             &mut tx,
         );
         assert_eq!(modal.replace, None);
-        let _ = modal.remember(&daemon, vec![(key, Model::Coldcard)]);
+        let _ = modal.remember(vec![(key, Model::Coldcard)]);
         assert_eq!(modal.replace, None);
         assert_eq!(modal.known.get(&key), Some(&Model::LedgerNanoX));
         // A key without a device: written down by itself.
-        let _ = modal.remember(&daemon, vec![(other, Model::Jade)]);
+        let _ = modal.remember(vec![(other, Model::Jade)]);
         assert_eq!(modal.known.get(&other), Some(&Model::Jade));
         assert_eq!(modal.replace, None);
 
         // Another Ledger: asked; "Replace" writes it and asks for a name.
-        let _ = modal.remember(&daemon, vec![(key, Model::LedgerFlex)]);
+        let _ = modal.remember(vec![(key, Model::LedgerFlex)]);
         assert!(modal
             .replace
             .is_some_and(|asked| asked.new == Model::LedgerFlex));

@@ -862,7 +862,22 @@ impl DefineDescriptor {
             Ok(started) => {
                 self.keys_attempt += 1;
                 let attempt = self.keys_attempt;
-                let (wait, handle) = Task::perform(started.keys, move |res| {
+                let keys = started.keys;
+                let keys = async move {
+                    let fetched = keys.await;
+                    // Talia: with our keys comes the list of all of 21st
+                    // Capital's keys (decided 2026-12-20). A vault set up
+                    // on a computer that had never fetched it showed our
+                    // keys as the client's own, with a device to choose.
+                    // On its own, so the keys are not kept waiting.
+                    if fetched.is_ok() {
+                        tokio::spawn(async {
+                            crate::app::talia_cosign::fetch_cosigners().await;
+                        });
+                    }
+                    fetched
+                };
+                let (wait, handle) = Task::perform(keys, move |res| {
                     Message::DefineDescriptor(message::DefineDescriptor::Talia(
                         TaliaMessage::KeysFetched(attempt, res.map(Box::new)),
                     ))
@@ -2194,6 +2209,60 @@ mod tests {
             ctx.keys[&rescue.fingerprint].name,
             "21st Capital Rescue Key"
         );
+    }
+
+    /// Talia: the setup hands on the device of every key it read from one
+    /// (decided 2026-12-20), whichever the model, for a vault on the
+    /// client's own node and for one on a remote backend. A pasted key and
+    /// 21st Capital's keys have none.
+    #[tokio::test]
+    async fn every_models_key_keeps_its_device() {
+        use crate::app::settings::KeyDevice;
+        use liana_ui::component::device::{Model, MODELS};
+        let (cosigner, rescue) = (
+            test_key(4, "21st Capital co-signer"),
+            test_key(5, "21st Capital Rescue Key"),
+        );
+        // Every model a list offers, and the two a cable may leave unsaid.
+        let models = MODELS
+            .iter()
+            .copied()
+            .chain([Model::Ledger, Model::Coldcard]);
+        for model in models {
+            let (mut ctx, sandbox) = talia_sandbox(DescriptorTemplate::TwoOfThree);
+            sandbox.load(&ctx).await;
+            let (on_device, pasted) = (test_key(1, "Mine 1"), test_key(2, "Mine 2"));
+            sandbox.update(set_key(0, 0, &on_device)).await;
+            sandbox.update(set_key(0, 1, &pasted)).await;
+            sandbox
+                .update(Message::KeyDevice(on_device.fingerprint, model))
+                .await;
+            sandbox.check(|step| waiting(step, 1));
+            sandbox
+                .update(fetched(Some(&cosigner), Some(&rescue)))
+                .await;
+            assert!(run_apply(&sandbox, &mut ctx).await, "{:?}", model);
+
+            let kept = |ctx: &Context, key: &Key| {
+                ctx.keys[&key.fingerprint]
+                    .device
+                    .as_ref()
+                    .and_then(KeyDevice::model)
+            };
+            assert_eq!(kept(&ctx, &on_device), Some(model));
+            for other in [&pasted, &cosigner, &rescue] {
+                assert_eq!(ctx.keys[&other.fingerprint].device, None, "{model:?}");
+            }
+            // On a remote backend: the device alone, no name.
+            let remote = crate::installer::remote_key_devices(&ctx);
+            assert_eq!(remote.len(), 1, "{model:?}");
+            assert_eq!(remote[0].master_fingerprint, on_device.fingerprint);
+            assert_eq!(
+                remote[0].device.as_ref().and_then(KeyDevice::model),
+                Some(model)
+            );
+            assert!(remote[0].name.is_empty() && remote[0].provider_key.is_none());
+        }
     }
 
     #[tokio::test]

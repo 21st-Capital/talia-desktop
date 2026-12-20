@@ -241,6 +241,16 @@ impl Wallet {
         self
     }
 
+    /// Talia: what this computer keeps of the vault's keys (decided
+    /// 2026-12-20): each key's device, how it signs, and the names the
+    /// devices hold the vault under. A vault on a remote backend reads
+    /// them here too: nothing on the backend holds them.
+    pub fn with_devices_kept_here(self, wallet_settings: &WalletSettings) -> Self {
+        self.with_key_devices(wallet_settings.key_devices())
+            .with_key_links(wallet_settings.key_links())
+            .with_device_names(wallet_settings.device_names.clone())
+    }
+
     /// Talia: the name a signing device registers this vault under from now
     /// on (decided 2026-12-01): the name the client chose, as Talia for
     /// iPhone writes it, or the vault's saved name when it has none. A vault

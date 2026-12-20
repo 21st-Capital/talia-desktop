@@ -916,7 +916,7 @@ impl VerifyAddressModal {
                 Task::none()
             }
             Message::View(view::Message::Device(view::DeviceMessage::Guide(answer))) => {
-                let keep = self.pick.answer(answer, &daemon).unwrap_or(Task::none());
+                let keep = self.pick.answer(answer).unwrap_or(Task::none());
                 if self.chosen_hws.is_empty() {
                     self.started = false;
                 }
