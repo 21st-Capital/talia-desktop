@@ -784,6 +784,49 @@ mod tests {
         let _ = std::fs::remove_dir_all(datadir.path());
     }
 
+    /// Talia saving the name a connected Jade holds, after Liana erased
+    /// the device names: the copy takes the new device name, and never
+    /// holds the vault's own name, which is Liana's field.
+    #[tokio::test]
+    async fn the_jade_s_name_saved_after_liana_lands_in_the_copy() {
+        let (datadir, network_dir) = network_with("jade-name", TALIA_16_6);
+        keep_vaults_copy(&network_dir).await.unwrap();
+        liana_v16::save(&network_dir, rename_jade_in_liana);
+        let id = LianaSettings::from_file(&network_dir).unwrap().wallets[0].wallet_id();
+        let jade: Fingerprint = "aabbccdd".parse().unwrap();
+        crate::loader::save_name_a_jade_holds(
+            &network_dir,
+            id,
+            jade,
+            "Family-Vault".into(),
+            "Family-Jade".into(),
+        )
+        .await
+        .unwrap();
+
+        let saved = settings_raw(&network_dir);
+        assert_eq!(saved["wallets"][0]["name"], "Family-Jade");
+        let names = saved["wallets"][0]["device_names"].as_array().unwrap();
+        assert_eq!(names.len(), 2);
+        let copy = raw(&VaultsCopy::path(&network_dir));
+        assert!(copy["wallets"][0].get("name").is_none());
+        let kept = VaultsCopy::read(&network_dir).unwrap();
+        assert!(kept.wallets[0]
+            .device_names
+            .iter()
+            .any(|n| n.kind == "jade" && n.name == "Family-Jade"));
+
+        // Liana saves again: its name stays, the device names come back.
+        liana_v16::save(&network_dir, |_| {});
+        let read = LianaSettings::from_file(&network_dir).unwrap();
+        assert_eq!(read.wallets[0].name, "Family-Jade");
+        assert!(read.wallets[0]
+            .device_names
+            .iter()
+            .any(|n| n.kind == "jade" && n.fingerprint == jade && n.name == "Family-Jade"));
+        let _ = std::fs::remove_dir_all(datadir.path());
+    }
+
     /// A network whose last vault Liana removed loses its copy at launch,
     /// the lock's verifier with it.
     #[tokio::test]
