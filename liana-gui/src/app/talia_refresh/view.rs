@@ -12,7 +12,9 @@ use liana::miniscript::bitcoin::Amount;
 use liana_ui::{
     component::{
         amount::{btc_plain, sats_plain, DisplayAmount},
-        button, dialog,
+        button,
+        device::Brand,
+        dialog,
         empty::empty_state,
         form,
         panels::spend,
@@ -423,10 +425,10 @@ fn summary<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
 }
 
 /// The page under the signing window.
-fn sign_page<'a>(_panel: &'a RefreshPanel) -> Element<'a, Message> {
+fn sign_page<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
     step(
         title_with_info(t!("refresh-sign-title"), Info::Device),
-        vec![Some(sentence(t!("refresh-device-warning")))],
+        vec![Some(sentence(device_warning(panel.device_brand())))],
         vec![beside(t!("btn-back"), Some(Action::Back))],
     )
 }
@@ -509,7 +511,10 @@ fn sign_window<'a>(panel: &'a RefreshPanel) -> Option<Element<'a, Message>> {
             .push_maybe(in_drafts.then(|| {
                 new::small_caption(t!("refresh-krux-in-drafts")).style(theme::text::secondary)
             }))
-            .push(new::small_caption(t!("refresh-device-warning")).style(theme::text::warning)),
+            .push(
+                new::small_caption(device_warning(panel.device_brand()))
+                    .style(theme::text::warning),
+            ),
     )
     .padding(CARD_PADDING)
     .width(dialog::WIDTH_WIDE)
@@ -1007,17 +1012,43 @@ fn sent<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
 
 // ---------------------------------------------------------------- dialogs
 
-fn info_dialog<'a>(info: Info) -> Element<'a, Message> {
+/// Talia: what the device of a refresh shows of it (decided 2026-12-21,
+/// the iPhone app's words): each maker shows a refresh its own way. A
+/// device not known yet gets words true for every device.
+pub(super) fn device_info(brand: Option<Brand>) -> String {
+    match brand {
+        None => t!("refresh-device-info-text-any"),
+        Some(Brand::Jade) => t!("refresh-device-info-text-jade"),
+        Some(Brand::Coldcard) => t!("refresh-device-info-text-coldcard"),
+        Some(Brand::Krux) => t!("refresh-device-info-text-krux"),
+        Some(Brand::BitBox | Brand::Ledger | Brand::Specter) => t!("refresh-device-info-text"),
+    }
+}
+
+/// Talia: what the device of a refresh must never show, by its maker
+/// (decided 2026-12-21, the iPhone app's words): a Jade, a Coldcard and a
+/// Krux show the vault's own addresses, so "a full address" would tell
+/// their owners to refuse a correct refresh.
+pub(super) fn device_warning(brand: Option<Brand>) -> String {
+    match brand {
+        None => t!("refresh-device-warning"),
+        Some(Brand::Jade) => t!("refresh-device-warning-jade"),
+        Some(Brand::Coldcard) => t!("refresh-device-warning-coldcard"),
+        Some(Brand::Krux) => t!("refresh-device-warning-krux"),
+        Some(Brand::BitBox | Brand::Ledger | Brand::Specter) => {
+            t!("refresh-device-warning-other")
+        }
+    }
+}
+
+fn info_dialog<'a>(info: Info, brand: Option<Brand>) -> Element<'a, Message> {
     let (title, text) = match info {
         Info::Refresh => (t!("refresh-info-title"), t!("refresh-info-text")),
         Info::Separate => (
             t!("refresh-why-separate-title"),
             t!("refresh-why-separate-text"),
         ),
-        Info::Device => (
-            t!("refresh-device-info-title"),
-            t!("refresh-device-info-text"),
-        ),
+        Info::Device => (t!("refresh-device-info-title"), device_info(brand)),
         Info::Signatures => (t!("refresh-why-more-title"), t!("refresh-why-more-text")),
         Info::Sending => (t!("refresh-what-now-title"), t!("refresh-what-now-text")),
         Info::WhatWeSend => (
@@ -1078,7 +1109,10 @@ pub fn page<'a>(panel: &'a RefreshPanel, cache: &'a Cache) -> Element<'a, Messag
     // One thing at a time over the page.
     let (over, blur): (Option<Element<'a, Message>>, Option<Message>) =
         if let Some(info) = panel.info {
-            (Some(info_dialog(info)), Some(act(Action::Info(None))))
+            (
+                Some(info_dialog(info, panel.device_brand())),
+                Some(act(Action::Info(None))),
+            )
         } else if let Some(built) = &panel.skipped {
             (Some(skipped_dialog(built)), None)
         } else if let Some(fee) = panel.fee_ask {

@@ -3094,10 +3094,34 @@ refresh-device-gone
 refresh-device-info-text
 => "Your signing device recognizes each of these as a transfer back to this vault, so it shows only the network fee. It verifies every destination itself. If the connection drops, press the key again: the transactions already approved are kept, and nothing has been sent.";;
 
+refresh-device-info-text-any
+=> "Your device checks that each of these pays back to this vault. The transactions already signed are kept, and nothing is sent until every one is signed.";;
+
+refresh-device-info-text-coldcard
+=> "Your Coldcard checks each of these against the vault it keeps and shows it as Consolidating within wallet, every coin under Change back. The transactions already signed are kept, and nothing is sent until every one is signed.";;
+
+refresh-device-info-text-jade
+=> "Your Jade checks that each of these pays back to this vault and writes Verified wallet output under its address. If the connection drops, press the key again: the transactions already approved are kept, and nothing has been sent.";;
+
+refresh-device-info-text-krux
+=> "Your Krux checks each of these against the vault you loaded and lists its address under Self-transfer or Change. The transactions already signed are kept, and nothing is sent until every one is signed.";;
+
 refresh-device-info-title => "What your device shows"
 
 refresh-device-warning
 => "Approve only if the device shows no payment to anyone: only the network fee leaves the vault. Otherwise, do not approve.";;
+
+refresh-device-warning-coldcard
+=> "The Coldcard shows each transaction of a refresh as Consolidating within wallet, its coins under Change back. If it shows an amount sent to an address, do NOT sign. That would mean the coins are leaving the vault.";;
+
+refresh-device-warning-jade
+=> "The Jade shows each address of a refresh with Verified wallet output under it, and warns Fee above spend because nothing leaves the vault. If that line is missing under an address, do NOT approve. That would mean the coins are leaving the vault.";;
+
+refresh-device-warning-krux
+=> "The Krux lists each address of a refresh under Self-transfer or Change. If one is listed under Spend, do NOT sign. That would mean the coins are leaving the vault.";;
+
+refresh-device-warning-other
+=> "If the device shows a full address, do NOT approve. That would mean the coins are leaving the vault.";;
 
 refresh-done => "Done"
 

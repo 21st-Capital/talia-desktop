@@ -1155,3 +1155,82 @@ fn a_cancelled_session_says_its_transactions_stay_in_drafts() {
     let _ = panel.act(daemon, &Cache::default(), Action::Build);
     assert_eq!(panel.kept_in_drafts, 0);
 }
+
+/// Talia: the refresh says what the device it is signed on shows, by its
+/// maker (decided 2026-12-21, as the iPhone app): the one maker the vault
+/// keeps its own primary keys on, and once a key is asked about, that key's
+/// device. A vault on two makers, or on devices not known, gets words true
+/// for every device.
+#[test]
+fn the_refresh_tells_what_its_device_shows() {
+    use device::{Brand, Model};
+    let fp = |seed: u8| match key(seed) {
+        DescriptorPublicKey::MultiXPub(xpub) => xpub.origin.unwrap().0,
+        _ => unreachable!("a key with an origin"),
+    };
+    let with = |devices: &[(u8, Model)]| {
+        let (mut panel, _) = panel_with(1);
+        let wallet = Wallet::new(descriptor()).with_key_devices(
+            devices
+                .iter()
+                .map(|(seed, model)| (fp(*seed), *model))
+                .collect(),
+        );
+        panel.wallet = Arc::new(wallet);
+        panel
+    };
+
+    assert_eq!(with(&[]).device_brand(), None);
+    assert_eq!(
+        with(&[(1, Model::Jade), (2, Model::JadePlus)]).device_brand(),
+        Some(Brand::Jade)
+    );
+    // The later layer's key is not asked for a refresh.
+    assert_eq!(
+        with(&[
+            (1, Model::BitBox02),
+            (2, Model::BitBoxNova),
+            (3, Model::Jade)
+        ])
+        .device_brand(),
+        Some(Brand::BitBox)
+    );
+    assert_eq!(
+        with(&[(1, Model::Jade), (2, Model::BitBox02)]).device_brand(),
+        None
+    );
+    assert_eq!(with(&[(1, Model::Jade)]).device_brand(), None);
+
+    // The key asked about tells, and a device picked for it wins.
+    let mut panel = with(&[(1, Model::Jade), (2, Model::BitBox02)]);
+    panel.open_sign();
+    panel.sign.as_mut().unwrap().guide = Some(fp(2));
+    assert_eq!(panel.device_brand(), Some(Brand::BitBox));
+    panel
+        .sign
+        .as_mut()
+        .unwrap()
+        .picked
+        .insert(fp(2), Model::ColdcardQ);
+    assert_eq!(panel.device_brand(), Some(Brand::Coldcard));
+}
+
+/// Talia: a Jade, a Coldcard and a Krux show the vault's own addresses, so
+/// their owners are never told to refuse "a full address" (decided
+/// 2026-12-21, the iPhone app's words, its emulator bench of 2026-12-02).
+#[test]
+fn each_maker_is_told_what_to_refuse() {
+    use super::view::{device_info, device_warning};
+    use device::Brand;
+    let jade = device_warning(Some(Brand::Jade));
+    assert!(jade.contains("Verified wallet output") && !jade.contains("full address"));
+    assert!(device_info(Some(Brand::Jade)).contains("Verified wallet output"));
+    assert!(device_warning(Some(Brand::Coldcard)).contains("Consolidating within wallet"));
+    assert!(device_warning(Some(Brand::Krux)).contains("Self-transfer or Change"));
+    for brand in [Brand::BitBox, Brand::Ledger, Brand::Specter] {
+        assert!(device_warning(Some(brand)).contains("full address"));
+        assert!(device_info(Some(brand)).contains("only the network fee"));
+    }
+    assert!(!device_info(None).contains("only the network fee"));
+    assert_eq!(device_warning(None), t!("refresh-device-warning"));
+}
