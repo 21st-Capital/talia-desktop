@@ -264,19 +264,24 @@ pub struct SignStep {
 }
 
 impl SignStep {
-    /// Talia: the vault's name in the device drawing is the name the device
-    /// in view holds it under, as in the signing window (decided
-    /// 2026-12-01): the one a Coldcard listed, the one kept for the device,
-    /// and while it registers the vault the name it is sent.
-    pub fn name_in_view(&self, wallet: &Wallet) -> String {
-        let in_view = self
-            .signing
+    /// The key whose device is in view: signing, registering the vault,
+    /// confirming it, or asked about.
+    fn key_in_view(&self) -> Option<Fingerprint> {
+        self.signing
             .iter()
             .next()
             .copied()
             .or(self.registering)
             .or(self.confirming.map(|confirming| confirming.fingerprint))
-            .or(self.guide);
+            .or(self.guide)
+    }
+
+    /// Talia: the vault's name in the device drawing is the name the device
+    /// in view holds it under, as in the signing window (decided
+    /// 2026-12-01): the one a Coldcard listed, the one kept for the device,
+    /// and while it registers the vault the name it is sent.
+    pub fn name_in_view(&self, wallet: &Wallet) -> String {
+        let in_view = self.key_in_view();
         let remote = wallet.remote_backend_auth.is_some();
         let named = in_view.and_then(|fp| {
             let registering = self.registering == Some(fp)
@@ -840,6 +845,57 @@ impl RefreshPanel {
     }
 
     // ------------------------------------------------------------- signing
+
+    /// Talia: the maker of the device the refresh is signed on, as far as
+    /// it is known (decided 2026-12-21, as the iPhone app's refresh): each
+    /// maker shows a refresh its own way, so the page says what to look for
+    /// on it. The device of the key in view (plugged in, picked, or kept for
+    /// the key), else the one maker every own key of the primary path is
+    /// kept on. `None` when it cannot be told.
+    pub fn device_brand(&self) -> Option<device::Brand> {
+        let step = self.sign.as_ref();
+        let kept = |fingerprint: Fingerprint| {
+            step.and_then(|step| step.picked.get(&fingerprint))
+                .or_else(|| self.wallet.key_devices.get(&fingerprint))
+                .or_else(|| self.elsewhere.get(&fingerprint))
+                .map(|model| model.brand())
+        };
+        if let Some((step, fingerprint)) =
+            step.and_then(|step| step.key_in_view().map(|fp| (step, fp)))
+        {
+            let plugged = step.hws.list.iter().find_map(|hw| match hw {
+                HardwareWallet::Supported {
+                    fingerprint: plugged,
+                    kind,
+                    ..
+                } if *plugged == fingerprint => {
+                    device::Model::of_kind(&kind.to_string()).map(device::Model::brand)
+                }
+                _ => None,
+            });
+            return plugged.or_else(|| kept(fingerprint));
+        }
+        let ours: HashSet<Fingerprint> = talia_cosign::our_keys_for(&self.wallet)
+            .map(|(cosigners, rescue)| {
+                cosigners
+                    .into_iter()
+                    .chain(rescue.into_iter().flatten())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (_, origins) = self
+            .wallet
+            .main_descriptor
+            .policy()
+            .primary_path()
+            .thresh_origins();
+        let mut brands = origins
+            .keys()
+            .filter(|fingerprint| !ours.contains(*fingerprint))
+            .map(|fingerprint| kept(*fingerprint));
+        let first = brands.next().flatten()?;
+        brands.all(|brand| brand == Some(first)).then_some(first)
+    }
 
     pub fn open_sign(&mut self) {
         let facts = self.leg_facts(0);

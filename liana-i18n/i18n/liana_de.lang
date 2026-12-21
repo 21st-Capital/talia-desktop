@@ -4195,11 +4195,43 @@ refresh-device-info-text
 => "Your signing device recognizes each of these as a transfer back to this vault, so it shows only the network fee. It verifies every destination itself. If the connection drops, press the key again: the transactions already approved are kept, and nothing has been sent."
 => "Ihr Signiergerät erkennt jede davon als Übertrag zurück an diesen Vault und zeigt daher nur die Netzwerkgebühr. Jedes Ziel prüft es selbst. Bricht die Verbindung ab, klicken Sie den Schlüssel erneut an: Bereits bestätigte Transaktionen bleiben erhalten, und nichts wurde gesendet.";;
 
+refresh-device-info-text-any
+=> "Your device checks that each of these pays back to this vault. The transactions already signed are kept, and nothing is sent until every one is signed."
+=> "Ihr Gerät prüft, dass jede davon an diesen Vault zurückgeht. Bereits signierte Transaktionen bleiben erhalten, und gesendet wird erst, wenn alle signiert sind.";;
+
+refresh-device-info-text-coldcard
+=> "Your Coldcard checks each of these against the vault it keeps and shows it as Consolidating within wallet, every coin under Change back. The transactions already signed are kept, and nothing is sent until every one is signed."
+=> "Ihre Coldcard prüft jede davon anhand des Vaults, den sie gespeichert hat, und zeigt sie als „Consolidating … within wallet“, jeden Coin unter „Change back“. Bereits signierte Transaktionen bleiben erhalten, und nichts wird gesendet, bevor alle signiert sind.";;
+
+refresh-device-info-text-jade
+=> "Your Jade checks that each of these pays back to this vault and writes Verified wallet output under its address. If the connection drops, press the key again: the transactions already approved are kept, and nothing has been sent."
+=> "Ihre Jade prüft, dass jede davon an diesen Vault zurückgeht, und schreibt „Verified wallet output“ unter ihre Adresse. Bricht die Verbindung ab, klicken Sie den Schlüssel erneut an: Bereits bestätigte Transaktionen bleiben erhalten, und nichts wurde gesendet.";;
+
+refresh-device-info-text-krux
+=> "Your Krux checks each of these against the vault you loaded and lists its address under Self-transfer or Change. The transactions already signed are kept, and nothing is sent until every one is signed."
+=> "Ihr Krux prüft jede davon gegen den geladenen Vault und listet ihre Adresse unter „Self-transfer“ oder „Change“. Bereits signierte Transaktionen bleiben erhalten, und gesendet wird erst, wenn alle signiert sind.";;
+
 refresh-device-info-title => "What your device shows" => "Was Ihr Gerät anzeigt"
 
 refresh-device-warning
 => "Approve only if the device shows no payment to anyone: only the network fee leaves the vault. Otherwise, do not approve."
 => "Bestätigen Sie nur, wenn das Gerät keine Zahlung an jemanden zeigt: Nur die Netzwerkgebühr verlässt den Vault. Andernfalls nicht bestätigen.";;
+
+refresh-device-warning-coldcard
+=> "The Coldcard shows each transaction of a refresh as Consolidating within wallet, its coins under Change back. If it shows an amount sent to an address, do NOT sign. That would mean the coins are leaving the vault."
+=> "Die Coldcard zeigt jede Transaktion einer Auffrischung als „Consolidating … within wallet“, ihre Coins unter „Change back“. Zeigt sie einen Betrag, der an eine Adresse gesendet wird, signieren Sie NICHT. Das würde bedeuten, dass die Coins den Vault verlassen.";;
+
+refresh-device-warning-jade
+=> "The Jade shows each address of a refresh with Verified wallet output under it, and warns Fee above spend because nothing leaves the vault. If that line is missing under an address, do NOT approve. That would mean the coins are leaving the vault."
+=> "Die Jade zeigt jede Adresse einer Auffrischung mit „Verified wallet output“ darunter und warnt „Fee above spend“, weil nichts den Vault verlässt. Fehlt diese Zeile unter einer Adresse, bestätigen Sie NICHT. Das würde bedeuten, dass die Coins den Vault verlassen.";;
+
+refresh-device-warning-krux
+=> "The Krux lists each address of a refresh under Self-transfer or Change. If one is listed under Spend, do NOT sign. That would mean the coins are leaving the vault."
+=> "Der Krux listet jede Adresse einer Auffrischung unter „Self-transfer“ oder „Change“. Steht eine unter „Spend“, signieren Sie NICHT. Das würde bedeuten, dass die Coins den Vault verlassen.";;
+
+refresh-device-warning-other
+=> "If the device shows a full address, do NOT approve. That would mean the coins are leaving the vault."
+=> "Zeigt das Gerät eine vollständige Adresse, bestätigen Sie NICHT. Das würde bedeuten, dass die Coins den Vault verlassen.";;
 
 refresh-done => "Done" => "Fertig"
 
