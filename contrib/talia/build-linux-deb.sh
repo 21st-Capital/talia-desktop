@@ -16,7 +16,7 @@ umask 022
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${1:?usage: $0 <output dir>}"
-VERSION="$(grep -m1 '^version' "$ROOT/liana-gui/Cargo.toml" | sed -E 's/.*"([0-9]+)\.([0-9]+)\..*/\1.\2/')"
+VERSION="$(grep -m1 '^version' "$ROOT/liana-gui/Cargo.toml" | sed -E 's/.*"([0-9]+\.[0-9]+)\.0".*/\1/; s/.*"([0-9.]+)".*/\1/')"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 LINUX="$ROOT/contrib/talia/linux"

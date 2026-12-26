@@ -30,7 +30,14 @@ pub mod utils;
 pub mod view;
 pub mod window;
 
-pub const VERSION: &str = concat!(
+/// Talia: a small update has a third number, "16.8.1" (decided 2026-12-26).
+pub const VERSION: &str = match env!("CARGO_PKG_VERSION_PATCH").as_bytes() {
+    b"0" => LIANA_VERSION,
+    _ => env!("CARGO_PKG_VERSION"),
+};
+
+/// What Liana Connect and a backup are told: two numbers, as Liana does.
+pub const LIANA_VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION_MAJOR"),
     ".",
     env!("CARGO_PKG_VERSION_MINOR")
@@ -43,5 +50,15 @@ mod tests {
         let gui_major: u32 = env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap();
         let lianad_major: u32 = lianad::VERSION.split('.').next().unwrap().parse().unwrap();
         assert!(gui_major >= lianad_major);
+    }
+
+    /// The version shown is the one an update notice is compared with.
+    #[test]
+    fn version_shown() {
+        assert_eq!(
+            crate::VERSION,
+            crate::update_notice::Version::running().to_string()
+        );
+        assert_eq!(crate::LIANA_VERSION.split('.').count(), 2);
     }
 }
