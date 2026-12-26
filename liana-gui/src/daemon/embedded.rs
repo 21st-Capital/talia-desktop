@@ -1,6 +1,8 @@
 use lianad::{
     bip329::Labels,
-    commands::{CoinStatus, CreateRecoveryWarning, LabelItem, UpdateDerivIndexesResult},
+    commands::{
+        CoinStatus, CommandError, CreateRecoveryWarning, LabelItem, UpdateDerivIndexesResult,
+    },
     config::{BitcoinBackend, Config},
     electrum_client::{self, ElectrumApi},
     DaemonControl, DaemonHandle, StartupError,
@@ -299,6 +301,17 @@ impl EmbeddedDaemon {
             Some(_) => unreachable!("No lianad rpc server must be started"),
             None => Err(DaemonError::DaemonStopped),
         }
+    }
+
+    /// Talia: have a Bitcoin Core node that never saw this vault look for its
+    /// transactions since `t` (decided 2026-12-26). A node that is not there
+    /// yet finds them as it catches up.
+    pub async fn look_for_history(&self, t: u32) -> Result<(), DaemonError> {
+        self.command(|daemon| match daemon.start_rescan(t) {
+            Ok(()) | Err(CommandError::InsaneRescanTimestamp(_)) => Ok(()),
+            Err(e) => Err(DaemonError::Unexpected(e.to_string())),
+        })
+        .await
     }
 
     fn set_unreachable(&self, reason: Option<String>) {

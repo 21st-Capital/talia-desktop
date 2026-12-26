@@ -28,6 +28,7 @@ use crate::{
     daemon::{Daemon, DaemonBackend},
     dir::LianaDirectory,
     export::{ImportExportMessage, ImportExportType},
+    node::NodeType,
 };
 
 use super::export::ExportModal;
@@ -113,11 +114,14 @@ impl SettingsUI<Message> for LianaSettingsUI {
                     .unwrap_or_else(Task::none)
             }
             Message::View(view::Message::Settings(view::SettingsMessage::EditBitcoindSettings)) => {
+                // Talia: a vault that went to an Electrum server left the node
+                // Talia Desktop runs (decided 2026-12-26).
+                self.internal_bitcoind &= daemon.backend().node_type() != Some(NodeType::Electrum);
                 self.setting = Some(
                     BitcoindSettingsState::new(
                         daemon.config().cloned(),
                         cache,
-                        !daemon.backend().is_embedded(),
+                        daemon.backend(),
                         self.internal_bitcoind,
                     )
                     .into(),

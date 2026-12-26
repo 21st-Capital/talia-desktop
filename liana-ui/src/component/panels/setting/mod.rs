@@ -44,8 +44,12 @@ pub fn header<M: Clone + 'static>(
 
 pub enum SectionKind {
     General,
-    Node,
-    Backend,
+    /// Talia: the server the vault uses, whichever it is (decided
+    /// 2026-12-26).
+    Server,
+    /// Talia: other people's access to a vault on Liana Connect (decided
+    /// 2026-12-26).
+    ShareVault,
     Wallet,
     ImportExport,
     About,
@@ -55,8 +59,8 @@ impl SectionKind {
     pub fn title(&self) -> String {
         match self {
             SectionKind::General => t!("settings-section-general"),
-            SectionKind::Node => t!("settings-section-node"),
-            SectionKind::Backend => t!("settings-section-backend"),
+            SectionKind::Server => t!("settings-section-server"),
+            SectionKind::ShareVault => t!("settings-section-share-vault"),
             SectionKind::Wallet => t!("common-wallet"),
             SectionKind::ImportExport => t!("settings-section-import-export"),
             SectionKind::About => t!("settings-section-about"),
@@ -66,7 +70,8 @@ impl SectionKind {
     pub fn tile(&self) -> Tile {
         match self {
             SectionKind::General => Tile::Setting,
-            SectionKind::Node | SectionKind::Backend => Tile::Bitcoin,
+            SectionKind::Server => Tile::Bitcoin,
+            SectionKind::ShareVault => Tile::People,
             SectionKind::Wallet | SectionKind::ImportExport => Tile::Wallet,
             SectionKind::About => Tile::About,
         }

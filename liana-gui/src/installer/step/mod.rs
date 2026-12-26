@@ -8,7 +8,9 @@ mod node;
 mod share_xpubs;
 mod wallet_alias;
 
-pub(crate) use node::bitcoind::install_bitcoind;
+pub(crate) use node::bitcoind::{
+    bitcoind_default_address, bitcoind_default_cookie_path, install_bitcoind,
+};
 pub use node::{
     bitcoind::{DownloadState, InstallState, InternalBitcoindStep, SelectBitcoindTypeStep},
     DefineNode,

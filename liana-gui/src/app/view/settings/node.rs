@@ -33,7 +33,7 @@ use crate::{
         menu::Menu,
         view::{
             dashboard,
-            message::{Message, SettingsEditMessage, SettingsMessage},
+            message::{Message, ServerChoice, SettingsEditMessage, SettingsMessage},
             settings::SETTING_MSG,
         },
     },
@@ -51,7 +51,7 @@ pub fn bitcoind_settings<'a>(
 ) -> Element<'a, Message> {
     let header = header(
         Some(SETTING_MSG),
-        Some(SectionKind::Node.title()),
+        Some(SectionKind::Server.title()),
         Some(SettingsMessage::EditBitcoindSettings.into()),
     );
     let content = liana_ui::component::panels::setting::page(header, settings);
@@ -59,17 +59,117 @@ pub fn bitcoind_settings<'a>(
     dashboard(&Menu::Settings, cache, warning, content)
 }
 
-pub fn bitcoind_edit<'a>(
-    is_configured_node_type: bool,
+/// Talia: the vault's server is being changed (decided 2026-12-26): the kinds
+/// of server it can use, and the form of the picked one.
+pub fn change_server<'a>(
+    choices: &[ServerChoice],
+    choice: ServerChoice,
+    form: Element<'a, Message>,
+    leaves_connect: bool,
+    looks_for_history: bool,
+    processing: bool,
+) -> Element<'a, Message> {
+    let title = row![
+        badge::tile(Tile::Bitcoin),
+        new::h3_semi(t!("settings-change-server"))
+    ]
+    .spacing(HSpacing::L)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+    let kinds = choices
+        .iter()
+        .fold(Column::new().spacing(VSpacing::S), |col, kind| {
+            let label = match kind {
+                ServerChoice::Public => t!("settings-server-public"),
+                ServerChoice::Electrum => t!("settings-server-own-electrum"),
+                ServerChoice::BitcoinCore => t!("settings-server-own-core"),
+            };
+            col.push(labelled_radio(
+                label,
+                *kind == choice,
+                Message::Settings(SettingsMessage::ChooseServer(*kind)),
+            ))
+        });
+    let note = |text: String| new::caption(text).style(theme::text::secondary);
+    let notes = (leaves_connect || looks_for_history).then(|| {
+        Column::new()
+            .spacing(VSpacing::S)
+            .push(leaves_connect.then(|| note(t!("settings-server-leaves-connect"))))
+            .push(looks_for_history.then(|| note(t!("settings-server-looks-for-history"))))
+    });
+    let working = processing.then(|| note(t!("common-connecting-ellipsis")));
+    let edit = |msg| Message::Settings(SettingsMessage::ElectrumSettings(msg));
+    let cancel = btn_cancel((!processing).then(|| edit(SettingsEditMessage::Cancel)));
+    let save = btn_save(
+        (!processing).then(|| edit(SettingsEditMessage::Confirm)),
+        true,
+    );
+    let actions = row![working, Space::fill_width(), cancel, save]
+        .spacing(HSpacing::M)
+        .align_y(Alignment::Center);
+
+    let content = column![
+        title,
+        separation().width(Length::Fill),
+        kinds,
+        separation().width(Length::Fill),
+        form,
+        notes,
+        actions
+    ]
+    .spacing(VSpacing::L);
+    card::simple(content).width(Length::Fill).into()
+}
+
+/// The public servers Talia lists for this network, picked with one click. A
+/// listed server's certificate is always checked (decided 2026-11-30).
+pub fn public_form<'a>(
     network: Network,
-    blockheight: i32,
+    picked: Option<&'static str>,
+) -> Element<'a, SettingsEditMessage> {
+    talia_servers::servers(network)
+        .iter()
+        .fold(Column::new().spacing(VSpacing::S), |col, server| {
+            col.push(labelled_radio(
+                talia_servers::host(server),
+                picked == Some(*server),
+                SettingsEditMessage::FieldEdited("public_server", server.to_string()),
+            ))
+        })
+        .into()
+}
+
+pub fn electrum_form<'a>(
+    addr: &form::Value<String>,
+    validate_domain: bool,
+) -> Element<'a, SettingsEditMessage> {
+    let address = form::Form::new_trimmed("127.0.0.1:50001", addr, |value| {
+        SettingsEditMessage::FieldEdited("address", value)
+    })
+    .warning(t!("settings-valid-address"));
+    let checkbox = validate_domain_checkbox(
+        addr,
+        validate_domain,
+        SettingsEditMessage::ValidateDomainEdited,
+    );
+    let notes =
+        new::small_caption(t!("installer-electrum-address-notes")).style(theme::text::secondary);
+    column![
+        new::b3(t!("common-address-label")),
+        address,
+        checkbox,
+        notes,
+        third_party_node_warning()
+    ]
+    .spacing(VSpacing::XS)
+    .into()
+}
+
+pub fn bitcoind_form<'a>(
     addr: &form::Value<String>,
     rpc_auth_vals: &RpcAuthValues,
     selected_auth_type: &RpcAuthType,
-    processing: bool,
 ) -> Element<'a, SettingsEditMessage> {
-    let node_info = node_info(is_configured_node_type, network, blockheight);
-
     let auth_type = [RpcAuthType::CookieFile, RpcAuthType::UserPass]
         .iter()
         .fold(
@@ -116,32 +216,22 @@ pub fn bitcoind_edit<'a>(
     .warning(t!("settings-valid-address"));
     let address =
         column![address_label, address_input, third_party_node_warning()].spacing(VSpacing::XS);
-    let fields = column![node_info, auth_type, auth_fields, address].spacing(VSpacing::L);
-
-    let title = row![badge::tile(Tile::Bitcoin), new::h3_semi("Bitcoin Core")]
-        .spacing(HSpacing::L)
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-    let actions = edit_actions(processing);
-
-    let content =
-        column![title, separation().width(Length::Fill), fields, actions].spacing(VSpacing::L);
-
-    card::simple(content).width(Length::Fill).into()
+    column![auth_type, auth_fields, address]
+        .spacing(VSpacing::L)
+        .into()
 }
 
 pub fn bitcoind<'a>(
-    is_configured_node_type: bool,
     network: Network,
-    config: &lianad::config::BitcoindConfig,
+    config: Option<&lianad::config::BitcoindConfig>,
     blockheight: i32,
     is_running: Option<bool>,
     can_edit: bool,
 ) -> Element<'a, SettingsEditMessage> {
-    let node_info = node_info(is_configured_node_type, network, blockheight);
+    let node_info = node_info(network, blockheight);
 
     let mut rows = vec![];
-    if is_configured_node_type {
+    if let Some(config) = config {
         match &config.rpc_auth {
             BitcoindRpcAuth::CookieFile(path) => {
                 rows.push((
@@ -179,9 +269,7 @@ pub fn bitcoind<'a>(
     }
     let fields = column![node_info, col_fields].spacing(VSpacing::L);
 
-    let running = is_running
-        .filter(|_| is_configured_node_type)
-        .map(is_running_label);
+    let running = is_running.map(is_running_label);
     let title = row![
         badge::tile(Tile::Bitcoin),
         new::h3_semi("Bitcoin Core"),
@@ -198,89 +286,19 @@ pub fn bitcoind<'a>(
     card::simple(content).width(Length::Fill).into()
 }
 
-pub fn electrum_edit<'a>(
-    is_configured_node_type: bool,
-    network: Network,
-    blockheight: i32,
-    addr: &form::Value<String>,
-    processing: bool,
-    validate_domain: bool,
-) -> Element<'a, SettingsEditMessage> {
-    let node_info = node_info(is_configured_node_type, network, blockheight);
-
-    // The public servers Talia lists for this network, picked with one click,
-    // beside typing a server of one's own (decided 2026-11-30). A listed
-    // server's certificate is always checked, so it has no checkbox.
-    let listed = talia_servers::listed(network, &addr.value);
-    let public_servers = talia_servers::has_servers(network).then(|| {
-        talia_servers::servers(network).iter().fold(
-            column![new::b3(t!("settings-public-servers"))].spacing(VSpacing::S),
-            |col, server| {
-                col.push(labelled_radio(
-                    talia_servers::host(server),
-                    listed == Some(*server),
-                    SettingsEditMessage::FieldEdited("public_server", server.to_string()),
-                ))
-            },
-        )
-    });
-    let checkbox = listed
-        .is_none()
-        .then(|| {
-            validate_domain_checkbox(addr, validate_domain, |b| {
-                SettingsEditMessage::ValidateDomainEdited(b)
-            })
-        })
-        .flatten();
-    let address_label = new::b3(t!("common-address-label"));
-    let address_input = form::Form::new_trimmed("127.0.0.1:50001", addr, |value| {
-        SettingsEditMessage::FieldEdited("address", value)
-    })
-    .warning(t!("settings-valid-address"));
-    // The note on typing a server and the warning about a node one does not
-    // control are for a server of one's own: with one of Talia's public
-    // servers picked they would only confuse (decided 2026-11-30).
-    let own_server = listed.is_none();
-    let address_notes = own_server.then(|| {
-        new::small_caption(t!("installer-electrum-address-notes")).style(theme::text::secondary)
-    });
-    let address = column![
-        address_label,
-        address_input,
-        checkbox,
-        address_notes,
-        own_server.then(third_party_node_warning)
-    ]
-    .spacing(VSpacing::XS);
-    let fields = column![node_info, public_servers, address].spacing(VSpacing::L);
-
-    let title = row![badge::tile(Tile::Bitcoin), new::h3_semi("Electrum")]
-        .spacing(HSpacing::L)
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-    let actions = edit_actions(processing);
-
-    let content =
-        column![title, separation().width(Length::Fill), fields, actions].spacing(VSpacing::L);
-
-    card::simple(content).width(Length::Fill).into()
-}
-
 pub fn electrum<'a>(
-    is_configured_node_type: bool,
     network: Network,
-    config: &lianad::config::ElectrumConfig,
+    config: Option<&lianad::config::ElectrumConfig>,
     blockheight: i32,
     is_running: Option<bool>,
     can_edit: bool,
 ) -> Element<'a, SettingsEditMessage> {
-    let node_info = node_info(is_configured_node_type, network, blockheight);
+    let node_info = node_info(network, blockheight);
 
-    let rows = if is_configured_node_type {
-        vec![(t!("common-address-label"), config.addr.to_string())]
-    } else {
-        vec![]
-    };
+    let rows: Vec<_> = config
+        .map(|config| (t!("common-address-label"), config.addr.to_string()))
+        .into_iter()
+        .collect();
 
     let mut col_fields = Column::new();
     for (k, v) in rows {
@@ -293,9 +311,7 @@ pub fn electrum<'a>(
     }
     let fields = column![node_info, col_fields].spacing(VSpacing::L);
 
-    let running = is_running
-        .filter(|_| is_configured_node_type)
-        .map(is_running_label);
+    let running = is_running.map(is_running_label);
     let title = row![
         badge::tile(Tile::Bitcoin),
         new::h3_semi("Electrum"),
@@ -312,12 +328,38 @@ pub fn electrum<'a>(
     card::simple(content).width(Length::Fill).into()
 }
 
-fn node_info<'a>(
-    is_configured_node_type: bool,
-    network: Network,
-    blockheight: i32,
-) -> Option<Element<'a, SettingsEditMessage>> {
-    (is_configured_node_type && blockheight != 0).then(|| {
+/// Talia: a vault on Liana Connect, whose server can be changed like any
+/// other's (decided 2026-12-26).
+pub fn liana_connect<'a>(network: Network, blockheight: i32) -> Element<'a, SettingsEditMessage> {
+    let title = row![
+        badge::tile(Tile::Bitcoin),
+        new::h3_semi("Liana Connect"),
+        // Without a height nothing is known of it yet.
+        (blockheight != 0).then(|| is_running_label(true))
+    ]
+    .spacing(HSpacing::L)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+    let edit = btn_icon_edit(Some(SettingsEditMessage::Select));
+    let header = row![title, edit].align_y(Alignment::Center);
+    let info = chain_info(network, blockheight)
+        .map(|info| column![separation().width(Length::Fill), info].spacing(VSpacing::L));
+    let content = column![header, info].spacing(VSpacing::L);
+
+    card::simple(content).width(Length::Fill).into()
+}
+
+/// What the node says of its chain, and a line under it.
+fn node_info<'a>(network: Network, blockheight: i32) -> Option<Element<'a, SettingsEditMessage>> {
+    chain_info(network, blockheight).map(|info| {
+        column![info, separation().width(Length::Fill)]
+            .spacing(VSpacing::L)
+            .into()
+    })
+}
+
+fn chain_info<'a>(network: Network, blockheight: i32) -> Option<Element<'a, SettingsEditMessage>> {
+    (blockheight != 0).then(|| {
         let network_info = row![
             badge::tile(Tile::Network),
             column![
@@ -336,21 +378,8 @@ fn node_info<'a>(
         ]
         .spacing(HSpacing::L)
         .width(Length::FillPortion(1));
-        column![
-            row![network_info, blockheight_info],
-            separation().width(Length::Fill)
-        ]
-        .spacing(VSpacing::L)
-        .into()
+        row![network_info, blockheight_info].into()
     })
-}
-
-fn edit_actions<'a>(processing: bool) -> Row<'a, SettingsEditMessage> {
-    let cancel_button = btn_cancel((!processing).then_some(SettingsEditMessage::Cancel));
-    let confirm_button = btn_save((!processing).then_some(SettingsEditMessage::Confirm), true);
-    row![Space::fill_width(), cancel_button, confirm_button]
-        .spacing(HSpacing::M)
-        .align_y(Alignment::Center)
 }
 
 pub fn is_running_label<'a, T: 'a>(running: bool) -> Row<'a, T> {

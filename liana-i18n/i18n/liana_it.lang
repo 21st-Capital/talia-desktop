@@ -2264,7 +2264,7 @@ installer-import-mnemonic => "Import seed words" => NONE # "Importa frase seed"
 installer-import-mnemonic-title => "Import seed words" => NONE # "Importa frase seed"
 
 installer-import-wallet-rescan-help
-=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Node."
+=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Server."
 => NONE;; # "Se usi un nodo Bitcoin Core, dovrai eseguire una nuova scansione della blockchain dopo aver creato il portafoglio per vedere le tue monete e le transazioni passate. Puoi farlo in Impostazioni > Nodo."
 
 installer-import-wallet-title => "Import the vault" => NONE # "Importa il portafoglio"
@@ -4051,6 +4051,8 @@ settings-blockchain-rescan
 => "Blockchain rescan"
 => "Nuova scansione della blockchain";;
 
+settings-change-server => "Change server" => NONE
+
 settings-cookie-file-path => "Cookie file path" => "Percorso file cookie"
 
 settings-correct-alias => "Please enter a valid name" => NONE # "Inserisci un alias corretto"
@@ -4165,8 +4167,6 @@ settings-not-running => "Not running" => "Non in esecuzione"
 
 settings-other-formats => "Other formats" => "Altri formati"
 
-settings-public-servers => "Public servers" => NONE
-
 settings-rescan-success
 => "Successfully rescanned the blockchain"
 => "Scansione della blockchain completata";;
@@ -4179,17 +4179,35 @@ settings-running => "Running" => "In esecuzione"
 
 settings-section-about => "About" => "Informazioni"
 
-settings-section-backend => "Connection" => NONE # "Backend"
-
 settings-section-general => "General" => "Generale"
 
 settings-section-import-export => "Import/export" => "Importa/esporta"
 
 settings-section-lock => "Lock" => NONE
 
-settings-section-node => "Node" => "Nodo"
+settings-section-server => "Server" => NONE
+
+settings-section-share-vault => "Share Vault with Liana Connect" => NONE
 
 settings-select-device => "Pick the signing device" => NONE # "Seleziona dispositivo:"
+
+settings-server-leaves-connect
+=> "The vault leaves Liana Connect and opens from this computer. Your notes and drafts come along. New ones are no longer shared."
+=> NONE;;
+
+settings-server-looks-for-history
+=> "Your node first searches older blocks for this vault’s transactions. This can take a while."
+=> NONE;;
+
+settings-server-no-history
+=> "This node cannot search the older blocks this vault needs. Use a node that keeps all blocks."
+=> NONE;;
+
+settings-server-own-core => "My own Bitcoin Core node" => NONE
+
+settings-server-own-electrum => "My own Electrum server" => NONE
+
+settings-server-public => "Public server" => NONE
 
 settings-socket-address => "Socket address" => NONE # "Indirizzo socket:"
 
@@ -4390,7 +4408,7 @@ statement-missing-info
 => NONE;;
 
 statement-missing-line
-=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Node, then come back."
+=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Server, then come back."
 => NONE;;
 
 statement-not-saved => "The statement could not be saved." => NONE
@@ -4558,7 +4576,7 @@ transactions-rbf-descendants-some
 => NONE;; # "Le seguenti transazioni spendono uno o più output della transazione da sostituire e saranno scartate quando la sostituzione verrà inviata, insieme a qualsiasi altra transazione che dipende da esse:"
 
 transactions-rbf-disabled-body
-=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment."
+=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Server and check your payment."
 => NONE;; # "Le sue firme non corrispondono alle tue monete, quindi il nodo a cui sei connesso potrebbe fornire dati falsi. Collegati a un altro nodo, idealmente il tuo, in Impostazioni > Nodo e controlla il tuo pagamento."
 
 transactions-rbf-disabled-title

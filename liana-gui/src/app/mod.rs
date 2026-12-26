@@ -17,6 +17,8 @@ pub mod talia_layers;
 pub mod talia_refresh;
 pub mod talia_rescue;
 pub mod talia_send_scan;
+/// Talia: a vault changes its server inside the app (decided 2026-12-26).
+pub mod talia_server;
 /// Talia: the account statement, as Talia for iPhone makes it (decided
 /// 2026-12-01).
 pub mod talia_statement;
@@ -60,7 +62,7 @@ use crate::{
         error::Error,
         menu::Menu,
         message::FiatMessage,
-        settings::{LianaSettings, SettingsTrait, SettingsUI, WalletId},
+        settings::{update_settings_file, LianaSettings, SettingsTrait, SettingsUI, WalletId},
         wallet::Wallet,
     },
     daemon::{
@@ -195,6 +197,10 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     wallet: Arc<Wallet>,
     daemon: Arc<dyn Daemon + Sync + Send>,
     internal_bitcoind: Option<Bitcoind>,
+    config: Arc<Config>,
+    /// Talia: the vault is on its way off Liana Connect, which happens once
+    /// however often it is asked for (decided 2026-12-26).
+    leaving_connect: bool,
 
     panels: Panels<S>,
 
@@ -304,6 +310,8 @@ impl<S: SettingsTrait> App<S> {
                 daemon,
                 wallet,
                 internal_bitcoind,
+                config,
+                leaving_connect: false,
                 mempool_feerate: None,
                 mempool_feerate_asked: None,
                 fee_screen_open: false,
@@ -595,12 +603,24 @@ impl<S: SettingsTrait> App<S> {
         let daemon = self.daemon.clone();
         let datadir_path = self.cache.datadir_path.clone();
         let network = self.cache.network;
+        // Talia: where a vault on this computer keeps the drafts that wait for
+        // their coins (decided 2026-12-26).
+        let vault_dir = daemon.backend().is_lianad().then(|| {
+            datadir_path
+                .network_directory(network)
+                .lianad_data_directory(&self.wallet.id())
+                .path()
+                .to_path_buf()
+        });
         Task::perform(
             async move {
                 // Talia: first make sure the node still answers. One that went away
                 // leaves the vault open without it before anything waits on the node
                 // (decided 2026-11-30).
                 daemon.check_node().await?;
+                if let Some(vault_dir) = vault_dir {
+                    talia_server::restore_waiting_drafts(&daemon, &vault_dir).await;
+                }
 
                 // we check every 10 second if the daemon poller is alive
                 // or if the access token is not expired.
@@ -750,7 +770,9 @@ impl<S: SettingsTrait> App<S> {
                     Err(e) => {
                         tracing::error!("Failed to update daemon cache: {}", e);
                         if let Error::Daemon(DaemonError::Http(Some(status), _)) = e {
-                            if status == 401 {
+                            // Talia: a late answer of the server a vault just left
+                            // asks for no login (decided 2026-12-26).
+                            if status == 401 && self.daemon.backend().is_remote() {
                                 return Task::perform(async {}, |_| {
                                     Message::RedirectLianaConnectLogin
                                 });
@@ -788,6 +810,46 @@ impl<S: SettingsTrait> App<S> {
                     })
                     .collect();
                 Task::batch(commands)
+            }
+            Message::LeaveConnect(server) => {
+                if self.leaving_connect {
+                    return Task::none();
+                }
+                self.leaving_connect = true;
+                Task::perform(
+                    talia_server::leave_connect(
+                        self.cache.datadir_path.clone(),
+                        self.cache.network,
+                        (*self.config).clone(),
+                        self.wallet.clone(),
+                        self.daemon.clone(),
+                        *server,
+                    ),
+                    |res| Message::ConnectLeft(res.map(Box::new)),
+                )
+            }
+            Message::ConnectLeft(Ok(opened)) => {
+                // Talia: the vault opens anew, on its new server (decided
+                // 2026-12-26).
+                let talia_server::Opened {
+                    cache,
+                    wallet,
+                    config,
+                    daemon,
+                    datadir,
+                } = *opened;
+                let (app, task) = Self::new(cache, wallet, config, daemon, datadir, None, None);
+                *self = app;
+                task
+            }
+            Message::ConnectLeft(Err(e)) => {
+                self.leaving_connect = false;
+                State::update(
+                    &mut self.panels.settings,
+                    self.daemon.clone(),
+                    &self.cache,
+                    Message::DaemonConfigLoaded(Err(e)),
+                )
             }
             Message::LoadDaemonConfig(cfg) => {
                 let res = self.load_daemon_config(self.cache.datadir_path.clone(), *cfg);
@@ -894,9 +956,21 @@ impl<S: SettingsTrait> App<S> {
         let previous = self.daemon.config().cloned();
         let managed_node = self.daemon.managed_node();
         let unreachable = self.daemon.node_unreachable();
+        // Talia: a vault that leaves its Electrum server for a Bitcoin Core
+        // node, which may never have seen it (decided 2026-12-26).
+        let to_core = matches!(cfg.bitcoin_backend, Some(BitcoinBackend::Bitcoind(_)));
+        let since = if to_core && self.daemon.backend().node_type() == Some(NodeType::Electrum) {
+            Some(Handle::current().block_on(talia_server::history_start(&self.daemon))?)
+        } else {
+            None
+        };
         Handle::current().block_on(async { self.daemon.stop().await })?;
         let network = cfg.bitcoin_config.network;
-        let daemon = match EmbeddedDaemon::start(cfg) {
+        let started = match since {
+            Some(since) => talia_server::start_on_core(cfg, since),
+            None => EmbeddedDaemon::start(cfg).map_err(Error::from),
+        };
+        let daemon = match started {
             Ok(daemon) => daemon,
             Err(e) => {
                 // Talia: settings whose node cannot be reached are not saved, and the
@@ -915,15 +989,17 @@ impl<S: SettingsTrait> App<S> {
                     }
                 }
                 return Err(match e {
-                    DaemonError::Start(e) if node_error(&e) => {
-                        DaemonError::NodeUnreachable(e.to_string())
+                    Error::Daemon(DaemonError::Start(e)) if node_error(&e) => {
+                        DaemonError::NodeUnreachable(e.to_string()).into()
                     }
                     e => e,
-                }
-                .into());
+                });
             }
         };
-        self.daemon = Arc::new(daemon.with_managed_node(managed_node));
+        self.daemon = Arc::new(daemon.with_managed_node(managed_node && to_core));
+        if !to_core && (managed_node || self.internal_bitcoind.is_some()) {
+            self.leave_managed_node(&datadir_path, network);
+        }
         let mut daemon_config_path = datadir_path
             .network_directory(network)
             .lianad_data_directory(&self.wallet.id())
@@ -944,6 +1020,30 @@ impl<S: SettingsTrait> App<S> {
                 warn!("failed to write to file: {:?}", e);
                 Error::Config(e.to_string())
             })
+    }
+
+    /// Talia: the vault does not use the node Talia Desktop runs any more
+    /// (decided 2026-12-26). It stops, unless another vault uses it, and is not
+    /// started for this vault again.
+    fn leave_managed_node(&mut self, datadir: &LianaDirectory, network: bitcoin::Network) {
+        if let Some(bitcoind) = self.internal_bitcoind.take() {
+            bitcoind.stop();
+        }
+        let id = self.wallet.id();
+        let saved = Handle::current().block_on(update_settings_file(
+            &datadir.network_directory(network),
+            |mut settings: LianaSettings| {
+                for wallet in &mut settings.wallets {
+                    if wallet.wallet_id() == id {
+                        wallet.start_internal_bitcoind = Some(false);
+                    }
+                }
+                settings
+            },
+        ));
+        if let Err(e) = saved {
+            error!("Saving that the vault left the managed node: {}", e);
+        }
     }
 
     pub fn view(&self) -> Element<'_, Message> {

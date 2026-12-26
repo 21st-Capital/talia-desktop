@@ -28,7 +28,11 @@ use lianad::commands::CoinStatus;
 
 use crate::{
     app::{cache::Cache, error::Error},
-    daemon::{model::Coin, Daemon, DaemonBackend},
+    backup,
+    daemon::{
+        model::{Coin, HistoryTransaction},
+        Daemon, DaemonBackend,
+    },
 };
 
 /// Every status a coin can have: a spent coin used its address too.
@@ -37,6 +41,13 @@ const EVERY_STATUS: [CoinStatus; 4] = [
     CoinStatus::Confirmed,
     CoinStatus::Spending,
     CoinStatus::Spent,
+];
+
+/// The statuses Liana Connect lists: every coin but the spent ones.
+const UNSPENT_STATUSES: [CoinStatus; 3] = [
+    CoinStatus::Unconfirmed,
+    CoinStatus::Confirmed,
+    CoinStatus::Spending,
 ];
 
 /// The addresses of the vault that have received a coin. Kept by their
@@ -58,6 +69,18 @@ impl UsedAddresses {
     pub fn add_coins<'a>(&mut self, coins: impl IntoIterator<Item = &'a Coin>) {
         self.scripts
             .extend(coins.into_iter().map(|coin| coin.address.script_pubkey()));
+    }
+
+    /// The addresses of the vault this transaction paid, or took a coin
+    /// from, are used too. The other side's addresses are not the vault's.
+    pub fn add_transaction(&mut self, tx: &HistoryTransaction) {
+        self.add_coins(tx.coins.values());
+        self.scripts.extend(
+            tx.owned_outputs
+                .keys()
+                .filter_map(|index| tx.tx.output.get(*index))
+                .map(|output| output.script_pubkey.clone()),
+        );
     }
 
     pub fn contains(&self, address: &Address) -> bool {
@@ -91,9 +114,19 @@ impl UsedAddresses {
 }
 
 /// Every used address of the vault, read from its coins of every status.
+/// Liana Connect refuses to list the spent ones (422, seen 2026-12-26), so
+/// there they come from the vault's transactions.
 pub async fn load(daemon: Arc<dyn Daemon + Sync + Send>) -> Result<UsedAddresses, Error> {
-    let coins = daemon.list_coins(&EVERY_STATUS, &[]).await?.coins;
-    Ok(UsedAddresses::from_coins(&coins))
+    if !daemon.backend().is_remote() {
+        let coins = daemon.list_coins(&EVERY_STATUS, &[]).await?.coins;
+        return Ok(UsedAddresses::from_coins(&coins));
+    }
+    let coins = daemon.list_coins(&UNSPENT_STATUSES, &[]).await?.coins;
+    let mut used = UsedAddresses::from_coins(&coins);
+    for tx in backup::get_transactions(&daemon).await? {
+        used.add_transaction(&tx);
+    }
+    Ok(used)
 }
 
 /// Whether the vault knows every coin it has received: synced, its node
@@ -205,8 +238,11 @@ impl ListGate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use liana::miniscript::bitcoin::{hashes::Hash, Network, WPubkeyHash};
+    use crate::utils::mock_connect::{MockConnect, Pays};
+    use liana::miniscript::bitcoin::{hashes::Hash, Network, OutPoint, WPubkeyHash};
     use serde_json::json;
+
+    const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
 
     fn made_up(byte: u8) -> Address {
         let script = ScriptBuf::new_p2wpkh(&WPubkeyHash::from_byte_array([byte; 20]));
@@ -242,6 +278,45 @@ mod tests {
         assert!(used.contains_text(&format!(" {held} ")));
         assert!(!used.contains_text(&fresh.to_string()));
         assert!(!used.contains_text("not an address"));
+    }
+
+    /// A Liana Connect vault: the server refuses to list spent coins, and
+    /// the addresses they were on are still known, however old.
+    #[tokio::test]
+    async fn a_connect_vault_knows_the_addresses_of_its_spent_coins() {
+        let (spent, change, held, pending) = (made_up(1), made_up(2), made_up(3), made_up(4));
+        let (shop, fresh) = (made_up(5), made_up(6));
+        let mut server = MockConnect::default()
+            .coin("confirmed", &held, OutPoint::null())
+            .coin("unconfirmed", &pending, OutPoint::null())
+            // The oldest transactions: two pages of twenty come before them.
+            .transaction(1_000, &[(Pays::Deposit, &spent)])
+            .transaction(1_001, &[(Pays::External, &shop), (Pays::Change, &change)]);
+        for time in 2_000..2_040 {
+            server = server.transaction(time, &[(Pays::Deposit, &held)]);
+        }
+        let (daemon, _) = server.open(DESC, Network::Bitcoin).await;
+
+        let refused = daemon.list_coins(&EVERY_STATUS, &[]).await.unwrap_err();
+        assert!(refused.to_string().contains("'spent'"), "{}", refused);
+
+        let used = load(daemon).await.unwrap();
+        for address in [&spent, &change, &held, &pending] {
+            assert!(used.contains(address), "{}", address);
+        }
+        // Somebody else's address is not the vault's, and stays payable.
+        assert!(!used.contains(&shop));
+        assert!(!used.contains(&fresh));
+    }
+
+    /// Without the vault's transactions nothing is known: an error, never a
+    /// list with addresses missing.
+    #[tokio::test]
+    async fn a_connect_vault_without_its_transactions_has_no_list() {
+        let mut server = MockConnect::default().coin("confirmed", &made_up(1), OutPoint::null());
+        server.no_transactions = true;
+        let (daemon, _) = server.open(DESC, Network::Bitcoin).await;
+        assert!(load(daemon).await.is_err());
     }
 
     #[test]

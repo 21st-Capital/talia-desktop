@@ -36,13 +36,14 @@ use crate::{
     app::{
         cache::Cache,
         settings::{self, update_settings_file, KeySetting, LianaSettings, WalletSettings},
+        talia_server::restore_drafts,
         view,
         wallet::Wallet,
         Config,
     },
     backup::{self, Backup},
     daemon::{
-        model::{HistoryCursor, HistoryTransaction, Labelled},
+        model::{GetInfoResult, HistoryCursor, HistoryTransaction, Labelled},
         Daemon, DaemonBackend, DaemonError,
     },
     dir::{LianaDirectory, NetworkDirectory},
@@ -1348,7 +1349,6 @@ pub async fn import_backup_at_launch(
     }
 
     // check if descriptors matches
-    let descriptor = info.descriptors.main;
     let account = match backup.accounts.len() {
         0 => return Err(RestoreBackupError::NoAccount),
         1 => backup.accounts.first().expect("already checked"),
@@ -1358,7 +1358,7 @@ pub async fn import_backup_at_launch(
     let backup_descriptor = LianaDescriptor::from_str(&account.descriptor)
         .map_err(|_| RestoreBackupError::InvalidDescriptor)?;
 
-    if backup_descriptor != descriptor {
+    if backup_descriptor != info.descriptors.main {
         return Err(RestoreBackupError::WrongDescriptor);
     }
 
@@ -1374,6 +1374,23 @@ pub async fn import_backup_at_launch(
         return Err(RestoreBackupError::LabelsNotEmpty);
     }
 
+    let vault_dir = datadir
+        .network_directory(network)
+        .lianad_data_directory(&wallet.id());
+    restore_account(&daemon, account, &info, vault_dir.path()).await?;
+
+    Ok((cache, wallet, config, daemon, datadir, internal_bitcoind))
+}
+
+/// Talia: a backup's addresses, labels and drafts into a vault that has none
+/// (decided 2026-12-26). Drafts whose coins the vault has yet to find wait in
+/// its folder, `vault_dir`: they were dropped before.
+pub async fn restore_account(
+    daemon: &Arc<dyn Daemon + Sync + Send>,
+    account: &backup::Account,
+    info: &GetInfoResult,
+    vault_dir: &Path,
+) -> Result<(), RestoreBackupError> {
     // parse PSBTs
     let mut psbts = Vec::new();
     for psbt_str in &account.psbts {
@@ -1381,39 +1398,29 @@ pub async fn import_backup_at_launch(
     }
 
     // update receive & change index
-    let db_receive = info.receive_index;
-    let i = account.receive_index.unwrap_or(0);
-    let receive = if db_receive < i { Some(i) } else { None };
-
-    let db_change = info.change_index;
-    let i = account.change_index.unwrap_or(0);
-    let change = if db_change < i { Some(i) } else { None };
-
-    daemon.update_deriv_indexes(receive, change).await?;
+    let index = |db: u32, backup: Option<u32>| backup.filter(|i| db < *i);
+    daemon
+        .update_deriv_indexes(
+            index(info.receive_index, account.receive_index),
+            index(info.change_index, account.change_index),
+        )
+        .await?;
 
     // import labels
     if let Some(labels) = account.labels.clone().map(|l| l.into_vec()) {
         let labels: HashMap<LabelItem, Option<String>> = labels
             .into_iter()
             .filter_map(|l| {
-                if let Some((item, label)) = LabelItem::from_bip329(&l, network) {
-                    Some((item, Some(label)))
-                } else {
-                    None
-                }
+                LabelItem::from_bip329(&l, info.network).map(|(item, label)| (item, Some(label)))
             })
             .collect();
         daemon.update_labels(&labels).await?;
     }
 
     // import PSBTs
-    for psbt in psbts {
-        if let Err(e) = daemon.update_spend_tx(&psbt).await {
-            tracing::error!("Failed to restore PSBT: {e}")
-        }
-    }
-
-    Ok((cache, wallet, config, daemon, datadir, internal_bitcoind))
+    restore_drafts(daemon, vault_dir, psbts)
+        .await
+        .map_err(|e| RestoreBackupError::Daemon(DaemonError::Unexpected(e.to_string())))
 }
 
 pub async fn export_labels(

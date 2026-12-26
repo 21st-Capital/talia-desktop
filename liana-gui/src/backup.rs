@@ -294,9 +294,10 @@ fn settings_for_backup(settings: &WalletSettings) -> Option<serde_json::Value> {
     serde_json::to_value(&settings).ok()
 }
 
-async fn get_transactions(
+/// Every confirmed transaction of the vault, whatever its backend.
+pub(crate) async fn get_transactions(
     daemon: &Arc<dyn Daemon + Sync + Send>,
-) -> Result<Vec<HistoryTransaction>, Error> {
+) -> Result<Vec<HistoryTransaction>, DaemonError> {
     let limit = match daemon.backend() {
         DaemonBackend::RemoteBackend => DEFAULT_LIMIT as u64,
         _ => u32::MAX as u64,

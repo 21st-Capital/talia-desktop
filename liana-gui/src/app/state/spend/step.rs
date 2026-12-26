@@ -2912,6 +2912,66 @@ mod tests {
         );
     }
 
+    /// Talia: a Liana Connect vault can send (its server refuses to list
+    /// spent coins, which stopped every payment until 2026-12-26), and the
+    /// address of a spent coin is still refused.
+    #[tokio::test]
+    async fn a_connect_vault_sends_and_never_to_a_used_address() {
+        use crate::utils::mock_connect::{MockConnect, Pays};
+        use iced::futures::StreamExt;
+        use liana::miniscript::bitcoin::hashes::Hash;
+        let held = confirmed_coin();
+        let address = |byte: u8| {
+            let hash = bitcoin::WPubkeyHash::from_byte_array([byte; 20]);
+            Address::from_script(&bitcoin::ScriptBuf::new_p2wpkh(&hash), Network::Testnet).unwrap()
+        };
+        let (spent, shop) = (address(1), address(2));
+        let (daemon, requests) = MockConnect::default()
+            .coin("confirmed", &held.address, held.outpoint)
+            .transaction(1_000, &[(Pays::Deposit, &spent)])
+            .open(DESC, Network::Testnet)
+            .await;
+        let cache = Cache {
+            network: Network::Testnet,
+            ..Cache::default()
+        };
+        let mut results = Vec::new();
+        for to in [&shop, &spent] {
+            let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+            let mut step =
+                DefineSpend::new(Network::Testnet, wallet, &[held.clone()], 1000, None, true);
+            step.recipients[0].address.value = to.to_string();
+            step.recipients[0].amount.value = "0.001".to_string();
+            let task = step.update(
+                daemon.clone(),
+                &cache,
+                send_message(view::CreateSpendMessage::Generate),
+            );
+            let mut stream = iced_runtime::task::into_stream(task).unwrap();
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Output(message) = action {
+                    results.push(message);
+                }
+            }
+        }
+        assert!(
+            matches!(
+                results.as_slice(),
+                [Message::Psbt(Ok(_)), Message::Psbt(Err(Error::Message(text)))]
+                    if *text == crate::t!("talia-address-used")
+            ),
+            "{:?}",
+            results
+        );
+        let made = requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request.contains("/psbts/generate"))
+            .count();
+        assert_eq!(made, 1);
+    }
+
     #[test]
     fn the_last_check_refuses_any_used_address_of_the_vault() {
         let held = confirmed_coin();
