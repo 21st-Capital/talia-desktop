@@ -33,7 +33,7 @@ use crate::{
     export::Progress,
     services::connect::client::backend::DEFAULT_LIMIT,
     utils::now,
-    VERSION,
+    LIANA_VERSION,
 };
 
 const CONFIG_KEY: &str = "config";
@@ -41,7 +41,7 @@ const SETTINGS_KEY: &str = "settings";
 const LIANA_VERSION_KEY: &str = "liana_version";
 
 pub fn liana_version() -> String {
-    strip_version_suffix(VERSION).to_string()
+    strip_version_suffix(LIANA_VERSION).to_string()
 }
 
 fn strip_version_suffix(version: &str) -> &str {
@@ -184,24 +184,7 @@ impl Backup {
             account.keys.insert(fg, setting.to_backup());
         }
 
-        const MAX_LABEL_BIP329: u32 = 100;
-
-        let labels = {
-            let mut buff = Vec::new();
-            let mut start = 0;
-            loop {
-                let mut fetched = daemon.get_labels_bip329(start, 100).await?.into_vec();
-
-                if fetched.len() < MAX_LABEL_BIP329 as usize {
-                    buff.append(&mut fetched);
-                    break;
-                } else {
-                    buff.append(&mut fetched);
-                    start += MAX_LABEL_BIP329;
-                }
-            }
-            bip329::Labels::new(buff)
-        };
+        let labels = get_labels(&daemon).await?;
 
         let _ = sender.send(Progress::Progress(30.0));
 
@@ -292,6 +275,27 @@ fn settings_for_backup(settings: &WalletSettings) -> Option<serde_json::Value> {
     let mut settings = settings.clone();
     settings.lock = None;
     serde_json::to_value(&settings).ok()
+}
+
+/// Every label of the vault.
+pub(crate) async fn get_labels(
+    daemon: &Arc<dyn Daemon + Sync + Send>,
+) -> Result<bip329::Labels, DaemonError> {
+    const MAX_LABEL_BIP329: u32 = 100;
+    let mut buff = Vec::new();
+    let mut start = 0;
+    loop {
+        let mut fetched = daemon
+            .get_labels_bip329(start, MAX_LABEL_BIP329)
+            .await?
+            .into_vec();
+        let last = fetched.len() < MAX_LABEL_BIP329 as usize;
+        buff.append(&mut fetched);
+        if last {
+            return Ok(bip329::Labels::new(buff));
+        }
+        start += MAX_LABEL_BIP329;
+    }
 }
 
 /// Every confirmed transaction of the vault, whatever its backend.

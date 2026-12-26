@@ -14,7 +14,10 @@ use crate::{
     app::{
         cache::{DaemonCache, FiatPrice},
         error::Error,
-        talia_server::Opened,
+        talia_server::{
+            sign_in::{self, CodeSent, SignedIn},
+            Opened,
+        },
         view,
         wallet::Wallet,
     },
@@ -61,10 +64,14 @@ pub enum Message {
     /// again (decided 2026-11-30).
     NodeReconnected(Option<Bitcoind>, Result<(), Error>),
     View(view::Message),
-    /// Talia: a vault leaves Liana Connect for this server, and the vault open
-    /// on it (decided 2026-12-26).
+    /// Talia: a vault leaves Liana Connect for this server, or goes to this
+    /// account there, and the vault open on it (decided 2026-12-26).
     LeaveConnect(Box<BitcoinBackend>),
-    ConnectLeft(Result<Box<Opened>, Error>),
+    JoinConnect(Box<SignedIn>),
+    ServerChanged(Result<Box<Opened>, Error>),
+    /// Talia: signing in to Liana Connect in Settings > Server.
+    ConnectCodeSent(Result<CodeSent, sign_in::Error>),
+    ConnectSignedIn(Result<Box<SignedIn>, sign_in::Error>),
     LoadDaemonConfig(Box<DaemonConfig>),
     DaemonConfigLoaded(Result<(), Error>),
     LoadWallet(Box<Wallet>),

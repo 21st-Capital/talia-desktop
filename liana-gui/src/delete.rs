@@ -172,6 +172,10 @@ pub async fn delete_wallet(
         ignore_not_found(
             tokio::fs::remove_file(lianad_directory.path().join("daemon.toml")).await,
         )?;
+        // Talia: what a change of server kept (decided 2026-12-26).
+        for file in crate::app::talia_server::KEPT_FILES {
+            ignore_not_found(tokio::fs::remove_file(lianad_directory.path().join(file)).await)?;
+        }
     }
 
     let mut service_config = None;

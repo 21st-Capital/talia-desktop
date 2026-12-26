@@ -1,17 +1,24 @@
 //! Talia: a Liana Connect server for the tests, on this machine only. It
 //! refuses what the real one refuses: a list of spent coins (422, seen
-//! 2026-12-26) and a page of more than `DEFAULT_LIMIT` transactions.
+//! 2026-12-26) and a page of more than `DEFAULT_LIMIT` transactions. One
+//! account is on it, with one vault or none.
 
 use std::{
+    collections::BTreeMap,
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
+    str::FromStr,
     sync::{Arc, Mutex},
     thread,
 };
 
-use liana::miniscript::bitcoin::{
-    absolute, consensus::encode::serialize_hex, transaction, Address, Amount, Network, OutPoint,
-    Psbt, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Txid, Witness,
+use liana::{
+    descriptors::LianaDescriptor,
+    miniscript::bitcoin::{
+        absolute, bip32::ChildNumber, consensus::encode::serialize_hex, secp256k1::Secp256k1,
+        transaction, Address, Amount, Network, OutPoint, Psbt, ScriptBuf, Sequence, Transaction,
+        TxIn, TxOut, Txid, Witness,
+    },
 };
 use serde_json::{json, Value};
 
@@ -23,7 +30,13 @@ use crate::{
     },
 };
 
-const WALLET: &str = "wallet";
+/// The id of the vault, of the account and its email.
+pub const WALLET: &str = "wallet";
+pub const USER: &str = "user";
+pub const EMAIL: &str = "test@example.com";
+
+/// The code in the account's email.
+pub const CODE: &str = "123456";
 
 /// Whose address an output pays, as the server tells it.
 #[derive(Clone, Copy)]
@@ -33,7 +46,6 @@ pub enum Pays {
     External,
 }
 
-#[derive(Default)]
 pub struct MockConnect {
     /// The vault's coins, each with its status.
     coins: Vec<(&'static str, Value)>,
@@ -41,11 +53,54 @@ pub struct MockConnect {
     txs: Vec<(u32, Txid, Value)>,
     /// The server answers no request for transactions.
     pub no_transactions: bool,
-    /// The notes on the vault's addresses.
-    pub notes: Vec<(Address, &'static str)>,
+    /// The notes, by what they are on.
+    pub notes: BTreeMap<String, String>,
     pub drafts: Vec<Psbt>,
-    /// The vault, as the server tells it once it is open.
-    wallet: Value,
+    /// The account has no vault until one is made.
+    pub no_vault: bool,
+    /// The vaults made on the account.
+    pub made: usize,
+    pub name: String,
+    pub alias: Option<String>,
+    /// By the keys' fingerprints: their names, and the Ledgers' tokens.
+    pub key_names: BTreeMap<String, String>,
+    pub ledgers: BTreeMap<String, String>,
+    /// The last address given out.
+    pub index: u32,
+    /// The request that fails, as "POST /v1/...".
+    pub refuse: Option<String>,
+    /// Only a new sign-in is taken.
+    pub session_over: bool,
+    /// Every request, as "GET /v1/...".
+    pub requests: Arc<Mutex<Vec<String>>>,
+    descriptor: String,
+    network: Network,
+    url: String,
+}
+
+impl Default for MockConnect {
+    fn default() -> Self {
+        Self {
+            coins: Vec::new(),
+            txs: Vec::new(),
+            no_transactions: false,
+            notes: BTreeMap::new(),
+            drafts: Vec::new(),
+            no_vault: false,
+            made: 0,
+            name: "Vault".to_string(),
+            alias: None,
+            key_names: BTreeMap::new(),
+            ledgers: BTreeMap::new(),
+            index: 10,
+            refuse: None,
+            session_over: false,
+            requests: Arc::default(),
+            descriptor: String::new(),
+            network: Network::Regtest,
+            url: String::new(),
+        }
+    }
 }
 
 impl MockConnect {
@@ -127,48 +182,37 @@ impl MockConnect {
         self
     }
 
-    /// The vault opened on this server, and every request it is asked, as
-    /// "GET /v1/...".
+    /// The vault opened on this server, and every request it is asked.
     pub async fn open(
-        mut self,
+        self,
         descriptor: &str,
         network: Network,
     ) -> (Arc<dyn Daemon + Sync + Send>, Arc<Mutex<Vec<String>>>) {
+        let requests = self.requests.clone();
+        let (account, server) = self.start(descriptor, network).await;
+        let wallet = serde_json::from_value(server.lock().unwrap().wallet()).unwrap();
+        (Arc::new(account.connect_wallet(wallet).0), requests)
+    }
+
+    /// The server with the account signed in to, and what it has. It ends
+    /// with the test's process.
+    pub async fn start(
+        mut self,
+        descriptor: &str,
+        network: Network,
+    ) -> (BackendClient, Arc<Mutex<MockConnect>>) {
         self.txs
             .sort_by(|a, b| (b.0, b.1.to_string()).cmp(&(a.0, a.1.to_string())));
-        self.wallet = json!({
-            "id": WALLET,
-            "org_id": "org",
-            "name": "Vault",
-            "descriptor": descriptor,
-            "deposit_derivation_index": 10,
-            "change_derivation_index": 10,
-            "recovery_paths": [],
-            "biggest_remaining_sequence": null,
-            "smallest_remaining_sequence": null,
-            "metadata": {
-                "wallet_alias": null,
-                "ledger_hmacs": [],
-                "fingerprint_aliases": [],
-                "provider_keys": [],
-            },
-            "participants": {},
-            "created_at": 0,
-            "balance": {
-                "confirmed": 0, "unconfirmed": 0, "immature": 0, "unconfirmed_change": 0,
-            },
-            "status": "normal",
-            "tip_height": 1000,
-        });
-        let wallet = serde_json::from_value(self.wallet.clone()).unwrap();
+        self.descriptor = descriptor.to_string();
+        self.network = network;
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let seen = requests.clone();
-        // Ends with the test's process.
+        self.url = url.clone();
+        let server = Arc::new(Mutex::new(self));
+        let serving = server.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                self.serve(stream, &seen);
+                Self::serve(&serving, stream);
             }
         });
 
@@ -176,7 +220,7 @@ impl MockConnect {
         let auth = AuthClient::new(
             url.clone(),
             String::new(),
-            "test@example.com".to_string(),
+            EMAIL.to_string(),
             "test".to_string(),
         );
         let tokens = AccessTokenResponse {
@@ -184,17 +228,73 @@ impl MockConnect {
             expires_at: i64::MAX,
             refresh_token: "test".to_string(),
         };
-        let client = BackendClient::connect(auth, url, tokens, network)
+        let account = BackendClient::connect(auth, url, tokens, network)
             .await
             .unwrap();
-        (Arc::new(client.connect_wallet(wallet).0), requests)
+        (account, server)
     }
 
-    fn serve(&self, mut stream: TcpStream, seen: &Mutex<Vec<String>>) {
+    pub fn url(&self) -> String {
+        self.url.clone()
+    }
+
+    /// A vault made anew has an id of its own.
+    fn id(&self) -> String {
+        match self.made {
+            0 => WALLET.to_string(),
+            made => format!("{WALLET}-{made}"),
+        }
+    }
+
+    /// The vault, as the server tells it.
+    fn wallet(&self) -> Value {
+        json!({
+            "id": self.id(),
+            "org_id": USER,
+            "name": self.name,
+            "descriptor": self.descriptor,
+            "deposit_derivation_index": self.index,
+            "change_derivation_index": 10,
+            "recovery_paths": [],
+            "biggest_remaining_sequence": null,
+            "smallest_remaining_sequence": null,
+            "metadata": {
+                "wallet_alias": self.alias,
+                "ledger_hmacs": self.ledgers.iter().map(|(key, token)| json!({
+                    "fingerprint": key, "user_id": USER, "hmac": token,
+                })).collect::<Vec<_>>(),
+                "fingerprint_aliases": self.key_names.iter().map(|(key, name)| json!({
+                    "fingerprint": key, "user_id": USER, "alias": name,
+                })).collect::<Vec<_>>(),
+                "provider_keys": [],
+            },
+            "participants": { USER: "owner" },
+            "created_at": 0,
+            "balance": {
+                "confirmed": 0, "unconfirmed": 0, "immature": 0, "unconfirmed_change": 0,
+            },
+            "status": "normal",
+            "tip_height": 1000,
+        })
+    }
+
+    fn address(&self, index: u32) -> Address {
+        LianaDescriptor::from_str(&self.descriptor)
+            .unwrap()
+            .receive_descriptor()
+            .derive(
+                ChildNumber::from_normal_idx(index).unwrap(),
+                &Secp256k1::verification_only(),
+            )
+            .address(self.network)
+    }
+
+    fn serve(server: &Mutex<Self>, mut stream: TcpStream) {
         let mut reader = BufReader::new(stream.try_clone().unwrap());
         let mut first = String::new();
         reader.read_line(&mut first).unwrap();
         let mut length = 0;
+        let mut signed_in = false;
         loop {
             let mut header = String::new();
             reader.read_line(&mut header).unwrap();
@@ -205,16 +305,37 @@ impl MockConnect {
                 if name.eq_ignore_ascii_case("content-length") {
                     length = value.trim().parse().unwrap();
                 }
+                if name.eq_ignore_ascii_case("authorization") {
+                    signed_in = value.trim() == "Bearer signed-in";
+                }
             }
         }
         let mut body = vec![0; length];
         reader.read_exact(&mut body).unwrap();
+        let body = serde_json::from_slice(&body).unwrap_or_default();
 
         let mut words = first.split_whitespace();
         let (method, target) = (words.next().unwrap(), words.next().unwrap());
-        seen.lock().unwrap().push(format!("{method} {target}"));
-        let url = reqwest::Url::parse(&format!("http://localhost{target}")).unwrap();
-        let (status, answer) = self.answer(&url);
+        let (status, answer) = {
+            let mut server = server.lock().unwrap();
+            let request = format!("{method} {target}");
+            let refused = server
+                .refuse
+                .as_ref()
+                .is_some_and(|refuse| request.starts_with(refuse));
+            server.requests.lock().unwrap().push(request);
+            let url = reqwest::Url::parse(&format!("http://localhost{target}")).unwrap();
+            let private = target.starts_with("/v1/") && !target.starts_with("/v1/desktop");
+            if refused {
+                (500, json!({ "error": "refused" }))
+            } else if private && server.session_over && !signed_in {
+                (401, json!({ "error": "sign in" }))
+            } else if method == "GET" {
+                server.answer(&url)
+            } else {
+                server.change(method, &url, &body)
+            }
+        };
         let answer = answer.to_string();
         write!(
             stream,
@@ -222,6 +343,76 @@ impl MockConnect {
             answer.len()
         )
         .unwrap();
+    }
+
+    /// What signs in, or changes the vault. A draft takes the place of the
+    /// one it was: nothing is merged here.
+    fn change(&mut self, method: &str, url: &reqwest::Url, body: &Value) -> (u16, Value) {
+        let text = |value: &Value| value.as_str().unwrap().to_string();
+        let done = (200, json!({}));
+        let vault = format!("/v1/wallets/{}", self.id());
+        match (method, url.path()) {
+            ("POST", "/auth/v1/otp") => done,
+            ("POST", "/auth/v1/verify") if body["token"] == CODE => (
+                200,
+                json!({
+                    "access_token": "signed-in", "expires_at": i64::MAX, "refresh_token": "test",
+                }),
+            ),
+            ("POST", "/auth/v1/verify") => (403, json!({ "error_code": "otp_expired" })),
+            ("POST", "/auth/v1/token") => (400, json!({ "error_code": "session_not_found" })),
+            ("POST", "/v1/wallets") => {
+                self.made += 1;
+                self.no_vault = false;
+                self.name = text(&body["name"]);
+                assert_eq!(body["descriptor"], self.descriptor.as_str());
+                (200, self.wallet())
+            }
+            ("PATCH", path) if path == vault => {
+                if let Some(alias) = body["alias"].as_str() {
+                    self.alias = Some(alias.to_string());
+                }
+                for name in body["fingerprint_aliases"].as_array().into_iter().flatten() {
+                    self.key_names
+                        .insert(text(&name["fingerprint"]), text(&name["alias"]));
+                }
+                if let Some(ledger) = body["ledger_hmac"].as_object() {
+                    self.ledgers
+                        .insert(text(&ledger["fingerprint"]), text(&ledger["hmac"]));
+                }
+                done
+            }
+            ("POST", path) => match path.strip_prefix(&vault) {
+                Some("/labels") => {
+                    for label in body["labels"].as_array().unwrap() {
+                        let item = text(&label["item"]);
+                        match label["value"].as_str() {
+                            Some(note) => self.notes.insert(item, note.to_string()),
+                            None => self.notes.remove(&item),
+                        };
+                    }
+                    done
+                }
+                Some("/psbts") => {
+                    let draft = Psbt::from_str(&text(&body["psbt"])).unwrap();
+                    self.drafts
+                        .retain(|kept| kept.unsigned_tx != draft.unsigned_tx);
+                    self.drafts.push(draft);
+                    done
+                }
+                Some("/addresses") => {
+                    self.index += 1;
+                    let address = self.address(self.index).to_string();
+                    (
+                        200,
+                        json!({ "address": address, "derivation_index": self.index }),
+                    )
+                }
+                Some("/psbts/generate") => self.answer(url),
+                _ => not_mocked(url),
+            },
+            _ => not_mocked(url),
+        }
     }
 
     fn answer(&self, url: &reqwest::Url) -> (u16, Value) {
@@ -232,18 +423,28 @@ impl MockConnect {
         };
         match url
             .path()
-            .trim_start_matches(&format!("/v1/wallets/{WALLET}"))
+            .trim_start_matches(&format!("/v1/wallets/{}", self.id()))
         {
-            "/v1/me" => (200, json!({ "sub": "user", "email": "test@example.com" })),
-            "" | "/v1/wallets" => (200, json!({ "wallets": [self.wallet] })),
+            "/v1/desktop" => (
+                200,
+                json!({ "auth_api_url": self.url, "auth_api_public_key": "" }),
+            ),
+            "/v1/me" => (200, json!({ "sub": USER, "email": EMAIL })),
+            "/v1/wallets" if self.no_vault => (200, json!({ "wallets": [] })),
+            "" | "/v1/wallets" => (200, json!({ "wallets": [self.wallet()] })),
             "/labels/bip329" => {
                 let offset: usize = query("offset").unwrap().parse().unwrap();
                 let notes: Vec<Value> = self
                     .notes
                     .iter()
                     .skip(offset)
-                    .map(|(address, note)| {
-                        json!({ "type": "addr", "ref": address.to_string(), "label": note })
+                    .map(|(item, note)| {
+                        let kind = match item {
+                            item if item.contains(':') => "output",
+                            item if Txid::from_str(item).is_ok() => "tx",
+                            _ => "addr",
+                        };
+                        json!({ "type": kind, "ref": item, "label": note })
                     })
                     .collect();
                 (200, json!({ "labels": notes }))
@@ -340,7 +541,14 @@ impl MockConnect {
                     }),
                 )
             }
-            path => (404, json!({ "error": format!("not mocked: {path}") })),
+            _ => not_mocked(url),
         }
     }
+}
+
+fn not_mocked(url: &reqwest::Url) -> (u16, Value) {
+    (
+        404,
+        json!({ "error": format!("not mocked: {}", url.path()) }),
+    )
 }

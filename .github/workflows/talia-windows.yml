@@ -31,7 +31,7 @@ jobs:
       - name: Name the download
         shell: bash
         run: |
-          VERSION="$(grep -m1 '^version' liana-gui/Cargo.toml | sed -E 's/.*"([0-9]+)\.([0-9]+)\..*/\1.\2/')"
+          VERSION="$(grep -m1 '^version' liana-gui/Cargo.toml | sed -E 's/.*"([0-9]+\.[0-9]+)\.0".*/\1/; s/.*"([0-9.]+)".*/\1/')"
           mkdir -p dist
           cp target/release/liana-gui.exe "dist/talia-desktop-${VERSION}-windows.exe"
           cd dist && sha256sum *.exe | tee SHA256SUMS.txt

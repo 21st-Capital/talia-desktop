@@ -234,7 +234,10 @@ impl Loader {
                 }
                 Error::Daemon(DaemonError::ClientNotSupported)
                 | Error::Daemon(DaemonError::RpcSocket(Some(ErrorKind::ConnectionRefused), _))
-                | Error::Daemon(DaemonError::RpcSocket(Some(ErrorKind::NotFound), _)) => {
+                | Error::Daemon(DaemonError::RpcSocket(Some(ErrorKind::NotFound), _))
+                // Talia: a path too long for a socket has nobody on it, and
+                // the vault needs none (decided 2026-12-26).
+                | Error::Daemon(DaemonError::RpcSocket(Some(ErrorKind::InvalidInput), _)) => {
                     self.step = Step::StartingDaemon;
                     self.daemon_started = true;
                     self.waiting_daemon_bitcoind = true;
@@ -817,6 +820,7 @@ impl From<DaemonError> for Error {
 mod tests {
     use std::path::Path;
 
+    use iced::futures::StreamExt;
     use liana::temp_dir::TempDir;
     use lianad::StartupError;
 
@@ -830,7 +834,15 @@ mod tests {
         backend: BitcoinBackend,
         synced_before: bool,
     ) -> (LianaDirectory, WalletSettings) {
-        let liana_dir = LianaDirectory::new(dir.path().to_path_buf());
+        vault_in(dir.path(), backend, synced_before)
+    }
+
+    fn vault_in(
+        dir: &Path,
+        backend: BitcoinBackend,
+        synced_before: bool,
+    ) -> (LianaDirectory, WalletSettings) {
+        let liana_dir = LianaDirectory::new(dir.to_path_buf());
         let settings = WalletSettings {
             name: "Vault".to_string(),
             alias: None,
@@ -924,6 +936,42 @@ mod tests {
                 StartInternalBitcoindError::ExecutableNotFound
             ))
         ));
+    }
+
+    /// Talia: a user name makes the vault's folder as long as it is, and a
+    /// socket's path has a limit (decided 2026-12-26).
+    #[tokio::test]
+    async fn a_vault_opens_however_long_its_folders_name_is() {
+        for name in ["short".to_string(), "long".repeat(30)] {
+            let dir = TempDir::new();
+            let dir = dir.path().join(&name);
+            let (liana_dir, settings) = vault_in(&dir, test_vault::electrum_away(), true);
+            let (mut loader, mut task) = Loader::new(
+                liana_dir,
+                GUIConfig::new(false),
+                bitcoin::Network::Regtest,
+                None,
+                None,
+                settings,
+            );
+            let daemon = 'open: loop {
+                let mut stream = iced_runtime::task::into_stream(task).unwrap();
+                task = Task::none();
+                while let Some(action) = stream.next().await {
+                    let iced_runtime::Action::Output(message) = action else {
+                        continue;
+                    };
+                    if let Message::Synced(res) = message {
+                        break 'open res.unwrap().2;
+                    }
+                    task = loader.update(message);
+                    if let Step::Error(e) = &loader.step {
+                        panic!("{}: {}", name, e);
+                    }
+                }
+            };
+            daemon.stop().await.unwrap();
+        }
     }
 
     /// Talia: the arc around the mark turns while the vault opens or

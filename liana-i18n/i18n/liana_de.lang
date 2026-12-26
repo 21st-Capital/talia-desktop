@@ -4721,9 +4721,23 @@ settings-section-lock => "Lock" => "Sperre"
 
 settings-section-server => "Server" => "Server"
 
-settings-section-share-vault => "Share Vault with Liana Connect" => "Vault mit Liana Connect teilen"
+settings-section-share-vault
+=> "Share Vault with Liana Connect"
+=> "Vault mit Liana Connect teilen";;
 
 settings-select-device => "Pick the signing device" => "Signiergerät wählen"
+
+settings-server-connect-is
+=> "Wizardsardine, a company separate from 21st Capital, runs Liana Connect. It can see the vault’s transactions and balance, tied to your email address, but has no control over your coins."
+=> "Liana Connect wird von Wizardsardine betrieben, einem von 21st Capital unabhängigen Unternehmen. Es sieht die Transaktionen und das Guthaben des Vaults, verknüpft mit Ihrer E-Mail-Adresse, hat aber keine Kontrolle über Ihre Coins.";;
+
+settings-server-connect-no-copy
+=> "There is no copy of this vault on the account {$email}. Save puts one there."
+=> "Auf dem Konto {$email} gibt es keine Kopie dieses Vaults. „Speichern“ legt dort eine an.";;
+
+settings-server-joins-connect
+=> "The vault opens on Liana Connect. Your notes and drafts come along. If a note was also changed there, that one stays."
+=> "Der Vault läuft dann über Liana Connect. Ihre Notizen und Entwürfe kommen mit. Wurde eine Notiz auch dort geändert, bleibt die dortige.";;
 
 settings-server-leaves-connect
 => "The vault leaves Liana Connect and opens from this computer. Your notes and drafts come along. New ones are no longer shared."

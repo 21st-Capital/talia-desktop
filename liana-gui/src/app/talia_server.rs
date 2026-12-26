@@ -8,7 +8,8 @@
 //!
 //! A vault on Liana Connect has no data here. It is built beside the open one,
 //! and the settings file names the new server only once the vault runs on it:
-//! until then a failure leaves the vault on Liana Connect as it was.
+//! until then a failure leaves the vault on Liana Connect as it was. The way
+//! back is in `to_connect`.
 
 use std::{
     fs, io,
@@ -47,12 +48,20 @@ use crate::{
     utils::now,
 };
 
+pub mod sign_in;
+mod to_connect;
+
+pub use to_connect::{join_connect, Left};
+
 /// How far before the vault's oldest known transaction a node starts to look.
 /// Block times are not in order, and may be two hours off.
 const LOOK_BEFORE: u32 = 24 * 60 * 60;
 
 /// Drafts whose coins the vault does not know yet, in the vault's own folder.
 const DRAFTS_FILE: &str = "drafts_to_restore.json";
+
+/// What a change of server keeps in the vault's own folder.
+pub const KEPT_FILES: [&str; 2] = [DRAFTS_FILE, to_connect::LEFT_FILE];
 
 /// The vault, open on its new server.
 #[derive(Debug)]
@@ -270,6 +279,7 @@ async fn finish(
     restore_account(&daemon, account, &info, dir.path())
         .await
         .map_err(Error::RestoreBackup)?;
+    Left::write(dir.path(), wallet, &daemon, &account.psbts).await?;
 
     move_into(&mut saved, wallet);
     let (opened, cache, ..) = load_application(
@@ -333,8 +343,14 @@ fn move_into(saved: &mut LianaWalletSettings, wallet: &Wallet) {
     saved.start_internal_bitcoind = Some(false);
 }
 
-/// Only the files a vault's engine makes: an old vault's folder is the
-/// network's own, with the settings of every vault in it.
+/// What this computer still has of a vault that moved to Liana Connect.
+pub fn remove_left_behind(datadir: &LianaDirectory, network: Network, wallet: &Wallet) {
+    let network_dir = datadir.network_directory(network);
+    remove_vault_data(&network_dir.lianad_data_directory(&wallet.id()));
+}
+
+/// Only the files a vault's engine and its moves make: an old vault's folder
+/// is the network's own, with the settings of every vault in it.
 fn remove_vault_data(dir: &DataDirectory) {
     let database = dir.sqlite_db_file_path();
     for suffix in ["", "-journal", "-wal", "-shm"] {
@@ -344,7 +360,9 @@ fn remove_vault_data(dir: &DataDirectory) {
     }
     remove(fs::remove_dir_all(dir.lianad_watchonly_wallet_path()));
     remove(fs::remove_file(dir.path().join("daemon.toml")));
-    remove(fs::remove_file(dir.path().join(DRAFTS_FILE)));
+    for file in KEPT_FILES {
+        remove(fs::remove_file(dir.path().join(file)));
+    }
     // Gone only if nothing else is in it.
     let _ = fs::remove_dir(dir.path());
 }

@@ -37,10 +37,15 @@ pub enum BackendType {
 impl BackendType {
     pub fn user_agent(&self) -> String {
         match self {
-            BackendType::LianaConnect => format!("liana-gui/{}", crate::VERSION),
+            BackendType::LianaConnect => format!("liana-gui/{}", crate::LIANA_VERSION),
             BackendType::LianaBusiness(version) => format!("liana-business/{version}"),
         }
     }
+}
+
+/// Whether a vault on this network can be on Liana Connect.
+pub fn is_on(network: Network) -> bool {
+    matches!(network, Network::Bitcoin | Network::Signet)
 }
 
 pub async fn get_service_config(
