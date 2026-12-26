@@ -14,6 +14,9 @@ pub mod sandbox;
 #[cfg(test)]
 pub mod mock;
 
+#[cfg(test)]
+pub mod mock_connect;
+
 /// Talia: what the log may say of a link: its host only, never its path,
 /// query or fragment, which can hold a one-time token or an Estate Plan
 /// (decided 2026-12-01).
