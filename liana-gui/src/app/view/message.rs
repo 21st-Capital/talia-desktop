@@ -201,10 +201,24 @@ pub enum SpendTxMessage {
     SelectHotSigner,
 }
 
+/// Talia: the servers a vault can use (decided 2026-12-26).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerChoice {
+    /// One of the public servers Talia lists.
+    Public,
+    /// The client's own Electrum server.
+    Electrum,
+    /// The client's own Bitcoin Core node.
+    BitcoinCore,
+}
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum SettingsMessage {
     EditBitcoindSettings,
+    /// Talia: Settings > Server, the kind of server picked for the vault
+    /// (decided 2026-12-26).
+    ChooseServer(ServerChoice),
     BitcoindSettings(SettingsEditMessage),
     ElectrumSettings(SettingsEditMessage),
     RescanSettings(SettingsEditMessage),

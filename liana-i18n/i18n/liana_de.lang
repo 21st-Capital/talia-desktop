@@ -2512,8 +2512,8 @@ installer-import-mnemonic => "Import seed words" => "Seed-Wörter importieren"
 installer-import-mnemonic-title => "Import seed words" => "Seed-Wörter importieren"
 
 installer-import-wallet-rescan-help
-=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Node."
-=> "Wenn Sie einen Bitcoin-Core-Node nutzen, müssen Sie die Blockchain nach dem Hinzufügen des Vaults erneut scannen, um Ihre Coins und früheren Transaktionen zu sehen. Das geht unter Einstellungen > Node.";;
+=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Server."
+=> "Wenn Sie einen Bitcoin-Core-Node nutzen, müssen Sie die Blockchain nach dem Hinzufügen des Vaults erneut scannen, um Ihre Coins und früheren Transaktionen zu sehen. Das geht unter Einstellungen > Server.";;
 
 installer-import-wallet-title => "Import the vault" => "Vault importieren"
 
@@ -4577,6 +4577,8 @@ settings-block-height => "Block height" => "Blockhöhe"
 
 settings-blockchain-rescan => "Blockchain rescan" => "Blockchain erneut scannen"
 
+settings-change-server => "Change server" => "Server wechseln"
+
 settings-cookie-file-path => "Cookie file path" => "Pfad zur Cookie-Datei"
 
 settings-correct-alias
@@ -4699,8 +4701,6 @@ settings-not-running => "Not running" => "Läuft nicht"
 
 settings-other-formats => "Other formats" => "Andere Formate"
 
-settings-public-servers => "Public servers" => "Öffentliche Server"
-
 settings-rescan-success
 => "Successfully rescanned the blockchain"
 => "Blockchain erfolgreich erneut gescannt";;
@@ -4713,17 +4713,35 @@ settings-running => "Running" => "Läuft"
 
 settings-section-about => "About" => "Über"
 
-settings-section-backend => "Connection" => "Verbindung"
-
 settings-section-general => "General" => "Allgemein"
 
 settings-section-import-export => "Import/export" => "Import/Export"
 
 settings-section-lock => "Lock" => "Sperre"
 
-settings-section-node => "Node" => "Node"
+settings-section-server => "Server" => "Server"
+
+settings-section-share-vault => "Share Vault with Liana Connect" => "Vault mit Liana Connect teilen"
 
 settings-select-device => "Pick the signing device" => "Signiergerät wählen"
+
+settings-server-leaves-connect
+=> "The vault leaves Liana Connect and opens from this computer. Your notes and drafts come along. New ones are no longer shared."
+=> "Der Vault verlässt Liana Connect und läuft über diesen Computer. Ihre Notizen und Entwürfe kommen mit. Neue werden nicht mehr geteilt.";;
+
+settings-server-looks-for-history
+=> "Your node first searches older blocks for this vault’s transactions. This can take a while."
+=> "Ihr Node durchsucht zuerst ältere Blöcke nach den Transaktionen dieses Vaults. Das kann eine Weile dauern.";;
+
+settings-server-no-history
+=> "This node cannot search the older blocks this vault needs. Use a node that keeps all blocks."
+=> "Dieser Node kann die älteren Blöcke nicht durchsuchen, die dieser Vault braucht. Nutzen Sie einen Node, der alle Blöcke behält.";;
+
+settings-server-own-core => "My own Bitcoin Core node" => "Eigener Bitcoin-Core-Node"
+
+settings-server-own-electrum => "My own Electrum server" => "Eigener Electrum-Server"
+
+settings-server-public => "Public server" => "Öffentlicher Server"
 
 settings-socket-address => "Socket address" => "Socket-Adresse"
 
@@ -4948,8 +4966,8 @@ statement-missing-info
 => "Alle Transaktionen zusammengerechnet sollten ergeben, was der Vault heute hält. Hier ist das nicht so, dieser Computer hat also noch nicht den ganzen Verlauf gespeichert.\n\nEin Sync oder ein erneuter Scan holt ihn erneut. Bis dahin würde ein Kontoauszug Kontostände zeigen, die nicht zu Ihrem Vault passen, deshalb bleibt „Erstellen“ ausgeschaltet.";;
 
 statement-missing-line
-=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Node, then come back."
-=> "Ein Teil des Verlaufs dieses Vaults fehlt, die Kontostände wären also falsch. Lassen Sie den Vault fertig synchronisieren oder scannen Sie die Blockchain unter Einstellungen > Node erneut, und kommen Sie dann zurück.";;
+=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Server, then come back."
+=> "Ein Teil des Verlaufs dieses Vaults fehlt, die Kontostände wären also falsch. Lassen Sie den Vault fertig synchronisieren oder scannen Sie die Blockchain unter Einstellungen > Server erneut, und kommen Sie dann zurück.";;
 
 statement-not-saved
 => "The statement could not be saved."
@@ -5146,8 +5164,8 @@ transactions-rbf-descendants-some
 => "Diese Transaktionen geben Coins der ersetzten Transaktion aus und werden verworfen, ebenso alle, die von ihnen abhängen.";;
 
 transactions-rbf-disabled-body
-=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment."
-=> "Ihre Signaturen passen nicht zu Ihren Coins. Der verbundene Node liefert also womöglich falsche Daten. Verbinden Sie sich unter Einstellungen > Node mit einem anderen Node, am besten Ihrem eigenen, und prüfen Sie Ihre Zahlung.";;
+=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Server and check your payment."
+=> "Ihre Signaturen passen nicht zu Ihren Coins. Der verbundene Node liefert also womöglich falsche Daten. Verbinden Sie sich unter Einstellungen > Server mit einem anderen Node, am besten Ihrem eigenen, und prüfen Sie Ihre Zahlung.";;
 
 transactions-rbf-disabled-title
 => "This transaction cannot be sped up or cancelled."

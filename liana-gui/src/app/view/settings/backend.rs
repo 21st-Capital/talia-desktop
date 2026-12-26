@@ -38,7 +38,7 @@ pub fn remote_backend_section<'a>(
 ) -> Element<'a, Message> {
     let header = header(
         Some(SETTING_MSG),
-        Some(SectionKind::Backend.title()),
+        Some(SectionKind::ShareVault.title()),
         Some(SettingsMessage::EditRemoteBackendSettings.into()),
     );
 

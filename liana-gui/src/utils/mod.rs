@@ -16,6 +16,8 @@ pub mod mock;
 
 #[cfg(test)]
 pub mod mock_connect;
+#[cfg(test)]
+pub mod mock_electrum;
 
 /// Talia: what the log may say of a link: its host only, never its path,
 /// query or fragment, which can hold a one-time token or an Estate Plan

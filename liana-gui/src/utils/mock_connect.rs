@@ -41,6 +41,11 @@ pub struct MockConnect {
     txs: Vec<(u32, Txid, Value)>,
     /// The server answers no request for transactions.
     pub no_transactions: bool,
+    /// The notes on the vault's addresses.
+    pub notes: Vec<(Address, &'static str)>,
+    pub drafts: Vec<Psbt>,
+    /// The vault, as the server tells it once it is open.
+    wallet: Value,
 }
 
 impl MockConnect {
@@ -64,7 +69,7 @@ impl MockConnect {
     }
 
     /// A confirmed transaction of the vault paying these addresses.
-    pub fn transaction(mut self, time: u32, outputs: &[(Pays, &Address)]) -> Self {
+    pub fn transaction(self, time: u32, outputs: &[(Pays, &Address)]) -> Self {
         let tx = Transaction {
             version: transaction::Version::TWO,
             // Its own time, so no two are the same transaction.
@@ -83,6 +88,16 @@ impl MockConnect {
                 })
                 .collect(),
         };
+        self.with_transaction(time, &tx, outputs)
+    }
+
+    /// This transaction, confirmed.
+    pub fn with_transaction(
+        mut self,
+        time: u32,
+        tx: &Transaction,
+        outputs: &[(Pays, &Address)],
+    ) -> Self {
         let txid = tx.compute_txid();
         let entry = json!({
             "uuid": txid.to_string(),
@@ -92,7 +107,7 @@ impl MockConnect {
             "block_height": 900,
             "confirmed_at": time,
             "label": null,
-            "raw": serialize_hex(&tx),
+            "raw": serialize_hex(tx),
             "inputs": [],
             "outputs": outputs.iter().map(|(pays, address)| json!({
                 "address": address.to_string(),
@@ -121,6 +136,31 @@ impl MockConnect {
     ) -> (Arc<dyn Daemon + Sync + Send>, Arc<Mutex<Vec<String>>>) {
         self.txs
             .sort_by(|a, b| (b.0, b.1.to_string()).cmp(&(a.0, a.1.to_string())));
+        self.wallet = json!({
+            "id": WALLET,
+            "org_id": "org",
+            "name": "Vault",
+            "descriptor": descriptor,
+            "deposit_derivation_index": 10,
+            "change_derivation_index": 10,
+            "recovery_paths": [],
+            "biggest_remaining_sequence": null,
+            "smallest_remaining_sequence": null,
+            "metadata": {
+                "wallet_alias": null,
+                "ledger_hmacs": [],
+                "fingerprint_aliases": [],
+                "provider_keys": [],
+            },
+            "participants": {},
+            "created_at": 0,
+            "balance": {
+                "confirmed": 0, "unconfirmed": 0, "immature": 0, "unconfirmed_change": 0,
+            },
+            "status": "normal",
+            "tip_height": 1000,
+        });
+        let wallet = serde_json::from_value(self.wallet.clone()).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -147,31 +187,6 @@ impl MockConnect {
         let client = BackendClient::connect(auth, url, tokens, network)
             .await
             .unwrap();
-        let wallet = serde_json::from_value(json!({
-            "id": WALLET,
-            "org_id": "org",
-            "name": "Vault",
-            "descriptor": descriptor,
-            "deposit_derivation_index": 10,
-            "change_derivation_index": 10,
-            "recovery_paths": [],
-            "biggest_remaining_sequence": null,
-            "smallest_remaining_sequence": null,
-            "metadata": {
-                "wallet_alias": null,
-                "ledger_hmacs": [],
-                "fingerprint_aliases": [],
-                "provider_keys": [],
-            },
-            "participants": {},
-            "created_at": 0,
-            "balance": {
-                "confirmed": 0, "unconfirmed": 0, "immature": 0, "unconfirmed_change": 0,
-            },
-            "status": "normal",
-            "tip_height": 1000,
-        }))
-        .unwrap();
         (Arc::new(client.connect_wallet(wallet).0), requests)
     }
 
@@ -220,6 +235,41 @@ impl MockConnect {
             .trim_start_matches(&format!("/v1/wallets/{WALLET}"))
         {
             "/v1/me" => (200, json!({ "sub": "user", "email": "test@example.com" })),
+            "" | "/v1/wallets" => (200, json!({ "wallets": [self.wallet] })),
+            "/labels/bip329" => {
+                let offset: usize = query("offset").unwrap().parse().unwrap();
+                let notes: Vec<Value> = self
+                    .notes
+                    .iter()
+                    .skip(offset)
+                    .map(|(address, note)| {
+                        json!({ "type": "addr", "ref": address.to_string(), "label": note })
+                    })
+                    .collect();
+                (200, json!({ "labels": notes }))
+            }
+            "/psbts" => {
+                let drafts: Vec<Value> = self
+                    .drafts
+                    .iter()
+                    .map(|draft| {
+                        let txid = draft.unsigned_tx.compute_txid().to_string();
+                        json!({
+                            "uuid": txid,
+                            "txid": txid,
+                            "fee": 200,
+                            "fee_rate": 1,
+                            "label": null,
+                            "raw": draft.to_string(),
+                            "inputs": [],
+                            "outputs": [],
+                            "is_batch": false,
+                            "updated_at": 0,
+                        })
+                    })
+                    .collect();
+                (200, json!({ "psbts": drafts }))
+            }
             "/coins" => {
                 let statuses = query("statuses").unwrap_or_default();
                 let statuses: Vec<&str> = statuses.split(',').collect();

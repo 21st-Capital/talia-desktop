@@ -231,7 +231,7 @@ fn bitcoind_default_datadir() -> Option<PathBuf> {
     None
 }
 
-fn bitcoind_default_cookie_path(network: &Network) -> Option<String> {
+pub fn bitcoind_default_cookie_path(network: &Network) -> Option<String> {
     if let Some(mut path) = bitcoind_default_datadir() {
         if let Some(dir) = bitcoind_network_dir(network) {
             path.push(dir);
@@ -242,7 +242,7 @@ fn bitcoind_default_cookie_path(network: &Network) -> Option<String> {
     None
 }
 
-fn bitcoind_default_address(network: &Network) -> String {
+pub fn bitcoind_default_address(network: &Network) -> String {
     match network {
         Network::Bitcoin => "127.0.0.1:8332".to_string(),
         Network::Testnet => "127.0.0.1:18332".to_string(),

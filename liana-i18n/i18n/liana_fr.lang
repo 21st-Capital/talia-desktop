@@ -2266,7 +2266,7 @@ installer-import-mnemonic => "Import seed words" => NONE # "Importer une phrase 
 installer-import-mnemonic-title => "Import seed words" => NONE # "Importer une phrase mnémonique"
 
 installer-import-wallet-rescan-help
-=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Node."
+=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Server."
 => NONE;; # "Si vous utilisez un nœud Bitcoin Core, vous devrez réanalyser la blockchain après la création du portefeuille afin de voir vos pièces et transactions passées. Cela peut être fait dans Paramètres > Nœud."
 
 installer-import-wallet-title => "Import the vault" => NONE # "Importer le portefeuille"
@@ -4051,6 +4051,8 @@ settings-block-height => "Block height" => NONE # "Hauteur de bloc :"
 
 settings-blockchain-rescan => "Blockchain rescan" => "Réanalyse de la blockchain"
 
+settings-change-server => "Change server" => NONE
+
 settings-cookie-file-path => "Cookie file path" => "Chemin du fichier cookie"
 
 settings-correct-alias => "Please enter a valid name" => NONE # "Veuillez saisir un alias correct"
@@ -4165,8 +4167,6 @@ settings-not-running => "Not running" => "Non démarré"
 
 settings-other-formats => "Other formats" => "Autres formats"
 
-settings-public-servers => "Public servers" => NONE
-
 settings-rescan-success
 => "Successfully rescanned the blockchain"
 => "Blockchain réanalysée avec succès";;
@@ -4179,17 +4179,35 @@ settings-running => "Running" => "En cours d'exécution"
 
 settings-section-about => "About" => "À propos"
 
-settings-section-backend => "Connection" => NONE # "Backend"
-
 settings-section-general => "General" => "Général"
 
 settings-section-import-export => "Import/export" => "Import/export"
 
 settings-section-lock => "Lock" => NONE
 
-settings-section-node => "Node" => "Nœud"
+settings-section-server => "Server" => NONE
+
+settings-section-share-vault => "Share Vault with Liana Connect" => NONE
 
 settings-select-device => "Pick the signing device" => NONE # "Sélectionner un appareil :"
+
+settings-server-leaves-connect
+=> "The vault leaves Liana Connect and opens from this computer. Your notes and drafts come along. New ones are no longer shared."
+=> NONE;;
+
+settings-server-looks-for-history
+=> "Your node first searches older blocks for this vault’s transactions. This can take a while."
+=> NONE;;
+
+settings-server-no-history
+=> "This node cannot search the older blocks this vault needs. Use a node that keeps all blocks."
+=> NONE;;
+
+settings-server-own-core => "My own Bitcoin Core node" => NONE
+
+settings-server-own-electrum => "My own Electrum server" => NONE
+
+settings-server-public => "Public server" => NONE
 
 settings-socket-address => "Socket address" => NONE # "Adresse du socket :"
 
@@ -4392,7 +4410,7 @@ statement-missing-info
 => NONE;;
 
 statement-missing-line
-=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Node, then come back."
+=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Server, then come back."
 => NONE;;
 
 statement-not-saved => "The statement could not be saved." => NONE
@@ -4560,7 +4578,7 @@ transactions-rbf-descendants-some
 => NONE;; # "Les transactions suivantes dépensent une ou plusieurs sorties de la transaction à remplacer et seront abandonnées lorsque le remplacement sera diffusé, ainsi que toute autre transaction qui en dépend :"
 
 transactions-rbf-disabled-body
-=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment."
+=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Server and check your payment."
 => NONE;; # "Ses signatures ne correspondent pas à vos pièces : le nœud auquel vous êtes connecté fournit peut-être de fausses données. Connectez-vous à un autre nœud, idéalement le vôtre, dans Paramètres > Nœud, et vérifiez votre paiement."
 
 transactions-rbf-disabled-title

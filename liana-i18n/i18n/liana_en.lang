@@ -1887,7 +1887,7 @@ installer-import-mnemonic => "Import seed words"
 installer-import-mnemonic-title => "Import seed words"
 
 installer-import-wallet-rescan-help
-=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Node.";;
+=> "If you use a Bitcoin Core node, you need to rescan the blockchain after adding the vault to see your coins and past transactions. You can do that in Settings > Server.";;
 
 installer-import-wallet-title => "Import the vault"
 
@@ -3373,6 +3373,8 @@ settings-block-height => "Block height"
 
 settings-blockchain-rescan => "Blockchain rescan"
 
+settings-change-server => "Change server"
+
 settings-cookie-file-path => "Cookie file path"
 
 settings-correct-alias => "Please enter a valid name"
@@ -3468,8 +3470,6 @@ settings-not-running => "Not running"
 
 settings-other-formats => "Other formats"
 
-settings-public-servers => "Public servers"
-
 settings-rescan-success => "Successfully rescanned the blockchain"
 
 settings-rescanning => "Rescanning...{$progress}%"
@@ -3478,17 +3478,32 @@ settings-running => "Running"
 
 settings-section-about => "About"
 
-settings-section-backend => "Connection"
-
 settings-section-general => "General"
 
 settings-section-import-export => "Import/export"
 
 settings-section-lock => "Lock"
 
-settings-section-node => "Node"
+settings-section-server => "Server"
+
+settings-section-share-vault => "Share Vault with Liana Connect"
 
 settings-select-device => "Pick the signing device"
+
+settings-server-leaves-connect
+=> "The vault leaves Liana Connect and opens from this computer. Your notes and drafts come along. New ones are no longer shared.";;
+
+settings-server-looks-for-history
+=> "Your node first searches older blocks for this vault’s transactions. This can take a while.";;
+
+settings-server-no-history
+=> "This node cannot search the older blocks this vault needs. Use a node that keeps all blocks.";;
+
+settings-server-own-core => "My own Bitcoin Core node"
+
+settings-server-own-electrum => "My own Electrum server"
+
+settings-server-public => "Public server"
 
 settings-socket-address => "Socket address"
 
@@ -3660,7 +3675,7 @@ statement-missing-info
 => "Every transaction added together should equal what the vault holds today. Here it does not, which means this computer has not stored the whole history yet.\n\nA sync or a rescan fetches it again. Until then a statement would show balances that do not match your vault, so Generate stays switched off.";;
 
 statement-missing-line
-=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Node, then come back.";;
+=> "Some of this vault’s history is missing, so the balances would be wrong. Let the vault finish syncing, or rescan the blockchain in Settings > Server, then come back.";;
 
 statement-not-saved => "The statement could not be saved."
 
@@ -3811,7 +3826,7 @@ transactions-rbf-descendants-some
 => "These transactions spend coins of the one being replaced and will be dropped, with any that depend on them.";;
 
 transactions-rbf-disabled-body
-=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Node and check your payment.";;
+=> "Its signatures do not match your coins, so the node you are connected to may be giving false data. Connect to another node, ideally your own, in Settings > Server and check your payment.";;
 
 transactions-rbf-disabled-title => "This transaction cannot be sped up or cancelled."
 
