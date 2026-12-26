@@ -17,7 +17,7 @@ use crate::{
             self, update_settings_file, LianaSettings, LianaWalletSettings, SettingsError,
             SettingsTrait,
         },
-        wallet::Wallet,
+        wallet::{Wallet, WalletError},
     },
     dir::LianaDirectory,
     export::import_backup_at_launch,
@@ -929,6 +929,36 @@ pub fn create_app_with_remote_backend(
         }
     }
 
+    let (cache, wallet) = remote_vault(
+        wallet_settings,
+        remote_backend.user_id(),
+        wallet,
+        coins,
+        &liana_dir,
+        network,
+    )
+    .expect("Datadir should be conform");
+    Ok(app::App::new(
+        cache,
+        wallet,
+        config,
+        Arc::new(remote_backend),
+        liana_dir,
+        None,
+        None,
+    ))
+}
+
+/// A vault on a remote backend, as the backend and this computer's settings
+/// file have it.
+pub fn remote_vault(
+    wallet_settings: LianaWalletSettings,
+    user_id: &str,
+    wallet: api::Wallet,
+    coins: ListCoinsResult,
+    liana_dir: &LianaDirectory,
+    network: bitcoin::Network,
+) -> Result<(Cache, Arc<Wallet>), WalletError> {
     let hws: Vec<HardwareWalletConfig> = wallet
         .metadata
         .ledger_hmacs
@@ -945,7 +975,7 @@ pub fn create_app_with_remote_backend(
         .fingerprint_aliases
         .into_iter()
         .filter_map(|a| {
-            if a.user_id == remote_backend.user_id() {
+            if a.user_id == user_id {
                 Some((a.fingerprint, a.alias))
             } else {
                 None
@@ -960,61 +990,52 @@ pub fn create_app_with_remote_backend(
         .map(|pk| (pk.fingerprint, pk.into()))
         .collect();
 
-    Ok(app::App::new(
-        Cache {
-            variant: liana_ui::Variant::Liana,
-            network,
-            datadir_path: liana_dir.clone(),
+    let cache = Cache {
+        variant: liana_ui::Variant::Liana,
+        network,
+        datadir_path: liana_dir.clone(),
+        // We ignore last poll fields for remote backend.
+        last_poll_at_startup: None,
+        daemon_cache: DaemonCache {
+            coins: coins.coins,
+            rescan_progress: None,
+            sync_progress: 1.0, // Remote backend is always synced
+            blockheight: wallet.tip_height.unwrap_or(0),
             // We ignore last poll fields for remote backend.
-            last_poll_at_startup: None,
-            daemon_cache: DaemonCache {
-                coins: coins.coins,
-                rescan_progress: None,
-                sync_progress: 1.0, // Remote backend is always synced
-                blockheight: wallet.tip_height.unwrap_or(0),
-                // We ignore last poll fields for remote backend.
-                last_poll_timestamp: None,
-                last_tick: Instant::now(),
-                node_unreachable: None,
-            },
-            fiat_price: None,
-            feerate_estimate: None,
-            pane_size: std::cell::Cell::new(iced::window::Settings::default().size),
-            sidebar_collapsed: app::settings::global::GlobalSettings::load_sidebar_collapsed(
-                &app::settings::global::GlobalSettings::path(&liana_dir),
-            ),
+            last_poll_timestamp: None,
+            last_tick: Instant::now(),
+            node_unreachable: None,
         },
-        Arc::new(
-            Wallet::new(wallet.descriptor)
-                .with_name(wallet.name)
-                .with_alias(wallet.metadata.wallet_alias)
-                .with_pinned_at(wallet_settings.pinned_at)
-                .with_key_aliases(aliases)
-                // Talia: each key's device, as this computer keeps it
-                // (decided 2026-12-20). It was read for a vault on the
-                // client's own node only.
-                .with_devices_kept_here(&wallet_settings)
-                .with_provider_keys(provider_keys)
-                .with_hardware_wallets(hws)
-                .with_remote_backend_auth(
-                    wallet_settings
-                        .remote_backend_auth
-                        .expect("This is a liana-connect wallet"),
-                )
-                // Talia: money on unless switched off (decided 2026-11-30).
-                .with_fiat_price_setting(Some(crate::app::settings::fiat::PriceSetting::in_use(
-                    wallet_settings.fiat_price,
-                )))
-                .with_privacy_mode(wallet_settings.encrypted_backup_privacy_mode)
-                .load_hotsigners(&liana_dir, network)
-                .expect("Datadir should be conform"),
+        fiat_price: None,
+        feerate_estimate: None,
+        pane_size: std::cell::Cell::new(iced::window::Settings::default().size),
+        sidebar_collapsed: app::settings::global::GlobalSettings::load_sidebar_collapsed(
+            &app::settings::global::GlobalSettings::path(liana_dir),
         ),
-        config,
-        Arc::new(remote_backend),
-        liana_dir,
-        None,
-        None,
-    ))
+    };
+    let wallet = Wallet::new(wallet.descriptor)
+        .with_name(wallet.name)
+        .with_alias(wallet.metadata.wallet_alias)
+        .with_pinned_at(wallet_settings.pinned_at)
+        .with_key_aliases(aliases)
+        // Talia: each key's device, as this computer keeps it
+        // (decided 2026-12-20). It was read for a vault on the
+        // client's own node only.
+        .with_devices_kept_here(&wallet_settings)
+        .with_provider_keys(provider_keys)
+        .with_hardware_wallets(hws)
+        .with_remote_backend_auth(
+            wallet_settings
+                .remote_backend_auth
+                .expect("This is a liana-connect wallet"),
+        )
+        // Talia: money on unless switched off (decided 2026-11-30).
+        .with_fiat_price_setting(Some(crate::app::settings::fiat::PriceSetting::in_use(
+            wallet_settings.fiat_price,
+        )))
+        .with_privacy_mode(wallet_settings.encrypted_backup_privacy_mode)
+        .load_hotsigners(liana_dir, network)?;
+    Ok((cache, Arc::new(wallet)))
 }
 
 /// Connect to backend for liana-business using cached tokens.

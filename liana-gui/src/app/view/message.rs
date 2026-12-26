@@ -210,6 +210,21 @@ pub enum ServerChoice {
     Electrum,
     /// The client's own Bitcoin Core node.
     BitcoinCore,
+    /// An account on Liana Connect.
+    LianaConnect,
+}
+
+/// Talia: signing in to Liana Connect in Settings > Server (decided
+/// 2026-12-26).
+#[derive(Debug, Clone)]
+pub enum ConnectFormMessage {
+    /// A sign-in kept on this computer, or `None` for another email.
+    Pick(Option<String>),
+    EmailEdited(String),
+    CodeEdited(String),
+    ResendCode,
+    ChangeEmail,
+    Submit,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -219,6 +234,7 @@ pub enum SettingsMessage {
     /// Talia: Settings > Server, the kind of server picked for the vault
     /// (decided 2026-12-26).
     ChooseServer(ServerChoice),
+    ConnectForm(ConnectFormMessage),
     BitcoindSettings(SettingsEditMessage),
     ElectrumSettings(SettingsEditMessage),
     RescanSettings(SettingsEditMessage),

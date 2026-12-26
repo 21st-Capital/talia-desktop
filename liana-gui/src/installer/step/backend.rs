@@ -60,7 +60,7 @@ impl ChooseBackend {
 
     /// Liana Connect serves Bitcoin and Signet only.
     fn offers_liana_connect(&self) -> bool {
-        matches!(self.network, Network::Bitcoin | Network::Signet)
+        client::is_on(self.network)
     }
 
     /// The "Use a public server" column: left out where Talia lists none.

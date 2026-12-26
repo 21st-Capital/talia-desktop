@@ -18,8 +18,9 @@ use crate::{
         cache::Cache,
         error::Error,
         message::Message,
-        state::settings::State,
-        view::{self, ServerChoice},
+        state::settings::{connect_form::ConnectForm, State},
+        view::{self, settings::node::Confirm, ServerChoice},
+        wallet::Wallet,
     },
     daemon::{Daemon, DaemonBackend},
     installer::step::{bitcoind_default_address, bitcoind_default_cookie_path},
@@ -28,6 +29,7 @@ use crate::{
         electrum::is_electrum_address_valid,
         NodeType,
     },
+    services::connect::client,
     talia_servers,
 };
 
@@ -50,6 +52,8 @@ pub struct BitcoindSettingsState {
 
     bitcoind_settings: Option<BitcoindSettings>,
     electrum_settings: Option<ElectrumSettings>,
+    /// The way to Liana Connect, of a vault that can go there.
+    connect_form: Option<ConnectForm>,
     rescan_settings: RescanSetting,
 }
 
@@ -59,6 +63,7 @@ impl BitcoindSettingsState {
         cache: &Cache,
         backend: DaemonBackend,
         bitcoind_is_internal: bool,
+        wallet: &Wallet,
     ) -> Self {
         let on_connect = backend.is_remote();
         let network = cache.network;
@@ -85,6 +90,8 @@ impl BitcoindSettingsState {
             processing: false,
             bitcoind_settings: known.then(|| BitcoindSettings::new(network, bitcoind_config)),
             electrum_settings: known.then(|| ElectrumSettings::new(network, electrum_config)),
+            connect_form: (!on_connect && client::is_on(network))
+                .then(|| ConnectForm::new(network, &cache.datadir_path, wallet)),
             rescan_settings: RescanSetting::new(cache.rescan_progress()),
         }
     }
@@ -99,6 +106,9 @@ impl BitcoindSettingsState {
         choices.push(ServerChoice::Electrum);
         if !self.bitcoind_is_internal {
             choices.push(ServerChoice::BitcoinCore);
+        }
+        if self.connect_form.is_some() {
+            choices.push(ServerChoice::LianaConnect);
         }
         choices
     }
@@ -148,6 +158,18 @@ impl BitcoindSettingsState {
     }
 }
 
+impl BitcoindSettingsState {
+    /// Something is asked of Liana Connect: the page waits for the answer.
+    fn ask_connect(&mut self, request: Option<Task<Message>>) -> Task<Message> {
+        let Some(request) = request else {
+            return Task::none();
+        };
+        self.warning = None;
+        self.processing = true;
+        request
+    }
+}
+
 impl State for BitcoindSettingsState {
     fn update(
         &mut self,
@@ -171,6 +193,26 @@ impl State for BitcoindSettingsState {
                         self.config_updated = false;
                         self.warning = Some(e);
                     }
+                }
+            }
+            Message::ConnectCodeSent(res) => {
+                self.processing = false;
+                if let Some(form) = &mut self.connect_form {
+                    self.warning = form.code_sent(res).err();
+                }
+            }
+            Message::ConnectSignedIn(res) => {
+                self.processing = false;
+                match self.connect_form.as_mut().map(|form| form.signed_in(res)) {
+                    Some(Ok(request)) => return self.ask_connect(request),
+                    Some(Err(e)) => self.warning = Some(e),
+                    None => {}
+                }
+            }
+            Message::View(view::Message::Settings(view::SettingsMessage::ConnectForm(msg))) => {
+                if !self.processing && self.edit == Some(ServerChoice::LianaConnect) {
+                    let request = self.connect_form.as_mut().and_then(|form| form.edit(msg));
+                    return self.ask_connect(request);
                 }
             }
             Message::Info(res) => match res {
@@ -207,6 +249,15 @@ impl State for BitcoindSettingsState {
                 view::SettingsEditMessage::Cancel => {
                     self.edit = None;
                     self.warning = None;
+                    if let Some(form) = &mut self.connect_form {
+                        form.restart();
+                    }
+                }
+                view::SettingsEditMessage::Confirm
+                    if self.edit == Some(ServerChoice::LianaConnect) =>
+                {
+                    let request = self.connect_form.as_mut().and_then(ConnectForm::confirm);
+                    return self.ask_connect(request);
                 }
                 view::SettingsEditMessage::Confirm => {
                     let server = match self.edit {
@@ -222,7 +273,7 @@ impl State for BitcoindSettingsState {
                             .electrum_settings
                             .as_ref()
                             .and_then(ElectrumSettings::public_server),
-                        None => None,
+                        Some(ServerChoice::LianaConnect) | None => None,
                     };
                     if let Some(server) = server {
                         return self.change(&daemon, server);
@@ -234,12 +285,12 @@ impl State for BitcoindSettingsState {
                             settings.edit(msg);
                         }
                     }
-                    Some(_) => {
+                    Some(ServerChoice::Public | ServerChoice::Electrum) => {
                         if let Some(settings) = &mut self.electrum_settings {
                             settings.edit(msg);
                         }
                     }
-                    None => {}
+                    Some(ServerChoice::LianaConnect) | None => {}
                 },
             },
             Message::View(view::Message::Settings(view::SettingsMessage::RescanSettings(msg))) => {
@@ -253,6 +304,7 @@ impl State for BitcoindSettingsState {
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         let electrum = |msg| view::Message::Settings(view::SettingsMessage::ElectrumSettings(msg));
         let bitcoind = |msg| view::Message::Settings(view::SettingsMessage::BitcoindSettings(msg));
+        let connect = |msg| view::Message::Settings(view::SettingsMessage::ConnectForm(msg));
         let mut panels = Vec::new();
         if let (Some(core_settings), Some(electrum_settings)) =
             (&self.bitcoind_settings, &self.electrum_settings)
@@ -278,6 +330,14 @@ impl State for BitcoindSettingsState {
                             &core_settings.selected_auth_type,
                         )
                         .map(bitcoind),
+                        ServerChoice::LianaConnect => match &self.connect_form {
+                            Some(form) => form.view(self.processing).map(connect),
+                            None => iced::widget::Space::new().into(),
+                        },
+                    };
+                    let confirm = match (choice, &self.connect_form) {
+                        (ServerChoice::LianaConnect, Some(form)) => form.next(),
+                        _ => (Confirm::Save, true),
                     };
                     view::settings::node::change_server(
                         &self.choices(),
@@ -286,6 +346,7 @@ impl State for BitcoindSettingsState {
                         self.on_connect,
                         choice == ServerChoice::BitcoinCore
                             && self.node != Some(NodeType::Bitcoind),
+                        confirm,
                         self.processing,
                     )
                 }
@@ -648,16 +709,19 @@ const SIGNET_GENESIS_BLOCK_TIMESTAMP: i64 = 1598918400;
 mod tests {
     use iced::futures::StreamExt;
     use iced_runtime::{task::into_stream, Action};
-    use liana::temp_dir::TempDir;
+    use liana::{descriptors::LianaDescriptor, temp_dir::TempDir};
     use view::SettingsEditMessage as Edit;
 
     use super::*;
     use crate::{
+        app::{talia_server::sign_in::SignedIn, view::ConnectFormMessage},
         daemon::embedded::{
             test_vault::{bitcoind_away, config, create, DESCRIPTOR},
             EmbeddedDaemon,
         },
-        utils::mock_connect::MockConnect,
+        dir::LianaDirectory,
+        t,
+        utils::mock_connect::{MockConnect, CODE, EMAIL, USER, WALLET},
     };
 
     const OWN: &str = "ssl://electrum.example.com:50002";
@@ -676,6 +740,10 @@ mod tests {
         })
     }
 
+    fn wallet() -> Wallet {
+        Wallet::new(LianaDescriptor::from_str(DESCRIPTOR).unwrap())
+    }
+
     /// The page of a vault on this computer that uses `server`.
     fn page(network: Network, server: BitcoinBackend, managed: bool) -> BitcoindSettingsState {
         let mut config = config(std::path::Path::new("/nowhere"), server);
@@ -685,11 +753,13 @@ mod tests {
             &cache(network),
             DaemonBackend::EmbeddedLianad(None),
             managed,
+            &wallet(),
         )
     }
 
     fn connect_page(network: Network) -> BitcoindSettingsState {
-        BitcoindSettingsState::new(None, &cache(network), DaemonBackend::RemoteBackend, false)
+        let remote = DaemonBackend::RemoteBackend;
+        BitcoindSettingsState::new(None, &cache(network), remote, false, &wallet())
     }
 
     type Vault = Arc<dyn Daemon + Sync + Send>;
@@ -736,25 +806,30 @@ mod tests {
 
     #[test]
     fn every_vault_is_offered_the_servers_it_can_use() {
-        use ServerChoice::{BitcoinCore, Electrum, Public};
+        use ServerChoice::{BitcoinCore, Electrum, LianaConnect, Public};
         let node = || bitcoind_away(std::path::Path::new("/nowhere"));
         let public = talia_servers::servers(Network::Bitcoin)[1];
 
         // Where the change starts from is what the vault uses.
         let page = |server, managed| page(Network::Bitcoin, server, managed);
+        let on_connect = connect_page(Network::Bitcoin);
+        assert_eq!(on_connect.choices(), [Public, Electrum, BitcoinCore]);
+        assert_eq!(on_connect.first_choice(), Public);
         for (page, first) in [
-            (connect_page(Network::Bitcoin), Public),
             (page(electrum(public, true), false), Public),
             (page(electrum(OWN, true), false), Electrum),
             (page(node(), false), BitcoinCore),
         ] {
-            assert_eq!(page.choices(), [Public, Electrum, BitcoinCore]);
+            assert_eq!(
+                page.choices(),
+                [Public, Electrum, BitcoinCore, LianaConnect]
+            );
             assert_eq!(page.first_choice(), first);
             assert!(page.can_edit());
         }
         // The node Talia Desktop runs is not one to type in.
         let managed = page(node(), true);
-        assert_eq!(managed.choices(), [Public, Electrum]);
+        assert_eq!(managed.choices(), [Public, Electrum, LianaConnect]);
         assert_eq!(managed.first_choice(), Public);
         // A network without public servers.
         let regtest = connect_page(Network::Regtest);
@@ -847,6 +922,7 @@ mod tests {
             &cache(Network::Bitcoin),
             vault.backend(),
             false,
+            &wallet(),
         );
         edit(&mut page, &vault, Edit::Select).await;
         choose(&mut page, &vault, ServerChoice::Public).await;
@@ -868,5 +944,199 @@ mod tests {
         edit(&mut page, &vault, Edit::Cancel).await;
         assert!(page.edit.is_none() && page.warning.is_none());
         vault.stop().await.unwrap();
+    }
+    /// A vault on this computer, and Liana Connect's answers to it.
+    struct ToConnect {
+        dir: TempDir,
+        vault: Vault,
+        page: BitcoindSettingsState,
+    }
+
+    impl ToConnect {
+        /// The page with "Liana Connect" picked, and these sign-ins kept.
+        async fn new(vault: &Vault, kept: &[i64]) -> Self {
+            let dir = TempDir::new();
+            let network_dir =
+                LianaDirectory::new(dir.path().to_path_buf()).network_directory(Network::Signet);
+            network_dir.init().unwrap();
+            let accounts: Vec<_> = kept
+                .iter()
+                .map(|expires_at| {
+                    serde_json::json!({ "user_id": USER, "email": EMAIL, "tokens": {
+                        "access_token": "test", "expires_at": expires_at, "refresh_token": "test",
+                    }})
+                })
+                .collect();
+            let content = serde_json::json!({ "accounts": accounts }).to_string();
+            std::fs::write(network_dir.path().join("connect.json"), content).unwrap();
+            let mut cache = cache(Network::Signet);
+            cache.datadir_path = LianaDirectory::new(dir.path().to_path_buf());
+            let mut config = config(dir.path(), electrum(OWN, true));
+            config.bitcoin_config.network = Network::Signet;
+            let backend = DaemonBackend::EmbeddedLianad(None);
+            let page = BitcoindSettingsState::new(Some(config), &cache, backend, false, &wallet());
+            let mut to_connect = Self {
+                dir,
+                vault: vault.clone(),
+                page,
+            };
+            to_connect.pick().await;
+            to_connect
+        }
+
+        async fn pick(&mut self) {
+            edit(&mut self.page, &self.vault, Edit::Select).await;
+            choose(&mut self.page, &self.vault, ServerChoice::LianaConnect).await;
+        }
+
+        fn next(&self) -> (Confirm, bool) {
+            self.page.connect_form.as_ref().unwrap().next()
+        }
+
+        /// What the page does with Liana Connect's answers, until it has
+        /// nothing more to ask: the last message is not one for the page.
+        async fn answered(&mut self, mut sent: Vec<Message>) -> Option<SignedIn> {
+            while let Some(message) = sent.pop() {
+                assert!(sent.is_empty() && self.page.processing);
+                if let Message::JoinConnect(signed_in) = message {
+                    return Some(*signed_in);
+                }
+                let task = self
+                    .page
+                    .update(self.vault.clone(), &cache(Network::Signet), message);
+                if let Some(mut stream) = into_stream(task) {
+                    while let Some(action) = stream.next().await {
+                        if let Action::Output(message) = action {
+                            sent.push(message);
+                        }
+                    }
+                }
+            }
+            assert!(!self.page.processing);
+            None
+        }
+
+        async fn form(&mut self, message: ConnectFormMessage) -> Option<SignedIn> {
+            let message = view::SettingsMessage::ConnectForm(message);
+            let sent = send(&mut self.page, &self.vault, message).await;
+            self.answered(sent).await
+        }
+
+        async fn confirm(&mut self) -> Option<SignedIn> {
+            let sent = edit(&mut self.page, &self.vault, Edit::Confirm).await;
+            self.answered(sent).await
+        }
+
+        fn warning(&self) -> Option<String> {
+            self.page.warning.as_ref().map(Error::to_string)
+        }
+
+        fn failed(&mut self) {
+            let failed = Message::DaemonConfigLoaded(Err(Error::Config("away".to_string())));
+            let _ = self
+                .page
+                .update(self.vault.clone(), &cache(Network::Signet), failed);
+            assert!(!self.page.processing);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_vault_signs_in_to_liana_connect() {
+        use ConnectFormMessage::{ChangeEmail, CodeEdited, EmailEdited, Pick, ResendCode, Submit};
+        let (account, server) = MockConnect::default()
+            .start(DESCRIPTOR, Network::Signet)
+            .await;
+        let url = server.lock().unwrap().url();
+        std::env::set_var("LIANALITE_SIGNET_API_URL", url);
+        let copy = account.list_wallets().await.unwrap().remove(0);
+        let vault: Vault = Arc::new(account.connect_wallet(copy).0);
+        let codes_sent = || {
+            let server = server.lock().unwrap();
+            let mut requests = server.requests.lock().unwrap();
+            let sent = requests.iter().filter(|r| r.contains("/otp")).count();
+            requests.clear();
+            sent
+        };
+        let expired = t!("lianalite-token-expired");
+
+        // Nothing kept here: an email, then its code.
+        let mut page = ToConnect::new(&vault, &[]).await;
+        assert_eq!(page.next(), (Confirm::SendCode, false));
+        for not_one in ["", "test", "test@example"] {
+            page.form(EmailEdited(not_one.to_string())).await;
+            assert_eq!(page.next(), (Confirm::SendCode, false));
+            assert!(page.confirm().await.is_none());
+        }
+        assert_eq!(codes_sent(), 0);
+        page.form(EmailEdited(EMAIL.to_string())).await;
+        assert_eq!(page.next(), (Confirm::SendCode, true));
+        // A code that cannot be sent leaves the page as it is.
+        server.lock().unwrap().refuse = Some("POST /auth/v1/otp".to_string());
+        assert!(page.confirm().await.is_none());
+        assert!(page.warning().is_some());
+        assert_eq!(page.next(), (Confirm::SendCode, true));
+        server.lock().unwrap().refuse = None;
+        assert!(page.confirm().await.is_none());
+        assert_eq!(page.warning(), None);
+        assert_eq!(page.next(), (Confirm::SignIn, false));
+        assert!(page.form(CodeEdited("12345".to_string())).await.is_none());
+        assert_eq!(page.warning(), None);
+        // A wrong code, a new one, and the right one.
+        assert!(page.form(CodeEdited("000000".to_string())).await.is_none());
+        assert_eq!(page.warning(), Some(expired));
+        assert_eq!(page.next(), (Confirm::SignIn, true));
+        assert!(page.form(ResendCode).await.is_none());
+        assert_eq!((page.warning(), codes_sent()), (None, 3));
+        let signed_in = page.form(CodeEdited(CODE.to_string())).await.unwrap();
+        assert_eq!(signed_in.copy.unwrap().id, WALLET);
+        // The vault could not go: the next try takes no other code.
+        page.failed();
+        assert_eq!(page.next(), (Confirm::Save, true));
+        assert!(page.confirm().await.unwrap().copy.is_some());
+        assert_eq!(codes_sent(), 0);
+        // It is on its way: nothing else is asked.
+        assert!(page.page.processing);
+        let sent = edit(&mut page.page, &vault, Edit::Confirm).await;
+        assert!(sent.is_empty());
+        // Cancelling starts anew, with the email that was typed.
+        page.failed();
+        edit(&mut page.page, &vault, Edit::Cancel).await;
+        page.pick().await;
+        assert_eq!(page.next(), (Confirm::SendCode, true));
+
+        // An account without the vault is shown before anything is put there.
+        server.lock().unwrap().no_vault = true;
+        page.form(Submit).await;
+        assert!(page.form(CodeEdited(CODE.to_string())).await.is_none());
+        assert_eq!((page.warning(), page.next()), (None, (Confirm::Save, true)));
+        assert!(page.confirm().await.unwrap().copy.is_none());
+        page.failed();
+        page.form(ChangeEmail).await;
+        assert_eq!(page.next(), (Confirm::SendCode, true));
+        server.lock().unwrap().no_vault = false;
+        codes_sent();
+
+        // A sign-in kept here needs no code.
+        let mut page = ToConnect::new(&vault, &[i64::MAX]).await;
+        assert_eq!(page.next(), (Confirm::Save, true));
+        assert!(page.confirm().await.unwrap().copy.is_some());
+        assert_eq!(codes_sent(), 0);
+        page.failed();
+        page.form(ChangeEmail).await;
+        assert_eq!(page.next(), (Confirm::SendCode, false));
+        page.form(Pick(Some(EMAIL.to_string()))).await;
+        assert_eq!(page.next(), (Confirm::Save, true));
+
+        // One that is over is asked for a code, of the same email.
+        server.lock().unwrap().session_over = true;
+        for expires_at in [i64::MAX, 0] {
+            let mut page = ToConnect::new(&vault, &[expires_at]).await;
+            assert!(page.confirm().await.is_none());
+            assert_eq!((page.warning(), codes_sent()), (None, 1));
+            assert_eq!(page.next(), (Confirm::SignIn, false));
+            let signed_in = page.form(CodeEdited(CODE.to_string())).await.unwrap();
+            assert_eq!(signed_in.account.user_email(), EMAIL);
+            assert!(page.dir.path().exists());
+        }
     }
 }

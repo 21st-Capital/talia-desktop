@@ -4191,6 +4191,18 @@ settings-section-share-vault => "Share Vault with Liana Connect" => NONE
 
 settings-select-device => "Pick the signing device" => NONE # "Seleziona dispositivo:"
 
+settings-server-connect-is
+=> "Wizardsardine, a company separate from 21st Capital, runs Liana Connect. It can see the vault’s transactions and balance, tied to your email address, but has no control over your coins."
+=> NONE;;
+
+settings-server-connect-no-copy
+=> "There is no copy of this vault on the account {$email}. Save puts one there."
+=> NONE;;
+
+settings-server-joins-connect
+=> "The vault opens on Liana Connect. Your notes and drafts come along. If a note was also changed there, that one stays."
+=> NONE;;
+
 settings-server-leaves-connect
 => "The vault leaves Liana Connect and opens from this computer. Your notes and drafts come along. New ones are no longer shared."
 => NONE;;

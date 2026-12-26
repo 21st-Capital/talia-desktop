@@ -198,9 +198,9 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     daemon: Arc<dyn Daemon + Sync + Send>,
     internal_bitcoind: Option<Bitcoind>,
     config: Arc<Config>,
-    /// Talia: the vault is on its way off Liana Connect, which happens once
-    /// however often it is asked for (decided 2026-12-26).
-    leaving_connect: bool,
+    /// Talia: the vault is on its way to or from Liana Connect, which happens
+    /// once however often it is asked for (decided 2026-12-26).
+    moving: bool,
 
     panels: Panels<S>,
 
@@ -311,7 +311,7 @@ impl<S: SettingsTrait> App<S> {
                 wallet,
                 internal_bitcoind,
                 config,
-                leaving_connect: false,
+                moving: false,
                 mempool_feerate: None,
                 mempool_feerate_asked: None,
                 fee_screen_open: false,
@@ -812,10 +812,10 @@ impl<S: SettingsTrait> App<S> {
                 Task::batch(commands)
             }
             Message::LeaveConnect(server) => {
-                if self.leaving_connect {
+                if self.moving {
                     return Task::none();
                 }
-                self.leaving_connect = true;
+                self.moving = true;
                 Task::perform(
                     talia_server::leave_connect(
                         self.cache.datadir_path.clone(),
@@ -825,12 +825,38 @@ impl<S: SettingsTrait> App<S> {
                         self.daemon.clone(),
                         *server,
                     ),
-                    |res| Message::ConnectLeft(res.map(Box::new)),
+                    |res| Message::ServerChanged(res.map(Box::new)),
                 )
             }
-            Message::ConnectLeft(Ok(opened)) => {
+            Message::JoinConnect(signed_in) => {
+                if self.moving {
+                    return Task::none();
+                }
+                self.moving = true;
+                Task::perform(
+                    talia_server::join_connect(
+                        self.cache.datadir_path.clone(),
+                        self.cache.network,
+                        (*self.config).clone(),
+                        self.wallet.clone(),
+                        self.daemon.clone(),
+                        *signed_in,
+                    ),
+                    |res| Message::ServerChanged(res.map(Box::new)),
+                )
+            }
+            Message::ServerChanged(Ok(opened)) => {
                 // Talia: the vault opens anew, on its new server (decided
-                // 2026-12-26).
+                // 2026-12-26). Liana Connect has all of it by now, so its
+                // engine here ends, and what that kept goes.
+                if opened.daemon.backend().is_remote() {
+                    self.stop();
+                    talia_server::remove_left_behind(
+                        &opened.datadir,
+                        self.cache.network,
+                        &self.wallet,
+                    );
+                }
                 let talia_server::Opened {
                     cache,
                     wallet,
@@ -842,8 +868,8 @@ impl<S: SettingsTrait> App<S> {
                 *self = app;
                 task
             }
-            Message::ConnectLeft(Err(e)) => {
-                self.leaving_connect = false;
+            Message::ServerChanged(Err(e)) => {
+                self.moving = false;
                 State::update(
                     &mut self.panels.settings,
                     self.daemon.clone(),
@@ -851,6 +877,8 @@ impl<S: SettingsTrait> App<S> {
                     Message::DaemonConfigLoaded(Err(e)),
                 )
             }
+            // Talia: not while the vault moves (decided 2026-12-26).
+            Message::LoadDaemonConfig(_) if self.moving => Task::none(),
             Message::LoadDaemonConfig(cfg) => {
                 let res = self.load_daemon_config(self.cache.datadir_path.clone(), *cfg);
                 // Talia: the notice follows the node at once (decided 2026-11-30).

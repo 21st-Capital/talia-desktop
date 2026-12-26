@@ -240,7 +240,7 @@ async fn a_connect_vault_moves_to_another_server_with_all_it_has() {
     let coin = OutPoint::new(tx.compute_txid(), 0);
     let time = 1_700_000_000;
     let mut connect = MockConnect::default().with_transaction(time, &tx, &[(Pays::Deposit, &paid)]);
-    connect.notes = vec![(note.clone(), "Rent")];
+    connect.notes = [(note.to_string(), "Rent".to_string())].into();
     connect.drafts = vec![draft_of(coin, &note)];
     let (connect, _) = connect.open(DESCRIPTOR, NETWORK).await;
     let server = MockElectrum::new(NETWORK)
@@ -579,7 +579,8 @@ impl Core {
             let outputs: Vec<_> = outputs.iter().map(|(pays, to)| (*pays, to)).collect();
             connect = connect.with_transaction(*time, tx, &outputs);
         }
-        connect.notes = vec![(address(&self.descriptor, 0), "Rent")];
+        let rent = address(&self.descriptor, 0).to_string();
+        connect.notes = [(rent, "Rent".to_string())].into();
         connect.open(&self.descriptor, NETWORK).await.0
     }
 }
@@ -767,3 +768,5 @@ fn a_vault_does_not_move_to_a_node_without_its_blocks() {
     assert_eq!(other.file(), before);
     assert!(!other.vault_dir().path().exists());
 }
+
+mod to_connect;

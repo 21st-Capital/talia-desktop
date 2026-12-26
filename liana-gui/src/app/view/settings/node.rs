@@ -10,13 +10,16 @@ use liana::miniscript::bitcoin::Network;
 use liana_ui::{
     component::{
         badge::{self, Tile},
-        button::{self, btn_cancel, btn_icon_edit, btn_save, btn_start_rescan},
+        button::{
+            self, btn_cancel, btn_change_email, btn_icon_edit, btn_primary, btn_resend_token,
+            btn_save, btn_send_token, btn_start_rescan, BtnWidth,
+        },
         card,
         checkbox::labelled_radio,
         form,
         panels::setting::{header, SectionKind},
         scrollable, separation,
-        text::new,
+        text::{new, short_email},
         third_party_node_warning,
     },
     icon,
@@ -33,7 +36,9 @@ use crate::{
         menu::Menu,
         view::{
             dashboard,
-            message::{Message, ServerChoice, SettingsEditMessage, SettingsMessage},
+            message::{
+                ConnectFormMessage, Message, ServerChoice, SettingsEditMessage, SettingsMessage,
+            },
             settings::SETTING_MSG,
         },
     },
@@ -59,14 +64,24 @@ pub fn bitcoind_settings<'a>(
     dashboard(&Menu::Settings, cache, warning, content)
 }
 
+/// The button that goes on with the change of a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Confirm {
+    Save,
+    SendCode,
+    SignIn,
+}
+
 /// Talia: the vault's server is being changed (decided 2026-12-26): the kinds
-/// of server it can use, and the form of the picked one.
+/// of server it can use, and the form of the picked one. `confirm` is the
+/// button that goes on, and whether it can be pressed.
 pub fn change_server<'a>(
     choices: &[ServerChoice],
     choice: ServerChoice,
     form: Element<'a, Message>,
     leaves_connect: bool,
     looks_for_history: bool,
+    (confirm, can_confirm): (Confirm, bool),
     processing: bool,
 ) -> Element<'a, Message> {
     let title = row![
@@ -83,6 +98,7 @@ pub fn change_server<'a>(
                 ServerChoice::Public => t!("settings-server-public"),
                 ServerChoice::Electrum => t!("settings-server-own-electrum"),
                 ServerChoice::BitcoinCore => t!("settings-server-own-core"),
+                ServerChoice::LianaConnect => "Liana Connect".to_string(),
             };
             col.push(labelled_radio(
                 label,
@@ -91,20 +107,25 @@ pub fn change_server<'a>(
             ))
         });
     let note = |text: String| new::caption(text).style(theme::text::secondary);
-    let notes = (leaves_connect || looks_for_history).then(|| {
+    let joins_connect = choice == ServerChoice::LianaConnect;
+    let notes = (leaves_connect || looks_for_history || joins_connect).then(|| {
         Column::new()
             .spacing(VSpacing::S)
+            .push(joins_connect.then(|| note(t!("settings-server-joins-connect"))))
+            .push(joins_connect.then(|| note(t!("settings-server-connect-is"))))
             .push(leaves_connect.then(|| note(t!("settings-server-leaves-connect"))))
             .push(looks_for_history.then(|| note(t!("settings-server-looks-for-history"))))
     });
     let working = processing.then(|| note(t!("common-connecting-ellipsis")));
     let edit = |msg| Message::Settings(SettingsMessage::ElectrumSettings(msg));
     let cancel = btn_cancel((!processing).then(|| edit(SettingsEditMessage::Cancel)));
-    let save = btn_save(
-        (!processing).then(|| edit(SettingsEditMessage::Confirm)),
-        true,
-    );
-    let actions = row![working, Space::fill_width(), cancel, save]
+    let go_on = (can_confirm && !processing).then(|| edit(SettingsEditMessage::Confirm));
+    let confirm = match confirm {
+        Confirm::Save => btn_save(go_on, true),
+        Confirm::SendCode => btn_send_token(go_on),
+        Confirm::SignIn => btn_primary(None, t!("btn-login"), BtnWidth::M, go_on),
+    };
+    let actions = row![working, Space::fill_width(), cancel, confirm]
         .spacing(HSpacing::M)
         .align_y(Alignment::Center);
 
@@ -163,6 +184,95 @@ pub fn electrum_form<'a>(
     ]
     .spacing(VSpacing::XS)
     .into()
+}
+
+/// Where signing in to Liana Connect is at.
+pub enum ConnectPage<'a> {
+    /// A sign-in kept on this computer, or another email.
+    Account {
+        accounts: &'a [String],
+        account: Option<&'a str>,
+        email: &'a form::Value<String>,
+    },
+    /// The code from the email.
+    Code {
+        email: &'a str,
+        code: &'a form::Value<String>,
+    },
+    SignedIn {
+        email: &'a str,
+        has_copy: bool,
+    },
+}
+
+pub fn connect_form<'a>(
+    page: ConnectPage<'a>,
+    processing: bool,
+) -> Element<'a, ConnectFormMessage> {
+    match page {
+        ConnectPage::Account {
+            accounts,
+            account,
+            email,
+        } => {
+            let kept = (!accounts.is_empty()).then(|| {
+                accounts
+                    .iter()
+                    .fold(Column::new().spacing(VSpacing::S), |col, kept| {
+                        col.push(labelled_radio(
+                            short_email(kept, 60),
+                            account == Some(kept.as_str()),
+                            ConnectFormMessage::Pick(Some(kept.clone())),
+                        ))
+                    })
+                    .push(labelled_radio(
+                        t!("btn-connect-another-email"),
+                        account.is_none(),
+                        ConnectFormMessage::Pick(None),
+                    ))
+            });
+            let another = account.is_none().then(|| {
+                let field = if processing {
+                    form::Form::new_disabled(t!("common-email"), email)
+                } else {
+                    form::Form::new_trimmed(
+                        t!("common-email"),
+                        email,
+                        ConnectFormMessage::EmailEdited,
+                    )
+                    .on_submit(ConnectFormMessage::Submit)
+                };
+                field.warning(t!("installer-email-invalid"))
+            });
+            column![kept, another].spacing(VSpacing::L).into()
+        }
+        ConnectPage::Code { email, code } => {
+            let sent = new::caption(t!("account-code-sent-to", email = short_email(email, 60)));
+            let field = if processing {
+                form::Form::new_disabled(t!("common-token"), code)
+            } else {
+                form::Form::new_trimmed(t!("common-token"), code, ConnectFormMessage::CodeEdited)
+                    .on_submit(ConnectFormMessage::Submit)
+            };
+            let ask = |msg| (!processing).then_some(msg);
+            let others = row![
+                btn_change_email(ask(ConnectFormMessage::ChangeEmail)),
+                btn_resend_token(ask(ConnectFormMessage::ResendCode)),
+            ]
+            .spacing(HSpacing::M);
+            column![sent, field, others].spacing(VSpacing::M).into()
+        }
+        ConnectPage::SignedIn { email, has_copy } => {
+            let email = short_email(email, 60);
+            if has_copy {
+                return new::caption(format!("{} {}", t!("installer-connected-to"), email)).into();
+            }
+            let no_copy = new::caption(t!("settings-server-connect-no-copy", email = email));
+            let another =
+                btn_change_email((!processing).then_some(ConnectFormMessage::ChangeEmail));
+            column![no_copy, another].spacing(VSpacing::M).into()
+        }
+    }
 }
 
 pub fn bitcoind_form<'a>(

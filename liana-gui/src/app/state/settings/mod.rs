@@ -1,4 +1,5 @@
 mod bitcoind;
+mod connect_form;
 mod general;
 mod talia_backup_qr;
 pub mod wallet;
@@ -123,6 +124,7 @@ impl SettingsUI<Message> for LianaSettingsUI {
                         cache,
                         daemon.backend(),
                         self.internal_bitcoind,
+                        &self.wallet,
                     )
                     .into(),
                 );

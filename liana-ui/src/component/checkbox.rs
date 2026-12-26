@@ -1,7 +1,8 @@
 use std::fmt::Display;
 
 use iced::{
-    widget::{checkbox, radio, row},
+    mouse,
+    widget::{checkbox, mouse_area, radio, row},
     Alignment, Pixels,
 };
 use liana_i18n::t;
@@ -40,12 +41,16 @@ pub fn radio_button<'a, M: Clone + 'a>(selected: bool, on_select: M) -> Radio<'a
     .spacing(0)
 }
 
+/// Talia: the words pick it as its circle does (decided 2026-12-26).
 pub fn labelled_radio<'a, M: Clone + 'a>(
     label: impl Display,
     selected: bool,
     on_select: M,
 ) -> Row<'a, M> {
-    row![radio_button(selected, on_select), new::caption(label)]
+    let label = mouse_area(new::caption(label))
+        .interaction(mouse::Interaction::Pointer)
+        .on_press(on_select.clone());
+    row![radio_button(selected, on_select), label]
         .spacing(LABEL_SPACING)
         .align_y(Alignment::Center)
 }
