@@ -3395,7 +3395,7 @@ dependencies = [
 
 [[package]]
 name = "liana-gui"
-version = "16.8.1"
+version = "16.9.0"
 dependencies = [
  "async-fd-lock",
  "async-hwi",
