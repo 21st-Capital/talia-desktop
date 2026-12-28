@@ -11,7 +11,7 @@ use liana_ui::{
     component::{
         button, dialog, notice,
         panels::{
-            address_book::page_head,
+            page_head,
             spend::{eyebrow, EYEBROW_GAP},
         },
         segmented,
@@ -180,7 +180,7 @@ fn window_line(start: &str, end: &str) -> String {
 /// The page: the period, the file, the refresh fees for a vault with a
 /// clock, the language, then what the period holds and Generate.
 pub fn statement_page(page: &StatementPage) -> Element<'_, Message> {
-    let head = page_head(t!("statement-title"), act(Action::Back), None);
+    let head = page_head(t!("statement-title"), act(Action::Back));
 
     let chips = PRESETS
         .iter()

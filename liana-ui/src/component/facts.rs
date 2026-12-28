@@ -11,7 +11,7 @@
 //!     Some(t!("tx-details")),
 //!     vec![
 //!         facts::mono(t!("tx-to"), facts::shorten(&address, 12, 6)).copy(Message::Clipboard(address)),
-//!         facts::text(t!("tx-network-fee"), "1,830 sats").under("5 sat/vB"),
+//!         facts::text(t!("tx-network-fee"), "1830 sats").under("5 sat/vB"),
 //!     ],
 //! )
 //! ```
@@ -157,18 +157,29 @@ pub fn card_with_footer<'a, M: Clone + 'a>(
     facts: Vec<Fact<'a, M>>,
     footer: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    card_with(title, None, facts, footer)
+    card_with(title, None, None, facts, footer)
 }
 
 /// Talia: the card with something drawn between its title and its facts,
-/// a draft's diagram (decided 2026-12-01).
+/// a draft's diagram (decided 2026-12-01), and a link at the end of the
+/// title's line, where the iPhone app has its own (decided 2026-12-28).
 pub fn card_with<'a, M: Clone + 'a>(
     title: Option<String>,
+    link: Option<Element<'a, M>>,
     top: Option<Element<'a, M>>,
     facts: Vec<Fact<'a, M>>,
     footer: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let title = title.map(|title| new::h3_semi(title).style(theme::text::hero));
+    let title = title.map(|title| {
+        row![
+            new::h3_semi(title)
+                .style(theme::text::hero)
+                .width(Length::Fill),
+            link
+        ]
+        .spacing(HSpacing::M)
+        .align_y(Alignment::Center)
+    });
     Container::new(column![title, top, rows(facts), footer].spacing(VSpacing::M))
         .padding(CardPadding::Soft)
         .width(Length::Fill)

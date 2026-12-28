@@ -119,15 +119,9 @@ fn label_words(labels: &HashMap<String, String>, key: &str, inherited: &Label) -
 }
 
 /// The diagram of a draft. A payment shows its label, else the address's
-/// label, else its name in the address book (`book`), else its address;
-/// change shows its own label or "Change". The vault's own coins, spent or
+/// label, else its address; change shows its own label or "Change". The vault's own coins, spent or
 /// created, come without their address.
-pub fn diagram_of(
-    tx: &SpendTx,
-    network: Network,
-    book: &HashMap<String, String>,
-    about: Vec<String>,
-) -> tx_diagram::Diagram {
+pub fn diagram_of(tx: &SpendTx, network: Network, about: Vec<String>) -> tx_diagram::Diagram {
     let unsigned = &tx.psbt.unsigned_tx;
     let txid = unsigned.compute_txid();
     let inputs = unsigned
@@ -170,13 +164,11 @@ pub fn diagram_of(
             let own_label = label_words(&tx.labels, &outpoint, &Label::None);
             let label = match kind {
                 tx_diagram::Kind::Change => own_label.or_else(|| Some(t!("psbt-change"))),
-                _ => own_label
-                    .or_else(|| {
-                        address
-                            .as_ref()
-                            .and_then(|a| label_words(&tx.labels, a, &Label::None))
-                    })
-                    .or_else(|| address.as_ref().and_then(|a| book.get(a).cloned())),
+                _ => own_label.or_else(|| {
+                    address
+                        .as_ref()
+                        .and_then(|a| label_words(&tx.labels, a, &Label::None))
+                }),
             };
             tx_diagram::Output {
                 kind,
@@ -512,7 +504,7 @@ mod tests {
         // A draft that pays one of the vault's receive addresses, with
         // change.
         let tx = crate::app::talia_layers::tests::spend_tx(Some(1));
-        let diagram = diagram_of(&tx, Network::Testnet, &HashMap::new(), Vec::new());
+        let diagram = diagram_of(&tx, Network::Testnet, Vec::new());
         assert!(!diagram.inputs.is_empty());
         assert!(diagram.inputs.iter().all(|input| input.address.is_none()));
         let kinds: Vec<_> = diagram.outputs.iter().map(|output| output.kind).collect();

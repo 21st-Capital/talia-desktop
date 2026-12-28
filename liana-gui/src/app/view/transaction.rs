@@ -322,6 +322,14 @@ pub(crate) fn note_fact<'a>(
     (fact, field)
 }
 
+/// Talia: the way from a transaction's page to mempool.space, at the end of
+/// its Details card's title as on the iPhone (decided 2026-12-28). None on a
+/// network without a public explorer.
+pub(crate) fn explorer_link<'a>(network: Network, txid: &Txid) -> Option<Element<'a, Message>> {
+    crate::services::explorer::tx_url(network, txid)
+        .map(|url| button::btn_view_on_mempool(Some(Message::OpenUrl(url))).into())
+}
+
 /// The white button of a page at the width of its column, and its neutral
 /// companions: the dialog's own buttons, so a page and a dialog match.
 fn wide_button<'a>(action: dialog::Action<Message>) -> Element<'a, Message> {
@@ -374,7 +382,7 @@ pub fn tx_view<'a>(
 
     // The hero: what it is and its note, the amount, where it stands.
     let kind = match &detail {
-        TxDetail::Transaction(_) if is_send_to_self => t!("common-self-transfer"),
+        TxDetail::Transaction(_) if is_send_to_self => t!("ledger-refresh"),
         TxDetail::Transaction(_) if is_incoming => t!("ledger-received"),
         TxDetail::Transaction(_) => t!("ledger-sent"),
         TxDetail::Psbt { tx, .. } => psbts::entry_title(tx.status, is_send_to_self),
@@ -391,8 +399,8 @@ pub fn tx_view<'a>(
     // Talia: a transaction's amounts are hidden with the Vault page's eye; a
     // draft's never, as it is checked against the signing device (decided
     // 2026-12-02).
-    let hidden = matches!(detail, TxDetail::Transaction(_))
-        && liana_ui::component::amount::amounts_hidden();
+    let hidden =
+        matches!(detail, TxDetail::Transaction(_)) && liana_ui::component::amount::amounts_hidden();
     let (kicker, figure) = if is_send_to_self {
         (note.clone(), kind)
     } else {
@@ -447,15 +455,19 @@ pub fn tx_view<'a>(
     // each coin goes (decided 2026-12-01).
     let diagram = match &detail {
         TxDetail::Psbt { tx, .. } => {
-            let book = crate::app::talia_address_book::names(cache.datadir_path.path());
-            let diagram =
-                tx_advanced::diagram_of(tx, cache.network, &book, tx_advanced::about(&figures));
+            let diagram = tx_advanced::diagram_of(tx, cache.network, tx_advanced::about(&figures));
             let reduced = cache.pane_size.get().height < REDUCED_DIAGRAM_BELOW;
             Some(tx_diagram::diagram(diagram, reduced, Message::Clipboard))
         }
         TxDetail::Transaction(_) => None,
     };
-    let details = facts::card_with(Some(t!("tx-details")), diagram, rows, note_field);
+    // Talia: a draft is on no chain yet, so only a transaction has the way
+    // to mempool.space (decided 2026-12-28).
+    let explorer = match &detail {
+        TxDetail::Transaction(tx) => explorer_link(cache.network, &tx.txid),
+        TxDetail::Psbt { .. } => None,
+    };
+    let details = facts::card_with(Some(t!("tx-details")), explorer, diagram, rows, note_field);
 
     let warnings = match &detail {
         TxDetail::Psbt { warnings, .. } if !warnings.is_empty() => Some(

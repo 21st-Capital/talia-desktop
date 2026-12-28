@@ -23,7 +23,7 @@ use crate::{
         view::{
             dashboard,
             message::Message,
-            transaction::{fee_fact, note_fact},
+            transaction::{explorer_link, fee_fact, note_fact},
             FiatAmountConverter,
         },
     },
@@ -77,7 +77,7 @@ pub fn payment_details_view<'a>(
         .unwrap_or_default();
     let kind = match payment.as_ref().map(|payment| payment.kind) {
         Some(PaymentKind::Incoming) => t!("ledger-received"),
-        Some(PaymentKind::SendToSelf) => t!("common-self-transfer"),
+        Some(PaymentKind::SendToSelf) => t!("ledger-refresh"),
         Some(PaymentKind::Outgoing) | None => t!("ledger-sent"),
     };
     let status = if tx.time.is_some() {
@@ -94,8 +94,9 @@ pub fn payment_details_view<'a>(
             ledger::note(&label).as_deref(),
         )),
         or_hidden(btc_plain(&amount), hidden),
-        fiat_converter
-            .map(|converter| or_hidden_small(converter.convert(amount).to_display_string(), hidden)),
+        fiat_converter.map(|converter| {
+            or_hidden_small(converter.convert(amount).to_display_string(), hidden)
+        }),
         vec![status],
     );
 
@@ -112,7 +113,13 @@ pub fn payment_details_view<'a>(
     .into_iter()
     .flatten()
     .collect();
-    let details = facts::card_with_footer(Some(t!("tx-details")), rows, note_field);
+    let details = facts::card_with(
+        Some(t!("tx-details")),
+        explorer_link(cache.network, &tx.txid),
+        None,
+        rows,
+        note_field,
+    );
 
     let see_details = dialog::action_button(dialog::neutral(
         t!("btn-see-more-details"),

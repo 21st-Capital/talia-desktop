@@ -23,15 +23,11 @@ use crate::{app::menu::Menu, t};
 
 use super::message::{AddressesMessage, LabelMessage, Message};
 
-/// How many other addresses Receive lists under the one it shows. The rest
-/// are on the Addresses page.
-pub const OTHER_ADDRESSES_SHOWN: usize = 3;
-
 /// The address a page shows with its QR code.
 pub struct Shown<'a> {
     pub address: &'a bitcoin::Address,
     pub index: ChildNumber,
-    /// Made with `state::addresses::address_qr`.
+    /// Made with `state::receive::address_qr`.
     pub qr: &'a qr_code::Data,
     /// The signing device that has shown this address, if one has.
     pub verified_on: Option<&'a str>,
@@ -39,10 +35,9 @@ pub struct Shown<'a> {
     pub is_newest: bool,
 }
 
-/// The QR tile and the address beside it, for Receive and for an address's
-/// page on Addresses. `hint` is the grey line; `on_new` is Receive's "New
-/// address".
-pub fn address_hero<'a>(
+/// The QR tile and the address beside it. `hint` is the grey line; `on_new`
+/// is "New address".
+fn address_hero<'a>(
     shown: &Shown<'a>,
     note: Option<&str>,
     hint: String,
@@ -90,8 +85,9 @@ pub fn address_used_dialog<'a>() -> Element<'a, Message> {
     )
 }
 
-/// Receive: the address to hand out now, and under it a short list of the
-/// other addresses still waiting for coins.
+/// Receive: the address to hand out now, and under it the other addresses
+/// still waiting for coins, all of those the page loaded (decided
+/// 2026-12-28: there is no page of its own for them any more).
 pub fn receive<'a>(
     shown: Option<Shown<'a>>,
     addresses: &'a [bitcoin::Address],
@@ -127,7 +123,6 @@ pub fn receive<'a>(
         .iter()
         .zip(indexes)
         .filter(|(address, _)| *address != shown.address)
-        .take(OTHER_ADDRESSES_SHOWN)
         .map(|(address, index)| {
             let addr = address.to_string();
             receive::address_row(
@@ -146,11 +141,7 @@ pub fn receive<'a>(
             t!("receive-other-addresses")
         }
     });
-    let list = receive::address_list(
-        heading,
-        others,
-        Some(receive::all_addresses_link(Message::Menu(Menu::Addresses))),
-    );
+    let list = receive::address_list(heading, others);
 
     // Talia: the title stands over the page as on every list page; the
     // list keeps its distance from the address (decided 2026-11-30).

@@ -59,6 +59,13 @@ pub enum Message {
     Close,
     Select(usize),
     SelectPayment(OutPoint),
+    /// Talia: Transactions: a day's refreshes are shown one by one, or folded
+    /// into one row again (decided 2026-12-28).
+    FoldRefreshes(liana_ui::component::ledger::Day),
+    /// Talia: Coins: this coin is picked, or no longer (decided 2026-12-28).
+    PickCoin(OutPoint),
+    /// Talia: Coins: Send opens with the picked coins (decided 2026-12-28).
+    SendPickedCoins,
     Label(Vec<String>, LabelMessage),
     NextReceiveAddress,
     NewAddress(NewAddressMessage),
@@ -93,15 +100,12 @@ pub enum Message {
     TaliaRefresh(crate::app::talia_refresh::Action),
     /// Talia: the scanner window on Send (app/talia_send_scan).
     TaliaSendScan(crate::app::talia_send_scan::Action),
-    /// Talia: the address book's pages (app/talia_address_book).
-    TaliaAddressBook(crate::app::talia_address_book::pages::Action),
     /// Talia: the account statement's page (app/talia_statement).
     TaliaStatement(crate::app::talia_statement::Action),
     /// Talia: Settings > Import/Export opens the account statement on the
     /// Transactions page (decided 2026-12-01).
     OpenStatement,
-    /// Talia: the Addresses page, and the address Receive shows (decided
-    /// 2026-11-30).
+    /// Talia: the address Receive shows (decided 2026-11-30).
     Addresses(AddressesMessage),
     /// Talia: Reconnect on the notice of a vault open without its node (decided
     /// 2026-11-30).
@@ -110,10 +114,9 @@ pub enum Message {
 
 #[derive(Debug, Clone)]
 pub enum AddressesMessage {
-    Search(String),
     /// Show this address, named by its derivation index, with its QR code.
     Open(ChildNumber),
-    /// From an address's page back to the list.
+    /// From an address picked in the list back to the newest.
     Back,
     /// Show the address on a signing device.
     Verify,
@@ -145,8 +148,20 @@ pub enum NewAddressMessage {
     Close,
 }
 
+/// Talia: Send in two pages (decided 2026-12-28), as the iPhone asks one
+/// thing after the other: who gets the coins and how much, then the network
+/// fee and what is about to be signed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SendPage {
+    #[default]
+    Payments,
+    Fee,
+}
+
 #[derive(Debug, Clone)]
 pub enum CreateSpendMessage {
+    /// Talia: to the other of Send's two pages (decided 2026-12-28).
+    ShowPage(SendPage),
     AddRecipient,
     /// Talia: read this recipient's address with the camera (decided
     /// 2026-11-30).
@@ -180,9 +195,6 @@ pub enum CreateSpendMessage {
     Clear,
     /// Talia: fold or unfold Coin Control (decided 2026-11-30).
     ToggleCoinControl,
-    /// Talia: the address book under a recipient's address
-    /// (app/talia_address_book).
-    AddressBook(crate::app::talia_address_book::pages::Action),
 }
 
 #[derive(Debug, Clone)]

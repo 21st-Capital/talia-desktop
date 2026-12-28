@@ -134,9 +134,6 @@ use super::view::Message;
 pub enum Menu {
     Home,
     Receive,
-    /// Talia: the vault's addresses, a page of its own as on the iPhone
-    /// (decided 2026-11-30).
-    Addresses,
     PSBTs,
     Transactions,
     TransactionPreSelected(Txid),
@@ -228,11 +225,10 @@ fn menu_entry<'a>(
 
 impl Menu {
     /// Every entry of the menu, top to bottom.
-    pub const ENTRIES: [Menu; 11] = [
+    pub const ENTRIES: [Menu; 10] = [
         Menu::Home,
         Menu::CreateSpendTx,
         Menu::Receive,
-        Menu::Addresses,
         Menu::PSBTs,
         Menu::RefreshCoins(Vec::new()),
         Menu::Recovery,
@@ -246,7 +242,6 @@ impl Menu {
         match self {
             Menu::Home => t!("menu-dashboard"),
             Menu::Receive => t!("menu-receive"),
-            Menu::Addresses => t!("menu-addresses"),
             Menu::PSBTs => t!("menu-drafts-approvals"),
             Menu::Transactions => t!("menu-transactions"),
             Menu::Settings => t!("menu-settings"),
@@ -265,7 +260,6 @@ impl Menu {
         match self {
             Menu::Home => icon::home_icon(),
             Menu::Receive => icon::receive_icon(),
-            Menu::Addresses => icon::qr_icon(),
             Menu::PSBTs => icon::edit_icon_padding(),
             Menu::Transactions => icon::collection_icon(),
             Menu::Settings => icon::settings_icon(),
@@ -285,7 +279,6 @@ impl Menu {
         match self {
             Menu::Home
             | Menu::Receive
-            | Menu::Addresses
             | Menu::PSBTs
             | Menu::Transactions
             | Menu::Coins
@@ -345,11 +338,10 @@ mod tests {
                 fonts.load_font(font);
             }
         }
-        const IDS: [&str; 11] = [
+        const IDS: [&str; 10] = [
             "menu-dashboard",
             "menu-send",
             "menu-receive",
-            "menu-addresses",
             "menu-drafts-approvals",
             "menu-refresh-coins",
             "common-recovery",

@@ -4,6 +4,7 @@ use super::{
     cursor::{self, Cursor},
     editor::Editor,
 };
+use crate::component::amount::{plain_index, write_money, written_index};
 use iced::alignment;
 use iced::widget::overlay::menu;
 use iced::widget::text_input::{Catalog, Status, Style, StyleFn, Value};
@@ -52,6 +53,9 @@ where
     icon: Option<Icon<Renderer::Font>>,
     class: <Theme as Catalog>::Class<'a>,
     menu_class: <Theme as menu::Catalog>::Class<'a>,
+    /// Talia: the plain number in the field is drawn as money is written.
+    /// Editing, the cursor and the clipboard know only the plain number.
+    money: bool,
 }
 
 /// The default [`Padding`] of a [`TextInput`].
@@ -84,6 +88,7 @@ where
             icon: None,
             class: <Theme as Catalog>::default(),
             menu_class: <Theme as menu::Catalog>::default(),
+            money: false,
         }
     }
 
@@ -96,6 +101,13 @@ where
     /// Converts the [`TextInput`] into a secure password input.
     pub fn secure(mut self, is_secure: bool) -> Self {
         self.is_secure = is_secure;
+        self
+    }
+
+    /// Talia: draws the plain number in the field as money is written
+    /// (decided 2026-12-28).
+    pub fn money(mut self) -> Self {
+        self.money = true;
         self
     }
 
@@ -245,7 +257,7 @@ where
         let value = secure_value.as_ref().unwrap_or(value);
 
         state.value.update(Text {
-            content: &value.to_string(),
+            content: &drawn(self.money, value),
             ..placeholder_text
         });
 
@@ -374,8 +386,11 @@ where
         {
             match state.cursor.state(value) {
                 cursor::State::Index(position) => {
-                    let (text_value_width, offset) =
-                        measure_cursor_and_scroll_offset(state.value.raw(), text_bounds, position);
+                    let (text_value_width, offset) = measure_cursor_and_scroll_offset(
+                        state.value.raw(),
+                        text_bounds,
+                        drawn_index(self.money, value, position),
+                    );
 
                     let is_cursor_visible = !is_disabled
                         && ((focus.now - focus.updated_at).as_millis()
@@ -402,8 +417,9 @@ where
                     (cursor, offset, false)
                 }
                 cursor::State::Selection { start, end } => {
-                    let left = start.min(end);
-                    let right = end.max(start);
+                    let left = drawn_index(self.money, value, start.min(end));
+                    let right = drawn_index(self.money, value, end.max(start));
+                    let end = drawn_index(self.money, value, end);
 
                     let (left_position, left_offset) =
                         measure_cursor_and_scroll_offset(state.value.raw(), text_bounds, left);
@@ -548,12 +564,13 @@ where
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
-        let update_cache = |state, value| {
+        let money = self.money;
+        let update_cache = |state, value: &Value| {
             replace_paragraph(
                 renderer,
                 state,
                 layout,
-                value,
+                drawn(money, value),
                 self.font,
                 self.size,
                 self.line_height,
@@ -625,7 +642,7 @@ where
                                     self.value.clone()
                                 };
 
-                                find_cursor_position(text_bounds, &value, state, target)
+                                find_cursor_position(text_bounds, &value, state, target, money)
                             } else {
                                 None
                             }
@@ -644,9 +661,14 @@ where
                             if self.is_secure {
                                 state.cursor.select_all(&self.value);
                             } else {
-                                let position =
-                                    find_cursor_position(text_bounds, &self.value, state, target)
-                                        .unwrap_or(0);
+                                let position = find_cursor_position(
+                                    text_bounds,
+                                    &self.value,
+                                    state,
+                                    target,
+                                    money,
+                                )
+                                .unwrap_or(0);
 
                                 state.cursor.select_range(
                                     self.value.previous_start_of_word(position),
@@ -694,8 +716,8 @@ where
                         self.value.clone()
                     };
 
-                    let position =
-                        find_cursor_position(text_bounds, &value, state, target).unwrap_or(0);
+                    let position = find_cursor_position(text_bounds, &value, state, target, money)
+                        .unwrap_or(0);
 
                     state
                         .cursor
@@ -1064,6 +1086,7 @@ where
                 String::new()
             };
 
+            let money = self.money;
             let value = &mut self.value;
             let line_height = iced_core::text::LineHeight::Absolute(1.0.into());
             let is_open = &mut state.menu.is_open;
@@ -1093,7 +1116,7 @@ where
                         *state_value = paragraph::Plain::new(Text {
                             font,
                             line_height,
-                            content: value.to_string(),
+                            content: drawn(money, value),
                             bounds: Size::new(f32::INFINITY, text_bounds.height),
                             size: text_size,
                             align_x: alignment::Horizontal::Left.into(),
@@ -1361,7 +1384,31 @@ impl<P: text::Paragraph> operation::TextInput for State<P> {
     }
 }
 
-fn offset<P: text::Paragraph>(text_bounds: Rectangle, value: &Value, state: &State<P>) -> f32 {
+/// What a field draws for its value.
+fn drawn(money: bool, value: &Value) -> String {
+    let plain = value.to_string();
+    if money {
+        write_money(&plain)
+    } else {
+        plain
+    }
+}
+
+/// Where a place in the value is in what is drawn.
+fn drawn_index(money: bool, value: &Value, index: usize) -> usize {
+    if money {
+        written_index(&value.to_string(), index)
+    } else {
+        index
+    }
+}
+
+fn offset<P: text::Paragraph>(
+    text_bounds: Rectangle,
+    value: &Value,
+    state: &State<P>,
+    money: bool,
+) -> f32 {
     if state.is_focused() {
         let cursor = state.cursor();
 
@@ -1370,8 +1417,11 @@ fn offset<P: text::Paragraph>(text_bounds: Rectangle, value: &Value, state: &Sta
             cursor::State::Selection { end, .. } => end,
         };
 
-        let (_, offset) =
-            measure_cursor_and_scroll_offset(state.value.raw(), text_bounds, focus_position);
+        let (_, offset) = measure_cursor_and_scroll_offset(
+            state.value.raw(),
+            text_bounds,
+            drawn_index(money, value, focus_position),
+        );
 
         offset
     } else {
@@ -1400,9 +1450,11 @@ fn find_cursor_position<P: text::Paragraph>(
     value: &Value,
     state: &State<P>,
     x: f32,
+    money: bool,
 ) -> Option<usize> {
-    let offset = offset(text_bounds, value, state);
-    let value = value.to_string();
+    let offset = offset(text_bounds, value, state, money);
+    let plain = value.to_string();
+    let value = drawn(money, value);
 
     let char_offset = state
         .value
@@ -1410,20 +1462,23 @@ fn find_cursor_position<P: text::Paragraph>(
         .hit_test(Point::new(x + offset, text_bounds.height / 2.0))
         .map(text::Hit::cursor)?;
 
-    Some(
-        unicode_segmentation::UnicodeSegmentation::graphemes(
-            &value[..char_offset.min(value.len())],
-            true,
-        )
-        .count(),
+    let position = unicode_segmentation::UnicodeSegmentation::graphemes(
+        &value[..char_offset.min(value.len())],
+        true,
     )
+    .count();
+    Some(if money {
+        plain_index(&plain, position)
+    } else {
+        position
+    })
 }
 
 fn replace_paragraph<Renderer>(
     renderer: &Renderer,
     state: &mut State<Renderer::Paragraph>,
     layout: Layout<'_>,
-    value: &Value,
+    content: String,
     font: Option<Renderer::Font>,
     text_size: Option<Pixels>,
     line_height: text::LineHeight,
@@ -1438,7 +1493,7 @@ fn replace_paragraph<Renderer>(
     state.value = paragraph::Plain::new(Text {
         font,
         line_height,
-        content: value.to_string(),
+        content,
         bounds: Size::new(f32::INFINITY, text_bounds.height),
         size: text_size,
         align_x: alignment::Horizontal::Left.into(),

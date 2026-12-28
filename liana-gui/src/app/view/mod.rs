@@ -2,8 +2,6 @@ mod label;
 mod message;
 mod warning;
 
-pub mod address_book;
-pub mod addresses;
 pub mod coins;
 pub mod export;
 pub mod fiat;
@@ -78,6 +76,8 @@ const PAGE_TOP_STRIP: f32 = 12.0;
 pub const PAGE_TOP: f32 = 40.0;
 /// The room under a page's last line.
 pub const PAGE_BOTTOM: f32 = 40.0;
+/// The room over and under the bar of [`dashboard_with_bar`].
+const BAR_PADDING: [u16; 2] = [16, 0];
 
 /// The page takes 14 parts of 16 of the room right of the menu, a margin one
 /// part at each side (it was 8 of 10: a fifth of a small window stood empty).
@@ -182,7 +182,6 @@ pub fn sidebar<'a>(
         entry(Menu::Home),
         entry(Menu::CreateSpendTx),
         entry(Menu::Receive),
-        entry(Menu::Addresses),
         entry(Menu::PSBTs),
         // Talia: Refresh Coins, right under Drafts (decided 2026-11-30).
         entry(Menu::RefreshCoins(Vec::new())),
@@ -237,29 +236,54 @@ pub fn dashboard<'a, T: Into<Element<'a, Message>>>(
     warning: Option<&'a Error>,
     content: T,
 ) -> Element<'a, Message> {
+    dashboard_with_bar(menu, cache, warning, content, None)
+}
+
+/// Talia: a page with a bar that stays under it while it scrolls: Coins'
+/// "Send selected" (decided 2026-12-28).
+pub fn dashboard_with_bar<'a, T: Into<Element<'a, Message>>>(
+    menu: &'a Menu,
+    cache: &'a Cache,
+    warning: Option<&'a Error>,
+    content: T,
+    bar: Option<Element<'a, Message>>,
+) -> Element<'a, Message> {
     // Talia: the scrollbar's room is kept on every page, long or short, and
     // the bar is drawn in it: a page's column no longer moves by the bar's
     // width between a page that scrolls and one that does not (decided
     // 2026-11-30). It is the room `content_width` already counts.
-    let page = Container::new(arriving(
-        scrollable::vertical_floating(row![
+    let bar = bar.map(|bar| {
+        row![
             Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
-            // Talia: every page ends with the room it starts with, so its
-            // last button never sits on the window's edge (decided
-            // 2026-11-30).
-            column![
-                Space::with_height(PAGE_TOP),
-                content.into(),
-                Space::with_height(PAGE_BOTTOM)
-            ]
-            .width(Length::FillPortion(PAGE_PARTS))
-            .max_width(PAGE_MAX_WIDTH),
+            Container::new(bar)
+                .padding(BAR_PADDING)
+                .width(Length::FillPortion(PAGE_PARTS))
+                .max_width(PAGE_MAX_WIDTH),
             Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
             Space::with_width(SCROLLBAR_ROOM),
-        ])
-        .id(DASHBOARD_SCROLLABLE)
-        .on_scroll(|w| Message::Scroll(w.absolute_offset().y)),
-    ))
+        ]
+    });
+    let page = scrollable::vertical_floating(row![
+        Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
+        // Talia: every page ends with the room it starts with, so its
+        // last button never sits on the window's edge (decided
+        // 2026-11-30).
+        column![
+            Space::with_height(PAGE_TOP),
+            content.into(),
+            Space::with_height(PAGE_BOTTOM)
+        ]
+        .width(Length::FillPortion(PAGE_PARTS))
+        .max_width(PAGE_MAX_WIDTH),
+        Space::with_width(Length::FillPortion(PAGE_MARGIN_PARTS)),
+        Space::with_width(SCROLLBAR_ROOM),
+    ])
+    .id(DASHBOARD_SCROLLABLE)
+    .on_scroll(|w| Message::Scroll(w.absolute_offset().y));
+    let page = Container::new(arriving(column![
+        Container::new(page).height(Length::Fill),
+        bar
+    ]))
     .center_x(Length::Fill)
     .style(theme::container::panel_background)
     .height(Length::Fill);

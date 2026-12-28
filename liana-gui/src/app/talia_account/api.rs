@@ -520,11 +520,12 @@ pub async fn plan_items(client: &Client) -> Result<Vec<PlanItem>, AccountError> 
 
 /// A price as money is written: "995", or "797.50" with cents.
 pub fn price_words(amount: f64) -> String {
-    if (amount - amount.round()).abs() < 0.005 {
+    let plain = if (amount - amount.round()).abs() < 0.005 {
         format!("{:.0}", amount.round())
     } else {
         format!("{amount:.2}")
-    }
+    };
+    liana_ui::component::amount::write_money(&plain)
 }
 
 /// The client's own plan, billed: a price and renewal to show. Never a
@@ -869,6 +870,7 @@ mod tests {
         assert_eq!(plans[1].amount, Some(395.0));
         assert_eq!(price_words(995.0), "995");
         assert_eq!(price_words(797.5), "797.50");
+        assert_eq!(price_words(12_500.0), "12'500");
         assert!(!is_billed(&with_lifetime_membership(vec![], true)[0]));
     }
 

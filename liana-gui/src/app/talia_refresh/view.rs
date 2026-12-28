@@ -209,6 +209,8 @@ fn pick<'a>(panel: &'a RefreshPanel, cache: &'a Cache) -> Element<'a, Message> {
     let coins: Element<'a, Message> = if panel.coins.is_empty() {
         empty_state(t!("refresh-no-coins")).into()
     } else {
+        let amount_width =
+            spend::coin_amounts_width(panel.coins.iter().map(|(coin, _)| &coin.amount));
         let mut list = Column::new();
         for (i, (coin, on)) in panel.coins.iter().enumerate() {
             let own = panel
@@ -231,6 +233,7 @@ fn pick<'a>(panel: &'a RefreshPanel, cache: &'a Cache) -> Element<'a, Message> {
                     *on,
                     act(Action::SelectCoin(i)),
                     width,
+                    amount_width,
                 ))
                 .padding(ROW_PADDING)
                 .width(Length::Fill),

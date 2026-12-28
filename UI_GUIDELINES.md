@@ -129,9 +129,6 @@ Use these; do not build equivalents.
     `fold_row` (what is rarely needed, under its own row: "Coin Control"), `add_row`, `confirm_card`
     with `ConfirmLine`, `verify_address` (the "VERIFY ADDRESS" capitals over `address::address_chunks`;
     the groups of four are drawn in that one place) and `eyebrow` (the small capitals over a group). `Form::hero()` is the amount card's figure.
-  - **panels::address_book**: `send_list` (saved addresses on Send), `entry_card`, `section`,
-    `page_head` (back, title, the round plus), `category_picker`, `saved_as`, `save_link`,
-    `spent_line` (the gold "Has spent coins before").
   - **address** (the iPhone's two ways to draw an address): `address::address_chunks(addr)`, the large
     mono groups of four, off-white and gold in turn, for a page about one address;
     `address::address_digits(addr, dimmed)`, the whole address in a list with its digits in gold

@@ -555,55 +555,7 @@ account-when-short => "{$day} {$month}, {$time}" => NONE
 
 account-your-plan => "Your plan" => NONE
 
-address-book-add-address => "Add address" => NONE
-
-address-book-already-saved => "This address is already saved" => NONE
-
-address-book-edit-address => "Edit address" => NONE
-
-address-book-empty => "No saved addresses yet" => NONE
-
-address-book-empty-network => "No saved addresses for {$network} yet" => NONE
-
-address-book-exchange => "Exchange Address" => NONE
-
-address-book-has-spent => "Has spent coins before" => NONE
-
-address-book-name => "Name" => NONE
-
-address-book-name-limit => "Up to {$n} characters" => NONE
-
-address-book-not-saved => "The address book could not be saved" => NONE
-
-address-book-private => "Private Address" => NONE
-
-address-book-remove => "Remove" => NONE
-
-address-book-remove-title => "Remove {$name}?" => NONE
-
-address-book-save-address => "Save address" => NONE
-
-address-book-saved-as => "Saved as {$name}" => NONE
-
-address-book-spent-notice
-=> "This address has spent coins before. Ask for a new one."
-=> NONE;;
-
-address-book-title => "Address book" => NONE
-
-address-book-unreadable => "The address book could not be read" => NONE
-
-addresses-checking
-=> "Checking the vault. Its addresses show here when that is done."
-=> NONE;;
-
 addresses-chip-tx => "{$count} TX" => NONE
-
-addresses-empty-search => "No address matches your search." => NONE
-
-addresses-empty-unused => "No unused address. Create one on Receive." => NONE
-
-addresses-search => "Search" => NONE
 
 balances-hide => "Hide balances" => NONE
 
@@ -638,8 +590,6 @@ btn-add-recovery-path => "Add recovery path" => "Ajouter un chemin de récupéra
 btn-add-safety-net => "Add Rescue Key" => NONE # "Ajouter Safety Net"
 
 btn-add-wallet => "Add vault" => NONE # "Ajouter un portefeuille"
-
-btn-all-addresses => "All addresses" => NONE
 
 btn-apply => "Apply" => "Appliquer"
 
@@ -767,6 +717,8 @@ btn-send-for-approval => "Send for approval" => "Envoyer pour approbation"
 
 btn-send-invitation => "Send invitation" => "Envoyer l'invitation"
 
+btn-send-selected => "Send selected" => NONE
+
 btn-send-token => "Send code" => NONE # "Envoyer le token"
 
 btn-set => "Set" => "Définir"
@@ -806,6 +758,8 @@ btn-update => "Update" => "Mettre à jour"
 btn-updating => "Updating" => "Mise à jour..."
 
 btn-verify-on-device => "Verify on signing device" => "Vérifier sur l'appareil"
+
+btn-view-on-mempool => "View on mempool.space" => NONE
 
 btn-yes => "Yes" => "Oui"
 
@@ -3097,6 +3051,12 @@ ledger-pending => "Pending" => NONE
 
 ledger-received => "Received" => NONE
 
+ledger-refresh => "Refresh" => NONE
+
+ledger-refreshes
+=> "{ $count ->\n    [one] 1 refresh\n   *[other] {$count} refreshes\n}"
+=> NONE;;
+
 ledger-sent => "Sent" => NONE
 
 ledger-waiting => "Waiting for confirmation" => NONE
@@ -3212,8 +3172,6 @@ lock-unlock-touch-id => "Unlock with Touch ID" => NONE
 lock-unreadable => "This vault's settings cannot be read." => NONE
 
 lock-wrong-password => "Wrong password" => NONE
-
-menu-addresses => "Addresses" => NONE
 
 menu-coins-utxos => "Coins" => NONE # "Pièces/UTXO"
 
@@ -4277,6 +4235,10 @@ spend-batch-label-title => "Batch label" => NONE
 
 spend-coin-control => "Coin Control" => NONE
 
+spend-coins-chosen
+=> "{ $count ->\n    [one] 1 coin chosen\n   *[other] {$count} coins chosen\n}"
+=> NONE;;
+
 spend-confirm => "Confirm" => NONE
 
 spend-confirm-sending => "Sending" => NONE
@@ -4327,9 +4289,11 @@ spend-invalid-amount => "Not a valid amount. The smallest is 0.000005 BTC." => N
 
 spend-left-to-select => "left to select" => "restant à sélectionner"
 
-spend-n-payments => "{$n} payments" => NONE
-
 spend-network-fee => "Network fee" => NONE
+
+spend-not-enough
+=> "Not enough BTC to cover the amount plus the network fee."
+=> NONE;;
 
 spend-note => "Note to Self" => NONE
 

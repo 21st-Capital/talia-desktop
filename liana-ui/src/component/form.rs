@@ -137,15 +137,12 @@ where
     /// - a placeholder
     /// - the current value
     /// - a function that produces a message when the [`Form`] changes
-    pub fn new_amount_btc<F>(
-        placeholder: impl Display,
-        value: &'a Value<String>,
-        on_change: F,
-    ) -> Self
+    pub fn new_amount_btc<F>(placeholder: impl Display, value: &Value<String>, on_change: F) -> Self
     where
         F: 'static + Fn(String) -> Message + Clone,
     {
         let on_change_clone = on_change.clone();
+        let current = value.value.clone();
         Self {
             input: default_styled(
                 text_input::TextInput::new(placeholder, &value.value)
@@ -159,11 +156,11 @@ where
                         // even if the result is still invalid.
                         // Note that all invalid characters must be deleted before the user can enter
                         // new valid values.
-                        || s.chars().count() < value.value.chars().count()
+                        || s.chars().count() < current.chars().count()
                         {
                             on_change(s)
                         } else {
-                            on_change(value.value.clone())
+                            on_change(current.clone())
                         }
                     })
                     .on_paste(move |pasted| {
@@ -225,6 +222,13 @@ where
     pub fn fee(mut self) -> Self {
         self.input = self.input.style(theme::text_input::fee);
         self.fee = true;
+        self
+    }
+
+    /// Talia: the value is a plain amount of money, drawn as one is written:
+    /// "56'999.49" (decided 2026-12-28).
+    pub fn money(mut self) -> Self {
+        self.input = self.input.money();
         self
     }
 
@@ -304,8 +308,8 @@ impl<'a, Message: 'a + Clone> Form<'a, Message> {
 
 /// Talia: where a payment's address lands, as Talia for iPhone draws it
 /// (decided 2026-11-30). The address is pasted or scanned and never typed:
-/// one field box, with Paste, the address book and Scan inside it at its
-/// right end while it is empty, and the address read only with Replace once
+/// one field box, with Paste and Scan inside it at its right end while it is
+/// empty, and the address read only with Replace once
 /// it is in. A long address is cut in the middle, only when it does not fit.
 ///
 /// On the desktop the empty field can be clicked into (decided 2026-11-30):
@@ -317,7 +321,6 @@ pub struct AddressField<'a, Message> {
     placeholder: String,
     warning: Option<String>,
     paste: (String, Message),
-    contacts: Option<(String, Message)>,
     scan: Option<(String, Message)>,
     replace: (String, Message),
     keyboard: Option<Keyboard<'a, Message>>,
@@ -367,7 +370,6 @@ impl<'a, Message: 'a + Clone> AddressField<'a, Message> {
             placeholder: placeholder.to_string(),
             warning: None,
             paste: (paste.0.to_string(), paste.1),
-            contacts: None,
             scan: None,
             replace: (replace.0.to_string(), replace.1),
             keyboard: None,
@@ -388,12 +390,6 @@ impl<'a, Message: 'a + Clone> AddressField<'a, Message> {
     /// The Scan control, where there is a camera reader.
     pub fn scan(mut self, scan: Option<(impl Display, Message)>) -> Self {
         self.scan = scan.map(|(name, message)| (name.to_string(), message));
-        self
-    }
-
-    /// The address book control, beside Paste.
-    pub fn contacts(mut self, contacts: Option<(impl Display, Message)>) -> Self {
-        self.contacts = contacts.map(|(name, message)| (name.to_string(), message));
         self
     }
 
@@ -434,11 +430,6 @@ impl<'a, Message: 'a + Clone> From<AddressField<'a, Message>> for Element<'a, Me
             let paste = field.paste.1.clone();
             let controls = |row: Row<'a, Message>| {
                 row.push(control(icon::clipboard_icon(), field.paste))
-                    .push_maybe(
-                        field
-                            .contacts
-                            .map(|contacts| control(icon::address_book_icon(), contacts)),
-                    )
                     .push_maybe(field.scan.map(|scan| control(icon::scan_icon(), scan)))
                     .height(Length::Fill)
                     .align_y(iced::Alignment::Center)

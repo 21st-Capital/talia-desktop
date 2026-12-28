@@ -64,6 +64,13 @@ pub struct FiatPrice {
     pub source: FiatSource,
 }
 
+/// A row's value in money.
+pub fn fiat_text(price: FiatPrice) -> String {
+    price
+        .amount
+        .to_display_string_approx(price.source == FiatSource::Timestamp)
+}
+
 /// Payment or transaction list entry: the shared history row
 /// (component::ledger), decided 2026-11-30. The label is the note under the
 /// headline; "Batch", "Payjoin" and "Waiting for confirmation" are quiet words
@@ -80,19 +87,17 @@ pub fn list_entry<'a, M: 'a + Clone>(
     hidden: bool,
     msg: Option<M>,
 ) -> Element<'a, M> {
-    let fiat = fiat_price.map(|fp| {
-        fp.amount
-            .to_display_string_approx(fp.source == FiatSource::Timestamp)
-    });
-    let mut entry = ledger::Entry::new(kind.into())
-        .note(ledger::note(label))
-        .tag(is_batch, t!("pill-batch"))
-        .tag(is_payjoin, t!("pill-payjoin"))
-        .waiting(time.is_none())
-        .hidden(hidden);
-    // The vault paying itself moves nothing in or out: the headline says so.
-    if kind != PaymentKind::SendToSelf {
-        entry = entry.amount(amount).fiat(fiat);
+    let entry = ledger::Entry::new(kind.into());
+    let entry = match kind {
+        // What a refresh cost.
+        PaymentKind::SendToSelf => entry.cost(amount),
+        PaymentKind::Incoming | PaymentKind::Outgoing => entry.amount(amount),
     }
+    .fiat(fiat_price.map(fiat_text))
+    .note(ledger::note(label))
+    .tag(is_batch, t!("pill-batch"))
+    .tag(is_payjoin, t!("pill-payjoin"))
+    .waiting(time.is_none())
+    .hidden(hidden);
     ledger::row(entry, msg)
 }

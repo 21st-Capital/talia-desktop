@@ -705,67 +705,7 @@ account-when-short => "{$day} {$month}, {$time}" => "{$day}. {$month}, {$time}"
 
 account-your-plan => "Your plan" => "Ihr Plan"
 
-address-book-add-address => "Add address" => "Adresse hinzufügen"
-
-address-book-already-saved
-=> "This address is already saved"
-=> "Diese Adresse ist bereits gespeichert";;
-
-address-book-edit-address => "Edit address" => "Adresse bearbeiten"
-
-address-book-empty => "No saved addresses yet" => "Noch keine gespeicherten Adressen"
-
-address-book-empty-network
-=> "No saved addresses for {$network} yet"
-=> "Noch keine gespeicherten Adressen für {$network}";;
-
-address-book-exchange => "Exchange Address" => "Börsenadresse"
-
-address-book-has-spent => "Has spent coins before" => "Hat bereits Coins ausgegeben"
-
-address-book-name => "Name" => "Name"
-
-address-book-name-limit => "Up to {$n} characters" => "Bis zu {$n} Zeichen"
-
-address-book-not-saved
-=> "The address book could not be saved"
-=> "Das Adressbuch konnte nicht gespeichert werden";;
-
-address-book-private => "Private Address" => "Private Adresse"
-
-address-book-remove => "Remove" => "Entfernen"
-
-address-book-remove-title => "Remove {$name}?" => "{$name} entfernen?"
-
-address-book-save-address => "Save address" => "Adresse speichern"
-
-address-book-saved-as => "Saved as {$name}" => "Gespeichert als {$name}"
-
-address-book-spent-notice
-=> "This address has spent coins before. Ask for a new one."
-=> "Diese Adresse hat bereits Coins ausgegeben. Fragen Sie nach einer neuen.";;
-
-address-book-title => "Address book" => "Adressbuch"
-
-address-book-unreadable
-=> "The address book could not be read"
-=> "Das Adressbuch konnte nicht gelesen werden";;
-
-addresses-checking
-=> "Checking the vault. Its addresses show here when that is done."
-=> "Der Vault wird geprüft. Seine Adressen erscheinen hier, sobald das erledigt ist.";;
-
 addresses-chip-tx => "{$count} TX" => "{$count} TX"
-
-addresses-empty-search
-=> "No address matches your search."
-=> "Keine Adresse passt zu Ihrer Suche.";;
-
-addresses-empty-unused
-=> "No unused address. Create one on Receive."
-=> "Keine unbenutzte Adresse. Erstellen Sie eine unter Empfangen.";;
-
-addresses-search => "Search" => "Suchen"
 
 balances-hide => "Hide balances" => "Beträge ausblenden"
 
@@ -800,8 +740,6 @@ btn-add-recovery-path => "Add recovery path" => "Wiederherstellungspfad hinzufü
 btn-add-safety-net => "Add Rescue Key" => "Rescue-Schlüssel hinzufügen"
 
 btn-add-wallet => "Add vault" => "Vault hinzufügen"
-
-btn-all-addresses => "All addresses" => "Alle Adressen"
 
 btn-apply => "Apply" => "Anwenden"
 
@@ -929,6 +867,8 @@ btn-send-for-approval => "Send for approval" => "Zur Freigabe senden"
 
 btn-send-invitation => "Send invitation" => "Einladung senden"
 
+btn-send-selected => "Send selected" => "Auswahl senden"
+
 btn-send-token => "Send code" => "Code senden"
 
 btn-set => "Set" => "Wählen"
@@ -968,6 +908,8 @@ btn-update => "Update" => "Aktualisieren"
 btn-updating => "Updating" => "Update läuft"
 
 btn-verify-on-device => "Verify on signing device" => "Auf dem Signiergerät prüfen"
+
+btn-view-on-mempool => "View on mempool.space" => "Auf mempool.space ansehen"
 
 btn-yes => "Yes" => "Ja"
 
@@ -3455,6 +3397,12 @@ ledger-pending => "Pending" => "Ausstehend"
 
 ledger-received => "Received" => "Erhalten"
 
+ledger-refresh => "Refresh" => "Auffrischung"
+
+ledger-refreshes
+=> "{ $count ->\n    [one] 1 refresh\n   *[other] {$count} refreshes\n}"
+=> "{ $count ->\n    [one] 1 Auffrischung\n   *[other] {$count} Auffrischungen\n}";;
+
 ledger-sent => "Sent" => "Gesendet"
 
 ledger-waiting => "Waiting for confirmation" => "Wartet auf Bestätigung"
@@ -3602,8 +3550,6 @@ lock-unreadable
 => "Die Einstellungen dieses Vaults können nicht gelesen werden.";;
 
 lock-wrong-password => "Wrong password" => "Falsches Passwort"
-
-menu-addresses => "Addresses" => "Adressen"
 
 menu-coins-utxos => "Coins" => "Coins"
 
@@ -4819,6 +4765,10 @@ spend-batch-label-title => "Batch label" => "Name der Sammelzahlung"
 
 spend-coin-control => "Coin Control" => "Coin Control"
 
+spend-coins-chosen
+=> "{ $count ->\n    [one] 1 coin chosen\n   *[other] {$count} coins chosen\n}"
+=> "{ $count ->\n    [one] 1 Coin gewählt\n   *[other] {$count} Coins gewählt\n}";;
+
 spend-confirm => "Confirm" => "Bestätigen"
 
 spend-confirm-sending => "Sending" => "Betrag"
@@ -4873,9 +4823,11 @@ spend-invalid-amount
 
 spend-left-to-select => "left to select" => "noch auszuwählen"
 
-spend-n-payments => "{$n} payments" => "{$n} Zahlungen"
-
 spend-network-fee => "Network fee" => "Netzwerkgebühr"
+
+spend-not-enough
+=> "Not enough BTC to cover the amount plus the network fee."
+=> "Nicht genug BTC für den Betrag plus die Netzwerkgebühr.";;
 
 spend-note => "Note to Self" => "Notiz für mich"
 
