@@ -49,6 +49,25 @@ impl CreateSpendPanel {
         }
     }
 
+    /// Talia: a payment from the coins picked on Coins, which sends all of
+    /// them until another amount is entered, as on the iPhone (decided
+    /// 2026-12-28).
+    pub fn new_with_coins(
+        wallet: Arc<Wallet>,
+        coins: &[Coin],
+        blockheight: u32,
+        picked: &[OutPoint],
+        network: Network,
+    ) -> Self {
+        let mut panel = Self::new(wallet.clone(), coins, blockheight, network);
+        panel.steps[0] = Box::new(
+            step::DefineSpend::new(network, wallet, coins, blockheight, None, true)
+                .with_picked_coins(picked)
+                .with_coins_sorted(blockheight),
+        );
+        panel
+    }
+
     /// Create a new instance to be used for a recovery spend.
     ///
     /// By default, the wallet's first timelock value is used for `DefineSpend`.
@@ -123,7 +142,9 @@ impl CreateSpendPanel {
 
 impl State for CreateSpendPanel {
     fn page_key(&self) -> usize {
-        self.current
+        // Talia: Send's form has two pages of its own (decided 2026-12-28).
+        let page = self.steps.get(self.current).map_or(0, |step| step.page());
+        2 * self.current + page
     }
 
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {

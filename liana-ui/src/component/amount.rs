@@ -2,7 +2,7 @@ use std::num::ParseFloatError;
 
 pub use bitcoin::Amount;
 use iced::{widget::row, Alignment};
-use liana_i18n::t;
+use liana_i18n::{t, SupportedLocale};
 
 use crate::{component::text::*, theme::amount, widget::*};
 
@@ -37,17 +37,98 @@ pub fn btc_exact(a: &Amount) -> String {
 }
 
 /// Talia: a small amount in sats, as the iPhone app writes a network fee:
-/// "1,830 sats" (decided 2026-11-30).
+/// "1830 sats", "12'345 sats" (decided 2026-11-30, the separator
+/// 2026-12-28).
 pub fn sats_plain(a: &Amount) -> String {
-    let digits = a.to_sat().to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(digit);
+    format!("{} sats", write_money(&a.to_sat().to_string()))
+}
+
+/// Talia: between the thousands of an amount of money (decided 2026-12-28).
+const THOUSANDS: char = '\'';
+/// An amount has them from 10,000 on: this many digits.
+const THOUSANDS_FROM: usize = 5;
+
+/// Talia: a plain number as money is written, the same in every language:
+/// "5000.00", "56'999.49" (decided 2026-12-28).
+///
+/// Amounts are kept and typed as plain numbers, "56999.49"; this is only how
+/// they are drawn. Text that is not a number yet is left as it is.
+pub fn write_money(plain: &str) -> String {
+    let whole = plain.split('.').next().unwrap_or_default();
+    if whole.len() < THOUSANDS_FROM || !whole.chars().all(|c| c.is_ascii_digit()) {
+        return plain.to_string();
     }
-    format!("{grouped} sats")
+    format!(
+        "{}{}",
+        format_amount_number_part(whole, &THOUSANDS.to_string()),
+        &plain[whole.len()..]
+    )
+}
+
+/// Where a place in the plain number is once it is written: after the same
+/// digit, before a separator that follows it.
+pub fn written_index(plain: &str, index: usize) -> usize {
+    let written = write_money(plain);
+    let mut left = index;
+    for (i, c) in written.chars().enumerate() {
+        if left == 0 {
+            return i;
+        }
+        if c != THOUSANDS {
+            left -= 1;
+        }
+    }
+    written.chars().count()
+}
+
+/// The other way round: the place in the plain number.
+pub fn plain_index(plain: &str, index: usize) -> usize {
+    write_money(plain)
+        .chars()
+        .take(index)
+        .filter(|c| *c != THOUSANDS)
+        .count()
+}
+
+/// Talia: an amount of money as it was typed or pasted, as a plain number
+/// (decided 2026-12-28).
+///
+/// One comma or point alone is the start of the cents, whichever the keyboard
+/// has, except where the language writes its thousands with a comma and three
+/// digits follow. With both, the last one is. None when it cannot be told: an
+/// amount is never guessed.
+pub fn read_money(text: &str) -> Option<String> {
+    read_money_in(text, liana_i18n::current_locale())
+}
+
+fn read_money_in(text: &str, locale: SupportedLocale) -> Option<String> {
+    let text: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '\'' | '\u{2019}'))
+        .collect();
+    let in_thousands = |whole: &str, sign: char| {
+        whole.split(sign).enumerate().all(|(i, part)| {
+            part.chars().all(|c| c.is_ascii_digit())
+                && (part.len() == 3 || i == 0 && (1..=3).contains(&part.len()))
+        })
+    };
+    match (text.rfind(','), text.rfind('.')) {
+        (Some(comma), Some(point)) => {
+            let (at, sign) = if comma > point {
+                (comma, '.')
+            } else {
+                (point, ',')
+            };
+            let (whole, cents) = (&text[..at], &text[at + 1..]);
+            (in_thousands(whole, sign) && !cents.is_empty())
+                .then(|| format!("{}.{cents}", whole.replace(sign, "")))
+        }
+        (Some(_), None) if locale != SupportedLocale::De && in_thousands(&text, ',') => {
+            Some(text.replace(',', ""))
+        }
+        (Some(first), None) => (text.find(',') == Some(first)).then(|| text.replace(',', ".")),
+        (None, _) => Some(text),
+    }
 }
 
 /// Talia: what stands for an amount while balances are hidden, as the
@@ -335,7 +416,8 @@ impl FiatAmount {
         self.currency
     }
 
-    /// Format a fiat amount as a string with required decimal places for currency and no thousands separator.
+    /// Format a fiat amount as a plain number with required decimal places for currency: no thousands
+    /// separator.
     pub fn to_rounded_string(&self) -> String {
         format_f64_as_string(self.amount, "", self.currency().decimals(), false)
     }
@@ -353,10 +435,11 @@ impl FiatAmount {
     }
 }
 
-// Format a fiat amount as a string with required decimal places for currency and a comma as the thousands separator.
+// Format a fiat amount as a string with required decimal places for currency. Talia: "5000.00",
+// "56'999.49" (decided 2026-12-28).
 impl DisplayAmount for FiatAmount {
     fn to_formatted_string(&self) -> String {
-        format_f64_as_string(self.amount, ",", self.currency().decimals(), false)
+        write_money(&self.to_rounded_string())
     }
 }
 
@@ -369,7 +452,7 @@ pub enum AmountSize {
 }
 
 impl AmountSize {
-    fn amount_spec(self) -> TextSpec {
+    pub fn amount_spec(self) -> TextSpec {
         match self {
             AmountSize::S => new::CAPTION_SPEC,
             AmountSize::M => new::H2_SEMI_SPEC,
@@ -386,13 +469,28 @@ impl AmountSize {
     }
 }
 
-/// Width of an amount column at `size`, fitting BTC amounts up to 99 999 BTC so the amounts of a
-/// list line up.
-pub fn amount_column_width(size: AmountSize) -> f32 {
-    let spec = size.amount_spec();
-    let font_size = spec.size.unwrap_or(P1_SIZE);
-    let widest = btc_exact(&Amount::from_sat(9_999_999_999_999));
-    crate::component::text::width(&widest, spec.font, font_size)
+/// Width of an amount column set in `spec` that fits each of these amounts on one line, so the amounts
+/// of a list line up. Talia: no wider than this list needs, which leaves the rest to the names
+/// (decided 2026-12-28).
+pub fn amount_column_width<'a>(
+    amounts: impl Iterator<Item = &'a Amount>,
+    spec: TextSpec,
+    hidden: bool,
+) -> f32 {
+    let width = |text: &str| {
+        crate::component::text::width(text, spec.font, spec.size.unwrap_or(P1_SIZE)).ceil()
+    };
+    if hidden {
+        return width(HIDDEN);
+    }
+    let longest = amounts
+        .map(btc_plain)
+        .max_by_key(|amount| amount.len())
+        .unwrap_or_default();
+    // Another amount as long can have wider digits.
+    ('0'..='9')
+        .map(|digit| width(&longest.replace(|c: char| c.is_ascii_digit(), &digit.to_string())))
+        .fold(0.0, f32::max)
 }
 
 /// A BTC amount with an optional fiat value beside it and an optional trailing
@@ -461,8 +559,11 @@ mod plain_tests {
     fn a_hidden_amount_is_dots_its_unit_too() {
         assert_eq!(or_hidden("0.0015 BTC".into(), true), "\u{2022}".repeat(5));
         assert_eq!(or_hidden("0.0015 BTC".into(), false), "0.0015 BTC");
-        assert_eq!(or_hidden_small("~$150.00".into(), true), "\u{2022}".repeat(4));
-        assert_eq!(or_hidden_small("1,830 sats".into(), false), "1,830 sats");
+        assert_eq!(
+            or_hidden_small("~$150.00".into(), true),
+            "\u{2022}".repeat(4)
+        );
+        assert_eq!(or_hidden_small("1830 sats".into(), false), "1830 sats");
     }
 
     #[test]
@@ -501,9 +602,79 @@ mod tests {
     fn a_fee_in_sats_groups_its_thousands() {
         assert_eq!(sats_plain(&Amount::from_sat(0)), "0 sats");
         assert_eq!(sats_plain(&Amount::from_sat(120)), "120 sats");
-        assert_eq!(sats_plain(&Amount::from_sat(1_830)), "1,830 sats");
-        assert_eq!(sats_plain(&Amount::from_sat(123_456)), "123,456 sats");
-        assert_eq!(sats_plain(&Amount::from_sat(1_234_567)), "1,234,567 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(1_830)), "1830 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(12_345)), "12'345 sats");
+        assert_eq!(sats_plain(&Amount::from_sat(1_234_567)), "1'234'567 sats");
+    }
+
+    #[test]
+    fn money_is_written_with_its_thousands_apart() {
+        for (plain, written) in [
+            ("", ""),
+            ("0", "0"),
+            ("250", "250"),
+            ("9999.5", "9999.5"),
+            ("10000", "10'000"),
+            ("56999.49", "56'999.49"),
+            ("123456.", "123'456."),
+            ("1234567.10", "1'234'567.10"),
+            // Being typed: left alone until it is a number.
+            ("12345,", "12345,"),
+        ] {
+            assert_eq!(write_money(plain), written);
+            // A place in the number and the same place once it is written.
+            for index in 0..=plain.len() {
+                let there = written_index(plain, index);
+                assert_eq!(plain_index(plain, there), index, "{plain} {index}");
+            }
+            assert_eq!(written_index(plain, plain.len()), written.len());
+        }
+        // Either side of a separator is between the same two digits.
+        assert_eq!(plain_index("56999.49", 2), 2);
+        assert_eq!(plain_index("56999.49", 3), 2);
+        let usd = |amount| FiatAmount::new(amount, Currency::USD).unwrap();
+        assert_eq!(usd(5_000.0).to_formatted_string(), "5000.00");
+        assert_eq!(usd(56_999.49).to_formatted_string(), "56'999.49");
+    }
+
+    #[test]
+    fn money_is_read_and_never_guessed() {
+        for locale in [SupportedLocale::En, SupportedLocale::De] {
+            let read = |text: &str| read_money_in(text, locale);
+            // What the app writes, and what other apps do.
+            for text in [
+                "56999.49",
+                "56'999.49",
+                "56,999.49",
+                "56.999,49",
+                "56\u{2019}999,49",
+                "56 999,49",
+                " 56999,49 ",
+            ] {
+                assert_eq!(read(text).as_deref(), Some("56999.49"), "{text}");
+            }
+            for text in ["12,5", "12.5"] {
+                assert_eq!(read(text).as_deref(), Some("12.5"));
+            }
+            assert_eq!(read("12,").as_deref(), Some("12."));
+            for text in ["1'234'567.10", "1,234,567.10", "1.234.567,10"] {
+                assert_eq!(read(text).as_deref(), Some("1234567.10"));
+            }
+            // It cannot be told what is meant.
+            for text in ["1,2,3", "12.5,", "1.23,4", "12,34.5", "56.999,", ",5.1"] {
+                assert_eq!(read(text), None, "{text}");
+            }
+            // One digit too many behind the point is not a thousand: the
+            // amount is refused by its number of cents.
+            assert_eq!(read("43.981").as_deref(), Some("43.981"));
+            // What it writes, it reads.
+            for plain in ["250", "9999.5", "56999.49", "1234567.10"] {
+                assert_eq!(read(&write_money(plain)).as_deref(), Some(plain));
+            }
+        }
+        let read = |locale| read_money_in("43,981", locale);
+        assert_eq!(read(SupportedLocale::En).as_deref(), Some("43981"));
+        assert_eq!(read(SupportedLocale::De).as_deref(), Some("43.981"));
     }
 
     #[test]

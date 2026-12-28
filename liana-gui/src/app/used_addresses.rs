@@ -9,12 +9,15 @@
 //! one too. A remote backend may ignore `exclude_used`, so the pages check
 //! `used_count` themselves.
 //!
+//! Coins says which address each coin sits on, to read and not to copy
+//! (decided 2026-12-28).
+//!
 //! Left as they are: the daemon's RPCs, the label export and the backups
 //! (restore data), and the change a replacement, a refresh or a later layer
 //! pays again (only one of the conflicting transactions can confirm).
 //!
-//! What is here: the vault's used addresses for Send and the address book
-//! (`UsedAddresses`), the one kind of address a signing device is asked to
+//! What is here: the vault's used addresses for Send (`UsedAddresses`), the
+//! one kind of address a signing device is asked to
 //! show (`UnusedAddress`), and when a page may show the addresses it loaded
 //! (`vault_checked`, `ListGate`).
 
@@ -88,7 +91,7 @@ impl UsedAddresses {
     }
 
     /// Whether this text is a used address of the vault: an address as Send
-    /// and the address book hold it, bare. Text that is no address is not.
+    /// holds it, bare. Text that is no address is not.
     pub fn contains_text(&self, address: &str) -> bool {
         Address::from_str(address.trim())
             .map(|address| self.contains(&address.assume_checked()))
@@ -101,8 +104,7 @@ impl UsedAddresses {
     }
 
     /// A field holding a used address of the vault is refused, the reason
-    /// under it: Send's recipient, the address book's Add address. Whether
-    /// it was.
+    /// under it. Whether it was.
     pub fn refuse(&self, field: &mut form::Value<String>) -> bool {
         let used = self.contains_text(&field.value);
         if used {

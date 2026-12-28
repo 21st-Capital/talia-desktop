@@ -1,6 +1,6 @@
 #[cfg(target_os = "linux")]
 use iced::window::settings::PlatformSpecific;
-use iced::{Settings, Size};
+use iced::{window::Position, Point, Settings, Size};
 
 use crate::{
     app::settings::global::{GlobalSettings, WindowConfig},
@@ -91,13 +91,35 @@ pub fn load_initial_size(liana_directory: &LianaDirectory, default_size: Option<
     }
 }
 
+/// Talia: the middle of the screen for a window of this size (decided
+/// 2026-12-28). A window larger than the screen starts at its top left
+/// corner, so the bar it is moved by is always in reach.
+pub fn centred(window: Size, screen: Size) -> Point {
+    Point::new(
+        ((screen.width - window.width) / 2.0).max(0.0),
+        ((screen.height - window.height) / 2.0).max(0.0),
+    )
+}
+
+/// Talia: where the window opens (decided 2026-12-28). Windows puts a window
+/// that names no place wherever its own cascade has got to, off to one side,
+/// so there the app asks for the middle of the screen. macOS centres such a
+/// window itself, and on Linux the desktop places it.
+fn opening_position() -> Position {
+    if cfg!(target_os = "windows") {
+        Position::SpecificWith(centred)
+    } else {
+        Position::Default
+    }
+}
+
 /// Create iced window Settings.
-#[allow(unused_mut)]
+#[allow(unused_mut, unused_variables)]
 pub fn create_window_settings(app_id: &str, initial_size: Size) -> iced::window::Settings {
     let mut window_settings = iced::window::Settings {
         size: initial_size,
         icon: Some(image::liana_app_icon()),
-        position: iced::window::Position::Default,
+        position: opening_position(),
         min_size: Some(Size {
             width: 1000.0,
             height: 650.0,
@@ -115,4 +137,28 @@ pub fn create_window_settings(app_id: &str, initial_size: Size) -> iced::window:
     }
 
     window_settings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_opens_in_the_middle_of_the_screen() {
+        let screen = Size::new(1920.0, 1080.0);
+        assert_eq!(
+            centred(Size::new(1024.0, 768.0), screen),
+            Point::new(448.0, 156.0)
+        );
+        // As wide as the screen, or wider and taller (saved on a larger
+        // one): its title bar stays on the screen.
+        assert_eq!(
+            centred(Size::new(1920.0, 1000.0), screen),
+            Point::new(0.0, 40.0)
+        );
+        assert_eq!(
+            centred(Size::new(2560.0, 1400.0), screen),
+            Point::new(0.0, 0.0)
+        );
+    }
 }

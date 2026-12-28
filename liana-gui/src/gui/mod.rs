@@ -333,6 +333,15 @@ where
                             batch.push(window::resize(*id, iced::window::Settings::default().size));
                             iced::window::Settings::default().size
                         };
+                        // Talia: on Windows the window grows to the right
+                        // and down, so it is put in the middle of the screen
+                        // again (decided 2026-12-28).
+                        if cfg!(target_os = "windows") {
+                            batch.push(window::move_to(
+                                *id,
+                                crate::window::centred(new_size, monitor_size),
+                            ));
+                        }
                         self.window_config = Some(WindowConfig {
                             width: new_size.width,
                             height: new_size.height,

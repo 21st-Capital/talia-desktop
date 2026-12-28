@@ -77,3 +77,12 @@ pub fn tx_in_on_card(theme: &Theme) -> Style {
 pub fn tx_out_on_card(theme: &Theme) -> Style {
     tx_mark(theme.colors.glass.tx_out_tint_card, theme.colors.price.send)
 }
+
+/// Talia: a refresh is neither money in nor out, so its mark is quiet
+/// (decided 2026-12-28): a day of refreshes was a wall of red.
+pub fn tx_refresh(theme: &Theme) -> Style {
+    tx_mark(
+        theme.colors.glass.surface_raised,
+        theme.colors.price.refresh,
+    )
+}

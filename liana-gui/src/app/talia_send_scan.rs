@@ -16,7 +16,7 @@ use iced::{
 };
 use liana::miniscript::bitcoin::{address::NetworkUnchecked, Address, Amount, Denomination};
 use liana_ui::{
-    component::{button, modal, text::new},
+    component::{button, form, modal, text::new},
     theme,
     widget::{modal::Modal, Container, Element},
 };
@@ -29,6 +29,17 @@ use crate::{
 
 /// The preview's size in the window.
 const PREVIEW: (f32, f32) = (480.0, 270.0);
+
+/// An empty address field that says to paste instead of typing: what Send
+/// shows after a key is typed in it (decided 2026-11-30). Pasting is safer: a
+/// typed address can carry a slip.
+pub fn typed_address() -> form::Value<String> {
+    form::Value {
+        value: String::new(),
+        warning: Some(t!("talia-address-paste-only")),
+        valid: false,
+    }
+}
 
 /// What the window's buttons ask for.
 #[derive(Debug, Clone)]

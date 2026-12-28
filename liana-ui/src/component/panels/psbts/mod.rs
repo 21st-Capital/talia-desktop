@@ -51,7 +51,7 @@ pub fn status_text(status: SpendStatus) -> Option<Status> {
 /// The headline of a draft's row: "Draft" until it is sent, then "Sent".
 pub fn entry_title(status: SpendStatus, is_send_to_self: bool) -> String {
     if is_send_to_self {
-        return t!("common-self-transfer");
+        return t!("ledger-refresh");
     }
     match status {
         SpendStatus::Broadcast | SpendStatus::Confirmed => t!("ledger-sent"),
@@ -114,8 +114,7 @@ pub fn list_entry<'a, M: Clone + 'static>(
     let entry = entry
         .tag(layer.is_some(), layer.unwrap_or_default())
         .tag(is_batch, t!("pill-batch"));
-    // Talia: a draft is a card, as the address book's rows (decided
-    // 2026-11-30).
+    // Talia: a draft is a card (decided 2026-11-30).
     ledger::card_row(entry, msg)
 }
 
@@ -130,7 +129,7 @@ mod tests {
         assert_eq!(entry_title(SpendStatus::Broadcastable, false), "Draft");
         assert_eq!(entry_title(SpendStatus::Broadcast, false), "Sent");
         assert_eq!(entry_title(SpendStatus::Confirmed, false), "Sent");
-        assert_eq!(entry_title(SpendStatus::Unsigned, true), "To this vault");
+        assert_eq!(entry_title(SpendStatus::Unsigned, true), "Refresh");
 
         // The signature count already says an unsigned draft is unsigned.
         assert_eq!(status_text(SpendStatus::Unsigned), None);

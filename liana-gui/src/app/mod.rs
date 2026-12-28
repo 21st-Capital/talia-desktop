@@ -7,7 +7,6 @@ pub mod message;
 pub mod settings;
 pub mod state;
 pub mod talia_account;
-pub mod talia_address_book;
 pub mod talia_autosave;
 /// Talia: "Ask 21st Capital to co-sign" (decided 2026-11-28).
 pub mod talia_cosign;
@@ -51,8 +50,7 @@ pub use config::Config;
 pub use message::Message;
 
 use state::{
-    AddressesPanel, CoinsPanel, CreateSpendPanel, Home, PsbtsPanel, ReceivePanel, State,
-    TransactionsPanel,
+    CoinsPanel, CreateSpendPanel, Home, PsbtsPanel, ReceivePanel, State, TransactionsPanel,
 };
 use wallet::SyncStatus;
 
@@ -81,7 +79,6 @@ struct Panels<S: SettingsTrait> {
     psbts: PsbtsPanel,
     recovery: CreateSpendPanel,
     receive: ReceivePanel,
-    addresses: AddressesPanel,
     create_spend: CreateSpendPanel,
     /// Talia: Refresh Coins (app/talia_refresh).
     refresh: talia_refresh::RefreshPanel,
@@ -136,7 +133,6 @@ impl<S: SettingsTrait> Panels<S> {
             psbts: PsbtsPanel::new(wallet.clone()),
             recovery: new_recovery_panel(wallet.clone(), cache),
             receive: ReceivePanel::new(data_dir.clone(), wallet.clone()),
-            addresses: AddressesPanel::new(data_dir, wallet.clone()),
             create_spend: CreateSpendPanel::new(
                 wallet.clone(),
                 cache.coins(),
@@ -155,7 +151,6 @@ impl<S: SettingsTrait> Panels<S> {
         match self.current {
             Menu::Home => &self.home,
             Menu::Receive => &self.receive,
-            Menu::Addresses => &self.addresses,
             Menu::PSBTs => &self.psbts,
             Menu::Transactions => &self.transactions,
             Menu::TransactionPreSelected(_) => &self.transactions,
@@ -173,7 +168,6 @@ impl<S: SettingsTrait> Panels<S> {
         match self.current {
             Menu::Home => &mut self.home,
             Menu::Receive => &mut self.receive,
-            Menu::Addresses => &mut self.addresses,
             Menu::PSBTs => &mut self.psbts,
             Menu::Transactions => &mut self.transactions,
             Menu::TransactionPreSelected(_) => &mut self.transactions,
@@ -784,17 +778,12 @@ impl<S: SettingsTrait> App<S> {
             }
             Message::CacheUpdated => {
                 // These are the panels to update with the cache.
-                // Talia: Receive and Addresses too, which ask for their lists
-                // again so an address that was paid leaves them (decided
-                // 2026-12-07).
+                // Talia: Receive too, which asks for its list again so an
+                // address that was paid leaves it (decided 2026-12-07).
                 let mut panels = [
                     (&mut self.panels.home as &mut dyn State, Menu::Home),
                     (&mut self.panels.settings as &mut dyn State, Menu::Settings),
                     (&mut self.panels.receive as &mut dyn State, Menu::Receive),
-                    (
-                        &mut self.panels.addresses as &mut dyn State,
-                        Menu::Addresses,
-                    ),
                 ];
                 let daemon = self.daemon.clone();
                 let current = &self.panels.current;
@@ -938,6 +927,28 @@ impl<S: SettingsTrait> App<S> {
                 // Every panel shares the dashboard scrollable, which keeps its offset.
                 operation::snap_to(view::DASHBOARD_SCROLLABLE, operation::RelativeOffset::START),
             ]),
+            // Talia: Send opens on the coins picked on Coins, as on the
+            // iPhone (decided 2026-12-28).
+            Message::View(view::Message::SendPickedCoins) => {
+                let (coins, picked) = self.panels.coins.picked();
+                if picked.is_empty() {
+                    return Task::none();
+                }
+                self.panels.create_spend = CreateSpendPanel::new_with_coins(
+                    self.wallet.clone(),
+                    coins,
+                    self.cache.blockheight() as u32,
+                    &picked,
+                    self.cache.network,
+                );
+                Task::batch([
+                    self.set_current_panel(menu::Menu::CreateSpendTx),
+                    operation::snap_to(
+                        view::DASHBOARD_SCROLLABLE,
+                        operation::RelativeOffset::START,
+                    ),
+                ])
+            }
             // Talia: the statement lives on Transactions; Settings opens it
             // there (decided 2026-12-01).
             Message::View(view::Message::OpenStatement) => Task::batch([

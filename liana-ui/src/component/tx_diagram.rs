@@ -70,7 +70,7 @@ pub enum Kind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Output {
     pub kind: Kind,
-    /// Its label, an address book name, or "Change"; None shows the address.
+    /// Its label, or "Change"; None shows the address.
     pub label: Option<String>,
     /// None for an output without an address: a payment's is left out, as
     /// Sparrow leaves it out; the vault's own is drawn by its label.

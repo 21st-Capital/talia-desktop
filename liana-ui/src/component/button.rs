@@ -989,11 +989,6 @@ pub fn btn_back_to<'a, T: Clone + 'a>(list: impl Display, msg: Option<T>) -> But
     .on_press_maybe(msg)
 }
 
-/// Talia: from a short list to the whole one (decided 2026-11-30).
-pub fn btn_all_addresses<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    btn_secondary(None, t!("btn-all-addresses"), BtnWidth::Auto, msg)
-}
-
 pub fn btn_add_key<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     auxiliary(Some(icon::plus_icon()), t!("btn-add-key"), msg)
 }
@@ -1229,14 +1224,6 @@ pub fn btn_icon_edit<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     clickable_icon_with_size(icon::edit_icon(), msg, CLICKABLE_ICON_SIZE)
 }
 
-/// Talia: the small bin at the right of a row that can be removed (the
-/// address book's cards). It only asks; the dialog's red button removes.
-pub fn btn_icon_remove<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
-    Button::new(icon::trash_icon().size(CLICKABLE_ICON_SIZE))
-        .on_press_maybe(msg)
-        .style(theme::button::transparent)
-}
-
 pub fn btn_remove<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     Button::new(icon::cross_icon().size(CLICKABLE_ICON_SIZE))
         .on_press_maybe(msg)
@@ -1401,6 +1388,27 @@ pub fn btn_forward<'a, T: Clone + 'a>(label: impl Display, msg: Option<T>) -> Bu
     wide(label, msg).style(theme::button::primary)
 }
 
+/// Talia: the forward button with the sum it acts on at its left and its
+/// words at the right, as the iPhone's "Send selected" (decided 2026-12-28).
+pub fn btn_forward_with_sum<'a, T: Clone + 'a>(
+    sum: impl Display,
+    label: impl Display,
+    msg: T,
+) -> Button<'a, T> {
+    Button::new(
+        row![
+            button_text_wide(sum),
+            Space::fill_width(),
+            button_text_wide(label)
+        ]
+        .padding(WIDE_BTN_PADDING),
+    )
+    .padding(0)
+    .width(Length::Fill)
+    .on_press(msg)
+    .style(theme::button::primary)
+}
+
 /// Talia: the red button at the same width, for the one action that deletes
 /// (decided 2026-11-30).
 pub fn btn_wide_destructive<'a, T: Clone + 'a>(
@@ -1423,6 +1431,12 @@ pub fn btn_window_action<'a, T: Clone + 'a>(label: impl Display, msg: T) -> Row<
         Space::fill_width(),
         btn_primary(None, label, BtnWidth::Auto, Some(msg)),
     ]
+}
+
+/// Talia: a transaction's page on mempool.space, in the browser (decided
+/// 2026-12-28).
+pub fn btn_view_on_mempool<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    btn_text_link(t!("btn-view-on-mempool"), msg)
 }
 
 /// Talia: a link in the accent green with no box ("Use all", "See all",

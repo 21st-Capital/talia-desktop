@@ -1,14 +1,17 @@
 use bitcoin::{Amount, OutPoint, Txid};
 use iced::{
-    widget::{column, row, Space},
-    Alignment,
+    mouse::Interaction,
+    widget::{column, mouse_area, row, Space},
+    Alignment, Length,
 };
 use liana_i18n::t;
 
 use crate::{
     component::{
-        amount::{amount_column_width, amount_with_fiat_or_hidden, AmountSize, FiatAmount},
-        button, card, facts, panels, pill,
+        amount::{amount_with_fiat_or_hidden, AmountSize, FiatAmount},
+        button, card,
+        checkbox::checkbox_button,
+        facts, panels, pill,
         text::new,
     },
     spacing::{HSpacing, VSpacing},
@@ -22,19 +25,28 @@ pub struct CoinSpend {
     pub height: Option<i32>,
 }
 
-/// Talia: a coin's address is never shown (decided 2026-12-07): it has
-/// received this coin, so it is used, and no used address of the vault is
-/// shown to copy. Its note still is.
+/// The room around a row's box that belongs to it.
+const PICK_PADDING: [u16; 2] = [24 /* Top/Bottom */, 12 /* Left/Right */];
+
+/// Talia: an opened coin says which address it sits on, whole, so it can be
+/// compared (decided 2026-12-28). It has received this coin, so it is used,
+/// and no used address of the vault is handed out (decided 2026-12-07): the
+/// row has no copy button.
 #[allow(clippy::too_many_arguments)]
 pub fn coin_entry<'a, M: Clone + 'static>(
     coin_amount: Amount,
     outpoint: OutPoint,
+    address: String,
     address_label: Option<&'a str>,
     block_height: Option<i32>,
     spend: Option<CoinSpend>,
     seq: u32,
+    compact: bool,
+    amount_width: f32,
     label: Element<'a, M>,
     editing: bool,
+    picked: bool,
+    on_pick: Option<M>,
     copy_outpoint: M,
     reset_timelock: M,
     expanded: bool,
@@ -47,6 +59,8 @@ pub fn coin_entry<'a, M: Clone + 'static>(
         pill::spent()
     } else if block_height.is_none() {
         pill::unconfirmed()
+    } else if compact {
+        pill::coin_sequence_compact(seq)
     } else {
         pill::coin_sequence(seq)
     };
@@ -58,18 +72,33 @@ pub fn coin_entry<'a, M: Clone + 'static>(
         None,
         hidden,
     );
-    let amount = Container::new(amount).align_right(amount_column_width(AmountSize::M));
+    let amount = Container::new(amount).align_right(amount_width);
     let right = row![status, amount]
         .spacing(HSpacing::L)
         .align_y(Alignment::Center);
+    // Talia: coins are picked here to send exactly those, as on the iPhone
+    // (decided 2026-12-28). A click just beside the box is meant for it too: it opened the coin.
+    let pick = on_pick.map(|msg| {
+        let toggled = msg.clone();
+        mouse_area(
+            Container::new(checkbox_button(picked, move |_| toggled.clone())).padding(PICK_PADDING),
+        )
+        .interaction(Interaction::Pointer)
+        .on_press(msg)
+    });
+    let height = panels::ListEntryHeight::Standard;
     let header = if editing {
-        row![label]
+        row![label].height(height)
     } else {
-        row![label, Space::fill_width(), right]
+        // Talia: a long name takes a second line, and the row grows with it;
+        // the time and the amount keep their width (decided 2026-12-28).
+        row![
+            row![pick, Container::new(label).width(Length::Fill)].align_y(Alignment::Center),
+            Container::new(right).center_y(height)
+        ]
     }
     .align_y(Alignment::Center)
-    .spacing(HSpacing::L)
-    .height(panels::ListEntryHeight::Standard);
+    .spacing(HSpacing::L);
 
     let recovery = match (spend, block_height) {
         (None, Some(_)) if seq == 0 => {
@@ -91,6 +120,7 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     // left, the value at the right, an ID in the mono face and shortened,
     // whole behind its copy button (decided 2026-11-30).
     let mut rows = vec![
+        facts::mono(t!("common-address"), address),
         facts::text(
             t!("coins-address-label"),
             address_label

@@ -83,7 +83,7 @@ pub fn mark<'a, M: 'a>(direction: Direction) -> Container<'a, M> {
     let (glyph, style): (_, fn(&theme::Theme) -> _) = match direction {
         Direction::In => (icon::arrow_down(), theme::badge::tx_in),
         Direction::Out => (icon::send_icon(), theme::badge::tx_out),
-        Direction::Refresh => (icon::reload_icon(), theme::badge::tx_out),
+        Direction::Refresh => (icon::reload_icon(), theme::badge::tx_refresh),
     };
     mark_with(glyph, style)
 }
@@ -96,7 +96,7 @@ pub fn mark_on_card<'a, M: 'a>(direction: Direction) -> Container<'a, M> {
     let (glyph, style): (_, fn(&theme::Theme) -> _) = match direction {
         Direction::In => (icon::arrow_down(), theme::badge::tx_in_on_card),
         Direction::Out => (icon::send_icon(), theme::badge::tx_out_on_card),
-        Direction::Refresh => (icon::reload_icon(), theme::badge::tx_out_on_card),
+        Direction::Refresh => (icon::reload_icon(), theme::badge::tx_refresh),
     };
     mark_with(glyph, style)
 }
@@ -111,12 +111,12 @@ fn mark_with<'a, M: 'a>(
         .style(style)
 }
 
-/// The headline of a row: "Received", "Sent" or "To this vault".
+/// The headline of a row: "Received", "Sent" or "Refresh", as on the iPhone.
 pub fn title(direction: Direction) -> String {
     match direction {
         Direction::In => t!("ledger-received"),
         Direction::Out => t!("ledger-sent"),
-        Direction::Refresh => t!("common-self-transfer"),
+        Direction::Refresh => t!("ledger-refresh"),
     }
 }
 
@@ -149,8 +149,10 @@ pub struct Entry {
     note: Option<String>,
     status: Vec<Status>,
     amount: Option<Amount>,
+    is_cost: bool,
     fiat: Option<String>,
     hidden: bool,
+    unfolded: Option<bool>,
 }
 
 impl Entry {
@@ -161,8 +163,10 @@ impl Entry {
             note: None,
             status: Vec::new(),
             amount: None,
+            is_cost: false,
             fiat: None,
             hidden: false,
+            unfolded: None,
         }
     }
 
@@ -170,6 +174,13 @@ impl Entry {
     /// in money (decided 2026-12-02).
     pub fn hidden(mut self, hidden: bool) -> Self {
         self.hidden = hidden;
+        self
+    }
+
+    /// Talia: this row stands for several, shown under it when `unfolded`:
+    /// an arrow beside the headline says so (decided 2026-12-28).
+    pub fn folds(mut self, unfolded: bool) -> Self {
+        self.unfolded = Some(unfolded);
         self
     }
 
@@ -189,6 +200,13 @@ impl Entry {
     pub fn amount(mut self, amount: Amount) -> Self {
         self.amount = Some(amount);
         self
+    }
+
+    /// Talia: what the vault paid to pay itself: a refresh costs its network
+    /// fee and nothing else, as the iPhone lists it (decided 2026-12-28).
+    pub fn cost(mut self, fee: Amount) -> Self {
+        self.is_cost = true;
+        self.amount(fee)
     }
 
     /// The amount's value in money, the quiet line under it.
@@ -230,8 +248,13 @@ impl Entry {
 
     /// The amount's text, if the row has an amount.
     pub fn amount_text(&self) -> Option<String> {
+        let signed_as = if self.is_cost {
+            Direction::Out
+        } else {
+            self.direction
+        };
         self.amount
-            .map(|a| or_hidden(signed_amount(self.direction, a), self.hidden))
+            .map(|a| or_hidden(signed_amount(signed_as, a), self.hidden))
     }
 
     /// The value in money's text, if the row has one.
@@ -260,8 +283,7 @@ pub fn row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element<'a, 
         .into()
 }
 
-/// Talia: one row in its own card, the address book's card (decided
-/// 2026-11-30): for Drafts, whose rows are things still to sign, not
+/// Talia: one row in its own card (decided 2026-11-30): for Drafts, whose rows are things still to sign, not
 /// history. The whole card opens the draft.
 pub fn card_row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element<'a, M> {
     Container::new(
@@ -276,7 +298,7 @@ pub fn card_row<'a, M: Clone + 'a>(entry: Entry, on_press: Option<M>) -> Element
     .into()
 }
 
-/// Inside a row's card: the address book card's own room.
+/// Inside a row's card.
 const CARD_ROW_PADDING: [u16; 2] = [14 /* Top/Bottom */, 20 /* Left/Right */];
 
 /// The mark, the headline with its lines, and the amount, side by side.
@@ -288,10 +310,17 @@ fn row_content<'a, M: 'a>(entry: Entry) -> iced::widget::Row<'a, M, theme::Theme
         title,
         note,
         status,
+        unfolded,
         ..
     } = entry;
 
-    let note = note.map(|note| new::caption(note).style(theme::text::secondary));
+    let note = note.map(|note| {
+        new::caption(note)
+            .style(theme::text::secondary)
+            // A word longer than the line breaks: it ran over the amount
+            // (decided 2026-12-28).
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+    });
     let status = (!status.is_empty()).then(|| {
         let mut line = iced::widget::row![]
             .spacing(HSpacing::M)
@@ -304,15 +333,25 @@ fn row_content<'a, M: 'a>(entry: Entry) -> iced::widget::Row<'a, M, theme::Theme
         }
         line.wrap()
     });
-    let left = column![new::h3_semi(title).style(theme::text::hero), note, status]
-        .spacing(2)
-        .width(Length::Fill);
+    let arrow = unfolded.map(|unfolded| {
+        if unfolded {
+            icon::up_icon()
+        } else {
+            icon::down_icon()
+        }
+        .size(ARROW_SIZE)
+        .style(theme::text::secondary)
+    });
+    let title = iced::widget::row![new::h3_semi(title).style(theme::text::hero), arrow]
+        .spacing(HSpacing::S)
+        .align_y(Alignment::Center);
+    let left = column![title, note, status].spacing(2).width(Length::Fill);
 
     let amount = amount_text.map(|text| {
-        new::h3_semi(text).style(if direction == Direction::In {
-            theme::amount::receive
-        } else {
-            theme::text::hero
+        new::h3_semi(text).style(match direction {
+            Direction::In => theme::amount::receive,
+            Direction::Out => theme::text::hero,
+            Direction::Refresh => theme::amount::refresh,
         })
     });
     let fiat = fiat.map(|fiat| new::caption(fiat).style(theme::text::secondary));
@@ -325,7 +364,7 @@ fn row_content<'a, M: 'a>(entry: Entry) -> iced::widget::Row<'a, M, theme::Theme
 }
 
 /// The day a group of rows belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Day {
     /// No block holds these yet: they lead the list.
     Pending,
@@ -545,6 +584,16 @@ mod tests {
         assert_eq!(waiting.title, "Sent");
         assert_eq!(waiting.lines(), ["Batch \u{B7} Waiting for confirmation"]);
 
+        // A refresh cost its fee; the row of several says it opens.
+        let refresh = Entry::new(Direction::Refresh).cost(Amount::from_sat(212));
+        assert_eq!(refresh.title, "Refresh");
+        assert_eq!(
+            refresh.amount_text().as_deref(),
+            Some("\u{2212}0.00000212 BTC")
+        );
+        assert_eq!(refresh.unfolded, None);
+        assert_eq!(refresh.folds(false).unfolded, Some(false));
+
         // A draft keeps its own headline and state.
         let draft = Entry::new(Direction::Out)
             .title("Draft")
@@ -554,7 +603,7 @@ mod tests {
         assert_eq!(draft.lines(), ["Rent", "1 of 2 signatures"]);
         assert_eq!(draft.amount_text(), None);
 
-        assert_eq!(title(Direction::Refresh), "To this vault");
+        assert_eq!(title(Direction::Refresh), "Refresh");
     }
 
     #[test]

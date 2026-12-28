@@ -138,12 +138,6 @@ pub fn diamond_icon<'a>() -> Text<'a> {
     talia_icon('\u{E00D}')
 }
 
-/// Tabler: address-book, drawn into our font by build_font.py (decided
-/// 2026-11-30). The address book's control in Send's address field.
-pub fn address_book_icon<'a>() -> Text<'a> {
-    talia_icon('\u{E007}')
-}
-
 /// Tabler: plug.
 pub fn plug_icon() -> Text<'static> {
     talia_icon('\u{EBD9}')

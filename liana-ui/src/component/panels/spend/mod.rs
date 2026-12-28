@@ -12,7 +12,7 @@ use bitcoin::{Amount, Denomination};
 use crate::{
     component::{
         address,
-        amount::{btc_exact, btc_plain, Currency, DisplayAmount, FiatAmount},
+        amount::{amount_column_width, btc_exact, btc_plain, Currency, DisplayAmount, FiatAmount},
         button,
         checkbox::{labelled_checkbox, radio_button},
         form,
@@ -86,7 +86,7 @@ impl Display for DustWarning {
     }
 }
 
-/// Talia: the small capitals over a group ("PRIORITY", "ADDRESS BOOK",
+/// Talia: the small capitals over a group ("PRIORITY",
 /// "VERIFY ADDRESS"), as on the iPhone (decided 2026-11-30). Pass the words
 /// as they are written; they are set in capitals here.
 pub fn eyebrow<'a>(label: impl Display) -> iced::widget::Text<'a, theme::Theme> {
@@ -94,10 +94,6 @@ pub fn eyebrow<'a>(label: impl Display) -> iced::widget::Text<'a, theme::Theme> 
         .font(font::MANROPE_SEMIBOLD)
         .style(theme::text::secondary)
 }
-
-/// What sits under a recipient's address and note: "Save address", or the
-/// name the address is saved under.
-pub type UnderAddress<'a, M> = Option<Element<'a, M>>;
 
 /// Talia: one payment as Talia for iPhone asks for it (decided 2026-11-30):
 /// the address field, the note, and the amount card. The amount card holds
@@ -118,7 +114,6 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     on_paste: M,
     on_typed: impl Fn(String) -> M + 'static,
     on_pasted: impl Fn(String) -> M + 'static,
-    on_contacts: Option<M>,
     on_replace: M,
     on_label_edit: impl Fn(String) -> M + 'static,
     on_amount_edit: impl Fn(String) -> M + 'static + Clone,
@@ -127,7 +122,7 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     on_scan: Option<M>,
     from: Option<String>,
     use_all_amount: Option<Amount>,
-    under_address: UnderAddress<'a, M>,
+    coins_left: Option<Amount>,
     contained: bool,
 ) -> Element<'a, M> {
     let btc_amt = if dust_warning.is_some() {
@@ -135,10 +130,16 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     } else {
         Amount::from_str_in(&amount.value, Denomination::Bitcoin).ok()
     };
+    // Talia: "Use all" before the payment can be built, for want of an
+    // address: all the coins hold (decided 2026-12-28). It read 0. The
+    // network fee comes off once it is known.
+    let whole =
+        coins_left.filter(|_| is_max_selected && dust_warning.is_none() && amount.value.is_empty());
+    let btc_amt = btc_amt.or(whole);
 
     // Talia: the iPhone app's address field. The address is pasted or
-    // scanned, never typed (decided 2026-11-30); the address book opens from
-    // the field too, and a paste into it works as Paste does.
+    // scanned, never typed (decided 2026-11-30); a paste into the field
+    // works as Paste does.
     let address_form: Element<'a, M> = form::AddressField::new(
         if on_scan.is_some() {
             t!("talia-address-placeholder")
@@ -150,7 +151,6 @@ pub fn recipient_card<'a, M: Clone + 'static>(
         (t!("talia-address-replace"), on_replace),
     )
     .warning(t!("spend-invalid-address"))
-    .contacts(on_contacts.map(|on_contacts| (t!("address-book-title"), on_contacts)))
     .scan(on_scan.map(|on_scan| (t!("talia-address-scan"), on_scan)))
     .keyboard(on_typed, on_pasted)
     .into();
@@ -188,7 +188,13 @@ pub fn recipient_card<'a, M: Clone + 'static>(
                     .unwrap_or_else(|| amount.value.clone()),
             )
         } else {
-            form::Form::new_amount_btc("0", amount, on_amount_edit)
+            let whole = whole.map(|whole| form::Value {
+                // Written as the amount after the fee is, in its place.
+                value: whole.to_btc().to_string(),
+                warning: None,
+                valid: true,
+            });
+            form::Form::new_amount_btc("0", whole.as_ref().unwrap_or(amount), on_amount_edit)
                 .hero()
                 .into()
         }
@@ -231,6 +237,7 @@ pub fn recipient_card<'a, M: Clone + 'static>(
                         };
                         form::Form::new("0", form_value.unwrap_or(&derived), on_edit)
                             .hero()
+                            .money()
                             .into()
                     };
                     (figure, format!("≈ {}", btc_exact(&shown)))
@@ -320,7 +327,6 @@ pub fn recipient_card<'a, M: Clone + 'static>(
             head,
             address_form,
             note_form,
-            under_address,
             Space::with_height(4),
             amount_title,
             amount_card,
@@ -334,7 +340,7 @@ pub fn recipient_card<'a, M: Clone + 'static>(
     let hairline = Container::new(Space::with_height(1))
         .width(Length::Fill)
         .style(theme::card::hairline);
-    let to = column![head, address_form, note_form, under_address].spacing(12);
+    let to = column![head, address_form, note_form].spacing(12);
     let amount_part = column![amount_title, figure_row, source_row, fiat_row, warning].spacing(12);
     let content = column![to, hairline, amount_part].spacing(PAYMENT_PART_GAP);
     Container::new(content)
@@ -504,6 +510,23 @@ pub fn priority_card<'a, M: Clone + 'static>(
     custom: CustomPriority<'a, M>,
     on_edit: impl Fn(String) -> M + 'static,
 ) -> Element<'a, M> {
+    // Talia: the fee's own name over its choices (decided 2026-11-30).
+    column![
+        eyebrow(t!("spend-network-fee")),
+        priority_choices(choices, selected, custom, on_edit)
+    ]
+    .spacing(EYEBROW_GAP)
+    .into()
+}
+
+/// The card of [`priority_card`] alone, for a page that heads it itself:
+/// Send's second one (decided 2026-12-28).
+pub fn priority_choices<'a, M: Clone + 'static>(
+    choices: Vec<PriorityChoice<M>>,
+    selected: Option<FeeLevel>,
+    custom: CustomPriority<'a, M>,
+    on_edit: impl Fn(String) -> M + 'static,
+) -> Element<'a, M> {
     let no_choices = choices.is_empty();
     let rule = || iced::widget::rule::horizontal(1).style(theme::rule::separator);
     let mut rows = Column::new();
@@ -592,7 +615,7 @@ pub fn priority_card<'a, M: Clone + 'static>(
         Container::new(new::small_caption(t!("spend-fee-no-figures")).style(theme::text::secondary))
             .padding(PRIORITY_ROW_PADDING)
     });
-    let card = Container::new(
+    Container::new(
         Column::new()
             .push_maybe(no_figures)
             .push(rows)
@@ -601,11 +624,8 @@ pub fn priority_card<'a, M: Clone + 'static>(
     )
     .padding([4, 0])
     .width(Length::Fill)
-    .style(theme::card::simple);
-    // Talia: the fee's own name over its choices (decided 2026-11-30).
-    column![eyebrow(t!("spend-network-fee")), card]
-        .spacing(EYEBROW_GAP)
-        .into()
+    .style(theme::card::simple)
+    .into()
 }
 
 const PRIORITY_ROW_PADDING: [u16; 2] = [12 /* Top/Bottom */, 20 /* Left/Right */];
@@ -802,6 +822,7 @@ pub fn coin_row<'a, M: Clone + 'static>(
     selected: bool,
     toggle: M,
     available_width: f32,
+    amount_width: f32,
 ) -> Element<'a, M> {
     // Talia: a coin inside the Coin Control fold, at the size of the rows
     // around it: its note, how long it is still locked, its amount in one
@@ -816,17 +837,27 @@ pub fn coin_row<'a, M: Clone + 'static>(
 
     let select = labelled_checkbox(coin_label, selected, move |_| toggle.clone());
 
+    // Talia: the name takes what the time and the amount leave (decided
+    // 2026-12-28).
     row![
-        select,
-        Space::fill_width(),
+        Container::new(select).width(Length::Fill),
         timelock_pill,
-        new::caption_semi(btc_plain(amount))
-            .style(theme::text::hero)
-            .wrapping(iced::widget::text::Wrapping::None),
+        Container::new(
+            new::caption_semi(btc_plain(amount))
+                .style(theme::text::hero)
+                .wrapping(iced::widget::text::Wrapping::None)
+        )
+        .align_right(amount_width),
     ]
     .spacing(14)
     .align_y(Alignment::Center)
     .into()
+}
+
+/// The width the amounts of a list of [`coin_row`]s share, so that they and
+/// the times beside them line up, as on Coins (decided 2026-12-28).
+pub fn coin_amounts_width<'a>(amounts: impl Iterator<Item = &'a Amount>) -> f32 {
+    amount_column_width(amounts, new::CAPTION_SEMI_SPEC, false)
 }
 
 #[cfg(test)]

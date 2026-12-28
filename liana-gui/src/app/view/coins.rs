@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use iced::{widget::column, Alignment, Length};
 
+use liana::miniscript::bitcoin::{Amount, OutPoint};
 use liana_ui::{
     component::{
-        empty, form,
+        amount, button, empty, form,
         label::{display_coin_label, LABEL_DISPLAY_MAX_CHARS},
         panels::coins,
         text::new,
@@ -18,6 +19,7 @@ use crate::{
         cache::Cache,
         menu::Menu,
         view::{
+            content_width,
             label::{self, LabelSize},
             message::Message,
         },
@@ -31,12 +33,21 @@ pub fn coins_view<'a>(
     coins: &'a [Coin],
     timelock: u16,
     selected: &[usize],
+    picked: &HashSet<OutPoint>,
     labels: &'a HashMap<String, String>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
 ) -> Element<'a, Message> {
     let title = Container::new(new::d2(Menu::Coins.title())).width(Length::Fill);
     // Talia: hidden with the Vault page's eye (decided 2026-12-02).
-    let hidden = liana_ui::component::amount::amounts_hidden();
+    let hidden = amount::amounts_hidden();
+    let amount_width = amount::amount_column_width(
+        coins.iter().map(|coin| &coin.amount),
+        amount::AmountSize::M.amount_spec(),
+        hidden,
+    );
+    // The names keep a line's room in a small window: the time is written
+    // short there, as in Coin Control.
+    let compact = content_width(cache) < SHORT_TIMES_UNDER;
 
     let list =
         coins
@@ -49,6 +60,9 @@ pub fn coins_view<'a>(
                     cache.blockheight() as u32,
                     i,
                     selected.contains(&i),
+                    picked.contains(&coin.outpoint),
+                    compact,
+                    amount_width,
                     labels,
                     labels_editing,
                     hidden,
@@ -66,6 +80,32 @@ pub fn coins_view<'a>(
         .into()
 }
 
+/// Talia: the bar under the list once a coin is picked: the picked coins'
+/// sum and "Send selected", as on the iPhone (decided 2026-12-28).
+pub fn send_picked<'a>(coins: &[Coin], picked: &HashSet<OutPoint>) -> Option<Element<'a, Message>> {
+    let sum: Amount = coins
+        .iter()
+        .filter(|coin| picked.contains(&coin.outpoint))
+        .map(|coin| coin.amount)
+        .sum();
+    (!picked.is_empty()).then(|| {
+        button::btn_forward_with_sum(
+            amount::or_hidden(amount::btc_plain(&sum), amount::amounts_hidden()),
+            t!("btn-send-selected"),
+            Message::SendPickedCoins,
+        )
+        .into()
+    })
+}
+
+/// Whether Send offers this coin.
+pub fn can_be_sent(coin: &Coin) -> bool {
+    coin.spend_info.is_none() && !coin.is_immature
+}
+
+/// Under this width of the page the time left is written short.
+const SHORT_TIMES_UNDER: f32 = 800.0;
+
 #[allow(clippy::too_many_arguments)]
 fn coin_list_view<'a>(
     coin: &'a Coin,
@@ -73,6 +113,9 @@ fn coin_list_view<'a>(
     blockheight: u32,
     index: usize,
     expanded: bool,
+    picked: bool,
+    compact: bool,
+    amount_width: f32,
     labels: &'a HashMap<String, String>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
     hidden: bool,
@@ -101,11 +144,10 @@ fn coin_list_view<'a>(
         )
     };
 
-    // Talia: the coin's address is used, so it is never shown (decided
-    // 2026-12-07); its note is.
     coins::coin_entry(
         coin.amount,
         coin.outpoint,
+        address.clone(),
         labels.get(&address).map(String::as_str),
         coin.block_height,
         coin.spend_info.map(|info| coins::CoinSpend {
@@ -113,8 +155,12 @@ fn coin_list_view<'a>(
             height: info.height,
         }),
         seq,
+        compact,
+        amount_width,
         label,
         editing.is_some(),
+        picked,
+        can_be_sent(coin).then_some(Message::PickCoin(coin.outpoint)),
         Message::Clipboard(outpoint),
         Message::Menu(Menu::RefreshCoins(vec![coin.outpoint])),
         expanded,
@@ -166,13 +212,7 @@ mod tests {
     #[test]
     fn test_expire_message_units() {
         let testcases = [
-            (
-                61,
-                vec![
-                    "10 hours".to_string(),
-                    "10 minutes".to_string(),
-                ],
-            ),
+            (61, vec!["10 hours".to_string(), "10 minutes".to_string()]),
             (1112, vec!["7 days".to_string()]),
             (52600, vec!["1 year".to_string()]),
         ];

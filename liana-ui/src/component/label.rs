@@ -1,6 +1,9 @@
 use std::fmt::Display;
 
-use iced::{widget::row, Alignment};
+use iced::{
+    widget::{row, text::Wrapping},
+    Alignment,
+};
 use liana::label::Label;
 use liana_i18n::t;
 
@@ -34,9 +37,14 @@ pub fn display_label<'a, M: 'a>(
         Label::Funding(label) => (label.clone(), Some(t!("label-inherited-funding"))),
         Label::None => (t!("common-no-label-parenthesized"), None),
     };
+    // Talia: a word longer than its line, such as a pasted address, breaks
+    // (decided 2026-12-28): it ran over what stood beside it.
+    let whole_or_broken = Wrapping::WordOrGlyph;
     let text: Element<'a, M> = match max_len {
         Some(max_len) if label.chars().count() > max_len => {
-            let short = apply(truncate(&label, max_len), spec).style(theme::text::primary);
+            let short = apply(truncate(&label, max_len), spec)
+                .style(theme::text::primary)
+                .wrapping(whole_or_broken);
             tooltip_custom(
                 apply(label, spec),
                 short,
@@ -44,7 +52,10 @@ pub fn display_label<'a, M: 'a>(
             )
             .into()
         }
-        _ => apply(label, spec).style(theme::text::primary).into(),
+        _ => apply(label, spec)
+            .style(theme::text::primary)
+            .wrapping(whole_or_broken)
+            .into(),
     };
     let info = inherited_from.map(|help| {
         let icon = icon::tooltip_icon().style(theme::text::secondary);

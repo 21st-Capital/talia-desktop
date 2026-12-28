@@ -4,6 +4,7 @@ use std::{cmp::Ordering, collections::HashSet};
 
 use iced::Task;
 
+use liana::miniscript::bitcoin::OutPoint;
 use liana_ui::widget::Element;
 use lianad::commands::CoinStatus;
 
@@ -48,6 +49,8 @@ impl Labelled for Coins {
 pub struct CoinsPanel {
     coins: Coins,
     selected: Vec<usize>,
+    /// Talia: the coins picked to send (decided 2026-12-28).
+    picked: HashSet<OutPoint>,
     labels_edited: LabelsEdited,
     warning: Option<Error>,
     /// timelock value to pass for the heir to consume a coin.
@@ -60,6 +63,7 @@ impl CoinsPanel {
             labels_edited: LabelsEdited::default(),
             coins: Coins::default(),
             selected: Vec::new(),
+            picked: HashSet::new(),
             warning: None,
             timelock,
         };
@@ -73,6 +77,12 @@ impl CoinsPanel {
             .filter(|coin| coin.spend_info.is_none())
             .cloned()
             .collect();
+        // A coin that left the vault meanwhile is not picked any more.
+        let list = &self.coins.list;
+        self.picked.retain(|picked| {
+            list.iter()
+                .any(|coin| coin.outpoint == *picked && view::coins::can_be_sent(coin))
+        });
 
         self.coins
             .list
@@ -91,9 +101,21 @@ impl CoinsPanel {
     }
 }
 
+impl CoinsPanel {
+    /// The coins on the page, and which of them are picked.
+    pub fn picked(&self) -> (&[Coin], Vec<OutPoint>) {
+        let coins = &self.coins.list;
+        let picked = coins.iter().map(|coin| coin.outpoint);
+        (
+            coins,
+            picked.filter(|coin| self.picked.contains(coin)).collect(),
+        )
+    }
+}
+
 impl State for CoinsPanel {
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
-        view::dashboard(
+        view::dashboard_with_bar(
             &Menu::Coins,
             cache,
             self.warning.as_ref(),
@@ -102,9 +124,11 @@ impl State for CoinsPanel {
                 &self.coins.list,
                 self.timelock,
                 &self.selected,
+                &self.picked,
                 &self.coins.labels,
                 self.labels_edited.cache(),
             ),
+            view::coins::send_picked(&self.coins.list, &self.picked),
         )
     }
 
@@ -140,6 +164,11 @@ impl State for CoinsPanel {
                     Err(e) => {
                         self.warning = Some(e);
                     }
+                }
+            }
+            Message::View(view::Message::PickCoin(coin)) => {
+                if !self.picked.remove(&coin) {
+                    self.picked.insert(coin);
                 }
             }
             Message::View(view::Message::Select(i)) => {
@@ -286,5 +315,46 @@ mod tests {
                 bitcoin::OutPoint { txid, vout: 3 },
             ]
         )
+    }
+
+    /// A coin is picked and let go by its box, and one that was sent
+    /// meanwhile is not picked any more (decided 2026-12-28).
+    #[test]
+    fn picked_coins_follow_the_list() {
+        let coin = |vout: u32| -> Coin {
+            serde_json::from_value(serde_json::json!({
+                "amount": 100_000,
+                "outpoint":
+                    format!("f7bd1b2a995b689d326e51eb742eb1088c4a8f110d9cb56128fd553acc9f88e5:{vout}"),
+                "address": "bc1qvrl2849aggm6qry9ea7xqp2kk39j8vaa8r3cwg",
+                "block_height": 1,
+                "derivation_index": vout,
+                "is_immature": false,
+                "is_change": false,
+                "is_from_self": false,
+            }))
+            .unwrap()
+        };
+        let daemon: Arc<dyn Daemon + Sync + Send> = Arc::new(crate::daemon::client::Lianad::new(
+            crate::utils::mock::Daemon::new(Vec::new()).run(),
+        ));
+        let coins = [coin(0), coin(1), coin(2)];
+        let mut panel = CoinsPanel::new(&coins, 0);
+        assert!(panel.picked().1.is_empty());
+        for i in [0, 1, 2, 0] {
+            let _ = panel.update(
+                daemon.clone(),
+                &Cache::default(),
+                Message::View(view::Message::PickCoin(coins[i].outpoint)),
+            );
+        }
+        assert_eq!(panel.picked().1, [coins[1].outpoint, coins[2].outpoint]);
+
+        let mut immature = coins[1].clone();
+        immature.is_immature = true;
+        panel.update_coins(&[coins[0].clone(), immature, coins[2].clone()]);
+        assert_eq!(panel.picked().1, [coins[2].outpoint]);
+        panel.update_coins(&coins[..2]);
+        assert!(panel.picked().1.is_empty());
     }
 }

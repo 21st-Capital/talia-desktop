@@ -78,10 +78,6 @@ pub enum Message {
     Info(Result<GetInfoResult, Error>),
     /// A new address, its index, and whether its note was saved.
     ReceiveAddress(Result<(Address, ChildNumber, bool), Error>),
-    /// Talia: the vault's unused addresses, for the Addresses page (decided
-    /// 2026-12-07), and the number of the request
-    /// (`used_addresses::ListGate`).
-    AddressList(Result<Vec<ListRevealedAddressesEntry>, Error>, u64),
     /// The addresses Receive offers, and the number of the request
     /// (`used_addresses::ListGate`).
     RevealedAddresses(Result<ListRevealedAddressesResult, Error>, u64),

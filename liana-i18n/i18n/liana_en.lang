@@ -511,53 +511,7 @@ account-when-short => "{$day} {$month}, {$time}"
 
 account-your-plan => "Your plan"
 
-address-book-add-address => "Add address"
-
-address-book-already-saved => "This address is already saved"
-
-address-book-edit-address => "Edit address"
-
-address-book-empty => "No saved addresses yet"
-
-address-book-empty-network => "No saved addresses for {$network} yet"
-
-address-book-exchange => "Exchange Address"
-
-address-book-has-spent => "Has spent coins before"
-
-address-book-name => "Name"
-
-address-book-name-limit => "Up to {$n} characters"
-
-address-book-not-saved => "The address book could not be saved"
-
-address-book-private => "Private Address"
-
-address-book-remove => "Remove"
-
-address-book-remove-title => "Remove {$name}?"
-
-address-book-save-address => "Save address"
-
-address-book-saved-as => "Saved as {$name}"
-
-address-book-spent-notice
-=> "This address has spent coins before. Ask for a new one.";;
-
-address-book-title => "Address book"
-
-address-book-unreadable => "The address book could not be read"
-
-addresses-checking
-=> "Checking the vault. Its addresses show here when that is done.";;
-
 addresses-chip-tx => "{$count} TX"
-
-addresses-empty-search => "No address matches your search."
-
-addresses-empty-unused => "No unused address. Create one on Receive."
-
-addresses-search => "Search"
 
 balances-hide => "Hide balances"
 
@@ -585,8 +539,6 @@ btn-add-recovery-path => "Add recovery path"
 btn-add-safety-net => "Add Rescue Key"
 
 btn-add-wallet => "Add vault"
-
-btn-all-addresses => "All addresses"
 
 btn-apply => "Apply"
 
@@ -710,6 +662,8 @@ btn-send-for-approval => "Send for approval"
 
 btn-send-invitation => "Send invitation"
 
+btn-send-selected => "Send selected"
+
 btn-send-token => "Send code"
 
 btn-set => "Set"
@@ -745,6 +699,8 @@ btn-update => "Update"
 btn-updating => "Updating"
 
 btn-verify-on-device => "Verify on signing device"
+
+btn-view-on-mempool => "View on mempool.space"
 
 btn-yes => "Yes"
 
@@ -2563,6 +2519,11 @@ ledger-pending => "Pending"
 
 ledger-received => "Received"
 
+ledger-refresh => "Refresh"
+
+ledger-refreshes
+=> "{ $count ->\n    [one] 1 refresh\n   *[other] {$count} refreshes\n}";;
+
 ledger-sent => "Sent"
 
 ledger-waiting => "Waiting for confirmation"
@@ -2669,8 +2630,6 @@ lock-unlock-touch-id => "Unlock with Touch ID"
 lock-unreadable => "This vault's settings cannot be read."
 
 lock-wrong-password => "Wrong password"
-
-menu-addresses => "Addresses"
 
 menu-coins-utxos => "Coins"
 
@@ -3561,6 +3520,9 @@ spend-batch-label-title => "Batch label"
 
 spend-coin-control => "Coin Control"
 
+spend-coins-chosen
+=> "{ $count ->\n    [one] 1 coin chosen\n   *[other] {$count} coins chosen\n}";;
+
 spend-confirm => "Confirm"
 
 spend-confirm-sending => "Sending"
@@ -3601,9 +3563,9 @@ spend-invalid-amount => "Not a valid amount. The smallest is 0.000005 BTC."
 
 spend-left-to-select => "left to select"
 
-spend-n-payments => "{$n} payments"
-
 spend-network-fee => "Network fee"
+
+spend-not-enough => "Not enough BTC to cover the amount plus the network fee."
 
 spend-note => "Note to Self"
 

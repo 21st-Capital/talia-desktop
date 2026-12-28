@@ -1,8 +1,8 @@
 //! Talia: Receive in the iPhone app's shape (decided 2026-11-30). The page
 //! shows one address: its QR code on a white tile, the address in large
 //! mono groups, its note, and "Verify on signing device". It is the newest
-//! address still waiting for coins, or the one picked from the short list
-//! under it; the whole list lives on the Addresses page.
+//! address still waiting for coins, or the one picked from the list of the
+//! others under it (decided 2026-12-28: no Addresses page beside it).
 //!
 //! What Liana's Receive did stays: a new address asks for its note first and
 //! is only then revealed, every address is checked against the vault's
@@ -20,7 +20,11 @@ use liana::miniscript::bitcoin::{
     bip32::{ChildNumber, Fingerprint},
     Address, Network,
 };
-use liana_ui::{component::form, widget::modal, widget::*};
+use liana_ui::{
+    component::{form, qr},
+    widget::modal,
+    widget::*,
+};
 
 use crate::daemon::model::{LabelsLoader, ListRevealedAddressesEntry};
 use crate::dir::LianaDirectory;
@@ -30,11 +34,7 @@ use crate::{
         error::Error,
         menu::Menu,
         message::Message,
-        state::{
-            addresses::{address_qr, device_name},
-            label::LabelsEdited,
-            State,
-        },
+        state::{label::LabelsEdited, State},
         used_addresses::{vault_checked, ListGate, UnusedAddress},
         view,
         wallet::Wallet,
@@ -47,7 +47,28 @@ use crate::daemon::{
     Daemon,
 };
 
+/// How many addresses one request asks for. Liana Connect refuses more than
+/// 50 (422, seen 2026-12-28).
 const PREV_ADDRESSES_PAGE_SIZE: usize = 20;
+
+/// A signing device's name as its maker writes it.
+pub fn device_name(kind: &async_hwi::DeviceKind) -> String {
+    use async_hwi::DeviceKind;
+    match kind {
+        DeviceKind::BitBox02 => "BitBox02",
+        DeviceKind::Coldcard => "Coldcard",
+        DeviceKind::Specter | DeviceKind::SpecterSimulator => "Specter",
+        DeviceKind::Ledger | DeviceKind::LedgerSimulator => "Ledger",
+        DeviceKind::Jade => "Jade",
+    }
+    .to_string()
+}
+
+/// The QR code of the address: what a phone's camera opens as a payment to
+/// it.
+pub fn address_qr(address: &Address) -> Option<qr_code::Data> {
+    qr::branded_data(format!("bitcoin:{address}"))
+}
 
 #[allow(clippy::large_enum_variant)]
 pub enum Modal {
@@ -460,7 +481,6 @@ impl State for ReceivePanel {
                             ));
                         }
                     }
-                    view::AddressesMessage::Search(_) => {}
                 }
                 Task::none()
             }
@@ -1205,9 +1225,8 @@ impl NewAddressModal {
 }
 
 /// Reveals the vault's next receive address and stores its label on it,
-/// ending in `Message::ReceiveAddress`. Receive and, since 2026-11-30,
-/// Addresses use it.
-pub(super) fn reveal_new_address(
+/// ending in `Message::ReceiveAddress`.
+fn reveal_new_address(
     daemon: Arc<dyn Daemon + Sync + Send>,
     wallet: Arc<Wallet>,
     network: Network,
@@ -1477,6 +1496,30 @@ mod tests {
             vec![ChildNumber::from_normal_idx(2).unwrap()]
         );
         assert_eq!(panel.hero_qr.as_ref().map(|(a, _)| a), Some(&derive(2)));
+    }
+
+    /// A vault on Liana Connect, which refuses to list more than 50
+    /// addresses at once (422, seen 2026-12-28), shows its addresses.
+    #[tokio::test]
+    async fn a_connect_vault_lists_its_addresses() {
+        use crate::utils::mock_connect::MockConnect;
+        let (daemon, requests) = MockConnect::default().open(DESC, Network::Bitcoin).await;
+        let wallet = Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()));
+        let cache = Cache::default();
+        let sandbox: Sandbox<ReceivePanel> = Sandbox::new(ReceivePanel::new(
+            LianaDirectory::new(PathBuf::new()),
+            wallet.clone(),
+        ));
+        let sandbox = sandbox.load(daemon, &cache, wallet).await;
+        let panel = sandbox.state();
+        assert!(panel.warning.is_none(), "{:?}", panel.warning);
+        assert_eq!(panel.prev_addresses.list.len(), 10);
+        let asked = requests.lock().unwrap();
+        assert!(
+            asked.iter().any(|r| r.contains("/addresses")),
+            "{:?}",
+            asked
+        );
     }
 
     /// Talia: a new address's note that could not be saved is not shown

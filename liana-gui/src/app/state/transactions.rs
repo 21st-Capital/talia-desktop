@@ -10,7 +10,7 @@ use liana::{
     spend::{SpendCreationError, BITCOIN_CORE_INCREMENTAL_RELAY_FEERATE_VB, MAX_FEERATE_VB},
 };
 use liana_ui::{
-    component::form,
+    component::{form, ledger},
     widget::{modal::Modal, Element},
 };
 use lianad::commands::CoinStatus;
@@ -23,7 +23,7 @@ use crate::{
         error::Error,
         menu::Menu,
         message::Message,
-        state::{fiat_converter_for_wallet, label::LabelsEdited, State},
+        state::{fiat_converter_for_wallet, label::LabelsEdited, read_rows, State},
         talia_statement::{self, StatementPage},
         view,
         wallet::Wallet,
@@ -33,7 +33,7 @@ use crate::{
             self, CheckRbfResult, CreateSpendResult, HistoryCursor, HistoryPage,
             HistoryTransaction, LabelItem, Labelled, LabelsLoader,
         },
-        Daemon,
+        Daemon, DaemonError,
     },
     utils::now,
 };
@@ -59,6 +59,9 @@ pub struct TransactionsPanel {
     /// Talia: the account statement's page, open over the list (decided
     /// 2026-12-01).
     statement: Option<StatementPage>,
+    /// Talia: the days whose refreshes are shown one by one (decided
+    /// 2026-12-28).
+    unfolded: HashSet<ledger::Day>,
 }
 
 impl TransactionsPanel {
@@ -66,6 +69,7 @@ impl TransactionsPanel {
         Self {
             wallet,
             statement: None,
+            unfolded: HashSet::new(),
             selected_tx: None,
             txs: Vec::new(),
             labels_edited: LabelsEdited::default(),
@@ -150,12 +154,40 @@ impl TransactionsPanel {
             self.warning.as_ref(),
             view::transactions::transactions_view(
                 &self.txs,
+                &self.unfolded,
                 self.is_last_page,
                 self.processing,
                 super::fiat_converter_for_wallet(&self.wallet, cache),
             ),
         )
     }
+}
+
+/// Talia: a page of the history, counted in the rows the list shows: a day's
+/// refreshes are one (decided 2026-12-28). It never ends within refreshes:
+/// their row counts the whole day.
+async fn read_listed_txs(
+    daemon: &(dyn Daemon + Sync + Send),
+    before: u32,
+    before_txid: Option<Txid>,
+) -> Result<HistoryPage, DaemonError> {
+    let (txs, next_cursor) = read_rows(
+        |before, before_txid| async move {
+            let page = daemon
+                .list_history_page(before, before_txid, HISTORY_EVENT_PAGE_SIZE)
+                .await?;
+            Ok::<_, DaemonError>((page.txs, page.next_cursor))
+        },
+        before,
+        before_txid,
+        |tx| tx.txid,
+        |txs| {
+            view::transactions::confirmed_rows(txs) >= HISTORY_EVENT_PAGE_SIZE as usize
+                && !txs.last().is_some_and(view::transactions::is_refresh)
+        },
+    )
+    .await?;
+    Ok(HistoryPage { txs, next_cursor })
 }
 
 impl State for TransactionsPanel {
@@ -225,6 +257,11 @@ impl State for TransactionsPanel {
             },
             Message::View(view::Message::Reload) | Message::View(view::Message::Close) => {
                 return self.reload(daemon, self.wallet.clone());
+            }
+            Message::View(view::Message::FoldRefreshes(day)) => {
+                if !self.unfolded.remove(&day) {
+                    self.unfolded.insert(day);
+                }
             }
             Message::View(view::Message::Select(i)) => {
                 self.selected_tx = self.txs.get(i).cloned();
@@ -313,14 +350,7 @@ impl State for TransactionsPanel {
                     self.processing = true;
                     return Task::perform(
                         async move {
-                            let page = daemon
-                                .list_history_page(
-                                    cursor.time,
-                                    Some(cursor.txid),
-                                    HISTORY_EVENT_PAGE_SIZE,
-                                )
-                                .await?;
-                            Ok(page)
+                            Ok(read_listed_txs(&*daemon, cursor.time, Some(cursor.txid)).await?)
                         },
                         Message::HistoryTransactionsExtension,
                     );
@@ -369,9 +399,7 @@ impl State for TransactionsPanel {
         let now: u32 = now().as_secs().try_into().unwrap();
         Task::batch(vec![Task::perform(
             async move {
-                let page = daemon
-                    .list_history_page(now, None, HISTORY_EVENT_PAGE_SIZE)
-                    .await?;
+                let page = read_listed_txs(&*daemon, now, None).await?;
 
                 let mut txs = daemon.list_pending_txs().await?;
                 txs.extend(page.txs);

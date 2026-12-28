@@ -37,6 +37,9 @@ pub const EMAIL: &str = "test@example.com";
 
 /// The code in the account's email.
 pub const CODE: &str = "123456";
+/// The most addresses Liana Connect lists at once (422 above it, seen
+/// 2026-12-28).
+pub const MAX_ADDRESSES: usize = 50;
 
 /// Whose address an output pays, as the server tells it.
 #[derive(Clone, Copy)]
@@ -517,6 +520,29 @@ impl MockConnect {
                         "next_cursor": last.map(|(time, _, _)| time),
                         "next_cursor_txid": last.map(|(_, txid, _)| txid.to_string()),
                     }),
+                )
+            }
+            "/addresses" => {
+                // As Liana Connect answered on 2026-12-28.
+                let limit: usize = query("limit").unwrap().parse().unwrap();
+                if limit > MAX_ADDRESSES {
+                    return (422, json!({ "error": "`limit` cannot be bigger than 50." }));
+                }
+                let addresses: Vec<Value> = (1..=self.index)
+                    .rev()
+                    .take(limit)
+                    .map(|index| {
+                        json!({
+                            "address": self.address(index).to_string(),
+                            "derivation_index": index,
+                            "label": null,
+                            "used_count": 0,
+                        })
+                    })
+                    .collect();
+                (
+                    200,
+                    json!({ "addresses": addresses, "continue_from": null }),
                 )
             }
             "/psbts/generate" => {
