@@ -1,9 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use iced::Subscription;
-
-use iced::Task;
+use iced::{widget::operation, Subscription, Task};
 use liana::{
     descriptors::LianaPolicy,
     miniscript::bitcoin::{
@@ -21,6 +19,7 @@ use crate::{
     app::{
         cache::Cache,
         error::Error,
+        menu::Menu,
         message::Message,
         state::{
             fiat_converter_for_wallet,
@@ -30,6 +29,7 @@ use crate::{
         talia_cosign::{self, CosignModal},
         talia_layers,
         talia_rescue::{self, RescueModal},
+        talia_sent::{Replaces, Sent},
         view::{
             self,
             signers::{Devices, Requests, Signers},
@@ -147,6 +147,9 @@ pub struct PsbtState {
     /// this payment; "Use this layer" keeps every other payment's amounts
     /// exact (decided 2026-12-01).
     pub send_all_to: Option<Address<NetworkUnchecked>>,
+    /// Talia: it was just sent from here: its Sent page shows in the draft's
+    /// place (app/talia_sent, decided 2026-12-30).
+    pub sent: Option<Sent>,
 }
 
 impl PsbtState {
@@ -164,6 +167,7 @@ impl PsbtState {
             rebuilt_for_layer: false,
             autosave: AutoSave::default(),
             send_all_to: None,
+            sent: None,
         }
     }
 
@@ -471,16 +475,29 @@ impl PsbtState {
                 let outpoints: Vec<_> = self.tx.coins.keys().cloned().collect();
                 return Task::perform(
                     async move {
-                        daemon
+                        let txids: HashSet<Txid> = daemon
                             .list_coins(&[CoinStatus::Spending], &outpoints)
-                            .await
-                            .map(|res| {
-                                res.coins
-                                    .iter()
-                                    .filter_map(|c| c.spend_info.map(|info| info.txid))
-                                    .collect()
+                            .await?
+                            .coins
+                            .iter()
+                            .filter_map(|c| c.spend_info.map(|info| info.txid))
+                            .collect();
+                        // Talia: the Sent page tells a speed-up and a cancel
+                        // by what they replace (decided 2026-12-30). Unread,
+                        // it says "Sent", and sending goes on.
+                        let transactions = if txids.is_empty() {
+                            Vec::new()
+                        } else {
+                            let txids: Vec<Txid> = txids.iter().copied().collect();
+                            daemon.get_history_txs(&txids).await.unwrap_or_else(|e| {
+                                tracing::warn!("What the draft replaces could not be read: {e}");
+                                Vec::new()
                             })
-                            .map_err(|e| e.into())
+                        };
+                        Ok(Replaces {
+                            txids,
+                            transactions,
+                        })
                     },
                     Message::BroadcastModal,
                 );
@@ -653,8 +670,40 @@ impl PsbtState {
             Message::Updated(Err(e)) if self.modal.is_none() => {
                 self.warning = Some(e);
             }
+            // Talia: it is on its way: the Sent page opens in its place, also
+            // when the window was closed meanwhile (decided 2026-12-30). A
+            // failure is said in the window, or on the page without one.
+            Message::Broadcast(txid, replaces, res) => {
+                if txid != self.tx.psbt.unsigned_tx.compute_txid() || self.sent.is_some() {
+                    return Task::none();
+                }
+                match (res, &mut self.modal) {
+                    (Ok(()), _) => {
+                        self.saved = true;
+                        self.tx.status = SpendStatus::Broadcast;
+                        self.modal = None;
+                        self.warning = None;
+                        self.sent = Some(Sent::new(
+                            &self.tx,
+                            &replaces,
+                            &self.desc_policy,
+                            talia_rescue::rescue_keys().as_deref(),
+                        ));
+                        // The draft may have been scrolled to its end.
+                        return operation::snap_to(
+                            view::DASHBOARD_SCROLLABLE,
+                            operation::RelativeOffset::START,
+                        );
+                    }
+                    (Err(e), Some(PsbtModal::Broadcast(modal))) => {
+                        modal.sending = false;
+                        modal.error = Some(e);
+                    }
+                    (Err(e), _) => self.warning = Some(e),
+                }
+            }
             Message::BroadcastModal(res) => match res {
-                Ok(conflicting_txids) => {
+                Ok(replaces) => {
                     // Talia: a fee out of all proportion is named before Send
                     // (decided 2026-12-01), as a refresh asks.
                     let spent = self
@@ -668,7 +717,7 @@ impl PsbtState {
                         crate::app::talia_refresh::plan::fee_looks_absurd(*fee, spent)
                     });
                     self.modal = Some(PsbtModal::Broadcast(BroadcastModal {
-                        conflicting_txids,
+                        replaces,
                         high_fee,
                         ..Default::default()
                     }));
@@ -721,7 +770,21 @@ impl PsbtState {
         }
     }
 
+    /// Talia: the Sent page under `menu`, once it was sent from here.
+    pub fn sent_view<'a>(
+        &'a self,
+        menu: &'a Menu,
+        cache: &'a Cache,
+    ) -> Option<Element<'a, view::Message>> {
+        let sent = self.sent.as_ref()?;
+        let fiat = fiat_converter_for_wallet(&self.wallet, cache);
+        Some(view::sent::sent_view(menu, cache, sent, fiat))
+    }
+
     pub fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
+        if let Some(sent) = self.sent_view(&Menu::PSBTs, cache) {
+            return sent;
+        }
         let content = view::psbt::psbt_view(
             cache,
             &self.tx,
@@ -751,10 +814,12 @@ impl PsbtState {
 
 #[derive(Default)]
 pub struct BroadcastModal {
-    broadcast: bool,
+    /// Talia: "Send" was pressed and the network has not answered (decided
+    /// 2026-12-30): a second press sends nothing again.
+    sending: bool,
     error: Option<Error>,
-    /// IDs of any directly conflicting transactions.
-    conflicting_txids: HashSet<Txid>,
+    /// Any directly conflicting transactions.
+    replaces: Replaces,
     /// Talia: the network fee, when it is out of all proportion to what the
     /// transaction spends (decided 2026-12-01).
     high_fee: Option<liana::miniscript::bitcoin::Amount>,
@@ -768,27 +833,19 @@ impl Modal for BroadcastModal {
         tx: &mut SpendTx,
     ) -> Task<Message> {
         match message {
-            Message::View(view::Message::Spend(view::SpendTxMessage::Confirm)) => {
+            Message::View(view::Message::Spend(view::SpendTxMessage::Confirm)) if !self.sending => {
                 let daemon = daemon.clone();
-                let psbt = tx.psbt.clone();
+                let txid = tx.psbt.unsigned_tx.compute_txid();
+                let replaces = Box::new(self.replaces.clone());
+                self.sending = true;
                 self.error = None;
                 return Task::perform(
-                    async move {
-                        daemon
-                            .broadcast_spend_tx(&psbt.unsigned_tx.compute_txid())
-                            .await
-                            .map_err(|e| e.into())
-                    },
-                    Message::Updated,
+                    async move { daemon.broadcast_spend_tx(&txid).await.map_err(|e| e.into()) },
+                    move |res| Message::Broadcast(txid, replaces.clone(), res),
                 );
             }
-            Message::Updated(res) => match res {
-                Ok(()) => {
-                    tx.status = SpendStatus::Broadcast;
-                    self.broadcast = true;
-                }
-                Err(e) => self.error = Some(e),
-            },
+            // A save that fails behind the window.
+            Message::Updated(Err(e)) => self.error = Some(e),
             _ => {}
         }
         Task::none()
@@ -796,12 +853,7 @@ impl Modal for BroadcastModal {
     fn view<'a>(&'a self, content: Element<'a, view::Message>) -> Element<'a, view::Message> {
         modal::Modal::new(
             content,
-            view::psbt::broadcast_action(
-                &self.conflicting_txids,
-                self.error.as_ref(),
-                self.broadcast,
-                self.high_fee,
-            ),
+            view::psbt::broadcast_action(&self.replaces.txids, self.error.as_ref(), self.high_fee),
         )
         .on_blur(Some(view::Message::Spend(view::SpendTxMessage::Cancel)))
         .into()
@@ -1909,13 +1961,15 @@ impl Modal for SignModal {
                     Err(e) => tracing::info!("Signing: {fingerprint} answered {e}"),
                 }
                 self.signing.remove(&fingerprint);
-                // A device's last word shows a moment: signed, or refused.
-                let hot = self.wallet.signer.as_ref().map(|s| s.fingerprint()) == Some(fingerprint);
+                // The last word shows a moment, signed or refused, and a
+                // signature then closes the window. The key kept on this
+                // computer does the same (decided 2026-12-30): its window
+                // stayed open.
                 let refused = matches!(
                     res,
                     Err(Error::HardwareWallet(async_hwi::Error::UserRefused))
                 );
-                let shown = if !hot && (res.is_ok() || refused) {
+                let shown = if res.is_ok() || refused {
                     self.ended = Some((fingerprint, res.is_ok()));
                     crate::view::device::end_shown(|| {
                         Message::View(view::Message::Device(view::DeviceMessage::Ended))
@@ -3539,6 +3593,275 @@ mod tests {
                 let _ = state.update(daemon.clone(), &cache, message);
             }
             assert!(state.modal.is_none());
+        }
+
+        /// The key kept on this computer shows "Signed" a moment and closes
+        /// the window, as a device does. A signature that did not work keeps
+        /// it open with the reason.
+        #[tokio::test]
+        async fn the_key_on_this_computer_closes_the_window_too() {
+            let (mut state, daemon, cache) =
+                page("hot-key", vec![(None, Ok(serde_json::json!({})))]);
+            let key = fp(KEY);
+            let mut signer = crate::signer::Signer::generate(Network::Testnet).unwrap();
+            signer.fingerprint = key;
+            let desc = LianaDescriptor::from_str(DESC).unwrap();
+            state.wallet = Arc::new(Wallet::new(desc).with_signer(signer));
+            let unsigned = state.tx.psbt.clone();
+            let sign = Message::View(view::Message::Spend(view::SpendTxMessage::Sign));
+            let _ = state.update(daemon.clone(), &cache, sign);
+
+            // It gave the transaction back unsigned.
+            let failed = Message::Signed(key, Ok(unsigned.clone()));
+            let after = yields(state.update(daemon.clone(), &cache, failed)).await;
+            assert!(after.is_empty());
+            let Some(PsbtModal::Sign(modal)) = &state.modal else {
+                panic!("the window closed");
+            };
+            assert!(modal.error.is_some());
+
+            // Signed and saved: "Signed" shows, then the window closes.
+            let signed = Message::Signed(key, Ok(signed_by(unsigned, key)));
+            let mut messages = yields(state.update(daemon.clone(), &cache, signed)).await;
+            let last = messages.pop();
+            assert!(matches!(messages.as_slice(), [Message::Updated(Ok(()))]));
+            let _ = state.update(daemon.clone(), &cache, messages.remove(0));
+            assert!(state.tx.signers().contains(&key));
+            assert!(matches!(state.modal, Some(PsbtModal::Sign(_))));
+            let Some(Message::View(view::Message::Device(view::DeviceMessage::Ended))) = &last
+            else {
+                panic!("the window never closes");
+            };
+            let closes = yields(state.update(daemon.clone(), &cache, last.unwrap())).await;
+            assert_eq!(closes.len(), 1);
+            for message in closes {
+                let _ = state.update(daemon.clone(), &cache, message);
+            }
+            assert!(state.modal.is_none());
+        }
+    }
+
+    /// The Sent page a draft ends on (decided 2026-12-30).
+    mod sent {
+        use super::*;
+        use crate::{
+            app::{state::State, talia_sent::Kind},
+            daemon::DaemonError,
+        };
+        use liana::miniscript::bitcoin::secp256k1;
+
+        type Answers = Vec<(
+            Option<serde_json::Value>,
+            Result<serde_json::Value, DaemonError>,
+        )>;
+        type Engine = Arc<dyn crate::daemon::Daemon + Sync + Send>;
+
+        fn draft() -> SpendTx {
+            let desc = LianaDescriptor::from_str(DESC).unwrap();
+            let secp = secp256k1::Secp256k1::verification_only();
+            let psbt = Psbt::from_str(PSBT).unwrap();
+            let mut tx = SpendTx::new(None, psbt, Vec::new(), &desc, &secp, Network::Testnet);
+            tx.status = SpendStatus::Broadcastable;
+            tx
+        }
+
+        fn wallet() -> Arc<Wallet> {
+            Arc::new(Wallet::new(LianaDescriptor::from_str(DESC).unwrap()))
+        }
+
+        fn engine(answers: Answers) -> Engine {
+            Arc::new(Lianad::new(Daemon::new(answers).run()))
+        }
+
+        fn page() -> (PsbtState, Cache) {
+            let cache = Cache {
+                network: Network::Testnet,
+                ..Cache::default()
+            };
+            (PsbtState::new(wallet(), draft(), true), cache)
+        }
+
+        fn spend(message: view::SpendTxMessage) -> Message {
+            Message::View(view::Message::Spend(message))
+        }
+
+        fn txid() -> Txid {
+            draft().psbt.unsigned_tx.compute_txid()
+        }
+
+        fn sends(answer: Result<serde_json::Value, DaemonError>) -> Answers {
+            vec![(
+                Some(json!({"method": "broadcastspend", "params": [txid().to_string()]})),
+                answer,
+            )]
+        }
+
+        fn refused() -> DaemonError {
+            DaemonError::Unexpected("refused".into())
+        }
+
+        async fn yields(task: Task<Message>) -> Vec<Message> {
+            use iced::futures::StreamExt;
+            let mut out = Vec::new();
+            if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+                while let Some(action) = stream.next().await {
+                    if let iced_runtime::Action::Output(message) = action {
+                        out.push(message);
+                    }
+                }
+            }
+            out
+        }
+
+        fn asked(state: &PsbtState) -> &BroadcastModal {
+            match &state.modal {
+                Some(PsbtModal::Broadcast(modal)) => modal,
+                _ => panic!("no question before sending"),
+            }
+        }
+
+        /// Send, then the network's answer: the page takes the draft's
+        /// place, and a second press meanwhile sends nothing again.
+        #[tokio::test]
+        async fn a_sent_draft_ends_on_its_page() {
+            let (mut state, cache) = page();
+            let daemon = engine(sends(Ok(json!({}))));
+            let ready = Message::BroadcastModal(Ok(Replaces::default()));
+            let _ = state.update(daemon.clone(), &cache, ready);
+            assert!(asked(&state).error.is_none());
+            let confirm = || spend(view::SpendTxMessage::Confirm);
+            let first = state.update(daemon.clone(), &cache, confirm());
+            let second = state.update(daemon.clone(), &cache, confirm());
+            assert!(yields(second).await.is_empty());
+            let mut answers = yields(first).await;
+            assert_eq!(answers.len(), 1);
+            assert!(state.sent.is_none());
+            let _ = state.update(daemon, &cache, answers.remove(0));
+            let sent = state.sent.as_ref().expect("its page");
+            // The draft pays its own vault only.
+            assert_eq!(sent.kind, Kind::Refreshed);
+            assert_eq!(sent.txid, txid());
+            assert_eq!(state.tx.status, SpendStatus::Broadcast);
+            assert!(state.modal.is_none());
+            assert!(state.sent_view(&Menu::PSBTs, &cache).is_some());
+        }
+
+        /// A refusal stays in the window, and Send can be pressed again.
+        #[tokio::test]
+        async fn a_refusal_is_said_in_the_window() {
+            let (mut state, cache) = page();
+            let daemon = engine(
+                sends(Err(refused()))
+                    .into_iter()
+                    .chain(sends(Ok(json!({}))))
+                    .collect(),
+            );
+            let ready = Message::BroadcastModal(Ok(Replaces::default()));
+            let _ = state.update(daemon.clone(), &cache, ready);
+            for sent in [false, true] {
+                let confirm = spend(view::SpendTxMessage::Confirm);
+                let task = state.update(daemon.clone(), &cache, confirm);
+                assert!(asked(&state).error.is_none());
+                for answer in yields(task).await {
+                    let _ = state.update(daemon.clone(), &cache, answer);
+                }
+                assert_eq!(state.sent.is_some(), sent);
+                if !sent {
+                    assert!(asked(&state).error.is_some());
+                    assert_eq!(state.tx.status, SpendStatus::Broadcastable);
+                }
+            }
+        }
+
+        /// The window closed before the answer: a success still opens the
+        /// page, a failure is said on the draft.
+        #[test]
+        fn an_answer_counts_after_the_window_is_closed() {
+            for ok in [true, false] {
+                let (mut state, cache) = page();
+                let daemon = engine(Vec::new());
+                let ready = Message::BroadcastModal(Ok(Replaces::default()));
+                let _ = state.update(daemon.clone(), &cache, ready);
+                let close = spend(view::SpendTxMessage::Cancel);
+                let _ = state.update(daemon.clone(), &cache, close);
+                assert!(state.modal.is_none());
+                let answer = if ok { Ok(()) } else { Err(refused().into()) };
+                let answer = Message::Broadcast(txid(), Box::default(), answer);
+                let _ = state.update(daemon, &cache, answer);
+                assert_eq!(state.sent.is_some(), ok);
+                assert_eq!(state.warning.is_some(), !ok);
+            }
+        }
+
+        /// Another draft's late answer changes nothing here.
+        #[test]
+        fn another_drafts_answer_is_not_taken() {
+            use liana::miniscript::bitcoin::hashes::Hash;
+            let (mut state, cache) = page();
+            let daemon = engine(Vec::new());
+            for answer in [Ok(()), Err(refused().into())] {
+                let answer = Message::Broadcast(Txid::all_zeros(), Box::default(), answer);
+                let _ = state.update(daemon.clone(), &cache, answer);
+            }
+            assert!(state.sent.is_none());
+            assert!(state.warning.is_none());
+            assert_eq!(state.tx.status, SpendStatus::Broadcastable);
+        }
+
+        /// What the draft replaces cannot be read: it can still be sent, the
+        /// window still warns, and the page says no more than is known.
+        #[tokio::test]
+        async fn sending_goes_on_when_the_replaced_one_cannot_be_read() {
+            let (mut state, cache) = page();
+            let spent_by = "86be47a5eca8e6b626233ff0260bfbdd8b38bdb67fdedea9d7e57eac1cd35e05";
+            let coin = json!({
+                "amount": 100_000,
+                "outpoint": "fa5bf9974ae9ab08b64da24f17e80a5689540a7e73335faea05bbc563bfe31cd:1",
+                "address": "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
+                "block_height": 1,
+                "derivation_index": 0,
+                "is_immature": false,
+                "is_change": false,
+                "is_from_self": false,
+                "spend_info": { "txid": spent_by, "height": null },
+            });
+            let daemon = engine(vec![
+                (None, Ok(json!({ "coins": [coin] }))),
+                (None, Err(refused())),
+            ]);
+            let task = state.update(
+                daemon.clone(),
+                &cache,
+                spend(view::SpendTxMessage::Broadcast),
+            );
+            for ready in yields(task).await {
+                let _ = state.update(daemon.clone(), &cache, ready);
+            }
+            let replaces = asked(&state).replaces.clone();
+            assert_eq!(replaces.txids, HashSet::from([spent_by.parse().unwrap()]));
+            assert!(replaces.transactions.is_empty());
+            let answer = Message::Broadcast(txid(), Box::new(replaces), Ok(()));
+            let _ = state.update(daemon, &cache, answer);
+            assert_eq!(state.sent.as_ref().unwrap().kind, Kind::Payment);
+        }
+
+        /// Drafts loads its list again while the page shows: the page stays,
+        /// until another menu row is opened.
+        #[test]
+        fn drafts_loading_again_keeps_the_page() {
+            let cache = Cache::default();
+            let daemon = engine(Vec::new());
+            let mut panel = PsbtsPanel::new(wallet());
+            assert_eq!(panel.page_key(), 0);
+            panel.preselect(draft());
+            assert_eq!(panel.page_key(), 1);
+            let answer = Message::Broadcast(txid(), Box::default(), Ok(()));
+            let _ = panel.update(daemon.clone(), &cache, answer);
+            assert_eq!(panel.page_key(), 2);
+            let _ = panel.update(daemon, &cache, Message::SpendTxs(Ok(vec![draft()])));
+            assert_eq!(panel.page_key(), 2);
+            panel.interrupt();
+            assert_eq!(panel.page_key(), 0);
         }
     }
 

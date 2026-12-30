@@ -13,6 +13,8 @@ pub mod psbts;
 pub mod receive;
 pub mod recovery;
 pub mod rename_key;
+/// Talia: the page a transaction ends on (decided 2026-12-30).
+pub mod sent;
 pub mod settings;
 pub mod signers;
 pub mod spend;
@@ -96,6 +98,12 @@ pub fn content_width(cache: &Cache) -> f32 {
     let room = cache.pane_size.get().width - menu - SCROLLBAR_ROOM;
     let parts = f32::from(PAGE_PARTS + 2 * PAGE_MARGIN_PARTS);
     (room * f32::from(PAGE_PARTS) / parts).clamp(0.0, PAGE_MAX_WIDTH)
+}
+
+/// Talia: the height a page's content gets before the page scrolls (decided
+/// 2026-12-30): the Sent page stands in the middle of it.
+pub fn content_height(cache: &Cache) -> f32 {
+    (cache.pane_size.get().height - PAGE_TOP_STRIP - PAGE_TOP - PAGE_BOTTOM).max(0.0)
 }
 
 /// Talia: the menu (decided 2026-11-30). Navigation, not content, and it

@@ -3,7 +3,9 @@ pub mod editor;
 use async_hwi::utils::extract_keys_and_template;
 use iced::{
     alignment,
-    widget::{checkbox, column, progress_bar, radio, row, tooltip, Button, Space, TextInput},
+    widget::{
+        checkbox, column, progress_bar, radio, responsive, row, tooltip, Button, Space, TextInput,
+    },
     Alignment, Length,
 };
 
@@ -52,6 +54,7 @@ use crate::{
         descriptor::{PathSequence, PathWarning},
         message::{self, DefineBitcoind, DefineNode, Message},
         step::{DownloadState, InstallState},
+        talia_built::VaultBuilt,
         view::editor::format_sequence_duration,
         Error,
     },
@@ -1652,6 +1655,28 @@ pub fn install<'a>(
     )
 }
 
+/// Talia: the page a new vault's setup ends on (decided 2026-12-30), under
+/// the setup's own bars.
+pub fn vault_built<'a>(
+    progress: (usize, usize),
+    network: Network,
+    email: Option<&'a str>,
+    built: &'a VaultBuilt,
+) -> Element<'a, Message> {
+    responsive(move |window| {
+        let room = installer_layout::content_room(window, CONTENT_WIDTH);
+        layout(
+            progress,
+            network,
+            email,
+            t!("installer-finalize-installation"),
+            built.page(room),
+            None,
+        )
+    })
+    .into()
+}
+
 pub fn defined_threshold<'a>(
     fixed: bool,
     threshold: (usize, usize),
@@ -2312,6 +2337,9 @@ pub fn wallet_alias<'a>(
     )
 }
 
+/// How wide a step's content gets.
+const CONTENT_WIDTH: f32 = 800.0;
+
 fn layout<'a>(
     progress: (usize, usize),
     network: Network,
@@ -2332,7 +2360,7 @@ fn layout<'a>(
                 previous_message,
             },
             on_language_selected: Some(Message::LanguageEdited),
-            content_width: 800.0,
+            content_width: CONTENT_WIDTH,
         },
         content,
     )

@@ -3,6 +3,8 @@ mod decrypt;
 mod descriptor;
 mod message;
 pub(crate) mod step;
+/// Talia: the page a new vault's setup ends on (decided 2026-12-30).
+mod talia_built;
 pub(crate) mod talia_keys;
 mod view;
 
@@ -504,7 +506,7 @@ impl Installer<'_, Message> for LianaInstaller {
                     SelectBitcoindTypeStep::new().into(),
                     InternalBitcoindStep::new(&context.liana_directory).into(),
                     DefineNode::default().into(),
-                    Final::new().into(),
+                    Final::for_a_new_vault().into(),
                 ],
                 UserFlow::ShareXpubs => vec![ShareXpubs::new(network, signer.clone()).into()],
                 UserFlow::AddWallet => vec![

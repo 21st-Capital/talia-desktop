@@ -14,6 +14,7 @@ use crate::{
     app::{
         cache::{DaemonCache, FiatPrice},
         error::Error,
+        talia_sent::Replaces,
         talia_server::{
             sign_in::{self, CodeSent, SignedIn},
             Opened,
@@ -127,7 +128,12 @@ pub enum Message {
     PaymentsExtension(Result<PaymentsPage, Error>),
     Payment(Result<(HistoryTransaction, usize), Error>),
     LabelsUpdated(Result<HashMap<String, Option<String>>, Error>),
-    BroadcastModal(Result<HashSet<Txid>, Error>),
+    /// The transactions a draft would replace, before "Send" is asked.
+    BroadcastModal(Result<Replaces, Error>),
+    /// Talia: the network's answer to a transaction being sent, with what it
+    /// replaces (decided 2026-12-30). It names its transaction, so a late
+    /// answer is never taken for another draft's.
+    Broadcast(Txid, Box<Replaces>, Result<(), Error>),
     RbfModal(Box<HistoryTransaction>, bool, Result<HashSet<Txid>, Error>),
     Export(ImportExportMessage),
 }

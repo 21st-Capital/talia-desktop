@@ -15,6 +15,7 @@ use crate::{
     component::list::STANDARD_ENTRY_WIDTH,
     font::{MANROPE_SEMIBOLD, MEDIUM},
     icon,
+    spacing::HSpacing,
     theme::{self, button::round_icon_btn, Theme},
     widget::*,
 };
@@ -1201,12 +1202,16 @@ pub fn btn_show_qr_section<'a, M: 'a + 'static>(
 const CLICKABLE_ICON_SIZE: u32 = 26;
 
 pub fn btn_copy<'a, T: Clone + 'a>(msg: Option<T>) -> BistateButton<'a, T> {
-    let size = Length::Fixed(CLICKABLE_ICON_SIZE as f32);
+    btn_copy_with_size(CLICKABLE_ICON_SIZE, msg)
+}
+
+fn btn_copy_with_size<'a, T: Clone + 'a>(icon_size: u32, msg: Option<T>) -> BistateButton<'a, T> {
+    let size = Length::Fixed(icon_size as f32);
     BistateButton::new(
-        Container::new(icon::copy_icon().size(CLICKABLE_ICON_SIZE))
+        Container::new(icon::copy_icon().size(icon_size))
             .center_x(size)
             .center_y(size),
-        Container::new(icon::check_mark_icon().size(CLICKABLE_ICON_SIZE))
+        Container::new(icon::check_mark_icon().size(icon_size))
             .center_x(size)
             .center_y(size),
     )
@@ -1437,6 +1442,28 @@ pub fn btn_window_action<'a, T: Clone + 'a>(label: impl Display, msg: T) -> Row<
 /// 2026-12-28).
 pub fn btn_view_on_mempool<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_text_link(t!("btn-view-on-mempool"), msg)
+}
+
+/// Talia: a web link that opens in the browser when it is pressed, with a
+/// copy icon next to it (decided 2026-12-30). `lines`: the link as it is read.
+pub fn web_link<'a, T: Clone + 'a>(
+    lines: impl IntoIterator<Item = String>,
+    align: iced::alignment::Horizontal,
+    open: T,
+    copy: T,
+) -> Row<'a, T> {
+    let lines = lines.into_iter().map(|line| {
+        crate::component::text::new::mono_small(line)
+            .align_x(align)
+            .into()
+    });
+    let link = Button::new(iced::widget::column(lines).align_x(align))
+        .padding(0)
+        .style(theme::button::field_control)
+        .on_press(open);
+    row![link, btn_copy_with_size(16, Some(copy)).padding(0)]
+        .spacing(HSpacing::S)
+        .align_y(iced::Alignment::Center)
 }
 
 /// Talia: a link in the accent green with no box ("Use all", "See all",

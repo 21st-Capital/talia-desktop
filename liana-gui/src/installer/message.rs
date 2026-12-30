@@ -38,6 +38,9 @@ use crate::{
 pub enum Message {
     UserActionDone(bool),
     Exit(Box<settings::WalletSettings>, Option<Bitcoind>),
+    /// Talia: "Open the vault" on the page a new vault's setup ends on
+    /// (decided 2026-12-30).
+    OpenVault,
     Clipboard(String),
     Next,
     Skip,

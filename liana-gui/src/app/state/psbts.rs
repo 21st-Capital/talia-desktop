@@ -42,7 +42,12 @@ impl PsbtsPanel {
 
 impl State for PsbtsPanel {
     fn page_key(&self) -> usize {
-        usize::from(self.selected_tx.is_some())
+        match &self.selected_tx {
+            None => 0,
+            Some(tx) if tx.sent.is_none() => 1,
+            // Talia: the Sent page (decided 2026-12-30).
+            Some(_) => 2,
+        }
     }
 
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
@@ -88,7 +93,9 @@ impl State for PsbtsPanel {
                 Ok(txs) => {
                     self.warning = None;
                     self.spend_txs = txs;
-                    if let Some(tx) = &self.selected_tx {
+                    // Talia: the Sent page stays until the client leaves it
+                    // (decided 2026-12-30).
+                    if let Some(tx) = self.selected_tx.as_ref().filter(|tx| tx.sent.is_none()) {
                         if let Some(tx) = self.spend_txs.iter().find(|spend_tx| {
                             spend_tx.psbt.unsigned_tx.compute_txid()
                                 == tx.tx.psbt.unsigned_tx.compute_txid()

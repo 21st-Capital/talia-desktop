@@ -1675,6 +1675,15 @@ impl Step for SaveSpend {
         self.attempt_over = true;
     }
 
+    /// Talia: the Sent page is a page of its own (decided 2026-12-30).
+    fn page(&self) -> usize {
+        usize::from(
+            self.spend
+                .as_ref()
+                .is_some_and(|(psbt, _)| psbt.sent.is_some()),
+        )
+    }
+
     /// Talia: not while the draft saves itself, nor while "Use this layer"
     /// builds the payment again (decided 2026-12-01): the rebuild saves a
     /// new draft and deletes this one, and its answer went to the Send form
@@ -1715,6 +1724,10 @@ impl Step for SaveSpend {
 
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         let (psbt_state, warnings) = self.spend.as_ref().unwrap();
+        let menu = view::spend::menu_of(&psbt_state.tx, psbt_state.rebuilt_for_layer);
+        if let Some(sent) = psbt_state.sent_view(menu, cache) {
+            return sent;
+        }
         let content = view::spend::spend_view(
             cache,
             &psbt_state.tx,
