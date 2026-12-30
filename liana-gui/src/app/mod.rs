@@ -16,6 +16,8 @@ pub mod talia_layers;
 pub mod talia_refresh;
 pub mod talia_rescue;
 pub mod talia_send_scan;
+/// Talia: what the Sent page says (decided 2026-12-30).
+pub mod talia_sent;
 /// Talia: a vault changes its server inside the app (decided 2026-12-26).
 pub mod talia_server;
 /// Talia: the account statement, as Talia for iPhone makes it (decided

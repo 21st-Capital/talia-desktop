@@ -1,3 +1,5 @@
+/// Talia: an amount as large as its column allows (decided 2026-12-30).
+pub mod fit;
 pub mod legacy;
 pub mod new;
 pub mod scale;

@@ -25,6 +25,11 @@ const BADGE_SHARE: f32 = 52.0 / 240.0;
 const BADGE_RADIUS_SHARE: f32 = 0.22;
 /// The mark inside its badge.
 const MARK_SHARE: f32 = 0.56;
+/// The small tile beside text: the side of one of its squares, whole pixels
+/// so they stay sharp, the white around the code and the corner.
+const COMPACT_CELL: f32 = 3.0;
+const COMPACT_PADDING: u16 = 6;
+const COMPACT_RADIUS: f32 = 8.0;
 
 /// The data of a code that will carry the mark. `None` when the text is too
 /// long for a QR code.
@@ -60,30 +65,64 @@ pub fn branded<'a, M: 'a>(data: &'a qr_code::Data, size: f32) -> Element<'a, M> 
     let stack = Stack::new()
         .push(code)
         .push(Container::new(badge).center(Length::Fill));
-    // Talia: on paper the white tile keeps a hairline, or it melts into the
-    // page (decided 2026-12-01). The code stays dark on white in both.
     Container::new(stack)
         .padding(TILE_PADDING)
-        .style(|theme: &Theme| iced::widget::container::Style {
-            background: Some(Background::Color(color::WHITE)),
-            border: Border {
-                radius: TILE_RADIUS.into(),
-                width: if theme.colors.glass.tile_rim.a > 0.0 {
-                    1.0
-                } else {
-                    0.0
-                },
-                color: theme.colors.glass.tile_rim,
-                ..Default::default()
+        .style(|theme: &Theme| tile(theme, TILE_RADIUS))
+        .into()
+}
+
+/// The white tile under a code.
+fn tile(theme: &Theme, radius: f32) -> iced::widget::container::Style {
+    // Talia: on paper the white tile keeps a hairline, or it melts into the
+    // page (decided 2026-12-01). The code stays dark on white in both.
+    iced::widget::container::Style {
+        background: Some(Background::Color(color::WHITE)),
+        border: Border {
+            radius: radius.into(),
+            width: if theme.colors.glass.tile_rim.a > 0.0 {
+                1.0
+            } else {
+                0.0
             },
+            color: theme.colors.glass.tile_rim,
             ..Default::default()
-        })
+        },
+        ..Default::default()
+    }
+}
+
+/// Talia: the data of a small code beside text (decided 2026-12-30), the
+/// Sent page's link. It carries no mark, so it needs less correction and has
+/// fewer, larger squares: a phone reads it off a screen at this size.
+pub fn compact_data(text: impl AsRef<[u8]>) -> Option<qr_code::Data> {
+    qr_code::Data::with_error_correction(text, qr_code::ErrorCorrection::Medium).ok()
+}
+
+/// The small white tile of [`compact_data`].
+pub fn compact<'a, M: 'a>(data: &'a qr_code::Data) -> Element<'a, M> {
+    let code = QRCode::<Theme>::new(data)
+        .cell_size(COMPACT_CELL)
+        .style(|_| qr_code::Style {
+            cell: color::LIGHT_BLACK,
+            background: color::WHITE,
+        });
+    Container::new(code)
+        .padding(COMPACT_PADDING)
+        .style(|theme: &Theme| tile(theme, COMPACT_RADIUS))
         .into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tracking_link_fits_a_small_code() {
+        let txid = "0123456789abcdef".repeat(4);
+        for site in ["mempool.space", "mempool.space/testnet4"] {
+            assert!(compact_data(format!("https://{site}/tx/{txid}")).is_some());
+        }
+    }
 
     #[test]
     fn an_address_fits_a_code_with_the_mark() {

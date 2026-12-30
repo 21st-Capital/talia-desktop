@@ -1,4 +1,6 @@
 pub mod coins;
+/// Talia: the two columns of a page something ends on (decided 2026-12-30).
+pub mod ending;
 pub mod home;
 pub mod psbts;
 pub mod receive;
@@ -6,6 +8,8 @@ pub mod recovery;
 pub mod setting;
 pub mod spend;
 pub mod transactions;
+/// Talia: the page a new vault's setup ends on (decided 2026-12-30).
+pub mod vault_built;
 
 use std::fmt::Display;
 

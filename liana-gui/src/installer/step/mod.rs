@@ -42,6 +42,7 @@ use crate::{
     installer::{
         context::{Context, DescriptorTemplate},
         message::Message,
+        talia_built::{Facts, VaultBuilt},
         view,
     },
     node::bitcoind::Bitcoind,
@@ -100,9 +101,32 @@ pub struct Final {
     key_redemptions: HashMap<ProviderKey, Option<Result<(), liana_connect::keys::Error>>>,
     backup: Option<Backup>,
     network: Network,
+    /// Talia: a vault built here ends on a page of its own, which says what
+    /// was built (decided 2026-12-30).
+    new_vault: bool,
+    facts: Option<Facts>,
+    built: Option<VaultBuilt>,
 }
 
 impl Final {
+    /// Talia: the end of a new vault's setup (decided 2026-12-30).
+    pub fn for_a_new_vault() -> Self {
+        Self {
+            new_vault: true,
+            ..Self::new()
+        }
+    }
+
+    /// Leaves the setup for the vault.
+    fn exit(&self) -> Task<Message> {
+        let internal_bitcoind = self.internal_bitcoind.clone();
+        let settings = self.wallet_settings.clone().expect("Install is done");
+        Task::perform(
+            async move { (settings, internal_bitcoind) },
+            |(settings, internal_bitcoind)| Message::Exit(Box::new(settings), internal_bitcoind),
+        )
+    }
+
     pub fn new() -> Self {
         Self {
             internal_bitcoind: None,
@@ -112,6 +136,9 @@ impl Final {
             key_redemptions: HashMap::new(),
             backup: None,
             network: Network::Bitcoin,
+            new_vault: false,
+            facts: None,
+            built: None,
         }
     }
 }
@@ -127,6 +154,7 @@ impl Step for Final {
         self.internal_bitcoind.clone_from(&ctx.internal_bitcoind);
         self.backup.clone_from(&ctx.backup);
         self.network = ctx.bitcoin_config.network;
+        self.facts = self.new_vault.then(|| Facts::of(ctx)).flatten();
         self.key_redemptions = ctx
             .keys
             .values()
@@ -178,15 +206,15 @@ impl Step for Final {
                     }
                 }
                 // Now exit the installer whether or not any redemption errors occurred.
-                let internal_bitcoind = self.internal_bitcoind.clone();
-                let settings = self.wallet_settings.clone().expect("Install is done");
-                return Task::perform(
-                    async move { (settings, internal_bitcoind) },
-                    |(settings, internal_bitcoind)| {
-                        Message::Exit(Box::new(settings), internal_bitcoind)
-                    },
-                );
+                // Talia: a new vault shows what was built first (decided
+                // 2026-12-30), and opens from there.
+                if let Some(facts) = self.facts.take() {
+                    self.built = Some(VaultBuilt::new(facts));
+                    return Task::none();
+                }
+                return self.exit();
             }
+            Message::OpenVault if self.built.is_some() => return self.exit(),
             Message::Installed(_, res) => match res {
                 Err(e) => {
                     self.generating = false;
@@ -217,6 +245,9 @@ impl Step for Final {
         network: Network,
         email: Option<&'a str>,
     ) -> Element<'a, Message> {
+        if let Some(built) = &self.built {
+            return view::vault_built(progress, network, email, built);
+        }
         view::install(
             progress,
             network,
@@ -231,5 +262,86 @@ impl Step for Final {
 impl From<Final> for Box<dyn Step> {
     fn from(s: Final) -> Box<dyn Step> {
         Box::new(s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        app::settings::WalletId,
+        dir::LianaDirectory,
+        installer::{context::RemoteBackend, local_wallet_settings, talia_built},
+    };
+    use liana::descriptors::LianaDescriptor;
+
+    async fn yields(task: Task<Message>) -> Vec<Message> {
+        use iced::futures::StreamExt;
+        let mut out = Vec::new();
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Output(message) = action {
+                    out.push(message);
+                }
+            }
+        }
+        out
+    }
+
+    /// Talia: a vault built here stays on its page until "Open the vault"; an
+    /// added one opens at once, as before (decided 2026-12-30).
+    #[tokio::test]
+    async fn a_new_vault_shows_its_page_before_it_opens() {
+        let network = Network::Testnet;
+        let root = std::env::temp_dir().join(format!("talia-built-{}", std::process::id()));
+        let datadir = LianaDirectory::new(root);
+        let mut ctx = Context::new(network, datadir.clone(), RemoteBackend::None);
+        let descriptor = LianaDescriptor::new(talia_built::tests::policy());
+        let id = WalletId::generate(&descriptor);
+        ctx.descriptor = Some(descriptor);
+        ctx.wallet_alias = "Savings".to_string();
+        let settings = local_wallet_settings(&ctx, &id);
+        let mut hws = HardwareWallets::new(datadir, network);
+
+        for new_vault in [true, false] {
+            let mut step = if new_vault {
+                Final::for_a_new_vault()
+            } else {
+                Final::new()
+            };
+            step.load_context(&ctx);
+            let _ = step.update(&mut hws, Message::Install);
+            // Nothing opens before the vault is there.
+            let early = step.update(&mut hws, Message::OpenVault);
+            assert!(yields(early).await.is_empty());
+            let installed = Message::Installed(id.clone(), Ok(settings.clone()));
+            let _ = step.update(&mut hws, installed);
+            let done = yields(step.update(&mut hws, Message::AllKeysRedeemed)).await;
+            assert_eq!(step.built.is_some(), new_vault);
+            let done = if new_vault {
+                assert!(done.is_empty());
+                yields(step.update(&mut hws, Message::OpenVault)).await
+            } else {
+                done
+            };
+            assert!(matches!(
+                done.as_slice(),
+                [Message::Exit(settings, None)] if settings.alias.as_deref() == Some("Savings")
+            ));
+        }
+    }
+
+    /// A setup that failed says why and shows no page.
+    #[test]
+    fn a_failed_setup_shows_no_page() {
+        let mut step = Final::for_a_new_vault();
+        let mut hws = HardwareWallets::new(
+            LianaDirectory::new(std::env::temp_dir().join("talia-built-failed")),
+            Network::Testnet,
+        );
+        let id = WalletId::generate(&LianaDescriptor::new(talia_built::tests::policy()));
+        let failed = crate::installer::Error::Unexpected("no room".to_string());
+        let _ = step.update(&mut hws, Message::Installed(id, Err(failed)));
+        assert!(step.built.is_none() && step.warning.is_some());
     }
 }

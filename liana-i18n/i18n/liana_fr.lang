@@ -763,6 +763,24 @@ btn-view-on-mempool => "View on mempool.space" => NONE
 
 btn-yes => "Yes" => "Oui"
 
+built-after => "after {$wait}" => NONE
+
+built-keys => "Keys" => NONE
+
+built-keys-needed => "{$needed} of {$count} keys" => NONE
+
+built-one-key => "1 key" => NONE
+
+built-open => "Open the vault" => NONE
+
+built-ready => "Your vault is ready to receive." => NONE
+
+built-recovery-paths
+=> "{ $count ->\n    [one] 1 recovery path\n   *[other] {$count} recovery paths\n}"
+=> NONE;;
+
+built-title => "Vault built" => NONE
+
 business-access-error => "Access error" => "Erreur d'accès"
 
 business-account-connection-failed
@@ -3543,8 +3561,6 @@ psbt-talia-rescue-sending => "Sending the rescue to 21st Capital..." => NONE
 
 psbt-talia-rescue-title => "Rescue by 21st Capital" => NONE
 
-psbt-transaction-broadcast => "Transaction sent" => NONE # "Transaction diffusée"
-
 psbts-empty
 => "No drafts. A transaction you create waits here until it is signed and sent."
 => NONE;;
@@ -3826,7 +3842,7 @@ refresh-own-keys-line
 => NONE;;
 
 refresh-partly-line
-=> "{$sent} of {$total} went out. The rest are listed above with what the network said."
+=> "{$sent} of {$total} went out. The rest are listed here with what the network said."
 => NONE;;
 
 refresh-partly-title => "Partly sent" => NONE
@@ -3996,6 +4012,36 @@ replace-device-keep => "Keep {$device}" => NONE
 replace-device-line => "Replace {$old} with {$new}?" => NONE
 
 replace-device-title => "This key is on a {$device}" => NONE
+
+sent-cancel-on-its-way
+=> "On its way. The coins come back to this vault once it confirms."
+=> NONE;;
+
+sent-cancelled => "Cancel sent" => NONE
+
+sent-done => "Done" => NONE
+
+sent-on-its-way
+=> "On its way. It shows as pending in the vault until it confirms."
+=> NONE;;
+
+sent-receipt => "Receipt" => NONE
+
+sent-refreshed => "Refreshed" => NONE
+
+sent-rescue => "Rescue sent" => NONE
+
+sent-rescue-on-its-way
+=> "Your coins are on their way to the destination you chose."
+=> NONE;;
+
+sent-sped-up => "Sped up" => NONE
+
+sent-title => "Sent" => NONE
+
+sent-track => "Track it" => NONE
+
+sent-transaction-id => "Transaction ID" => NONE
 
 settings-alias => "Name" => NONE # "Alias"
 

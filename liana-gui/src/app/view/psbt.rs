@@ -77,24 +77,13 @@ pub fn psbt_view<'a>(
 ///
 /// Talia: the iPhone app's dialog (decided 2026-11-30). The title is the
 /// question and Send the white button; a payment this one would undo is
-/// named in a gold notice above the buttons.
+/// named in a gold notice above the buttons. Once it is sent its own page
+/// takes over (`view::sent`, decided 2026-12-30).
 pub fn broadcast_action<'a>(
     conflicting_txids: &HashSet<Txid>,
     warning: Option<&Error>,
-    saved: bool,
     high_fee: Option<liana::miniscript::bitcoin::Amount>,
 ) -> Element<'a, Message> {
-    if saved {
-        return dialog::dialog(
-            t!("psbt-transaction-broadcast"),
-            None::<String>,
-            vec![dialog::primary(
-                t!("btn-ok"),
-                Some(Message::Spend(SpendTxMessage::Cancel)),
-            )],
-        );
-    }
-
     // Talia: the payment it undoes is named in the gold notice, with the
     // transactions dropped under it; why they are dropped sits behind the
     // info dot (decided 2026-12-01).

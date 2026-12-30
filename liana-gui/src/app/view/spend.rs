@@ -64,14 +64,6 @@ pub fn spend_view<'a>(
     // Talia: where the payment's draft stands (app/talia_autosave).
     autosave: Option<crate::app::talia_autosave::Status>,
 ) -> Element<'a, Message> {
-    let is_recovery = !from_send_on_layer
-        && tx
-            .psbt
-            .unsigned_tx
-            .input
-            .iter()
-            .any(|txin| txin.sequence.is_relative_lock_time());
-
     let warnings = spend_warnings
         .iter()
         .map(|warning| match warning {
@@ -97,16 +89,24 @@ pub fn spend_view<'a>(
     };
     let content = tx_view(cache, detail, labels_editing, fiat_converter, None);
 
-    dashboard(
-        if is_recovery {
-            &Menu::Recovery
-        } else {
-            &Menu::CreateSpendTx
-        },
-        cache,
-        warning,
-        content,
-    )
+    dashboard(menu_of(tx, from_send_on_layer), cache, warning, content)
+}
+
+/// Talia: the menu's entry a payment being made stands under: Rescue for one
+/// through a later layer, unless Send built it again for that layer.
+pub fn menu_of(tx: &SpendTx, from_send_on_layer: bool) -> &'static Menu {
+    let is_recovery = !from_send_on_layer
+        && tx
+            .psbt
+            .unsigned_tx
+            .input
+            .iter()
+            .any(|txin| txin.sequence.is_relative_lock_time());
+    if is_recovery {
+        &Menu::Recovery
+    } else {
+        &Menu::CreateSpendTx
+    }
 }
 
 /// Talia: what Send shows beyond Liana's own form (decided 2026-11-30).

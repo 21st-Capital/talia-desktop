@@ -180,6 +180,20 @@ Use these; do not build equivalents.
   - **panels::transactions::hero**: the top of a transaction's page: `hero(Some(hero_kicker(kind, note)),
     amount, fiat, statuses)`. The amount is the largest thing on the page; "Sent", "Received" or "Draft"
     and the note are the quiet line over it; where it stands is coloured text under it, never a pill.
+  - **panels::transactions::sent**: the page a transaction ends on once it is on its way (decided
+    2026-12-30), never a dialog: the drawn tick, what happened, the amount and "Done" at the left, the
+    receipt and "Track it" at the right, one column in a narrow window. What it says is decided in
+    `app::talia_sent` (sent, sped up, cancel, refreshed, rescue); what is not known is left out.
+    `component::pen_mark` is the tick the pen draws, on the page's own `motion::Scene`; a piece that
+    settles in after it is wrapped in `motion::settle(scene, track, ..)`. `text::fit::hero` shrinks an
+    amount to its column, and `qr::compact` is a small code without the mark. The link itself opens
+    its page in the browser, with a small copy icon next to it (`button::web_link`), for each coin of a
+    refresh too. The two columns are `panels::ending::Columns`.
+  - **panels::vault_built**: the page a new vault's setup ends on (decided 2026-12-30), the iPhone
+    app's "Vault built" page, one column in the middle of the window: `component::vault_mark` is the
+    lock the vault's keys go into, then its name, what it is made of, a card with every key and "Open
+    the vault". In a low window the button stands over the card, so it always shows. `vault_mark::Plan`
+    is the page's clock. Only a vault built here ends on it; one that is added opens at once.
   - **dialog**, more shapes: `dialog_with_info(title, reason, body, actions)` puts a reason that needs a
     sentence behind an info dot beside the title; `dialog_wide` holds a list; a dialog with nothing to
     press yet (a request on its way) passes no actions. Its buttons are `button::btn_forward` and its

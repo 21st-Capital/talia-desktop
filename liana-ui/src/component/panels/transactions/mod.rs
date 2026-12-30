@@ -1,3 +1,6 @@
+/// Talia: the page a transaction ends on (decided 2026-12-30).
+pub mod sent;
+
 use iced::{alignment::Horizontal, widget::column, Alignment, Length};
 
 use crate::{

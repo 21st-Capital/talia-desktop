@@ -7,17 +7,20 @@
 
 use std::collections::HashSet;
 
-use iced::{widget::Space, Alignment, Length};
+use iced::{widget::Space, Alignment, Length, Size};
 use liana::miniscript::bitcoin::Amount;
 use liana_ui::{
     component::{
-        amount::{btc_plain, sats_plain, DisplayAmount},
+        amount::{
+            amounts_hidden, btc_plain, or_hidden, or_hidden_small, sats_plain, DisplayAmount,
+        },
         button,
+        card::CardPadding,
         device::Brand,
         dialog,
         empty::empty_state,
-        form,
-        panels::spend,
+        facts, form,
+        panels::{spend, transactions::sent},
         status::{status_text, Tone},
         text::new,
     },
@@ -27,7 +30,7 @@ use liana_ui::{
 };
 
 use super::{
-    plan::{Outcome, SkipReason, Skipped},
+    plan::{SkipReason, Skipped},
     Action, CodeStep, Info, Phase, RefreshPanel,
 };
 use crate::{
@@ -35,9 +38,11 @@ use crate::{
         cache::Cache,
         state::{fiat_converter_for_wallet, FeeMode},
         talia_cosign,
+        talia_sent::{site_of, SessionSent},
         view::{
-            self as app_view, dashboard,
+            self as app_view, content_height, content_width, dashboard,
             signers::{Devices, Requests, Signers},
+            transaction::fee_fact,
             FiatAmountConverter, Message,
         },
     },
@@ -924,93 +929,151 @@ fn sending<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
     )
 }
 
-fn sent<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
+/// The Sent page of a session (decided 2026-12-30), as after a payment: the
+/// tick, what was refreshed and Done, beside its details, the coins that did
+/// not go out and the links to follow it by.
+fn sent<'a>(
+    panel: &'a RefreshPanel,
+    ended: &'a SessionSent,
+    cache: &'a Cache,
+) -> Element<'a, Message> {
+    let hidden = amounts_hidden();
     let total = panel.legs.len();
-    let sent: Vec<_> = panel.legs.iter().filter(|leg| leg.sent).collect();
+    let sent: Vec<_> = panel
+        .legs
+        .iter()
+        .enumerate()
+        .filter(|(_, leg)| leg.sent)
+        .collect();
     let count = sent.len();
-    let outcome = super::plan::outcome(&panel.legs);
-    let (title, sub) = match outcome {
-        Outcome::AllSent => (
+    let moved: Amount = sent.iter().map(|(_, leg)| leg.amount).sum();
+    let fees: Amount = sent.iter().map(|(_, leg)| leg.fee).sum();
+    let fiat = fiat_converter_for_wallet(&panel.wallet, cache)
+        .map(|converter| or_hidden_small(converter.convert(moved).to_display_string(), hidden));
+    let (title, line, done) = if count == total {
+        (
             t!("refresh-sent-title"),
             if total == 1 {
                 t!("refresh-sent-one")
             } else {
                 t!("refresh-sent-all", total = total)
             },
-        ),
-        Outcome::PartlySent => (
+            forward(t!("refresh-done"), Some(Action::Done)),
+        )
+    } else {
+        let buttons = Column::new()
+            .spacing(VSpacing::S)
+            .push_maybe(forward(t!("refresh-try-rest"), Some(Action::SendAll)))
+            .push_maybe(beside(t!("refresh-done"), Some(Action::Done)));
+        (
             t!("refresh-partly-title"),
             t!("refresh-partly-line", sent = count, total = total),
-        ),
-        Outcome::NothingSent => (
-            t!("refresh-not-sent-title"),
-            if total == 1 {
-                t!("refresh-not-sent-one")
-            } else {
-                t!("refresh-not-sent-all", total = total)
-            },
-        ),
-    };
-    let moved: Amount = sent.iter().map(|leg| leg.amount).sum();
-    let fees: Amount = sent.iter().map(|leg| leg.fee).sum();
-    let facts = (count > 0).then(|| {
-        rows_card(
-            vec![
-                (t!("refresh-transactions"), count.to_string()),
-                (t!("refresh-total-refreshed"), btc_plain(&moved)),
-                (t!("refresh-total-fees"), sats_plain(&fees)),
-            ],
-            Vec::new(),
+            Some(buttons.into()),
         )
-    });
-    // The coins that did not go out, each with what the network said.
-    let failed: Vec<_> = panel
+    };
+    let which = match sent.as_slice() {
+        [(_, leg)] => facts::mono(
+            t!("sent-transaction-id"),
+            facts::short_txid(&leg.txid.to_string()),
+        ),
+        _ => facts::text(t!("refresh-transactions"), count),
+    };
+    let rows = std::iter::once(which)
+        .chain(fee_fact(Some(fees), None, None, hidden))
+        .collect();
+    let card = Column::new()
+        .spacing(VSpacing::L)
+        .push(facts::card(Some(t!("tx-details")), rows))
+        .push_maybe(failures(panel, hidden));
+    let coins = sent
+        .iter()
+        .zip(&ended.urls)
+        .map(|((i, leg), url)| sent::Coin {
+            name: t!("refresh-coin-n", n = i + 1),
+            amount: or_hidden_small(btc_plain(&leg.amount), hidden),
+            transaction: facts::short_txid(&leg.txid.to_string()),
+            open: Message::OpenUrl(url.clone()),
+            copy: Message::Clipboard(url.clone()),
+        });
+    let track = match (&ended.link, ended.urls.first()) {
+        (Some(link), _) => Some(sent::Follow::One(app_view::sent::track(link))),
+        (None, Some(url)) => Some(sent::Follow::Each(sent::Tracks {
+            title: t!("sent-track"),
+            site: site_of(url),
+            coins: coins.collect(),
+        })),
+        (None, None) => None,
+    };
+    let page = sent::Sent {
+        scene: ended.scene,
+        title,
+        amount: Some(or_hidden(btc_plain(&moved), hidden)),
+        fiat,
+        line,
+        done: done.unwrap_or_else(|| Space::new().into()),
+        card: card.into(),
+        track,
+    };
+    let room = Size::new(content_width(cache), content_height(cache));
+    sent::page(page, room)
+}
+
+/// The coins that did not go out, each with what the network said.
+fn failures<'a>(panel: &'a RefreshPanel, hidden: bool) -> Option<Element<'a, Message>> {
+    let mut failed = panel
         .legs
         .iter()
         .enumerate()
         .filter(|(_, leg)| !leg.sent)
-        .collect();
-    let failures = (!failed.is_empty()).then(|| {
-        let mut col = Column::new()
-            .spacing(VSpacing::SM)
-            .push(new::h3_semi(t!("refresh-failures-title")).style(theme::text::hero));
-        for (i, leg) in failed {
-            col = col.push(
+        .peekable();
+    failed.peek()?;
+    let title = new::h3_semi(t!("refresh-failures-title")).style(theme::text::hero);
+    let coins = failed.fold(
+        Column::new().spacing(VSpacing::SM).push(title),
+        |col, (i, leg)| {
+            let coin = facts::text(
+                t!("refresh-coin-n", n = i + 1),
+                or_hidden_small(btc_plain(&leg.amount), hidden),
+            );
+            let said = leg
+                .error
+                .clone()
+                .unwrap_or_else(|| t!("refresh-not-sent-title"));
+            col.push(
                 Column::new()
                     .spacing(2)
-                    .push(new::caption_semi(coin_label(i, &leg.amount)).style(theme::text::hero))
-                    .push(
-                        new::caption(
-                            leg.error
-                                .clone()
-                                .unwrap_or_else(|| t!("refresh-not-sent-title")),
-                        )
-                        .style(theme::text::secondary),
-                    ),
-            );
-        }
-        Container::new(col)
-            .padding(CARD_PADDING)
+                    .push(facts::rows(vec![coin]))
+                    .push(sentence(said)),
+            )
+        },
+    );
+    Some(
+        Container::new(coins)
+            .padding(CardPadding::Soft)
             .width(Length::Fill)
             .style(theme::card::simple)
-            .into()
-    });
-    let head: Element<'a, Message> = match outcome {
-        Outcome::AllSent => title_with_info(title, Info::Refresh),
-        _ => new::d3(title).style(theme::text::hero).into(),
+            .into(),
+    )
+}
+
+/// Nothing went out: no Sent page and no tick, but what the network said.
+fn not_sent<'a>(panel: &'a RefreshPanel) -> Element<'a, Message> {
+    let total = panel.legs.len();
+    let line = if total == 1 {
+        t!("refresh-not-sent-one")
+    } else {
+        t!("refresh-not-sent-all", total = total)
     };
-    let buttons = match outcome {
-        Outcome::AllSent => vec![forward(t!("refresh-done"), Some(Action::Done))],
-        Outcome::PartlySent => vec![
-            forward(t!("refresh-try-rest"), Some(Action::SendAll)),
-            beside(t!("refresh-done"), Some(Action::Done)),
-        ],
-        Outcome::NothingSent => vec![
+    step(
+        new::d3(t!("refresh-not-sent-title"))
+            .style(theme::text::hero)
+            .into(),
+        vec![Some(sentence(line)), failures(panel, amounts_hidden())],
+        vec![
             forward(t!("btn-try-again"), Some(Action::SendAll)),
             beside(t!("refresh-done"), Some(Action::Done)),
         ],
-    };
-    step(head, vec![facts, failures, Some(sentence(sub))], buttons)
+    )
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -1102,11 +1165,15 @@ pub fn page<'a>(panel: &'a RefreshPanel, cache: &'a Cache) -> Element<'a, Messag
         Phase::Cosign => cosign(panel),
         Phase::Requested => requested(panel),
         Phase::Sending => sending(panel),
-        Phase::Sent => sent(panel),
+        Phase::Sent => match &panel.ended {
+            Some(ended) => sent(panel, ended, cache),
+            None => not_sent(panel),
+        },
     };
-    let content = Column::new()
-        .push(content)
-        .push(Space::with_height(VSpacing::L.pixels() as f32));
+    // The Sent page stands in the middle of its room: nothing under it.
+    let under = (panel.phase != Phase::Sent || panel.ended.is_none())
+        .then(|| Space::with_height(VSpacing::L.pixels() as f32));
+    let content = Column::new().push(content).push_maybe(under);
     let page = dashboard(&panel.menu, cache, None, content);
 
     // One thing at a time over the page.

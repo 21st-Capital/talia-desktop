@@ -7,8 +7,10 @@
 //!
 //! The rules every motion here keeps:
 //!
-//! - **No overshoot.** One easing, [`ease_out`], which only ever rises from 0
-//!   to 1. Nothing is sized by it: only a draw offset and an opacity.
+//! - **No overshoot.** What arrives has one easing, [`ease_out`], and the pen
+//!   that draws a mark sketches with [`ease_in_out`]; both only ever rise from
+//!   0 to 1. Nothing is sized by them: only a draw offset, an opacity and how
+//!   much of a line is drawn.
 //! - **Sharp text.** Offsets are whole pixels and nothing is scaled.
 //! - **The last frame is the page as it always was.** At rest a motion widget
 //!   draws its content untouched, with no layer, offset or veil around it.
@@ -29,7 +31,8 @@
 //!
 //! To draw a motion to a picture, [`pin`] holds it at one moment of its run,
 //! 0 to 1. So does the environment: TALIA_MOTION_PIN=page:0.5 (or step:,
-//! dialog:, close:; a bare 0.5 holds pages, steps and opening dialogs).
+//! dialog:, close:, scene:; a bare 0.5 holds pages, steps and opening
+//! dialogs).
 //! Whatever is not held is at rest.
 
 use std::cell::{Cell, RefCell};
@@ -68,11 +71,25 @@ pub const DIALOG_RISE: f32 = 8.0;
 /// A dialog closing: the dim lifting. Quicker than the opening.
 pub const DIALOG_OUT: Duration = Duration::from_millis(120);
 
+/// How far under its place a part of a [`Scene`] starts.
+pub const SETTLE_RISE: f32 = 12.0;
+
 /// The one easing: quick at first, settling into place (the iPhone app's
 /// `Easing.out(Easing.cubic)`). It rises from 0 to 1 and never passes 1.
 pub fn ease_out(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     1.0 - (1.0 - t).powi(3)
+}
+
+/// The pen's easing while it sketches: slow, quick, slow (the iPhone app's
+/// `Easing.inOut(Easing.cubic)`). It rises from 0 to 1 and never passes 1.
+pub fn ease_in_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if t < 0.5 {
+        4.0 * t.powi(3)
+    } else {
+        1.0 - (2.0 - 2.0 * t).powi(3) / 2.0
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -101,19 +118,23 @@ pub enum Held {
     DialogIn,
     /// A dialog closing: every dialog in the view is drawn as just closed.
     DialogOut,
+    /// A page's own [`Scene`].
+    Scene,
 }
 
 impl Held {
-    const ALL: [Held; 5] = [
+    const ALL: [Held; 6] = [
         Held::Arrivals,
         Held::Page,
         Held::Step,
         Held::DialogIn,
         Held::DialogOut,
+        Held::Scene,
     ];
 
     fn holds(self, what: Held) -> bool {
-        self == what || (self == Held::Arrivals && what != Held::DialogOut)
+        self == what
+            || (self == Held::Arrivals && matches!(what, Held::Page | Held::Step | Held::DialogIn))
     }
 }
 
@@ -154,6 +175,7 @@ fn pin_from_env(spec: &str) -> Option<(Held, f32)> {
         "step" => Held::Step,
         "dialog" => Held::DialogIn,
         "close" => Held::DialogOut,
+        "scene" => Held::Scene,
         _ => return None,
     };
     Some((what, moment.parse().ok()?))
@@ -431,7 +453,59 @@ struct Arrive<'a, M> {
     content: Element<'a, M>,
 }
 
-/// Both wrappers are invisible to the widget tree: they hand their content's
+/// Draws `content` on its way: `frame` says how far from its place and how
+/// solid. `clip` is the room it is drawn in, its place included.
+#[allow(clippy::too_many_arguments)]
+fn draw_on_its_way<M>(
+    content: &Element<'_, M>,
+    frame: Frame,
+    clip: Rectangle,
+    tree: &Tree,
+    renderer: &mut Renderer,
+    theme: &Theme,
+    style: &renderer::Style,
+    layout: Layout<'_>,
+    cursor: mouse::Cursor,
+    viewport: &Rectangle,
+) {
+    let ground = GROUNDS.with(|grounds| grounds.borrow().last().copied());
+
+    // The content, a few pixels from its place, cut at its own edges.
+    renderer.with_layer(clip, |renderer| {
+        renderer.with_translation(frame.offset, |renderer| {
+            content.as_widget().draw(
+                tree,
+                renderer,
+                theme,
+                style,
+                layout,
+                cursor,
+                &(*viewport - frame.offset),
+            );
+        });
+    });
+
+    // The ground again over it, thinning out: the content's fade.
+    if let Some((ground_bounds, ground)) = ground {
+        if let Some(background) = ground.background {
+            renderer.with_layer(clip, |renderer| {
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds: ground_bounds,
+                        border: Border {
+                            radius: ground.border.radius,
+                            ..Border::default()
+                        },
+                        ..renderer::Quad::default()
+                    },
+                    background.scale_alpha(1.0 - frame.opacity),
+                );
+            });
+        }
+    }
+}
+
+/// The wrappers are invisible to the widget tree: they hand their content's
 /// own tag, state and children on, so wrapping a view moves nothing in it.
 macro_rules! transparent {
     () => {
@@ -480,19 +554,6 @@ macro_rules! transparent {
                 .operate(tree, layout, renderer, operation);
         }
 
-        fn mouse_interaction(
-            &self,
-            tree: &Tree,
-            layout: Layout<'_>,
-            cursor: mouse::Cursor,
-            viewport: &Rectangle,
-            renderer: &Renderer,
-        ) -> mouse::Interaction {
-            self.content
-                .as_widget()
-                .mouse_interaction(tree, layout, cursor, viewport, renderer)
-        }
-
         fn overlay<'b>(
             &'b mut self,
             tree: &'b mut Tree,
@@ -508,8 +569,27 @@ macro_rules! transparent {
     };
 }
 
+/// The pointer over the content, as the content has it.
+macro_rules! same_pointer {
+    () => {
+        fn mouse_interaction(
+            &self,
+            tree: &Tree,
+            layout: Layout<'_>,
+            cursor: mouse::Cursor,
+            viewport: &Rectangle,
+            renderer: &Renderer,
+        ) -> mouse::Interaction {
+            self.content
+                .as_widget()
+                .mouse_interaction(tree, layout, cursor, viewport, renderer)
+        }
+    };
+}
+
 impl<M> Widget<M, Theme, Renderer> for Ground<'_, M> {
     transparent!();
+    same_pointer!();
 
     fn update(
         &mut self,
@@ -551,6 +631,7 @@ impl<M> Widget<M, Theme, Renderer> for Ground<'_, M> {
 
 impl<M> Widget<M, Theme, Renderer> for Arrive<'_, M> {
     transparent!();
+    same_pointer!();
 
     fn update(
         &mut self,
@@ -596,41 +677,190 @@ impl<M> Widget<M, Theme, Renderer> for Arrive<'_, M> {
         let Some(clip) = bounds.intersection(viewport) else {
             return;
         };
-        let ground = GROUNDS.with(|grounds| grounds.borrow().last().copied());
+        draw_on_its_way(
+            &self.content,
+            frame,
+            clip,
+            tree,
+            renderer,
+            theme,
+            style,
+            layout,
+            cursor,
+            viewport,
+        );
+    }
+}
 
-        // The content, a few pixels from its place, cut at its own edges.
-        renderer.with_layer(clip, |renderer| {
-            renderer.with_translation(frame.offset, |renderer| {
-                self.content.as_widget().draw(
-                    tree,
-                    renderer,
-                    theme,
-                    style,
-                    layout,
-                    cursor,
-                    &(*viewport - frame.offset),
-                );
-            });
-        });
+// ---------------------------------------------------------------------------
+// Scenes: a mark a pen draws, and what settles in after it
+// ---------------------------------------------------------------------------
 
-        // The ground again over it, thinning out: the content's fade.
-        if let Some((ground_bounds, ground)) = ground {
-            if let Some(background) = ground.background {
-                renderer.with_layer(clip, |renderer| {
-                    renderer.fill_quad(
-                        renderer::Quad {
-                            bounds: ground_bounds,
-                            border: Border {
-                                radius: ground.border.radius,
-                                ..Border::default()
-                            },
-                            ..renderer::Quad::default()
-                        },
-                        background.scale_alpha(1.0 - frame.opacity),
-                    );
-                });
-            }
+/// The run of a page with a scene of its own, from the moment it opened: the
+/// Sent page's pen draws the tick, then its words and its cards settle in
+/// (decided 2026-12-30). The page keeps its scene, so of two pages open side
+/// by side each plays its own, once.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Scene {
+    started: Option<Instant>,
+    lasts: Duration,
+}
+
+impl Scene {
+    /// The scene starts now. With motion off it is over before it starts.
+    pub fn begin(lasts: Duration) -> Self {
+        Self {
+            started: enabled().then(Instant::now),
+            lasts,
         }
+    }
+
+    /// How far into the scene it is, in milliseconds; `None` once it is over
+    /// and everything rests in its place.
+    pub fn at(&self) -> Option<f32> {
+        let moment = match held(Held::Scene) {
+            Some(held) => held,
+            None if enabled() => moment(Held::Scene, self.started?, self.lasts),
+            None => return None,
+        };
+        (moment < 1.0).then_some(moment * self.lasts.as_secs_f32() * 1000.0)
+    }
+
+    /// Whether the next frame differs from this one.
+    pub fn runs(&self) -> bool {
+        !pinned() && self.at().is_some()
+    }
+}
+
+/// When one part of a [`Scene`] moves, in milliseconds from its start.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Track {
+    pub from: f32,
+    pub to: f32,
+}
+
+impl Track {
+    pub const fn new(from: f32, to: f32) -> Self {
+        Self { from, to }
+    }
+
+    /// How far the part is, 0 to 1 in time (not eased), `at` this moment.
+    pub fn moment(&self, at: f32) -> f32 {
+        ((at - self.from) / (self.to - self.from).max(1.0)).clamp(0.0, 1.0)
+    }
+}
+
+/// The frame a part of `scene` is at; `None` when it is at rest.
+fn settling(scene: &Scene, track: Track) -> Option<Frame> {
+    frame_at(track.moment(scene.at()?), SETTLE_RISE, Entry::Below)
+}
+
+/// Lets `content` settle into its place during `track` of `scene`: nothing
+/// of it shows before, and it cannot be pressed until it is there. At rest
+/// it is drawn untouched. Place it inside a [`ground`], on a page that is
+/// not scrolled while the scene plays.
+pub fn settle<'a, M: 'a>(
+    scene: Scene,
+    track: Track,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    Element::new(Settle {
+        scene,
+        track,
+        content: content.into(),
+    })
+}
+
+struct Settle<'a, M> {
+    scene: Scene,
+    track: Track,
+    content: Element<'a, M>,
+}
+
+impl<M> Widget<M, Theme, Renderer> for Settle<'_, M> {
+    transparent!();
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, M>,
+        viewport: &Rectangle,
+    ) {
+        let on_its_way = settling(&self.scene, self.track).is_some();
+        if !on_its_way || matches!(event, Event::Window(_)) {
+            self.content.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        if on_its_way
+            && self.scene.runs()
+            && matches!(event, Event::Window(window::Event::RedrawRequested(_)))
+        {
+            shell.request_redraw();
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(frame) = settling(&self.scene, self.track) else {
+            return self
+                .content
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        };
+        if frame.opacity <= 0.0 {
+            return;
+        }
+        // Room for the rise under its place, or its last line is cut.
+        let bounds = layout.bounds();
+        let room = Rectangle {
+            height: bounds.height + SETTLE_RISE,
+            ..bounds
+        };
+        let Some(clip) = room.intersection(viewport) else {
+            return;
+        };
+        draw_on_its_way(
+            &self.content,
+            frame,
+            clip,
+            tree,
+            renderer,
+            theme,
+            style,
+            layout,
+            mouse::Cursor::Unavailable,
+            viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if settling(&self.scene, self.track).is_some() {
+            return mouse::Interaction::default();
+        }
+        self.content
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
     }
 }
 
@@ -858,6 +1088,50 @@ mod tests {
         assert_eq!(ease_out(1.0), 1.0);
         assert_eq!(ease_out(-3.0), 0.0);
         assert_eq!(ease_out(7.0), 1.0);
+    }
+
+    #[test]
+    fn the_pens_easing_never_overshoots_and_never_goes_back() {
+        let mut last = 0.0_f32;
+        for step in 0..=1000 {
+            let eased = ease_in_out(step as f32 / 1000.0);
+            assert!((0.0..=1.0).contains(&eased));
+            assert!(eased >= last);
+            last = eased;
+        }
+        assert_eq!(ease_in_out(0.0), 0.0);
+        assert_eq!(ease_in_out(0.5), 0.5);
+        assert_eq!(ease_in_out(1.0), 1.0);
+        assert_eq!(ease_in_out(7.0), 1.0);
+    }
+
+    #[test]
+    fn a_track_waits_runs_and_stays() {
+        let track = Track::new(1000.0, 1300.0);
+        assert_eq!(track.moment(0.0), 0.0);
+        assert_eq!(track.moment(1000.0), 0.0);
+        assert_eq!(track.moment(1150.0), 0.5);
+        assert_eq!(track.moment(1300.0), 1.0);
+        assert_eq!(track.moment(9000.0), 1.0);
+    }
+
+    #[test]
+    fn a_scene_with_motion_off_is_over_before_it_starts() {
+        if !pinned() && !enabled() {
+            let scene = Scene::begin(Duration::from_millis(1450));
+            assert_eq!(scene.at(), None);
+            assert!(!scene.runs());
+            assert_eq!(settling(&scene, Track::new(0.0, 100.0)), None);
+        }
+    }
+
+    #[test]
+    fn a_bare_moment_holds_arrivals_and_no_scene() {
+        assert!(Held::Arrivals.holds(Held::Page));
+        assert!(Held::Arrivals.holds(Held::DialogIn));
+        assert!(!Held::Arrivals.holds(Held::DialogOut));
+        assert!(!Held::Arrivals.holds(Held::Scene));
+        assert_eq!(pin_from_env("scene:0.4"), Some((Held::Scene, 0.4)));
     }
 
     #[test]

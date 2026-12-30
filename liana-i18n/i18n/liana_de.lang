@@ -913,6 +913,28 @@ btn-view-on-mempool => "View on mempool.space" => "Auf mempool.space ansehen"
 
 btn-yes => "Yes" => "Ja"
 
+built-after => "after {$wait}" => "Wartezeit {$wait}"
+
+built-keys => "Keys" => "Schlüssel"
+
+built-keys-needed
+=> "{$needed} of {$count} keys"
+=> "{$needed} von {$count} Schlüsseln";;
+
+built-one-key => "1 key" => "1 Schlüssel"
+
+built-open => "Open the vault" => "Vault öffnen"
+
+built-ready
+=> "Your vault is ready to receive."
+=> "Ihr Vault ist bereit zum Empfangen.";;
+
+built-recovery-paths
+=> "{ $count ->\n    [one] 1 recovery path\n   *[other] {$count} recovery paths\n}"
+=> "{ $count ->\n    [one] 1 Wiederherstellungspfad\n   *[other] {$count} Wiederherstellungspfade\n}";;
+
+built-title => "Vault built" => "Vault erstellt"
+
 business-access-error => "Access error" => NONE
 
 business-account-connection-failed
@@ -3973,8 +3995,6 @@ psbt-talia-rescue-sending
 
 psbt-talia-rescue-title => "Rescue by 21st Capital" => "Rescue durch 21st Capital"
 
-psbt-transaction-broadcast => "Transaction sent" => "Transaktion gesendet"
-
 psbts-empty
 => "No drafts. A transaction you create waits here until it is signed and sent."
 => "Keine Entwürfe. Eine Transaktion, die Sie erstellen, wartet hier, bis sie signiert und gesendet ist.";;
@@ -4292,8 +4312,8 @@ refresh-own-keys-line
 => "Ihre eigenen Schlüssel haben jede Transaktion signiert. Nichts geht an 21st Capital.";;
 
 refresh-partly-line
-=> "{$sent} of {$total} went out. The rest are listed above with what the network said."
-=> "{$sent} von {$total} wurden gesendet. Die übrigen stehen oben, mit der Antwort des Netzwerks.";;
+=> "{$sent} of {$total} went out. The rest are listed here with what the network said."
+=> "{$sent} von {$total} wurden gesendet. Die übrigen stehen hier, mit der Antwort des Netzwerks.";;
 
 refresh-partly-title => "Partly sent" => "Teilweise gesendet"
 
@@ -4508,6 +4528,36 @@ replace-device-line
 replace-device-title
 => "This key is on a {$device}"
 => "Dieser Schlüssel ist auf dem Signiergerät {$device}";;
+
+sent-cancel-on-its-way
+=> "On its way. The coins come back to this vault once it confirms."
+=> "Unterwegs. Die Coins kommen in diesen Vault zurück, sobald die Transaktion bestätigt ist.";;
+
+sent-cancelled => "Cancel sent" => "Stornierung gesendet"
+
+sent-done => "Done" => "Fertig"
+
+sent-on-its-way
+=> "On its way. It shows as pending in the vault until it confirms."
+=> "Unterwegs. Im Vault steht die Transaktion als ausstehend, bis sie bestätigt ist.";;
+
+sent-receipt => "Receipt" => "Beleg"
+
+sent-refreshed => "Refreshed" => "Aufgefrischt"
+
+sent-rescue => "Rescue sent" => "Rescue gesendet"
+
+sent-rescue-on-its-way
+=> "Your coins are on their way to the destination you chose."
+=> "Ihre Coins sind unterwegs zu dem Ziel, das Sie gewählt haben.";;
+
+sent-sped-up => "Sped up" => "Beschleunigt"
+
+sent-title => "Sent" => "Gesendet"
+
+sent-track => "Track it" => "Verfolgen"
+
+sent-transaction-id => "Transaction ID" => "Transaktions-ID"
 
 settings-alias => "Name" => "Name"
 

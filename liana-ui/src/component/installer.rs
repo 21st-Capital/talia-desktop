@@ -1,6 +1,6 @@
 use iced::{
     widget::{column, row, rule, stack, Space},
-    Alignment, Length, Padding,
+    Alignment, Length, Padding, Size,
 };
 use std::fmt::Display;
 
@@ -478,6 +478,20 @@ pub fn layout_inner<'a, M: 'static + Clone + 'a>(
             .center_x(Length::Fill)
             .height(Length::Fill)
             .style(theme::container::background),
+    )
+}
+
+/// Talia: the room a step has for its content before the page scrolls, in a
+/// window so large (decided 2026-12-30), for a page that stands in the middle
+/// of it. In a narrow window it keeps off the edges.
+pub fn content_room(window: Size, content_width: f32) -> Size {
+    const SEPARATOR: u32 = 1;
+    let bars = USERBAR_HEIGHT + SEPARATOR + HEADER_HEIGHT;
+    let around = CONTENT_TOP_SPACING + CONTENT_BOTTOM_SPACING;
+    let sides = 2.0 * HSpacing::L.pixels() as f32;
+    Size::new(
+        (window.width - sides).min(content_width).max(0.0),
+        (window.height - (bars + around) as f32).max(0.0),
     )
 }
 

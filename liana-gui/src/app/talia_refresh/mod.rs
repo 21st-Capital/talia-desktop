@@ -67,6 +67,7 @@ use crate::{
             client::{AccountError, Stored},
         },
         talia_autosave, talia_cosign,
+        talia_sent::SessionSent,
         view::{self as app_view, plain_daemon_error},
         wallet::Wallet,
     },
@@ -426,6 +427,9 @@ pub struct RefreshPanel {
     pub requested: Requested,
     /// The transaction being sent now, while "Send all" runs.
     pub sending: Option<usize>,
+    /// The Sent page, once at least one transaction is on its way (decided
+    /// 2026-12-30).
+    pub ended: Option<SessionSent>,
     /// An unusually high fee waiting for the client's word.
     pub fee_ask: Option<Amount>,
     pub error: Option<String>,
@@ -474,6 +478,7 @@ impl RefreshPanel {
             cosign: CosignStep::default(),
             requested: Requested::default(),
             sending: None,
+            ended: None,
             fee_ask: None,
             error: None,
             built_drafts: Vec::new(),
@@ -489,8 +494,13 @@ impl RefreshPanel {
     }
 
     /// The session is under way: the menu's entry brings it back as it is.
+    /// Once every transaction went out it is over, and the page opens fresh.
     pub fn keep_state(&self) -> bool {
-        !matches!(self.phase, Phase::Pick)
+        match self.phase {
+            Phase::Pick => false,
+            Phase::Sent => self.next_unsent(0).is_some(),
+            _ => true,
+        }
     }
 
     fn vault(&self) -> &str {
@@ -1527,7 +1537,7 @@ impl RefreshPanel {
         match self.next_unsent(0) {
             Some(index) => self.send_leg(daemon, index, false),
             None => {
-                self.phase = Phase::Sent;
+                self.end();
                 Task::none()
             }
         }
@@ -1595,10 +1605,22 @@ impl RefreshPanel {
             Some(next) => tasks.push(self.send_leg(daemon, next, went_out)),
             None => {
                 self.sending = None;
-                self.phase = Phase::Sent;
+                self.end();
             }
         }
         Task::batch(tasks)
+    }
+
+    /// Every transaction was tried.
+    fn end(&mut self) {
+        let on_their_way: Vec<_> = self
+            .legs
+            .iter()
+            .filter(|leg| leg.sent)
+            .map(|leg| leg.txid)
+            .collect();
+        self.ended = SessionSent::new(self.network, &on_their_way);
+        self.phase = Phase::Sent;
     }
 
     /// Done on the Sent page: a fresh page, or the refresh still waiting.
@@ -1608,6 +1630,11 @@ impl RefreshPanel {
 }
 
 impl State for RefreshPanel {
+    /// Talia: the Sent page is a page of its own (decided 2026-12-30).
+    fn page_key(&self) -> usize {
+        usize::from(self.phase == Phase::Sent && self.ended.is_some())
+    }
+
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, app_view::Message> {
         view::page(self, cache)
     }
@@ -2009,7 +2036,11 @@ impl RefreshPanel {
             Action::SendAll => return self.send_all(daemon, false),
             Action::SendAnyway => return self.send_all(daemon, true),
             Action::CloseFeeAsk => self.fee_ask = None,
-            Action::Done => self.done(cache),
+            // As after a payment, Done leads to the vault.
+            Action::Done => {
+                self.done(cache);
+                return state::redirect(Menu::Home);
+            }
             Action::RefreshAll => {
                 if self.requested.all_ready() {
                     return self.send_all(daemon, false);

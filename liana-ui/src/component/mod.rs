@@ -25,6 +25,8 @@ pub mod modal;
 pub mod notice;
 pub mod notification;
 pub mod panels;
+/// Talia: the tick a pen draws on the Sent page (decided 2026-12-30).
+pub mod pen_mark;
 pub mod pick_list;
 pub mod pill;
 pub mod qr;
@@ -39,6 +41,8 @@ pub mod toast;
 pub mod tooltip;
 /// Talia: the transaction diagram of Sparrow Wallet (decided 2026-12-01).
 pub mod tx_diagram;
+/// Talia: the lock a new vault's keys go into (decided 2026-12-30).
+pub mod vault_mark;
 
 use bitcoin::Network;
 use liana_i18n::t;

@@ -259,6 +259,68 @@ fn one_failure_never_stops_the_others() {
     assert_eq!(panel.next_unsent(0), Some(1));
 }
 
+/// Every transaction of the panel's session is answered in its turn: sent, or
+/// refused by the network.
+fn answer(panel: &mut RefreshPanel, daemon: &Arc<dyn Daemon + Sync + Send>, sent: &[bool]) {
+    panel.phase = Phase::Sending;
+    panel.sending = panel.next_unsent(0);
+    for sent in sent {
+        let index = panel.sending.expect("one is being sent");
+        let result = sent.then_some(()).ok_or_else(|| "refused".to_string());
+        let _ = panel.on_event(daemon.clone(), Event::LegSent { index, result });
+    }
+    assert_eq!(panel.phase, Phase::Sent);
+}
+
+/// The session ends on the Sent page: the link of one transaction with its
+/// code, or a link for each of several.
+#[test]
+fn a_session_ends_on_the_sent_page() {
+    for legs in [1, 3] {
+        let (mut panel, daemon) = panel_with(legs);
+        answer(&mut panel, &daemon, &vec![true; legs]);
+        let ended = panel.ended.as_ref().unwrap();
+        assert_eq!(ended.urls.len(), legs);
+        assert_eq!(ended.link.is_some(), legs == 1);
+        assert_eq!(panel.page_key(), 1);
+        // It is over: the menu's entry opens a fresh page.
+        assert!(!panel.keep_state());
+        let _ = panel.view(&Cache::default());
+        let _ = panel.act(daemon, &Cache::default(), Action::Done);
+        assert_eq!(panel.phase, Phase::Pick);
+        assert!(panel.ended.is_none() && panel.legs.is_empty());
+        assert_eq!(panel.page_key(), 0);
+    }
+}
+
+/// Partly sent: the page follows the ones on their way, and stays until the
+/// rest went out too.
+#[test]
+fn a_partly_sent_session_waits_for_the_rest() {
+    let (mut panel, daemon) = panel_with(3);
+    answer(&mut panel, &daemon, &[true, false, false]);
+    let first = panel.legs[0].txid.to_string();
+    let ended = panel.ended.as_ref().unwrap();
+    assert!(ended.urls.len() == 1 && ended.urls[0].ends_with(&first));
+    assert!(ended.link.is_some());
+    assert!(panel.keep_state());
+    let _ = panel.view(&Cache::default());
+    answer(&mut panel, &daemon, &[true, true]);
+    assert_eq!(panel.ended.as_ref().unwrap().urls.len(), 3);
+    assert!(!panel.keep_state());
+}
+
+/// Nothing went out: no Sent page and nothing to follow.
+#[test]
+fn nothing_sent_is_no_sent_page() {
+    let (mut panel, daemon) = panel_with(2);
+    answer(&mut panel, &daemon, &[false, false]);
+    assert!(panel.ended.is_none());
+    assert_eq!(plan::outcome(&panel.legs), plan::Outcome::NothingSent);
+    assert!(panel.keep_state());
+    let _ = panel.view(&Cache::default());
+}
+
 /// A vault with no key of 21st Capital on its primary path never goes to
 /// us: after one of its two keys the way on is the other key, and asking
 /// for a co-signature does nothing.
